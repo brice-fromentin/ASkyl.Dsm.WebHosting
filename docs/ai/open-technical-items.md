@@ -111,20 +111,6 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
-### Editing a site's ports, host name or protocol fails
-
-`Ui/Services/ReverseProxyManagerService.cs:74` — `UpdateAsync` finds the DSM rule with
-`FindByCompositeKeyAsync(config)`: internal port, host name, public port and protocol, taken from the **new**
-configuration. DSM still holds the old values, so any edit of those four fields throws
-`ReverseProxyNotFoundException` and the user reads that the reverse proxy update failed. Measured on
-2026-11-02: changing the internal port failed this way; changing only the environment, and toggling HSTS,
-succeeded, HSTS read back from DSM's rule. Nothing is left half-done: the configuration is not persisted and
-the site keeps running as before.
-
-The lookup needs the previous configuration, which `UpdateWebsiteAsync` already holds
-(`WebSiteHostingService.cs:161`). Its rollback at line 208 has the mirror image of the defect: after a
-successful update, the rule carries the new key and the rollback looks it up with the old one.
-
 ### A package upgrade deletes the ASP.NET runtimes installed from the application
 
 Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on

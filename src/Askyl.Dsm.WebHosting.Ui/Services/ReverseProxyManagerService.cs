@@ -64,14 +64,17 @@ public partial class ReverseProxyManagerService(
     }
 
     /// <summary>
-    /// Updates a reverse proxy using composite key lookup.
+    /// Points the reverse proxy of the previous configuration at the given one.
     /// </summary>
-    public async Task UpdateAsync(WebSiteConfiguration config, CancellationToken cancellationToken = default)
+    public async Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration config, CancellationToken cancellationToken = default)
     {
         logger.UpdatingReverseProxy(config.Name);
 
-        // Find the proxy using composite key (backend port + frontend config)
-        var proxy = await FindByCompositeKeyAsync(config, cancellationToken) ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
+        // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
+        // answer was lost, or a rule edited in DSM by hand
+        var proxy = await FindByCompositeKeyAsync(previous, cancellationToken)
+            ?? await FindByCompositeKeyAsync(config, cancellationToken)
+            ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
 
         // Update using record 'with' expression — preserves all existing properties
         var updatedProxy = proxy with

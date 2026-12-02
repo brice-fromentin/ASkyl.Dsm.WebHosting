@@ -134,7 +134,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>())).Returns((AssemblyRuntimeInfo?)null);
 
@@ -334,7 +334,7 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         public Task CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public Task UpdateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -480,11 +480,11 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        _reverseProxyManager.Verify(r => r.UpdateAsync(renamed, It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.UpdateAsync(second, renamed, It.IsAny<CancellationToken>()), Times.Once);
 
         // DSM must end up describing what is on disk, which is still the site under its own name.
         _reverseProxyManager.Verify(
-            r => r.UpdateAsync(It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
+            r => r.UpdateAsync(renamed, It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

@@ -171,7 +171,7 @@ public class WebSiteHostingService(
         try
         {
             // STEP 1: Update reverse proxy rule (CRITICAL - must succeed)
-            var proxyResult = await UpdateReverseProxyRuleAsync(configuration, cancellationToken);
+            var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, cancellationToken);
 
             if (!proxyResult.Success)
             {
@@ -189,7 +189,7 @@ public class WebSiteHostingService(
                 // Step 1 already pointed DSM at the new configuration. Leaving it there would route
                 // traffic by a configuration that is not the one on disk, and a restart would reload
                 // the old one without touching DSM.
-                await UpdateReverseProxyRuleAsync(previousConfiguration, CancellationToken.None);
+                await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, CancellationToken.None);
 
                 throw;
             }
@@ -556,15 +556,15 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Updates a reverse proxy rule for the specified website configuration.
+    /// Updates the reverse proxy rule of the previous configuration for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> UpdateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult> UpdateReverseProxyRuleAsync(WebSiteConfiguration previous, WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.UpdateAsync(configuration, cancellationToken);
+            await reverseProxyManager.UpdateAsync(previous, configuration, cancellationToken);
             logger.ReverseProxyRuleUpdated(configuration.Name);
             return ApiResult.CreateSuccess();
         }

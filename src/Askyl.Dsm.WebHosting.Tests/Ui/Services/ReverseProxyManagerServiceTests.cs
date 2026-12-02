@@ -185,7 +185,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         // Act
-        await service.UpdateAsync(site);
+        await service.UpdateAsync(site, site);
 
         // Assert
         _dsmSession.Verify(
@@ -209,12 +209,63 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [] } });
 
         // Act & Assert
-        await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => service.UpdateAsync(site));
+        await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => service.UpdateAsync(site, site));
 
-        // Assert - List was called once to find the proxy
+        // Assert - no update call should be made
         _dsmSession.Verify(
-            s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
-            Times.Once);
+            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(5002, 443, "test.local", ProtocolType.HTTPS)]
+    [InlineData(5001, 8443, "test.local", ProtocolType.HTTPS)]
+    [InlineData(5001, 443, "renamed.local", ProtocolType.HTTPS)]
+    [InlineData(5001, 443, "test.local", ProtocolType.HTTP)]
+    public async Task UpdateAsync_WhenAKeyFieldChanges_UpdatesTheRuleOfThePreviousConfiguration(int internalPort, int publicPort, string hostName, ProtocolType protocol)
+    {
+        // DSM still holds the old values: looking the rule up by the new ones never found it
+        var existingProxy = CreateProxy();
+        var site = CreateSite();
+        site.InternalPort = internalPort;
+        site.PublicPort = publicPort;
+        site.HostName = hostName;
+        site.Protocol = protocol;
+
+        await AssertUpdatesAsync(existingProxy, CreateSite(), site);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTheRuleAlreadyHoldsTheNewConfiguration_UpdatesIt()
+    {
+        // DSM can be ahead of the disk: an update whose answer was lost, or a rule edited in DSM by hand
+        var previous = CreateSite();
+        previous.HostName = "previous.local";
+
+        await AssertUpdatesAsync(CreateProxy(), previous, CreateSite());
+    }
+
+    async Task AssertUpdatesAsync(ReverseProxy existingProxy, WebSiteConfiguration previous, WebSiteConfiguration site)
+    {
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(previous, site);
+
+        Assert.NotNull(sent);
+        Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
+        Assert.Equal(site.HostName, sent.Parameters.Frontend.Fqdn);
+        Assert.Equal(site.PublicPort, sent.Parameters.Frontend.Port);
+        Assert.Equal((int)site.Protocol, sent.Parameters.Frontend.Protocol);
+        Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
     }
 
     #endregion
