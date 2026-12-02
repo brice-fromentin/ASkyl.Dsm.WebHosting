@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -414,7 +415,6 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var duplicate = CreateRunnableConfiguration();
-        duplicate.InternalPort += 1;
 
         // Act
         var result = await service.AddWebsiteAsync(duplicate);
@@ -451,29 +451,14 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    [Fact]
-    public async Task AddWebsiteAsync_WhenAnotherSiteHasTheSameRule_IsRefusedWithoutTouchingDsm()
-    {
-        // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it
-        SetupRunningProcess();
-
-        var service = CreateService();
-
-        await AddRunningSiteAsync(service);
-
-        var twin = CreateRunnableConfiguration();
-        twin.Name = "Twin";
-
-        _reverseProxyManager.Invocations.Clear();
-
-        var result = await service.AddWebsiteAsync(twin);
-
-        Assert.False(result.Success);
-        _reverseProxyManager.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task UpdateWebsiteAsync_WhenAnotherSiteHasTheNewRule_IsRefusedWithoutTouchingDsm()
+    [Theory]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "TEST.local", ProtocolType.HTTPS, false)]
+    [InlineData(5002, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, true)]
+    [InlineData(5001, 8443, "test.local", ProtocolType.HTTPS, true)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "other.local", ProtocolType.HTTPS, true)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTP, true)]
+    public async Task UpdateWebsiteAsync_RefusesOnlyTheWholeRuleOfAnotherSite(int internalPort, int publicPort, string hostName, ProtocolType protocol, bool accepted)
     {
         SetupRunningProcess();
 
@@ -483,29 +468,35 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
-        second.InternalPort += 1;
+        second.InternalPort = 5003;
+        second.PublicPort = 9443;
+        second.HostName = "second.local";
+        second.Protocol = ProtocolType.HTTP;
 
         var added = await service.AddWebsiteAsync(second);
 
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Id;
-        moved.Name = "SecondSite";
-
-        _reverseProxyManager.Invocations.Clear();
+        moved.Name = second.Name;
+        moved.InternalPort = internalPort;
+        moved.PublicPort = publicPort;
+        moved.HostName = hostName;
+        moved.Protocol = protocol;
 
         var result = await service.UpdateWebsiteAsync(moved);
 
-        Assert.False(result.Success);
-        _reverseProxyManager.VerifyNoOtherCalls();
+        Assert.Equal(accepted, result.Success);
+        _reverseProxyManager.Verify(
+            r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()),
+            accepted ? Times.Once : Times.Never);
     }
 
     [Theory]
-    [InlineData(1, false)]
     [InlineData(0, true)]
-    public async Task UpdateWebsiteAsync_OfASiteThatAlreadySharesARule_OnlyAcceptsAnEditThatKeepsIt(int portOffset, bool accepted)
+    [InlineData(1, false)]
+    public async Task UpdateWebsiteAsync_OfASiteSharingARule_OnlyAcceptsAnEditThatKeepsIt(int portOffset, bool accepted)
     {
-        // Such a pair was accepted before the check existed: moving the rule of one would take the other's, but an
-        // edit that leaves the rule in place keeps working
+        // Adding a site with another's host name, ports and protocol reuses its rule: moving it would take it away
         SetupRunningProcess();
 
         var service = CreateService();
@@ -513,22 +504,18 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var twin = CreateRunnableConfiguration();
-        twin.Id = Guid.NewGuid();
         twin.Name = "Twin";
-        twin.AutoStart = false;
 
-        await service.AddInstanceAsync(twin);
+        var added = await service.AddWebsiteAsync(twin);
 
         var edited = CreateRunnableConfiguration();
-        edited.Id = twin.Id;
-        edited.Name = "Twin";
-        edited.AutoStart = false;
+        edited.Id = added.Value!.Id;
+        edited.Name = twin.Name;
         edited.InternalPort += portOffset;
 
-        _reverseProxyManager.Invocations.Clear();
+        var result = await service.UpdateWebsiteAsync(edited);
 
-        await service.UpdateWebsiteAsync(edited);
-
+        Assert.Equal(accepted, result.Success);
         _reverseProxyManager.Verify(
             r => r.UpdateAsync(twin, edited, It.IsAny<CancellationToken>()),
             accepted ? Times.Once : Times.Never);

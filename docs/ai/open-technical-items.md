@@ -111,6 +111,15 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
+### Two sites can share one reverse-proxy rule
+
+`ReverseProxyManagerService.CreateAsync` reuses a rule with the same host name, ports and protocol without saying so,
+and `AddWebsiteAsync` accepts a second site with those four. Deleting either site then deletes the rule of both
+(`RemoveInstanceAsync`). An add refused at persistence also deletes a rule it did not create: a duplicate name with
+the same four, or any re-added site while `websites.json` is unreadable. Edits that would move a shared rule are
+refused. Traced in the source, not run. Refusing the second site would take away two sites meant to alternate on one
+address, so that is a choice to make first.
+
 ### A cancelled site edit stays in the form
 
 `WebSiteConfigurationDialog.razor` edits the grid's own `WebSiteInstance`, and `Home.razor`

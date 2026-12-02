@@ -85,13 +85,6 @@ public class WebSiteHostingService(
             return envVarResult;
         }
 
-        var sharedRuleResult = ValidateRuleNotShared(configuration);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
-        }
-
         try
         {
             // STEP 1: Create reverse proxy rule (CRITICAL - must succeed). Validation has already proven the
@@ -175,7 +168,7 @@ public class WebSiteHostingService(
             return envVarResult;
         }
 
-        // Moving a rule another site shares would take it from that site; an edit that leaves the rule in place is safe
+        // Moving a rule another site shares would take it from that site, and so would moving onto another's
         var sharedRuleResult = HasSameRule(previousConfiguration, configuration)
             ? null
             : ValidateRuleNotShared(previousConfiguration) ?? ValidateRuleNotShared(configuration);
@@ -658,8 +651,8 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Refuses a configuration whose host name, ports and protocol another site already has. DSM's rules are found by
-    /// those four, so the two sites would share one rule.
+    /// Refuses a configuration whose host name, ports and protocol another site has: DSM's rules are found by those
+    /// four, so the two share one rule.
     /// </summary>
     private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration)
     {
