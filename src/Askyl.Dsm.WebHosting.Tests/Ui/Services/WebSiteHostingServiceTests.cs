@@ -414,6 +414,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var duplicate = CreateRunnableConfiguration();
+        duplicate.InternalPort += 1;
 
         // Act
         var result = await service.AddWebsiteAsync(duplicate);
@@ -448,6 +449,89 @@ public class WebSiteHostingServiceTests : IDisposable
             () => service.AddWebsiteAsync(configuration, cancellation.Token));
 
         _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenAnotherSiteHasTheSameRule_IsRefusedWithoutTouchingDsm()
+    {
+        // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+
+        _reverseProxyManager.Invocations.Clear();
+
+        var result = await service.AddWebsiteAsync(twin);
+
+        Assert.False(result.Success);
+        _reverseProxyManager.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task UpdateWebsiteAsync_WhenAnotherSiteHasTheNewRule_IsRefusedWithoutTouchingDsm()
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.InternalPort += 1;
+
+        var added = await service.AddWebsiteAsync(second);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = "SecondSite";
+
+        _reverseProxyManager.Invocations.Clear();
+
+        var result = await service.UpdateWebsiteAsync(moved);
+
+        Assert.False(result.Success);
+        _reverseProxyManager.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task UpdateWebsiteAsync_OfASiteThatAlreadySharesARule_OnlyAcceptsAnEditThatKeepsIt(int portOffset, bool accepted)
+    {
+        // Such a pair was accepted before the check existed: moving the rule of one would take the other's, but an
+        // edit that leaves the rule in place keeps working
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var twin = CreateRunnableConfiguration();
+        twin.Id = Guid.NewGuid();
+        twin.Name = "Twin";
+        twin.AutoStart = false;
+
+        await service.AddInstanceAsync(twin);
+
+        var edited = CreateRunnableConfiguration();
+        edited.Id = twin.Id;
+        edited.Name = "Twin";
+        edited.AutoStart = false;
+        edited.InternalPort += portOffset;
+
+        _reverseProxyManager.Invocations.Clear();
+
+        await service.UpdateWebsiteAsync(edited);
+
+        _reverseProxyManager.Verify(
+            r => r.UpdateAsync(twin, edited, It.IsAny<CancellationToken>()),
+            accepted ? Times.Once : Times.Never);
     }
 
     [Fact]

@@ -251,6 +251,7 @@ public static class LK
         public const string SessionExpired = "Error_SessionExpired";
         public const string FailedToCreateReverseProxy = "Error_FailedToCreateReverseProxy";
         public const string FailedToUpdateReverseProxy = "Error_FailedToUpdateReverseProxy";
+        public const string ReverseProxyRuleShared = "Error_ReverseProxyRuleShared";
     }
 
     /// <summary>Success messages displayed to the user.</summary>

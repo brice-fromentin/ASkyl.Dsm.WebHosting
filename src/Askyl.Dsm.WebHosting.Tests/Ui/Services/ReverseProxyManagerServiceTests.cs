@@ -236,6 +236,17 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
+    public async Task UpdateAsync_WhenRulesHoldBothConfigurations_UpdatesThePreviousOne()
+    {
+        // A rule made by hand can hold the new values: it is not the site's
+        var site = CreateSite();
+        site.HostName = "renamed.local";
+        var foreignProxy = CreateProxy() with { Frontend = new ReverseProxyFrontend("renamed.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)) };
+
+        await AssertUpdatesAsync(CreateProxy(), CreateSite(), site, foreignProxy);
+    }
+
+    [Fact]
     public async Task UpdateAsync_WhenTheRuleAlreadyHoldsTheNewConfiguration_UpdatesIt()
     {
         // DSM can be ahead of the disk: an update whose answer was lost, or a rule edited in DSM by hand
@@ -245,13 +256,13 @@ public class ReverseProxyManagerServiceTests
         await AssertUpdatesAsync(CreateProxy(), previous, CreateSite());
     }
 
-    async Task AssertUpdatesAsync(ReverseProxy existingProxy, WebSiteConfiguration previous, WebSiteConfiguration site)
+    async Task AssertUpdatesAsync(ReverseProxy existingProxy, WebSiteConfiguration previous, WebSiteConfiguration site, params ReverseProxy[] foreignProxies)
     {
         ReverseProxyUpdateParameters? sent = null;
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [.. foreignProxies, existingProxy] } });
 
         _dsmSession
             .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
@@ -260,6 +271,7 @@ public class ReverseProxyManagerServiceTests
 
         await CreateService().UpdateAsync(previous, site);
 
+        _dsmSession.Verify(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()), Times.Once);
         Assert.NotNull(sent);
         Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
         Assert.Equal(site.HostName, sent.Parameters.Frontend.Fqdn);

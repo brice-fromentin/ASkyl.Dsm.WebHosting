@@ -72,8 +72,9 @@ public partial class ReverseProxyManagerService(
 
         // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
         // answer was lost, or a rule edited in DSM by hand
-        var proxy = await FindByCompositeKeyAsync(previous, cancellationToken)
-            ?? await FindByCompositeKeyAsync(config, cancellationToken)
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        var proxy = FindByCompositeKey(allProxies, previous)
+            ?? FindByCompositeKey(allProxies, config)
             ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
 
         // Update using record 'with' expression — preserves all existing properties
@@ -146,12 +147,15 @@ public partial class ReverseProxyManagerService(
     {
         var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
 
-        return allProxies.FirstOrDefault(p =>
+        return FindByCompositeKey(allProxies, config);
+    }
+
+    private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
+        => proxies.FirstOrDefault(p =>
             p.Backend.Port == config.InternalPort &&
             String.Equals(p.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase) &&
             p.Frontend.Port == config.PublicPort &&
             p.Frontend.Protocol == (int)config.Protocol);
-    }
 
     /// <summary>
     /// Gets all reverse proxies from DSM.

@@ -85,6 +85,13 @@ public class WebSiteHostingService(
             return envVarResult;
         }
 
+        var sharedRuleResult = ValidateRuleNotShared(configuration);
+
+        if (sharedRuleResult is not null)
+        {
+            return sharedRuleResult;
+        }
+
         try
         {
             // STEP 1: Create reverse proxy rule (CRITICAL - must succeed). Validation has already proven the
@@ -149,8 +156,8 @@ public class WebSiteHostingService(
 
         var existingInstance = entry.Instance;
 
-        // Captured before step 4 replaces it on the instance: it is what DSM must be pointed back at
-        // if the new configuration never reaches the disk.
+        // Captured before step 3 replaces it on the instance: it is what DSM's rule is found by, and
+        // must be pointed back at if the new configuration never reaches the disk.
         var previousConfiguration = existingInstance.Configuration;
 
         // Validate the whole configuration before any side effects
@@ -166,6 +173,16 @@ public class WebSiteHostingService(
         if (envVarResult is not null)
         {
             return envVarResult;
+        }
+
+        // Moving a rule another site shares would take it from that site; an edit that leaves the rule in place is safe
+        var sharedRuleResult = HasSameRule(previousConfiguration, configuration)
+            ? null
+            : ValidateRuleNotShared(previousConfiguration) ?? ValidateRuleNotShared(configuration);
+
+        if (sharedRuleResult is not null)
+        {
+            return sharedRuleResult;
         }
 
         try
@@ -639,6 +656,23 @@ public class WebSiteHostingService(
 
         return validation.IsValid ? ValidateApplicationReadable(configuration) : WebSiteInstanceResult.CreateFailure(validation.ToMessage());
     }
+
+    /// <summary>
+    /// Refuses a configuration whose host name, ports and protocol another site already has. DSM's rules are found by
+    /// those four, so the two sites would share one rule.
+    /// </summary>
+    private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration)
+    {
+        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != configuration.Id && HasSameRule(entry.Instance.Configuration, configuration));
+
+        return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
+    }
+
+    private static bool HasSameRule(WebSiteConfiguration first, WebSiteConfiguration second)
+        => first.InternalPort == second.InternalPort
+            && String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
+            && first.PublicPort == second.PublicPort
+            && first.Protocol == second.Protocol;
 
     /// <summary>
     /// Refuses an application this process cannot open: sites run under its account, so they could not either.

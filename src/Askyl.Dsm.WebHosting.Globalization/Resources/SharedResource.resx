@@ -565,6 +565,9 @@
   <data name="Error_FailedToUpdateReverseProxy" xml:space="preserve">
     <value>Failed to update reverse proxy: {0}</value>
   </data>
+  <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
+    <value>Site '{0}' already uses this host name, public port, protocol and internal port: two sites cannot share one reverse proxy rule</value>
+  </data>
 
   <!-- Success -->
   <data name="Success_AuthenticationSuccessful" xml:space="preserve">

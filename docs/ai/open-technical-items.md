@@ -111,6 +111,14 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
+### A cancelled site edit stays in the form
+
+`WebSiteConfigurationDialog.razor` edits the grid's own `WebSiteInstance`, and `Home.razor`
+(`ShowWebSiteConfigurationDialogAsync`) returns on Cancel without reloading. Values typed then abandoned, or refused
+by the server, come back when the same row is edited again and go out with the next save, the host name and ports
+included. Traced in the source, not run. Editing a copy is not enough: `SelectedInstance` is not refreshed when the
+list reloads, so a second edit would then start from the values before the first.
+
 ### A package upgrade deletes the ASP.NET runtimes installed from the application
 
 Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on
