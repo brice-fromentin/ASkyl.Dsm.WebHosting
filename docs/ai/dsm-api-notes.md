@@ -37,6 +37,10 @@ cosmetic: DSM rejects the wrong one. Established by working code, per API below.
 `SYNO.Core.AppPortal.ReverseProxy` mixes both encodings: `list` is Form, the three mutating methods are
 Json. Established by working code against the NAS.
 
+`update` finds the rule by its `UUID`: on the Virtual DSM 7.2.2, on 2026-12-02, changing the host name, either port or
+the protocol kept the same rule, and a host name, port and protocol already held by another rule were refused with
+code `4154`, both rules left as they were.
+
 ## `SYNO.Core.User.get` is administrator-only
 
 Calling it as a non-administrator returns error code `105` (permission denied) rather than a result.
