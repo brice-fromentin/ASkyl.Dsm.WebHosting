@@ -415,6 +415,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var duplicate = CreateRunnableConfiguration();
+        duplicate.InternalPort += 1;
 
         // Act
         var result = await service.AddWebsiteAsync(duplicate);
@@ -449,6 +450,81 @@ public class WebSiteHostingServiceTests : IDisposable
             () => service.AddWebsiteAsync(configuration, cancellation.Token));
 
         _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task AddWebsiteAsync_WhenAnotherSiteHasTheSameRule_IsRefusedBeforeAskingForAccess()
+    {
+        // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it. Refused
+        // first, so the user is not asked to open a folder for a site that is refused anyway
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns("Rule shared");
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+        var closed = Path.Combine(_tempDir, "closed");
+        Directory.CreateDirectory(closed);
+        twin.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
+        File.WriteAllText(twin.ApplicationRealPath, String.Empty);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        _reverseProxyManager.Invocations.Clear();
+
+        try
+        {
+            var result = await service.AddWebsiteAsync(twin);
+
+            Assert.False(result.Success);
+            Assert.Equal("Rule shared", result.Message);
+            _reverseProxyManager.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task UpdateWebsiteAsync_OntoAnotherSitesRule_IsRefusedBeforeAskingForAccess()
+    {
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns("Rule shared");
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.InternalPort += 1;
+
+        var added = await service.AddWebsiteAsync(second);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = second.Name;
+        var closed = Path.Combine(_tempDir, "closed");
+        Directory.CreateDirectory(closed);
+        moved.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
+        File.WriteAllText(moved.ApplicationRealPath, String.Empty);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+
+        try
+        {
+            var result = await service.UpdateWebsiteAsync(moved);
+
+            Assert.False(result.Success);
+            Assert.Equal("Rule shared", result.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     [Theory]
@@ -496,20 +572,24 @@ public class WebSiteHostingServiceTests : IDisposable
     [InlineData(1, false)]
     public async Task UpdateWebsiteAsync_OfASiteSharingARule_OnlyAcceptsAnEditThatKeepsIt(int portOffset, bool accepted)
     {
-        // Adding a site with another's host name, ports and protocol reuses its rule: moving it would take it away
+        // Such a pair could be added before 0.8.3: moving the rule of one would take it from the other
         SetupRunningProcess();
+
+        var first = CreateRunnableConfiguration();
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+        var seed = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
+
+        await seed.AddSiteAsync(first);
+        await seed.AddSiteAsync(twin);
 
         var service = CreateService();
 
-        await AddRunningSiteAsync(service);
-
-        var twin = CreateRunnableConfiguration();
-        twin.Name = "Twin";
-
-        var added = await service.AddWebsiteAsync(twin);
+        await service.AddInstanceAsync(first);
+        await service.AddInstanceAsync(twin);
 
         var edited = CreateRunnableConfiguration();
-        edited.Id = added.Value!.Id;
+        edited.Id = twin.Id;
         edited.Name = twin.Name;
         edited.InternalPort += portOffset;
 

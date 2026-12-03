@@ -70,6 +70,14 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<WebSiteInstanceResult> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
+        // Before the readability check, which can have the user grant folder access to a site refused anyway
+        var sharedRuleResult = ValidateRuleNotShared(configuration);
+
+        if (sharedRuleResult is not null)
+        {
+            return sharedRuleResult;
+        }
+
         // Validate the whole configuration before any side effects
         var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
 
@@ -153,6 +161,18 @@ public class WebSiteHostingService(
         // must be pointed back at if the new configuration never reaches the disk.
         var previousConfiguration = existingInstance.Configuration;
 
+        // Before the readability check, which can have the user grant folder access. Moving a rule another site shares
+        // would take it from that site, and so would moving onto another's; a pair saved before 0.8.3 keeps the edits
+        // that leave its rule in place
+        var sharedRuleResult = HasSameRule(previousConfiguration, configuration)
+            ? null
+            : ValidateRuleNotShared(previousConfiguration) ?? ValidateRuleNotShared(configuration);
+
+        if (sharedRuleResult is not null)
+        {
+            return sharedRuleResult;
+        }
+
         // Validate the whole configuration before any side effects
         var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
 
@@ -166,16 +186,6 @@ public class WebSiteHostingService(
         if (envVarResult is not null)
         {
             return envVarResult;
-        }
-
-        // Moving a rule another site shares would take it from that site, and so would moving onto another's
-        var sharedRuleResult = HasSameRule(previousConfiguration, configuration)
-            ? null
-            : ValidateRuleNotShared(previousConfiguration) ?? ValidateRuleNotShared(configuration);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
         }
 
         try

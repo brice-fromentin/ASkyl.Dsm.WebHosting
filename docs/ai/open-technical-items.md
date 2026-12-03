@@ -111,14 +111,14 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
-### Two sites can share one reverse-proxy rule
+### Sites saved before 0.8.3 can share one reverse-proxy rule
 
-`ReverseProxyManagerService.CreateAsync` reuses a rule with the same host name, ports and protocol, with only a
-Warning in the log (1700002), and `AddWebsiteAsync` accepts a second site with those four. Deleting either site then
-deletes the rule of both (`RemoveInstanceAsync`). An add refused at persistence also deletes a rule it did not create: a duplicate name with
-the same four, or any re-added site while `websites.json` is unreadable. Edits that would move a shared rule are
-refused. Traced in the source, not run. Refusing the second site would take away two sites meant to alternate on one
-address, so that is a choice to make first.
+Until 0.8.3, `ReverseProxyManagerService.CreateAsync` reused a rule with the same host name, ports and protocol, with
+only a Warning in the log (1700002), and `AddWebsiteAsync` accepted a second site with those four. Both are now
+refused, and so is an edit that would move such a rule, but a pair already saved still shares one: deleting either
+site deletes the rule of both (`RemoveInstanceAsync`). The reuse itself remains for a rule no site holds, so an add
+refused at persistence can still delete a rule it did not create: one made by hand with the same four, or any rule
+while `websites.json` is unreadable. Traced in the source, not run.
 
 ### A cancelled site edit stays in the form
 
