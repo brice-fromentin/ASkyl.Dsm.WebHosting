@@ -115,7 +115,7 @@ measured on it on 2026-11-02; this one was not, since no failing command was pro
 
 `ReverseProxyManagerService.CreateAsync` reuses a rule with the same host name, ports and protocol, with only a
 Warning in the log (1700002). Between sites this no longer happens: `WebSiteHostingService` refuses a site, added or
-edited, whose host name, protocol and public port another site has, under a lock held until the site is in the list.
+edited, whose host name, protocol and public port another site has, under a lock that adds, edits and removals share.
 A rule no site holds is still reused, and an add then refused at persistence deletes it: one made by hand with the
 same four, or any site's rule while `websites.json` is unreadable and the list therefore empty. Traced in the source,
 not run.

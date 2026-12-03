@@ -587,6 +587,54 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AddWebsiteAsync_CarryingAnExistingSitesId_IsStillChecked()
+    {
+        // The id of a new site comes from the client and is replaced on saving: it must not exempt anything
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var twin = CreateRunnableConfiguration();
+        twin.Id = id;
+        twin.Name = "Twin";
+        twin.InternalPort += 1;
+
+        var result = await service.AddWebsiteAsync(twin);
+
+        Assert.False(result.Success);
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_DuringAnEditOfItsAddress_LeavesNoRuleBehind()
+    {
+        // The removal deletes the rule of the address the site has when it runs: during an edit, DSM's rule may
+        // already have moved
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        string? ruleHost = CreateRunnableConfiguration().HostName;
+
+        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns<WebSiteConfiguration, WebSiteConfiguration, CancellationToken>(async (previous, next, _) =>
+            {
+                ruleHost = previous.HostName == ruleHost ? next.HostName : ruleHost;
+                await Task.Delay(200);
+            });
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback<WebSiteConfiguration, CancellationToken>((site, _) => ruleHost = site.HostName == ruleHost ? null : ruleHost)
+            .Returns(Task.CompletedTask);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = id;
+        moved.HostName = "moved.local";
+
+        await Task.WhenAll(service.UpdateWebsiteAsync(moved), service.RemoveWebsiteAsync(id));
+
+        Assert.Null(ruleHost);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_OntoTheAddressOfASiteBeingAdded_IsRefused()
     {
         SetupRunningProcess();

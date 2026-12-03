@@ -32,8 +32,8 @@ public class WebSiteHostingService(
     private readonly ConcurrentDictionary<Guid, SiteEntry> _sites = new();
 
     /// <summary>
-    /// Held by an add or an edit from its address check until the site is in the list, or two of them sent at once
-    /// could both claim one address.
+    /// Held by an add, an edit or a removal from start to end: two adds or edits sent at once could otherwise both
+    /// claim one address, and a removal during an edit would delete the rule at the address the edit is leaving.
     /// </summary>
     public SemaphoreSlim Semaphore { get; } = new(1, 1);
 
@@ -80,7 +80,7 @@ public class WebSiteHostingService(
         using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
 
         // Before the readability check, which can have the user grant folder access to a site refused anyway
-        var sharedRuleResult = ValidateRuleNotShared(configuration);
+        var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
 
         if (sharedRuleResult is not null)
         {
@@ -173,7 +173,7 @@ public class WebSiteHostingService(
         var previousConfiguration = existingInstance.Configuration;
 
         // Before the readability check, which can have the user grant folder access to a site refused anyway
-        var sharedRuleResult = ValidateRuleNotShared(configuration);
+        var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
 
         if (sharedRuleResult is not null)
         {
@@ -242,7 +242,11 @@ public class WebSiteHostingService(
     /// Removes a website by ID.
     /// </summary>
     public async Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default)
-        => await RemoveInstanceAsync(id, cancellationToken);
+    {
+        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+
+        return await RemoveInstanceAsync(id, cancellationToken);
+    }
 
     /// <summary>
     /// Starts a website by ID. Synchronous — waits for process to start and update runtime state.
@@ -671,9 +675,12 @@ public class WebSiteHostingService(
     /// Refuses a configuration whose host name, protocol and public port another site has: DSM refuses a second rule
     /// for them (4154), and a site that also has the other's internal port would silently share its rule.
     /// </summary>
-    private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration)
+    /// <param name="configuration">The configuration to check.</param>
+    /// <param name="siteId">The site it belongs to, left out of the comparison; <c>Guid.Empty</c> for a new site, whose id
+    /// comes from the client.</param>
+    private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
     {
-        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != configuration.Id && HasSameAddress(entry.Instance.Configuration, configuration));
+        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
         return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
     }
