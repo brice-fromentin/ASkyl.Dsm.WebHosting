@@ -113,12 +113,16 @@ measured on it on 2026-11-02; this one was not, since no failing command was pro
 
 ### Sites saved before 0.8.3 can share one reverse-proxy rule
 
-Until 0.8.3, `ReverseProxyManagerService.CreateAsync` reused a rule with the same host name, ports and protocol, with
-only a Warning in the log (1700002), and `AddWebsiteAsync` accepted a second site with those four. Both are now
-refused, and so is an edit that would move such a rule, but a pair already saved still shares one: deleting either
-site deletes the rule of both (`RemoveInstanceAsync`). The reuse itself remains for a rule no site holds, so an add
-refused at persistence can still delete a rule it did not create: one made by hand with the same four, or any rule
-while `websites.json` is unreadable. Traced in the source, not run.
+`ReverseProxyManagerService.CreateAsync` reuses a rule with the same host name, ports and protocol, with only a
+Warning in the log (1700002). Until 0.8.3, `AddWebsiteAsync` accepted a second site with the same four, so two sites
+saved then can share one rule. `WebSiteHostingService` now refuses a site, added or edited, whose host name, protocol
+and public port another site has, and any edit that would move a shared rule. A pair already saved is left with one
+way out: deleting either site deletes the rule of both (`RemoveInstanceAsync`), and the other is then deleted and
+added again, since its rule cannot be found.
+
+The check reads the sites in memory and takes no lock, so two adds sent together, from two tabs, both pass it. The
+reuse also remains for a rule no site holds, so an add refused at persistence can delete a rule it did not create:
+one made by hand with the same four, or any rule while `websites.json` is unreadable. Traced in the source, not run.
 
 ### A cancelled site edit stays in the form
 

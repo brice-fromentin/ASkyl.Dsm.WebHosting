@@ -566,7 +566,7 @@
     <value>Échec de la mise à jour du proxy inverse : {0}</value>
   </data>
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
-    <value>Le site '{0}' a les mêmes nom d'hôte, port public, protocole et port interne, donc la même règle de proxy inverse : deux sites ne peuvent pas la partager</value>
+    <value>Le site '{0}' a les mêmes nom d'hôte, protocole et port public : chaque site a besoin des siens, pour sa propre règle de proxy inverse</value>
   </data>
 
   <!-- Success -->

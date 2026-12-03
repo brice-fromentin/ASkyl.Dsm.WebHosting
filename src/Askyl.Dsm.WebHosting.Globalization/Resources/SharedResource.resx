@@ -566,7 +566,7 @@
     <value>Failed to update reverse proxy: {0}</value>
   </data>
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
-    <value>Site '{0}' has the same host name, public port, protocol and internal port, so the same reverse proxy rule: two sites cannot share one</value>
+    <value>Site '{0}' has the same host name, protocol and public port: each site needs its own, for its own reverse proxy rule</value>
   </data>
 
   <!-- Success -->

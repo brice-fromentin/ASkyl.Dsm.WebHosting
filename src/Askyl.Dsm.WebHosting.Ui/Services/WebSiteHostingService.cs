@@ -661,21 +661,26 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Refuses a configuration whose host name, ports and protocol another site has: DSM's rules are found by those
-    /// four, so the two share one rule.
+    /// Refuses a configuration whose host name, protocol and public port another site has: DSM refuses a second rule
+    /// for them (4154), and a site that also has the other's internal port would silently share its rule.
     /// </summary>
     private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration)
     {
-        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != configuration.Id && HasSameRule(entry.Instance.Configuration, configuration));
+        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != configuration.Id && HasSameAddress(entry.Instance.Configuration, configuration));
 
         return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
     }
 
-    private static bool HasSameRule(WebSiteConfiguration first, WebSiteConfiguration second)
-        => first.InternalPort == second.InternalPort
-            && String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
+    private static bool HasSameAddress(WebSiteConfiguration first, WebSiteConfiguration second)
+        => String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
             && first.PublicPort == second.PublicPort
             && first.Protocol == second.Protocol;
+
+    /// <summary>
+    /// The four values a site's DSM rule is found by.
+    /// </summary>
+    private static bool HasSameRule(WebSiteConfiguration first, WebSiteConfiguration second)
+        => first.InternalPort == second.InternalPort && HasSameAddress(first, second);
 
     /// <summary>
     /// Refuses an application this process cannot open: sites run under its account, so they could not either.

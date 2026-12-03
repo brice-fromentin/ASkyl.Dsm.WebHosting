@@ -415,7 +415,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var duplicate = CreateRunnableConfiguration();
-        duplicate.InternalPort += 1;
+        duplicate.HostName = "other.local";
 
         // Act
         var result = await service.AddWebsiteAsync(duplicate);
@@ -459,7 +459,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it. Refused
         // first, so the user is not asked to open a folder for a site that is refused anyway
         SetupRunningProcess();
-        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns("Rule shared");
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
 
         var service = CreateService();
 
@@ -479,7 +479,7 @@ public class WebSiteHostingServiceTests : IDisposable
             var result = await service.AddWebsiteAsync(twin);
 
             Assert.False(result.Success);
-            Assert.Equal("Rule shared", result.Message);
+            Assert.Equal("Rule shared with TestSite", result.Message);
             _reverseProxyManager.VerifyNoOtherCalls();
         }
         finally
@@ -493,7 +493,7 @@ public class WebSiteHostingServiceTests : IDisposable
     public async Task UpdateWebsiteAsync_OntoAnotherSitesRule_IsRefusedBeforeAskingForAccess()
     {
         SetupRunningProcess();
-        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns("Rule shared");
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
 
         var service = CreateService();
 
@@ -501,7 +501,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
-        second.InternalPort += 1;
+        second.HostName = "second.local";
 
         var added = await service.AddWebsiteAsync(second);
 
@@ -519,7 +519,7 @@ public class WebSiteHostingServiceTests : IDisposable
             var result = await service.UpdateWebsiteAsync(moved);
 
             Assert.False(result.Success);
-            Assert.Equal("Rule shared", result.Message);
+            Assert.Equal("Rule shared with TestSite", result.Message);
         }
         finally
         {
@@ -530,11 +530,12 @@ public class WebSiteHostingServiceTests : IDisposable
     [Theory]
     [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
     [InlineData(5001, WebSiteConstants.DefaultPublicPort, "TEST.local", ProtocolType.HTTPS, false)]
-    [InlineData(5002, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, true)]
+    [InlineData(5002, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
     [InlineData(5001, 8443, "test.local", ProtocolType.HTTPS, true)]
     [InlineData(5001, WebSiteConstants.DefaultPublicPort, "other.local", ProtocolType.HTTPS, true)]
     [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTP, true)]
-    public async Task UpdateWebsiteAsync_RefusesOnlyTheWholeRuleOfAnotherSite(int internalPort, int publicPort, string hostName, ProtocolType protocol, bool accepted)
+    public async Task UpdateWebsiteAsync_RefusesOnlyTheAddressOfAnotherSite(
+        int internalPort, int publicPort, string hostName, ProtocolType protocol, bool accepted)
     {
         SetupRunningProcess();
 
@@ -615,6 +616,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
         second.InternalPort = 5002;
+        second.HostName = "second.local";
 
         var added = await service.AddWebsiteAsync(second);
 
@@ -623,6 +625,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var renamed = CreateRunnableConfiguration();
         renamed.Id = added.Value!.Id;
         renamed.InternalPort = 5002;
+        renamed.HostName = "second.local";
 
         _reverseProxyManager.Invocations.Clear();
 
