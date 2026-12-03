@@ -7,6 +7,7 @@ using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Threading;
 using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -24,11 +25,17 @@ public class WebSiteHostingService(
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     IVersionsDetectorService versionsDetector,
     IValidator<WebSiteConfiguration> configurationValidator,
-    ILocalizer localizer) : BackgroundService, IWebSiteHostingService
+    ILocalizer localizer) : BackgroundService, IWebSiteHostingService, ISemaphoreOwner
 {
     #region Fields
 
     private readonly ConcurrentDictionary<Guid, SiteEntry> _sites = new();
+
+    /// <summary>
+    /// Held by an add or an edit from its address check until the site is in the list, or two of them sent at once
+    /// could both claim one address.
+    /// </summary>
+    public SemaphoreSlim Semaphore { get; } = new(1, 1);
 
     #endregion
 
@@ -70,6 +77,8 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<WebSiteInstanceResult> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
+        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+
         // Before the readability check, which can have the user grant folder access to a site refused anyway
         var sharedRuleResult = ValidateRuleNotShared(configuration);
 
@@ -149,6 +158,8 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<WebSiteInstanceResult> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
+        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+
         if (!_sites.TryGetValue(configuration.Id, out var entry))
         {
             logger.InstanceNotFoundUpdate(configuration.Name);
@@ -161,12 +172,8 @@ public class WebSiteHostingService(
         // must be pointed back at if the new configuration never reaches the disk.
         var previousConfiguration = existingInstance.Configuration;
 
-        // Before the readability check, which can have the user grant folder access. Moving a rule another site shares
-        // would take it from that site, and so would moving onto another's; a pair saved before 0.8.3 keeps the edits
-        // that leave its rule in place
-        var sharedRuleResult = HasSameRule(previousConfiguration, configuration)
-            ? null
-            : ValidateRuleNotShared(previousConfiguration) ?? ValidateRuleNotShared(configuration);
+        // Before the readability check, which can have the user grant folder access to a site refused anyway
+        var sharedRuleResult = ValidateRuleNotShared(configuration);
 
         if (sharedRuleResult is not null)
         {
@@ -675,12 +682,6 @@ public class WebSiteHostingService(
         => String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
             && first.PublicPort == second.PublicPort
             && first.Protocol == second.Protocol;
-
-    /// <summary>
-    /// The four values a site's DSM rule is found by.
-    /// </summary>
-    private static bool HasSameRule(WebSiteConfiguration first, WebSiteConfiguration second)
-        => first.InternalPort == second.InternalPort && HasSameAddress(first, second);
 
     /// <summary>
     /// Refuses an application this process cannot open: sites run under its account, so they could not either.

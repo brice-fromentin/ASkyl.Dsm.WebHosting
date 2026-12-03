@@ -568,38 +568,47 @@ public class WebSiteHostingServiceTests : IDisposable
             accepted ? Times.Once : Times.Never);
     }
 
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(1, false)]
-    public async Task UpdateWebsiteAsync_OfASiteSharingARule_OnlyAcceptsAnEditThatKeepsIt(int portOffset, bool accepted)
+    [Fact]
+    public async Task AddWebsiteAsync_TwoAtOnceWithTheSameAddress_AddsOnlyOne()
     {
-        // Such a pair could be added before 0.8.3: moving the rule of one would take it from the other
+        // Two tabs: DSM calls and persistence lie between the check and the site's arrival in the list
         SetupRunningProcess();
-
-        var first = CreateRunnableConfiguration();
-        var twin = CreateRunnableConfiguration();
-        twin.Name = "Twin";
-        var seed = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
-
-        await seed.AddSiteAsync(first);
-        await seed.AddSiteAsync(twin);
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(() => Task.Delay(200));
 
         var service = CreateService();
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+        twin.InternalPort += 1;
 
-        await service.AddInstanceAsync(first);
-        await service.AddInstanceAsync(twin);
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.AddWebsiteAsync(twin));
 
-        var edited = CreateRunnableConfiguration();
-        edited.Id = twin.Id;
-        edited.Name = twin.Name;
-        edited.InternalPort += portOffset;
+        Assert.Single(results, result => result.Success);
+    }
 
-        var result = await service.UpdateWebsiteAsync(edited);
+    [Fact]
+    public async Task UpdateWebsiteAsync_OntoTheAddressOfASiteBeingAdded_IsRefused()
+    {
+        SetupRunningProcess();
 
-        Assert.Equal(accepted, result.Success);
-        _reverseProxyManager.Verify(
-            r => r.UpdateAsync(twin, edited, It.IsAny<CancellationToken>()),
-            accepted ? Times.Once : Times.Never);
+        var service = CreateService();
+        var other = CreateRunnableConfiguration();
+        other.Name = "Other";
+        other.InternalPort += 1;
+        other.HostName = "other.local";
+        var added = await service.AddWebsiteAsync(other);
+
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(() => Task.Delay(200));
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = other.Name;
+        moved.InternalPort = other.InternalPort;
+
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.UpdateWebsiteAsync(moved));
+
+        Assert.Single(results, result => result.Success);
     }
 
     [Fact]
