@@ -804,6 +804,23 @@ public class ComponentRenderingTests : IAsyncLifetime
         provider.WaitForAssertion(() => Assert.Contains("after.example", provider.Markup, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Home_AfterAFailedReload_HasNothingToEdit()
+    {
+        // The failed reload returned before the selection was updated: Edit stayed on the site as it was before
+        _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([new(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName })]))
+            .ReturnsAsync(WebSiteInstancesResult.CreateFailure(SiteName));
+        CaptureToasts();
+        var home = _ctx.Render<Home>();
+
+        home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
+        await home.InvokeAsync(() => home.FindAll("tr").Single(row => row.TextContent.Contains(SiteName, StringComparison.Ordinal)).Click());
+        home.Find($"fluent-button[aria-label='{_localizer[LK.Common.Refresh]}']").Click();
+
+        home.WaitForAssertion(() => Assert.True(home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).HasAttribute("disabled")));
+    }
+
     const string MissingChannel = "9.0";
 
     static WebSiteInstance UnreadableSite() => new(new WebSiteConfiguration

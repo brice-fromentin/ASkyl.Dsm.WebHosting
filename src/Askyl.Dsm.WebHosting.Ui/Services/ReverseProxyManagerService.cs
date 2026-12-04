@@ -90,7 +90,7 @@ public partial class ReverseProxyManagerService(
                 Fqdn = config.HostName,
                 Port = config.PublicPort,
                 Protocol = (int)config.Protocol,
-                Https = proxy.Frontend.Https with { Hsts = config.EnableHSTS }
+                Https = (proxy.Frontend.Https ?? new()) with { Hsts = config.EnableHSTS }
             },
             Backend = new(NetworkConstants.Localhost, config.InternalPort, (int)ProtocolType.HTTP)
         };
