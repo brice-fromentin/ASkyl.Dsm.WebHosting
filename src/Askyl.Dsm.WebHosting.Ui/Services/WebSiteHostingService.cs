@@ -397,7 +397,7 @@ public class WebSiteHostingService(
 
         existingInstance.Configuration = newConfiguration;
 
-        // Disposing the manager kills its process: recreate it only for a change it depends on
+        // Disposing the manager kills its process: recreate it only for a change its process depends on
         if (requiresRestart)
         {
             entry.LifecycleManager.Dispose();
@@ -466,7 +466,7 @@ public class WebSiteHostingService(
             }
             catch
             {
-                // The site stays and keeps running: give it its rule back, unless the deletion failed and it still has it.
+                // The site stays: give it its rule back, unless the deletion failed and it still has it.
                 // Token None: the restore must run even when the caller cancelled.
                 if (proxyDeleteResult.Success)
                 {
@@ -639,7 +639,8 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Refuses another site's host name, protocol and public port: DSM allows one rule for them (4154).
+    /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), or with the internal port
+    /// too, the two sites would silently share one.
     /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
     private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
