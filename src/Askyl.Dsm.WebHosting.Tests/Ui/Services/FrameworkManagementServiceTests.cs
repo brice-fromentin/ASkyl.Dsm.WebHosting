@@ -105,8 +105,7 @@ public class FrameworkManagementServiceTests : IDisposable
     [Fact]
     public async Task InstallFrameworkAsync_ReturnsFailure_WhenInvalidVersionFormat()
     {
-        // Uninstall checked the format and install did not, so a malformed version travelled as far as the
-        // release lookup, matched nothing, threw, and came back as a generic "operation failed".
+        // Install must check the version format as uninstall does, not fail later with a generic "operation failed".
         _dotnetVersionService.Setup(d => d.IsValidVersionFormat("invalid")).Returns(false);
 
         var service = CreateService();

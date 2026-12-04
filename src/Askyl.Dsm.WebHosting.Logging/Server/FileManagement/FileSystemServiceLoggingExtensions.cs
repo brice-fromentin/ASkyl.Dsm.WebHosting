@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogFileSystemService { }
 
-/// <summary>
-/// Structured logging extension methods for FileStation system operations.
-/// </summary>
 public static partial class FileSystemServiceLoggingExtensions
 {
     /// <summary>

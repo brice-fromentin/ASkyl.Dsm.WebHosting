@@ -8,20 +8,15 @@ using Microsoft.Extensions.Configuration;
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
 /// <summary>
-/// The one certificate policy for reaching DSM. Default validation applies everywhere except a loopback
-/// IP literal whose port is held by a root-owned listener: traffic to 127.0.0.1 never leaves the machine
-/// (the DSM client uses no proxy), an IP literal cannot be redirected by name resolution, and an
-/// unprivileged process cannot impersonate DSM's root-owned listener. A name, even <c>localhost</c>, is
-/// never relaxed. The trust assumption: DSM is whoever root-owns the loopback listener on DSM's port. A stale
-/// port fails closed unless another root-owned listener (say a reverse-proxy rule an administrator created)
-/// now holds it; a login then confirms DSM with SYNO.API.Info before sending the password, so a listener that
-/// does not answer as DSM never receives it, and one that imitates DSM would. The probe runs in the
-/// certificate callback, after the TCP connect, so a small time-of-check window remains;
-/// <c>SocketsHttpHandler.ConnectCallback</c> could close it.
-/// For local debugging, ADWH_DSM_CERT_SHA256 also trusts the one certificate whose fingerprint it names.
+/// The one certificate policy for reaching DSM: default validation, plus a loopback IP literal whose port a root-owned
+/// listener holds and, for local debugging, the certificate pinned by ADWH_DSM_CERT_SHA256.
 /// </summary>
-/// <param name="probe">Tells whether a root-owned socket listens on a loopback address and port.</param>
-/// <param name="configuration">Application configuration, which holds ADWH_DSM_CERT_SHA256.</param>
+/// <remarks>
+/// Loopback never leaves the machine (no proxy), an IP literal escapes name resolution, and an unprivileged process cannot
+/// pass for a root-owned listener; a name, even <c>localhost</c>, is never relaxed. Another root-owned listener on a stale
+/// port passes, but gets a password only if it answers SYNO.API.Info as DSM. The probe runs after the TCP connect: a small
+/// time-of-check window remains, which <c>SocketsHttpHandler.ConnectCallback</c> could close.
+/// </remarks>
 public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguration configuration)
 {
     readonly string? _pinnedSha256 = configuration[ApplicationConstants.DsmCertificateSha256EnvironmentVariable];
@@ -32,8 +27,7 @@ public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguratio
         => errors == SslPolicyErrors.None || IsPinned(certificate) || (IPAddress.TryParse(host?.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address) && probe.IsRootListening(address, port));
 
     /// <summary>
-    /// The handler of the DSM HTTP client. DSM is this machine, so it never goes through a proxy (which
-    /// would read the login body) and never follows a redirect (which would send that body elsewhere).
+    /// DSM's HTTP handler: no proxy, which would read the login body, and no redirect, which would send it elsewhere.
     /// </summary>
     public HttpClientHandler CreateHandler() => new()
     {

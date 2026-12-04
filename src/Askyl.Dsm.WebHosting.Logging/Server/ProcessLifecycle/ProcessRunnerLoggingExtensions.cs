@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogSystemProcessRunner { }
 
-/// <summary>
-/// Structured logging extension methods for process spawning operations.
-/// </summary>
 public static partial class ProcessRunnerLoggingExtensions
 {
     /// <summary>

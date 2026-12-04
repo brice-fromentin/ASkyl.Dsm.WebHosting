@@ -8,8 +8,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 /// <summary>
 /// Implementation of ITreeContentService that loads directory content from the server.
 /// </summary>
-/// <param name="fileSystemService">The file system service to fetch directory contents.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public class TreeContentService(IFileSystemService fileSystemService, ILocalizer localizer) : ITreeContentService
 {
     /// <inheritdoc/>
@@ -17,7 +15,7 @@ public class TreeContentService(IFileSystemService fileSystemService, ILocalizer
     {
         try
         {
-            // Use directoryOnly=true to get only directories - no client-side filtering needed!
+            // Directories only: the server filters
             var contentsResult = await fileSystemService.GetDirectoryContentsAsync(path, true);
 
             if (!contentsResult.Success)
@@ -33,7 +31,6 @@ public class TreeContentService(IFileSystemService fileSystemService, ILocalizer
                 return [];
             }
 
-            // All items are already directories - no filtering needed!
             var loadingMessage = localizer[LK.Loading.DirectoryContents];
 
             return [.. contents.Select(f => CreateTreeViewItemWithLazyLoading(f.Path, f.Name, loadChildrenAsync, loadingMessage))];

@@ -5,9 +5,8 @@ using Askyl.Dsm.WebHosting.Tools.Threading;
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Diagnostics;
 
 /// <remarks>
-/// Durations are bounded by a reference stopwatch started just before the timer, never by a fixed figure: the timer
-/// cannot measure more than the reference, however loaded the machine, while a wrong unit (microseconds read as
-/// milliseconds) would. Fixed upper bounds of 5 and 100 ms failed under load.
+/// Durations are bounded by a reference stopwatch started just before the timer, not a fixed figure, which fails under
+/// load: the timer cannot exceed the reference, while a wrong unit (microseconds read as milliseconds) would.
 /// </remarks>
 public class OperationTimerTests
 {
@@ -21,8 +20,7 @@ public class OperationTimerTests
         var timer = new OperationTimer(_ => { });
         Thread.Sleep(5);
 
-        // Assert — started by the constructor: no later, or it would read less than the sleep; no earlier than the
-        // reference
+        // Assert — started by the constructor: at least the sleep, at most the reference
         Assert.InRange(timer.ElapsedMilliseconds, 5L, reference.ElapsedMilliseconds);
         timer.Dispose();
     }
@@ -63,7 +61,6 @@ public class OperationTimerTests
 
         using (new OperationTimer(elapsed => capturedDuration = elapsed))
         {
-            // Simulate some work
             Thread.Sleep(10);
         }
 

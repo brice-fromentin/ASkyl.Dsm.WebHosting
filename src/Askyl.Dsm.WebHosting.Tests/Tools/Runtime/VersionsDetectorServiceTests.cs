@@ -19,8 +19,7 @@ public class VersionsDetectorServiceTests
     [Fact]
     public async Task RefreshCache_LooksForDotnetBesideTheApplication()
     {
-        // Installs land in AppContext.BaseDirectory/../runtimes. Detection resolved the same relative path against
-        // the working directory, which only matched on the NAS, where the start script changes into admin-ui.
+        // Installs land in AppContext.BaseDirectory/../runtimes: detection must resolve it there, not from the working directory
         var logger = new CapturingLogger<ILogVersionsDetectorService>();
         var expected = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ApplicationConstants.RuntimesRootPath, WebSiteConstants.DotnetExecutable));
 

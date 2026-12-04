@@ -36,7 +36,7 @@ public class DsmSettingsServiceTests
     [Fact]
     public void Constructor_MissingSynoInfo_UsesTheDefaultLanguage()
     {
-        // A developer machine has no synoinfo.conf; the host used to refuse to start without one
+        // A developer machine has no synoinfo.conf: the host must start without one
         var service = Create();
 
         Assert.Equal(SystemDefaults.DefaultLanguage, service.Language);
@@ -132,7 +132,7 @@ public class DsmSettingsServiceTests
     [Fact]
     public void Reload_LeavesTheLanguageReadAtStartup()
     {
-        // The culture it sets is applied once, at startup: reading synoinfo.conf on every reload changed nothing
+        // The culture it sets is applied once, at startup, so a reload has no reason to reread synoinfo.conf
         _fileReader.Setup(f => f.FileExists(SystemDefaults.SynoInfoConfPath)).Returns(true);
         _fileReader.SetupSequence(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath))
                    .Returns(["language=\"fre\""])

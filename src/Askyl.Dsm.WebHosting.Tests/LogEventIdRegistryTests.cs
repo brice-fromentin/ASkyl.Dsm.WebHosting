@@ -8,11 +8,6 @@ namespace Askyl.Dsm.WebHosting.Tests;
 /// <summary>
 /// Holds the assembly to what <see cref="LogEventIds"/> claims about it.
 /// </summary>
-/// <remarks>
-/// The ranges used to be prose in a doc comment, kept in step by hand as §6.6 asks. That instruction failed
-/// twice — once by declaring two ids deleted in PR #59, once by declaring one fewer than DsmSettingsService
-/// had used for weeks — and neither format, build nor test could see it.
-/// </remarks>
 public class LogEventIdRegistryTests
 {
     /// <summary>
@@ -53,10 +48,7 @@ public class LogEventIdRegistryTests
     [Fact]
     public void TheRegistryAndTheAssembly_AreBothNonEmpty()
     {
-        // The guard that keeps the rest of this class honest. Every assertion below discovers its own
-        // inputs, so an implementation that silently found nothing would pass all of them. This is the
-        // reason the first sketch of this test — parsing ranges out of doc comments — was thrown away:
-        // one hyphen typed for an en dash and it would have verified nothing, in green.
+        // Every assertion below discovers its own inputs: finding nothing would pass them all
         Assert.NotEmpty(DeclaredRanges());
         Assert.NotEmpty(DeclaredEventIds());
     }
@@ -64,8 +56,7 @@ public class LogEventIdRegistryTests
     [Fact]
     public void NoTwoLogMethods_ShareAnEventId()
     {
-        // compare-logs.sh groups a deployment log by owning service through these ids. Two services under
-        // one id makes that grouping silently wrong.
+        // compare-logs.sh groups log lines by owning service through these ids: a shared id misgroups them
         var duplicates = DeclaredEventIds()
             .GroupBy(entry => entry.EventId)
             .Where(group => group.Count() > 1)
@@ -85,8 +76,7 @@ public class LogEventIdRegistryTests
             .Select(entry => $"{entry.EventId} ({entry.Method})")
             .ToList();
 
-        // An id above its range's Last lands here — which is the shape of "a log method was added and the
-        // range was not extended", the drift that went unnoticed in the 2800000 block.
+        // An id above its range's Last lands here: a log method added without raising Last
         Assert.Empty(orphans);
     }
 
@@ -108,9 +98,7 @@ public class LogEventIdRegistryTests
     [Fact]
     public void EveryRange_StaysInsideTheBlockItsBaseNames()
     {
-        // Added after the four assertions above let a lowered Base pass unnoticed: nothing lived in the
-        // territory it wrongly claimed, so no id was orphaned and no neighbour was overlapped. The
-        // registry's premise is one thousand-wide block per service, and only this says so.
+        // One thousand-wide block per service: a lowered Base passes every other check here
         var wrong = DeclaredRanges()
             .Where(range => range.Base % BlockSize != 0 || range.Last <= range.Base || range.Last - range.Base >= BlockSize)
             .Select(range => $"{range.Owner}: {range.Base}..{range.Last}")
@@ -134,8 +122,7 @@ public class LogEventIdRegistryTests
                 : $"{range.Owner}: declared through {range.Last}, highest used is {range.Used.Max()}")
             .ToList();
 
-        // The half that catches a deleted log method. Removing one leaves the range claiming ids that no
-        // longer exist, which is exactly how PR #59 left the 1900000 block.
+        // Catches a deleted log method, whose range would still claim ids that no longer exist
         Assert.Empty(wrong);
     }
 }

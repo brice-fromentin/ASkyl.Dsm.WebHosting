@@ -5,18 +5,12 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Handle to a running process, abstracting <see cref="Process"/> for testability.
+/// A running process, behind an interface so tests need no real one.
 /// </summary>
 public interface IProcessHandle : IDisposable
 {
-    /// <summary>
-    /// Gets the operating system process identifier.
-    /// </summary>
     int Id { get; }
 
-    /// <summary>
-    /// Gets whether the process has terminated.
-    /// </summary>
     bool HasExited { get; }
 
     /// <summary>
@@ -24,23 +18,14 @@ public interface IProcessHandle : IDisposable
     /// </summary>
     void SendGracefulShutdownSignal();
 
-    /// <summary>
-    /// Waits asynchronously for the process to exit.
-    /// </summary>
     Task WaitForExitAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Forcefully terminates the process.
-    /// </summary>
     void Kill();
 }
 
 /// <summary>
-/// Wraps <see cref="Process"/> to implement <see cref="IProcessHandle"/>.
-/// Delegates graceful shutdown to <see cref="ProcessTerminator"/>.
+/// <see cref="IProcessHandle"/> over a real <see cref="Process"/>.
 /// </summary>
-/// <param name="logger">Logger instance.</param>
-/// <param name="process">The underlying process.</param>
 internal sealed class SystemProcessHandle(ILogger<ILogSystemProcessHandle> logger, Process process) : IProcessHandle
 {
     private bool _isDisposed;

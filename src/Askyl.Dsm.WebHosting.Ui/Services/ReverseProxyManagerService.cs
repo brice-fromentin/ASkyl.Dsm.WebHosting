@@ -25,7 +25,6 @@ public partial class ReverseProxyManagerService(
     {
         logger.CreatingReverseProxy(site.Name);
 
-        // Idempotency check: See if proxy already exists using composite key
         var existingProxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (existingProxy is not null)
@@ -52,7 +51,7 @@ public partial class ReverseProxyManagerService(
             throw new InvalidOperationException($"Failed to create reverse proxy for site '{site.Name}'");
         }
 
-        // Verify creation by searching using composite key (more reliable than relying on response UUID)
+        // Read back rather than trusting the response's UUID
         var createdProxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (createdProxy is null)
@@ -80,7 +79,6 @@ public partial class ReverseProxyManagerService(
             ?? FindByCompositeKey(allProxies, config)
             ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
 
-        // Update using record 'with' expression — preserves all existing properties
         var updatedProxy = proxy with
         {
             Description = GetDescription(config.Name),
@@ -116,13 +114,12 @@ public partial class ReverseProxyManagerService(
     {
         ArgumentNullException.ThrowIfNull(site);
 
-        // Find the proxy using composite key
         var proxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (proxy?.UUID is not { } uuid)
         {
             logger.NoReverseProxyToDelete(site.Name);
-            return; // Graceful no-op
+            return;
         }
 
         logger.DeletingReverseProxy(uuid, site.Name);
@@ -147,8 +144,7 @@ public partial class ReverseProxyManagerService(
     #region Helper Methods
 
     /// <summary>
-    /// Finds a reverse proxy using composite key (backend port + frontend configuration).
-    /// This is the primary identification method (no UUID storage).
+    /// Finds the site's rule by backend port and frontend: no UUID is stored.
     /// </summary>
     private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
     {

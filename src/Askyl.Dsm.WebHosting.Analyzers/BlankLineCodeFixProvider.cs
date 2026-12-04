@@ -159,10 +159,7 @@ public class BlankLineCodeFixProvider : CodeFixProvider
             return document;
         }
 
-        // The blank line between } and else/catch/finally is typically represented as:
-        // - }'s trailing trivia: EndOfLine (newline after })
-        // - keyword's leading trivia: EndOfLine (blank line) + Whitespace (indentation)
-        // To remove the blank line, strip leading EndOfLines from the keyword.
+        // The blank line is usually the keyword's leading EndOfLine; the newline after } is the brace's trailing trivia
         var newKeyword = RemoveLeadingBlankLinesToken(keyword);
 
         if (newKeyword != keyword)
@@ -171,7 +168,7 @@ public class BlankLineCodeFixProvider : CodeFixProvider
             return document.WithSyntaxRoot(newRoot);
         }
 
-        // Fallback: try removing extra EndOfLines from closing brace's trailing trivia
+        // Otherwise the brace's trailing trivia holds it
         var newClosingBrace = RemoveExtraTrailingEndOfLinesToken(closingBrace);
 
         if (newClosingBrace != closingBrace)
@@ -185,8 +182,6 @@ public class BlankLineCodeFixProvider : CodeFixProvider
 
     static SyntaxToken RemoveLeadingBlankLinesToken(SyntaxToken token)
     {
-        // Remove leading EndOfLine(s) from the token's leading trivia
-        // These represent the blank line(s) before the keyword
         var leading = token.LeadingTrivia;
 
         if (leading.Count == 0)
@@ -194,10 +189,9 @@ public class BlankLineCodeFixProvider : CodeFixProvider
             return token;
         }
 
-        // Check if first trivia is EndOfLine (blank line)
         if (leading[0].IsKind(SyntaxKind.EndOfLineTrivia))
         {
-            // Keep only non-EndOfLine trivia (preserve indentation whitespace)
+            // Whitespace stays: it is the indentation
             var newLeading = SyntaxFactory.TriviaList(leading.Where(t => !t.IsKind(SyntaxKind.EndOfLineTrivia)));
 
             if (newLeading != leading)
@@ -224,7 +218,6 @@ public class BlankLineCodeFixProvider : CodeFixProvider
 
     static SyntaxTriviaList RemoveOneEndOfLine(SyntaxTriviaList trivia)
     {
-        // Count total EndOfLines
         var eolCount = 0;
 
         for (var i = 0; i < trivia.Count; i++)
@@ -235,7 +228,6 @@ public class BlankLineCodeFixProvider : CodeFixProvider
             }
         }
 
-        // If more than one EndOfLine, remove the first one
         if (eolCount > 1)
         {
             var result = new List<SyntaxTrivia>();

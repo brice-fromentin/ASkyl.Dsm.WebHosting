@@ -12,11 +12,8 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Manages the complete lifecycle of a single website instance.
-/// Uses a channel-based command queue to serialize all operations — no semaphore needed.
-/// Disposal is fire-and-forget: it queues a dispose command and returns, and the loop drains the
-/// remaining commands in the background. Callers needing the process actually stopped must await
-/// StopAsync first, as WebSiteHostingService.StopAllSitesAsync does.
+/// Runs one site's process, serializing every operation through a command channel. Disposal is fire-and-forget:
+/// await StopAsync first when the process must actually be gone.
 /// </summary>
 public sealed class SiteLifecycleManager(
     ILogger<ILogSiteLifecycleManager> logger,
@@ -37,14 +34,12 @@ public sealed class SiteLifecycleManager(
     private volatile bool _isDisposing;
 
     /// <summary>
-    /// The site's current configuration. An edit that keeps this manager replaces it here, so the name and the shutdown
-    /// timeout it reads stay current.
+    /// The site's configuration, replaced here by an edit that keeps this manager.
     /// </summary>
     public WebSiteConfiguration Configuration { get; set; } = configuration;
 
     /// <summary>
-    /// Starts the website process with configured environment variables.
-    /// Returns failure if already running, executable not found, or manager is disposing.
+    /// Starts the site's process.
     /// </summary>
     public async Task<ApiResult> StartAsync()
     {
@@ -66,8 +61,7 @@ public sealed class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Stops the website process with graceful shutdown and force kill fallback.
-    /// Idempotent — returns success if already stopped.
+    /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped.
     /// </summary>
     public async Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
     {
@@ -110,9 +104,7 @@ public sealed class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Disposes managed resources. Fires dispose command and completes the channel.
-    /// The command loop drains pending commands and cleans up in the background.
-    /// Commands queued after this call are rejected by the _isDisposing check.
+    /// Queues disposal and returns; the loop drains pending commands, then kills the process in the background.
     /// </summary>
     public void Dispose()
     {
@@ -123,7 +115,7 @@ public sealed class SiteLifecycleManager(
 
         _isDisposing = true;
 
-        // Queue dispose command — executes after all previously queued commands
+        // Runs after every command already queued
         _ = _channel.Writer.TryWrite(new DisposeCommand());
         _channel.Writer.Complete();
     }
@@ -131,8 +123,7 @@ public sealed class SiteLifecycleManager(
     #region Command Loop
 
     /// <summary>
-    /// Starts the single consumer loop on first use. Double-checked locking preserves the
-    /// channel's SingleReader contract when concurrent callers reach this at the same time.
+    /// Starts the consumer loop once: the lock keeps the channel's SingleReader contract under concurrent callers.
     /// </summary>
     private void EnsureLoopStarted()
     {
@@ -148,10 +139,7 @@ public sealed class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Single consumer loop — all state mutation happens here.
-    /// Commands execute sequentially, eliminating TOCTOU races.
-    /// Uses ConfigureAwait(false) to avoid capturing synchronization context
-    /// (this runs on background thread pool, no UI/context dependencies).
+    /// Single consumer: commands run one at a time, so state changes cannot race.
     /// </summary>
     private async Task ProcessSiteCommandsAsync()
     {
@@ -168,9 +156,8 @@ public sealed class SiteLifecycleManager(
                 }
                 catch (Exception ex)
                 {
-                    // A handler fault must never escape: it would kill this loop and leave every
-                    // pending caller awaiting a TaskCompletionSource nobody will ever complete.
-                    // Release the caller before logging so a failing logger cannot strand it.
+                    // An escaping fault would kill the loop and strand every pending caller.
+                    // Released before logging, so a failing logger cannot strand this one.
                     command.Fail(localizer[LK.Error.OperationFailed]);
                     logger.LifecycleCommandFailed(ex, command.GetType().Name, Configuration.Name);
                 }
@@ -179,8 +166,7 @@ public sealed class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Executes a single command and completes its caller.
-    /// Returns true when the loop must terminate (disposal).
+    /// Runs one command and completes its caller; true when the loop must end (disposal).
     /// </summary>
     private async Task<bool> ExecuteCommandAsync(LifecycleCommand command)
     {
@@ -217,11 +203,9 @@ public sealed class SiteLifecycleManager(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAlreadyRunning, Configuration.Name]);
         }
 
-        // Dispose stale process handle from a previously exited process
         DisposeStaleProcess();
 
-        // Opened rather than File.Exists, which also answers false for a file this process may not read: sites created
-        // in a folder closed to DSM's http group were reported missing, for a file that was there
+        // Opened rather than File.Exists, which also answers false for a file that is there but unreadable
         try
         {
             File.OpenRead(Configuration.ApplicationRealPath).Dispose();
@@ -237,14 +221,11 @@ public sealed class SiteLifecycleManager(
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, Configuration.ApplicationRealPath]);
         }
 
-        // Detect and validate framework compatibility
         var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath);
 
         if (runtimeInfo is { IsCompatible: false })
         {
-            // The result is for whoever is looking at the interface, so it is localized. The log is not:
-            // it is read later, by whoever is diagnosing, and a NAS set to another language turned this
-            // line into one nobody can grep for.
+            // Only the result is localized: the log must stay greppable on a NAS set to any language
             logger.SiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
 
             return ApiResult.CreateFailure(localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);

@@ -4,8 +4,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.UserSettings;
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.UserSettings;
 
 /// <summary>
-/// Parameters for SYNO.Core.UserSettings.get — fetches all user settings.
-/// Uses method "get" (v1), no payload required.
+/// SYNO.Core.UserSettings.get, which takes no payload and returns every user setting.
 /// </summary>
 public class CoreUserSettingsParameters()
     : ApiParametersBase<CoreUserSettingsEntry>()

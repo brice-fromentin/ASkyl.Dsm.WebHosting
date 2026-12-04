@@ -17,8 +17,7 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 /// <summary>
-/// Regression tests verifying FileSystemService correctly delegates to IDsmSession.
-/// Ensures the refactored session architecture (P5/P6) is working correctly.
+/// Verifies FileSystemService's DSM calls, made through IDsmSession.
 /// </summary>
 public class FileSystemServiceTests
 {
@@ -342,8 +341,7 @@ public class FileSystemServiceTests
     [Fact]
     public async Task GrantSiteAccessAsync_TurnsItsOwnPassageIntoRead_WhenThatFolderNowHoldsASite()
     {
-        // A site in /data/websites/blog left passage-only on /data/websites; a second site's dll sits in /data/websites
-        // itself. Left alone, that entry kept the dll unreadable right after the user said yes
+        // /data/websites holds a deeper site's passage-only entry, and now a site's dll: left alone, the dll stays unreadable
         var service = CreateService();
         CoreAclRule passage = new()
         {
@@ -371,8 +369,7 @@ public class FileSystemServiceTests
     [Fact]
     public async Task GrantSiteAccessAsync_WritesNothing_WhenAFolderUsesLinuxPermissions()
     {
-        // Measured: writing an ACL converted such a folder, handing the admin account root's rights, while its files
-        // kept their modes and the dll stayed unreadable. The shared folder above, read first, is not touched either
+        // Measured: an ACL written there converted the folder and gave the admin root's rights, yet the dll stayed unreadable
         var service = CreateService();
         var linux = Acl(isInherited: false, Entry("admin", 0));
         linux.Data!.IsAcl = false;

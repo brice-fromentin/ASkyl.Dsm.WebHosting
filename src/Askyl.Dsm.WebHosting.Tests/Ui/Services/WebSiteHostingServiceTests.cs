@@ -115,9 +115,8 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Makes the runner hand back a live process handle and stubs the update side effects.
-    /// The handle reports itself exited once signalled, mirroring a real process — a handle stuck
-    /// at HasExited=false would leave the instance permanently "running" and hide restart bugs.
+    /// Makes the runner hand back a live handle and stubs the update side effects. The handle reports itself exited once
+    /// signalled, as a real process does: one stuck running would hide restart bugs.
     /// </summary>
     Mock<IProcessHandle> SetupRunningProcess()
     {
@@ -143,8 +142,7 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Adds a site and returns its id. No explicit start is needed — AddWebsiteAsync starts the site
-    /// itself when IsEnabled and AutoStart are set, and both default to true.
+    /// Adds a site and returns its id; AddWebsiteAsync starts it, IsEnabled and AutoStart both defaulting to true.
     /// </summary>
     async Task<Guid> AddRunningSiteAsync(WebSiteHostingService service)
     {
@@ -280,8 +278,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task UpdateWebsiteAsync_WhenChangeRequiresNoRestart_ReachesTheRunningSitesManager()
     {
-        // The manager kept the configuration it was created with: a new name or shutdown timeout was saved and shown,
-        // but the running site went on stopping with the old timeout and naming itself by the old name
+        // The running site's manager must take a new name and shutdown timeout, not keep those it was created with
         SetupRunningProcess();
         _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"{arguments[0]} is running");
 
@@ -347,10 +344,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_DisposesItsScopes_WithoutTrippingTheRealContainer()
     {
-        // Every scoped DSM service depends on IDsmSession, which implements IAsyncDisposable and not
-        // IDisposable. A real container refuses a synchronous Dispose on a scope holding one. The mocked
-        // scope factory the other tests use cannot see that — its scope disposes to a no-op — which is
-        // how a service that fails on every call reached production through a green suite.
+        // IDsmSession is IAsyncDisposable only: a real container refuses a synchronous Dispose on a scope holding it,
+        // which the mocked scope factory of the other tests cannot see.
         SetupRunningProcess();
 
         var services = new ServiceCollection();
@@ -369,8 +364,7 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Mirrors DsmSession: disposable only asynchronously, so a scope holding it cannot be disposed
-    /// synchronously.
+    /// Mirrors DsmSession: disposable only asynchronously, so a scope holding it cannot be disposed synchronously.
     /// </summary>
     sealed class AsyncOnlyReverseProxyManagerService : IReverseProxyManagerService, IAsyncDisposable
     {
@@ -399,8 +393,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
 
-        // A directory where the atomic save wants to put its temporary file: the write fails, and the
-        // real configuration file is left untouched, which is exactly the state being compensated for.
+        // A directory where the atomic save wants its temporary file: the write fails, the real configuration untouched.
         Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
 
         _reverseProxyManager.Invocations.Clear();
@@ -420,9 +413,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task RemoveWebsiteAsync_WhenTheRuleWasNeverDeleted_DoesNotRecreateIt()
     {
-        // Arrange — deletion fails, so the rule is presumed still in DSM. Persistence then fails too.
-        // Restoring here would mean creating a rule that already exists, which is a different call with
-        // an unverified outcome; the failed deletion is already in the log.
+        // Arrange — deletion fails, so the rule presumably stays in DSM: when persistence fails too, recreating it would
+        // be a duplicate create with an unverified outcome.
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DSM refused the deletion"));
@@ -445,8 +437,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_WhenPersistenceFails_DeletesTheReverseProxyRuleItCreated()
     {
-        // Arrange — a duplicate name is rejected by AddSiteAsync, after the rule has been created in
-        // DSM. Nothing in this application lists DSM rules, so one left behind is invisible from here.
+        // Arrange — AddSiteAsync rejects a duplicate name after the rule exists in DSM, where a leftover is invisible from here.
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -491,9 +482,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_WhenCancelledAfterTheRuleIsCreated_StillRemovesIt()
     {
-        // Arrange — cancel between step 2 and step 3, the exact window in which the rule exists and the
-        // configuration does not. Persistence only observes that if the token reaches it, and the
-        // compensating delete only runs if it does not itself honour the cancellation.
+        // Arrange — cancel in the window where the rule exists and the configuration does not: persistence must observe
+        // the token, and the compensating delete must not.
         SetupRunningProcess();
 
         using var cancellation = new CancellationTokenSource();
@@ -779,8 +769,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_RejectsInvalidConfiguration_WithoutSideEffects()
     {
-        // Arrange — validation moved out of the model-binding filter into the service, so the
-        // service must refuse invalid input itself, before touching permissions or the proxy.
+        // Arrange — the service itself must refuse invalid input, before touching permissions or the proxy.
         var service = CreateService();
         var config = CreateRunnableConfiguration();
         config.Name = String.Empty;

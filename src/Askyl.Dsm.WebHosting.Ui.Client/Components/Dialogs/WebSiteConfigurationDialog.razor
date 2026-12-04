@@ -119,8 +119,7 @@
 
     protected override void OnInitialized()
     {
-        // A copy: Cancel must leave the list's site as it was, or what was typed and abandoned here, host name and
-        // ports included, would go out with the next save
+        // A copy, or what Cancel abandons here would go out with the next save
         Configuration = Content?.Configuration?.Clone() ?? new();
     }
 
@@ -142,9 +141,6 @@
         Configuration.ApplicationRealPath = selectedFile.RealPath;
     }
 
-    /// <summary>
-    /// Handles Enter key press to trigger form submission.
-    /// </summary>
     private async Task OnEnterKeyAsync() => await ConfirmAsync();
 
     private async Task ConfirmAsync()
@@ -159,8 +155,7 @@
 
             var result = await SaveAsync();
 
-            // The package cannot read the application: offer, once, the least access the site needs, then try again.
-            // Declined, or still unreadable after it, the refusal below is what the user reads
+            // Unreadable: offer once the least access the site needs, then retry; otherwise the refusal below shows
             if (result.ErrorCode == ApiErrorCode.ApplicationNotReadable)
             {
                 var granted = await OfferSiteAccessAsync();
@@ -207,7 +202,7 @@
 
     private async Task<WebSiteInstanceResult> SaveAsync()
     {
-        // Ended before any message: kept up, the overlay came over them once its counter showed
+        // Ends before any message box, which the overlay would cover once its counter shows
         using (this.CreateWorkingState(localizer[IsEditMode ? LK.Loading.UpdatingWebsite : LK.Loading.CreatingWebsite, Configuration.Name]))
         {
             return IsEditMode
@@ -223,9 +218,8 @@
     {
         var folders = Configuration.ApplicationPath.Split(FileStationDefaults.PathSeparator, StringSplitOptions.RemoveEmptyEntries)[..^1];
 
-        // A dll at the root of its share has the share itself for its folder: nothing narrow to offer. And the grant
-        // needs the real path to end with the share path, which a home folder or a USB share does not (/home is
-        // /volume1/homes/<user>): no question that the server would then refuse; the refusal says what to do by hand
+        // Nothing narrow to offer for a dll at its share's root; and the grant needs the real path to end with the share
+        // path, which a home folder (/volume1/homes/<user>) or a USB share does not: the refusal says what to do by hand
         if (folders.Length < 2 || !Configuration.ApplicationRealPath.EndsWith(Configuration.ApplicationPath, StringComparison.Ordinal))
         {
             return null;

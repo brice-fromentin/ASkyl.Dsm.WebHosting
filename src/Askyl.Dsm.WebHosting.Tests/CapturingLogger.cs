@@ -6,15 +6,11 @@ namespace Askyl.Dsm.WebHosting.Tests;
 /// Records the messages a service logs, so a test can assert on what a log reader would see.
 /// </summary>
 /// <remarks>
-/// A real implementation rather than a mock on purpose. Verifying a Moq expectation means naming
-/// <c>ILogger.Log</c> in an expression, which ADWH03001 rejects — correctly, since it cannot tell an
-/// assertion from a call. Implementing the interface sidesteps that without suppressing the rule, and
-/// <c>IsEnabled</c> returning true matters: a mock answers false by default, and the source-generated
-/// methods then log nothing at all.
+/// Not a mock: verifying <c>ILogger.Log</c> trips ADWH03001, and a mock's <c>IsEnabled</c> is false, so nothing is logged.
 /// </remarks>
 public sealed class CapturingLogger<T> : ILogger<T>
 {
-    // The level too: the severity a log review counts is part of what a reader sees
+    // The level too: a log review counts severities
     public List<(LogLevel Level, string Message)> Entries { get; } = [];
 
     public List<string> Messages => [.. Entries.Select(entry => entry.Message)];

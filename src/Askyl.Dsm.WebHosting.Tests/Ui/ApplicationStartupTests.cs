@@ -23,9 +23,8 @@ using Microsoft.Net.Http.Headers;
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
 /// <summary>
-/// The runtime gate. Format, warnings, blank lines and naming all pass whatever the application does when
-/// it starts; P0-1 and P0-2 both shipped through a fully green build. These tests fail when the host
-/// cannot build its service graph, its middleware pipeline, or its configuration.
+/// The runtime gate: fails when the host cannot build its service graph, middleware pipeline or configuration,
+/// which every syntactic gate lets through.
 /// </summary>
 public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
@@ -34,8 +33,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     const string MissingPathSegment = "definitely-not-a-real-page";
 
     /// <summary>
-    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default — addressing the
-    /// test server by its usual name would hide the header whatever the pipeline does.
+    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default and would hide the header.
     /// </summary>
     const string ProxiedBaseAddress = "http://nas.example.test";
 
@@ -55,8 +53,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     [Fact]
     public async Task Application_StartsWithoutSynoInfoConf()
     {
-        // A developer machine has no synoinfo.conf. The host used to die resolving DsmSettingsService at
-        // startup, with the reason only in a log the next start truncates.
+        // A developer machine has no synoinfo.conf: the host must still resolve DsmSettingsService at startup.
         using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
             new Dictionary<string, string?> { [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(factory.StateDirectory, "missing-synoinfo.conf") })));
 
@@ -112,7 +109,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         Assert.NotNull(result?.Value);
         Assert.False(result.Value.IsHealthy);
-        // The report no longer names the address: the host's own settings say where it checked
+        // The report does not name the address: the host's own settings say where it checked
         Assert.Equal(SystemDefaults.LoopbackAddress, loopback.Services.GetRequiredService<IDsmSettingsService>().Server);
         Assert.Equal(port, result.Value.Port);
         Assert.Equal(new DsmConnectionCheckResult(DsmConnectionCheck.PortAnswers, DsmCheckStatus.Failed, DsmCheckFailure.PortRefused), result.Value.Checks[0]);
@@ -170,9 +167,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     [Fact]
     public async Task Application_ServesTheRealHostPage_NotJustSomeHtml()
     {
-        // A status 200 carrying text/html proves very little: an error page, an empty shell and a Blazor
-        // host page whose assets failed to resolve all satisfy it. These two markers cannot be produced
-        // by accident.
+        // A 200 with text/html also fits an error page or an empty shell; these two markers cannot appear by accident.
         var client = factory.CreateClient();
 
         var document = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(ApplicationConstants.ApplicationUrlSubPath));
@@ -222,10 +217,8 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     [Fact]
     public async Task Application_SendsHsts_OnlyWhenTheProxyReportsHttps()
     {
-        // DSM's nginx terminates TLS and forwards plain HTTP over loopback, so Request.IsHttps is false
-        // unless X-Forwarded-Proto is honoured — and HstsMiddleware writes no header at all when it is
-        // false. Without the XForwardedProto flag the application therefore ships HSTS to nobody, which
-        // a status code or a body assertion can never reveal.
+        // DSM's nginx forwards plain HTTP over loopback: unless X-Forwarded-Proto is honoured, Request.IsHttps is false and
+        // HstsMiddleware sends HSTS to nobody, which no status code or body assertion can reveal.
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new(ProxiedBaseAddress) });
 
         var forwarded = new HttpRequestMessage(HttpMethod.Get, ApplicationConstants.ApplicationUrlSubPath);
@@ -248,9 +241,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         var response = await client.GetAsync(ProtectedRoute);
 
-        // The property that matters is that an unauthenticated caller is refused. The status code can
-        // be asserted now that it is deterministic: this used to be a 500, because ForbidResult wants
-        // an authentication scheme the application never registers.
+        // Unauthorized rather than 500: ForbidResult wants an authentication scheme the application never registers.
         Assert.False(response.IsSuccessStatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

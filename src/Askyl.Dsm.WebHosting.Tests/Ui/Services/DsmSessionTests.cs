@@ -136,8 +136,7 @@ public class DsmSessionTests : IDisposable
     [Fact]
     public async Task ValidateSessionAsync_PermissionError_ReturnsFalse()
     {
-        // Arrange — 105 is "insufficient user privilege", the code a non-administrator gets
-        // from SYNO.Core.User.get. Every code other than -4 used to be read as a valid session.
+        // Arrange — 105 is "insufficient user privilege", the code a non-administrator gets from SYNO.Core.User.get.
         SeedAuthenticatedSession("guest");
 
         SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}");
@@ -171,8 +170,7 @@ public class DsmSessionTests : IDisposable
     [Fact]
     public async Task ValidateSessionAsync_ReusesTheCachedResult_AcrossSessionInstances()
     {
-        // Arrange — IDsmSession is Scoped, so each request builds a new instance. Validity has to live
-        // in the shared cache; instance fields reset every request and made the TTL cache useless.
+        // Arrange — IDsmSession is Scoped, a new instance per request: validity must live in the shared cache.
         SeedAuthenticatedSession("admin");
 
         SetupHttpResponse("{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}");
@@ -238,8 +236,7 @@ public class DsmSessionTests : IDisposable
     [Fact]
     public async Task ConnectAsync_NonAdministrator_ReturnsForbiddenAndClearsSession()
     {
-        // Arrange — login succeeds for any DSM user, then the admin-only SYNO.Core.User.get
-        // returns a permission error, which must reject the login outright.
+        // Arrange — any DSM user can log in; a permission error from the admin-only SYNO.Core.User.get must reject it.
         SetupHttpResponses(
             "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
             $"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}");
@@ -276,8 +273,7 @@ public class DsmSessionTests : IDisposable
     [Fact]
     public async Task ConnectAsync_InvalidCredentials_ReturnsUnauthorized()
     {
-        // Arrange — DSM rejects the login itself, which must stay distinct from the
-        // non-administrator case so the UI can show a different message.
+        // Arrange — DSM rejects the login itself: distinct from the non-administrator case, which the UI words differently.
         SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodeAuthenticationFailed}}}}}");
 
         var session = CreateSession();

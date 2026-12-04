@@ -6,13 +6,12 @@ using Askyl.Dsm.WebHosting.Data.Results;
 namespace Askyl.Dsm.WebHosting.Data.Contracts;
 
 /// <summary>
-/// Per-user DSM session wrapper. Manages authentication, session validation, and API execution.
+/// Per-user DSM session: authentication, validation and API calls carrying its SID.
 /// </summary>
 public interface IDsmSession
 {
     /// <summary>
-    /// Whether a DSM session is currently established locally. Distinguishes a caller who never signed
-    /// in from one whose session was rejected, which otherwise look identical to the caller.
+    /// Whether a session exists locally: tells a caller who never signed in from one whose session was rejected.
     /// </summary>
     bool HasSession { get; }
 
@@ -32,52 +31,33 @@ public interface IDsmSession
     string? UserTimeFormat { get; }
 
     /// <summary>
-    /// Authenticates against DSM, persists SID to session, and fetches user preferences.
-    /// Rejects users without administrator rights.
+    /// Signs in, stores the SID in the session and fetches the user's preferences; rejects non-administrators.
     /// </summary>
-    /// <param name="model">The login credentials.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>
-    /// A success result, or a failure carrying <see cref="ApiErrorCode.Unauthorized"/> for invalid
-    /// credentials and <see cref="ApiErrorCode.Forbidden"/> for a non-administrator. Messages are
-    /// localized by the caller, so no message is set here.
-    /// </returns>
+    /// <returns>On failure <see cref="ApiErrorCode.Unauthorized"/> or <see cref="ApiErrorCode.Forbidden"/>, without a message: the caller localizes it.</returns>
     Task<ApiResult> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Validates whether the current DSM session is still active on the server.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>True if the session is valid.</returns>
     Task<bool> ValidateSessionAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Revokes the session on the NAS, then clears local state.
-    /// Use whenever a live SID is abandoned, so it cannot be replayed if it was captured.
+    /// Revokes the session on the NAS, then clears local state, so an abandoned SID cannot be replayed.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Clears session state and local cache without contacting the NAS.
-    /// Only appropriate when the SID is already known to be dead.
+    /// Clears local state without contacting the NAS: only for a SID already known to be dead.
     /// </summary>
     void Disconnect();
 
     /// <summary>
     /// Executes an API call with the session's SID attached.
     /// </summary>
-    /// <param name="parameters">The API parameters.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <typeparam name="R">The response type.</typeparam>
-    /// <returns>The API response or null.</returns>
     Task<R?> ExecuteAsync<R>(IApiParameters parameters, CancellationToken cancellationToken = default) where R : IApiResponse;
 
     /// <summary>
-    /// Executes a simple API call with the session's SID attached.
+    /// Executes an API call without response data, with the session's SID attached.
     /// </summary>
-    /// <param name="parameters">The API parameters.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The API response or null.</returns>
     Task<ApiResponseBase<object>?> ExecuteSimpleAsync(IApiParameters parameters, CancellationToken cancellationToken = default);
 }

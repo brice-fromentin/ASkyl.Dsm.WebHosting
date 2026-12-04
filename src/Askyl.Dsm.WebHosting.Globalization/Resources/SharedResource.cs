@@ -1,8 +1,7 @@
 namespace Askyl.Dsm.WebHosting.Globalization.Resources;
 
 /// <summary>
-/// Dummy class for <see cref="ILocalizer"/> resource discovery.
-/// Do not add members — translations are accessed via <see cref="LocalizationKeys"/>.
+/// Resource discovery marker; add no members, translations go through <see cref="LK"/>.
 /// </summary>
 public sealed class SharedResource
 {

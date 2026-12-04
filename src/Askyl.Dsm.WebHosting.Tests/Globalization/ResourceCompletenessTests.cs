@@ -19,8 +19,7 @@ public class ResourceCompletenessTests
             "Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource",
             assembly);
 
-        // Precondition: embedded resource must exist (requires full build).
-        // Uses manifest inspection rather than GetResourceSet to avoid satellite assembly timing issues.
+        // Precondition: the embedded resource exists (requires a full build); the manifest avoids satellite timing issues
         var hasResource = assembly.GetManifestResourceNames()
             .Any(n => n.Contains("SharedResource"));
 
@@ -41,13 +40,11 @@ public class ResourceCompletenessTests
         var resourceManager = GetResourceManager();
         var frenchCulture = new CultureInfo("fr-FR");
 
-        // Act — English is the neutral resource, not an en-US satellite: reading en-US without parents found nothing,
-        // so this compared an empty set and passed while French lacked translations. tryParents=false keeps the
-        // fallback from masking a missing French entry.
+        // Act — English is the neutral resource, not an en-US satellite; tryParents=false keeps fallback from hiding a missing French entry
         var englishKeys = GetResourceKeys(resourceManager, CultureInfo.InvariantCulture, tryParents: false);
         var frenchKeys = GetResourceKeys(resourceManager, frenchCulture, tryParents: false);
 
-        // Assert — both sets non-empty first: an empty one is the blind spot this test had
+        // Assert — both sets non-empty first, or the comparison checks nothing
         Assert.NotEmpty(englishKeys);
         Assert.NotEmpty(frenchKeys);
         var missing = englishKeys.Except(frenchKeys).OrderBy(k => k).ToList();
@@ -65,8 +62,7 @@ public class ResourceCompletenessTests
         var resourceManager = GetResourceManager();
         var frenchCulture = new CultureInfo("fr-FR");
 
-        // Act — use tryParents=true to get French resources (with fallback to parent culture if needed)
-        // This ensures we catch empty values while allowing culture fallback
+        // Act
         var emptyKeys = new List<string>();
         using (var reader = resourceManager.GetResourceSet(frenchCulture, true, false))
         {
@@ -193,7 +189,6 @@ public class ResourceCompletenessTests
     {
         var keys = new HashSet<string>();
 
-        // Collect field values from the type and nested types
         foreach (var field in type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.FlattenHierarchy))
         {
             var value = field.GetValue(null)?.ToString();
@@ -204,7 +199,6 @@ public class ResourceCompletenessTests
             }
         }
 
-        // Recurse into nested types
         foreach (var nested in type.GetNestedTypes(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
         {
             keys.UnionWith(CollectLocalizationKeys(nested));

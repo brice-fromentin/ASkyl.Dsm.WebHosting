@@ -18,8 +18,7 @@ using Askyl.Dsm.WebHosting.Logging;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Server-side implementation of IFileSystemService for Synology DSM FileStation API operations.
-/// Returns simple FileSystemItem data objects; UI-specific rendering is handled by the client layer.
+/// Server-side IFileSystemService over DSM's FileStation and ACL APIs.
 /// </summary>
 public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
@@ -48,7 +47,6 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
     public async Task<DirectoryContentsResult> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default)
     {
-        // Validate path to prevent path traversal attacks
         if (!IsPathValid(path))
         {
             logger.PathValidationFailed(path);
@@ -61,7 +59,6 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         {
             if (directoryOnly)
             {
-                // Single API call for directories only - more efficient
                 var directoryFiles = await ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
 
                 logger.RetrievedDirectories(directoryFiles.Count, path);
@@ -69,7 +66,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
                 return DirectoryContentsResult.CreateSuccess([.. directoryFiles.Select(CreateFsEntry)]);
             }
 
-            // Original behavior: both directories and files (for backward compatibility)
+            // Two listings in parallel: directories and files take different patterns
             var dirsTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
             var filesTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternDllsExes, FileStationDefaults.TypeFile, cancellationToken);
 
@@ -106,8 +103,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         try
         {
-            // Every folder is read before any is written, so a folder this method will not change leaves the others as
-            // they were
+            // Every folder is read before any is written, so a refusal leaves them all as they were
             var (folders, refusal) = await ReadSiteFolderAclsAsync(paths, cancellationToken);
 
             if (refusal is not null)
@@ -157,8 +153,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         var volume = realPath[..^applicationPath.Length];
         var folders = applicationPath.Split(FileStationDefaults.PathSeparator, StringSplitOptions.RemoveEmptyEntries)[..^1];
 
-        // At least the share and a folder in it: with the dll at the share's root, the site's folder is the share
-        // itself, and Read there would open every file in it — the opposite of what the user agreed to
+        // A dll at the share's root would get Read on the share itself, opening every file in it
         if (folders.Length < 2)
         {
             return null;
@@ -186,9 +181,8 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
                 return ([], LK.Error.SiteAccessGrantFailed);
             }
 
-            // Under Linux permissions there is no ACL to add to: writing one converts the folder, with entries DSM
-            // derives from its mode bits (root's ownership came back as the admin account's, measured), while the
-            // files in it keep their modes, so the dll stays unreadable anyway
+            // Writing an ACL on Linux permissions converts the folder (measured: root's ownership came back as the
+            // admin's) while its files keep their modes, so the dll would stay unreadable anyway
             if (!current.Data.IsAcl)
             {
                 logger.SiteFolderNotAcl(sharePath);
@@ -369,15 +363,13 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
     }
 
     /// <summary>
-    /// Creates an FsEntry from a FileStationFile.
-    /// Note: All API calls request AdditionalPathSizeTimeFields, so Additional is guaranteed to be populated.
+    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
     /// </summary>
     private static FsEntry CreateFsEntry(FileStationFile file)
         => new(file.Path, file.Name, file.IsDirectory, file.Additional!.RealPath!, Size: file.IsDirectory ? null : file.Additional!.Size!, Modified: DateTimeOffset.FromUnixTimeSeconds(file.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
 
     /// <summary>
-    /// Creates an FsEntry from a FileStationShare.
-    /// Note: All API calls request AdditionalPathSizeTimeFields, so Additional is guaranteed to be populated.
+    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
     /// </summary>
     private static FsEntry CreateFsEntry(FileStationShare share)
         => new(share.Path, share.Name, share.IsDirectory, share.Additional!.RealPath!, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(share.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
@@ -392,13 +384,11 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
             return false;
         }
 
-        // Check for literal path traversal
         if (path.Contains(ValidationConstants.PathTraversalLiteral))
         {
             return false;
         }
 
-        // Check for URL-encoded path traversal (%2e = '.', %2f = '/')
         var lowerPath = path.ToLowerInvariant();
 
         if (lowerPath.Contains(ValidationConstants.PathTraversalEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalEncodedSlash))
@@ -406,7 +396,6 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
             return false;
         }
 
-        // Check for double-encoded path traversal (%252e decodes to %2e -> '.', %252f decodes to %2f -> '/')
         if (lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedSlash))
         {
             return false;

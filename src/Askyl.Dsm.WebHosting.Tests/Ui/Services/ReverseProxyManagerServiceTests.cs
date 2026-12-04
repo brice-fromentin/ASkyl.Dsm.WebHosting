@@ -16,8 +16,7 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 /// <summary>
-/// Regression tests verifying ReverseProxyManagerService correctly delegates to IDsmSession.
-/// Ensures the refactored session architecture (P5/P6) is working correctly.
+/// Verifies ReverseProxyManagerService drives DSM's reverse proxy rules through IDsmSession.
 /// </summary>
 public class ReverseProxyManagerServiceTests
 {
@@ -397,8 +396,7 @@ public class ReverseProxyManagerServiceTests
     [Fact]
     public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSo()
     {
-        // The list fell back to empty without a word: the deletion became a quiet no-op, and the only trace was the
-        // DSM client's own line, which leaves the severity to its callers
+        // A refused list must not make the deletion a quiet no-op: the DSM client's own line leaves the severity to callers.
         var recorder = new CapturingLogger<ILogReverseProxyManagerService>();
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))

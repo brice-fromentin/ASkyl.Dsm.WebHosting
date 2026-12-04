@@ -5,14 +5,8 @@ namespace Askyl.Dsm.WebHosting.Data.Results;
 /// </summary>
 public enum ApiErrorCode
 {
-    /// <summary>
-    /// No error (success).
-    /// </summary>
     None = 0,
 
-    /// <summary>
-    /// The requested resource was not found.
-    /// </summary>
     NotFound = 404,
 
     /// <summary>
@@ -40,9 +34,6 @@ public enum ApiErrorCode
     /// </summary>
     Unauthorized = 401,
 
-    /// <summary>
-    /// Request was invalid (bad parameters).
-    /// </summary>
     BadRequest = 400,
 
     /// <summary>

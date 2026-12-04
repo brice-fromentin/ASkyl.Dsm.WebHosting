@@ -5,14 +5,10 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Reloads the DSM settings whenever DSM's web configuration (DSM.json) changes. Control Panel moves DSM's port
-/// with an nginx reload, which restarts no package, so the file is the only signal; without it the old port stays
-/// in use until a sign-in fails and the diagnostic reloads. Nothing is watched where the file's directory does
-/// not exist, as on a developer machine.
+/// Reloads the DSM settings when DSM.json changes: Control Panel moves DSM's port with an nginx reload that restarts
+/// no package, so the file is the only signal. Nothing is watched where its directory is missing (a developer machine).
 /// </summary>
-/// <param name="settings">The settings to reload.</param>
 /// <param name="configuration">Application configuration, which may override the file's path.</param>
-/// <param name="logger">Logger instance.</param>
 public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, IConfiguration configuration, ILogger<ILogDsmSettingsService> logger) : IHostedService, IDisposable
 {
     readonly string _path = DsmSettingsService.WebConfigPath(configuration);

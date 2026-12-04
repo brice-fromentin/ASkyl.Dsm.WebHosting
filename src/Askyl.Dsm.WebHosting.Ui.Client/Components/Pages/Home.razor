@@ -112,8 +112,7 @@
         }
         finally
         {
-            // The selection follows the list, failed loads included: kept on the previous one, Edit would open the
-            // site as it was
+            // Re-selected from the new list even on failure, or Edit would open the site as it was
             SelectedInstance = Instances.Find(instance => instance.Id == SelectedInstance?.Id);
         }
     }
@@ -122,8 +121,7 @@
     {
         SelectedInstance = instance;
 
-        // OnRowDoubleClick is an EventCallback that AutoDataGrid already awaits, so returning the task
-        // costs nothing and puts any failure back on the component instead of dropping it.
+        // AutoDataGrid awaits OnRowDoubleClick, so a failure reaches the component instead of being dropped
         await ShowWebSiteConfigurationDialogAsync(instance);
     }
 
@@ -153,7 +151,6 @@
         var selectedId = SelectedInstance.Id;
         var selectedName = SelectedInstance.Configuration.Name;
 
-        // Show confirmation dialog
         var confirmationMessage = localizer[LK.Home.DeleteConfirmation, selectedName];
         var result = await DialogService.ShowConfirmationTextAsync(confirmationMessage);
 
@@ -270,8 +267,7 @@
 
     private void DownloadLogs()
     {
-        // Navigate to log download endpoint defined in LogDownloadRoutes
-        // Session cookie (DsmSid) is automatically sent with the request for authentication
+        // A browser request, so the session cookie authenticates it
         navigation.NavigateTo(LogDownloadRoutes.LogsFullRoute, forceLoad: true);
     }
 
@@ -302,12 +298,10 @@
     #region Security Helpers
 
     /// <summary>
-    /// Displays an error toast. Blazor automatically HTML-encodes rendered text,
-    /// so no manual encoding is needed.
+    /// Displays an error toast; Blazor HTML-encodes its text, so no manual encoding is needed.
     /// </summary>
     private async Task ShowSafeErrorToast(string message)
     {
-        // v5 toasts take a mandatory title; the message alone was all v4 showed
         await ToastService.ShowErrorToastAsync(message);
     }
 
@@ -318,9 +312,8 @@
     private async Task ShowDialogAsync<TComponent>(string? width) where TComponent : ComponentBase
         => await DialogService.ShowDialogAsync<TComponent>(CreateDialogOptions(width));
 
-    // Modal = true renders type="alert", which ignores overlay clicks (v4 PreventDismissOnOverlayClick).
-    // v4 TrapFocus = false and PreventScroll = true have no v5 option: the native dialog always traps focus.
-    // No width keeps FluentUI 5's 600px: a width of "auto" filled the screen, the dialog being position: fixed
+    // Modal renders type="alert", which ignores overlay clicks.
+    // No width keeps FluentUI 5's 600px: "auto" filled the screen, the dialog being position: fixed
     private static DialogOptions CreateDialogOptions(string? width) => new()
     {
         Width = width,

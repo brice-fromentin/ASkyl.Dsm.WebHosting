@@ -20,13 +20,13 @@ public record FileStationList
     public string? SortDirection { get; init; } = "asc"; // "asc" or "desc"
 
     [JsonPropertyName("pattern")]
-    public string? Pattern { get; init; } // search pattern
+    public string? Pattern { get; init; }
 
     [JsonPropertyName("filetype")]
     public string? FileType { get; init; } // "file", "dir", "all"
 
     [JsonPropertyName("goto_path")]
-    public string? GotoPath { get; init; } // jump to a specific path
+    public string? GotoPath { get; init; }
 
     [JsonPropertyName("additional")]
     public string? Additional { get; init; } // "real_path,size,owner,time,perm,mount_point_type,type"

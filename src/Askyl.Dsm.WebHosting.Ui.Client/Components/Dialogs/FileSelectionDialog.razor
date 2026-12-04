@@ -136,7 +136,6 @@
     {
         try
         {
-            // Pass the same callback for nested lazy loading
             return await TreeContentService.LoadChildDirectoriesAsync(path, ShowErrorAsync, LoadChildDirectoriesAsync);
         }
         catch

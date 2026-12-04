@@ -4,8 +4,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.User;
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 
 /// <summary>
-/// Parameters for fetching a single user by name via SYNO.Core.User.get.
-/// Used to validate whether the logged-in user still exists and the session is active.
+/// SYNO.Core.User.get for one user, the call that validates the signed-in session.
 /// </summary>
 public class CoreUserGetParameters(CoreUserGetEntry? entry = null)
     : ApiParametersBase<CoreUserGetEntry>(entry)

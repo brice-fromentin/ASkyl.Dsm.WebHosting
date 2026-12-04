@@ -202,8 +202,7 @@ public class ExtensionMethodsTests : IDisposable
         // Act
         var result = await client.GetJsonAsync<TestModel>("/");
 
-        // Assert — the body must be read before disposal, so asserting both together also pins the
-        // ordering: disposing too early would leave result null.
+        // Assert — both together pin the ordering: disposing before reading would leave result null
         Assert.NotNull(result);
         Assert.True(_handler.LastContent?.Disposed);
     }
@@ -226,8 +225,7 @@ public class ExtensionMethodsTests : IDisposable
     [Fact]
     public async Task DeleteJsonAsync_NonSuccess_DisposesTheResponse()
     {
-        // The early return on a failed status is its own exit path, and it leaked just as the success
-        // path did.
+        // A failed status returns early: that exit path must dispose the response too
         SetResponse(statusCode: (int)HttpStatusCode.NotFound);
         var client = CreateClient();
 
@@ -319,8 +317,7 @@ public class ExtensionMethodsTests : IDisposable
         private int _statusCode = (int)HttpStatusCode.OK;
 
         /// <summary>
-        /// Content handed to the last response. Disposing an HttpResponseMessage disposes its content,
-        /// so this is what makes "the caller disposed the response" observable from a test.
+        /// Content of the last response: disposing the response disposes it, which makes that disposal observable.
         /// </summary>
         public TrackingContent? LastContent
         {

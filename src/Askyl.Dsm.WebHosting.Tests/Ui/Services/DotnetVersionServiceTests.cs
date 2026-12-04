@@ -432,9 +432,7 @@ public class DotnetVersionServiceTests
     [Fact]
     public async Task GetChannelsAsync_WhenTheReleaseServiceIsUnreachable_SaysSoRatherThanOperationFailed()
     {
-        // The shape seen in a deployment log: the first outbound connection of the process was refused,
-        // and the dialog reported "the operation failed" — indistinguishable from a defect in this
-        // application, when the right move was to retry.
+        // A refused outbound connection (seen in a deployment log) is worth a retry, not a generic "the operation failed".
         _downloader.Setup(d => d.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
                    .ThrowsAsync(new HttpRequestException("Resource temporarily unavailable", new SocketException(11)));
 
@@ -467,8 +465,7 @@ public class DotnetVersionServiceTests
     [Fact]
     public async Task GetChannelsAsync_WhenSomethingElseFails_StillSaysOperationFailed()
     {
-        // The three other catches in this service cover dotnet --info and the cache. Naming connectivity
-        // there would be a lie, so only an HttpRequestException may take the new wording.
+        // Only an HttpRequestException names connectivity: the service's other catches cover dotnet --info and the cache.
         _downloader.Setup(d => d.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
                    .ThrowsAsync(new InvalidOperationException("no products returned"));
 

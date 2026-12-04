@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Service that extracts compressed archive files (tar.gz format).
+/// Extracts tar.gz archives.
 /// </summary>
 public sealed class ArchiveExtractorService(IFileManagerService fileManager, ILogger<ILogArchiveExtractorService> logger) : IArchiveExtractorService
 {
@@ -43,7 +43,7 @@ public sealed class ArchiveExtractorService(IFileManagerService fileManager, ILo
                     continue;
                 }
 
-                // Validate extracted path stays within target directory (prevent zip slip)
+                // Zip slip: no entry may land outside the target directory
                 var absoluteTargetPath = Path.GetFullPath(Path.Combine(targetDirectory, entryName));
 
                 if (!absoluteTargetPath.StartsWith(targetDirectory, StringComparison.OrdinalIgnoreCase))
@@ -52,7 +52,6 @@ public sealed class ArchiveExtractorService(IFileManagerService fileManager, ILo
                     continue;
                 }
 
-                // Create Entry on runtimes folder
                 if (entry.EntryType == TarEntryType.Directory)
                 {
                     Directory.CreateDirectory(absoluteTargetPath);

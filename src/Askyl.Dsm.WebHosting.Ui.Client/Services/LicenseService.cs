@@ -6,11 +6,8 @@ using Askyl.Dsm.WebHosting.Ui.Client.Interfaces;
 namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 
 /// <summary>
-/// Client-side implementation of ILicenseService that fetches license files dynamically from wwwroot.
-/// Licenses are loaded on-demand via parallel HTTP requests for better performance.
+/// Fetches the license files from wwwroot on demand, in parallel.
 /// </summary>
-/// <param name="httpClientFactory">HttpClientFactory to create the named client.</param>
-/// <param name="logger">Logger instance for error reporting.</param>
 public class LicenseService(IHttpClientFactory httpClientFactory, ILogger<ILogLicenseService> logger) : ILicenseService
 {
     private static readonly string[] LicenseFileNames =
@@ -59,7 +56,6 @@ public class LicenseService(IHttpClientFactory httpClientFactory, ILogger<ILogLi
         }
         catch (Exception exception)
         {
-            // Skip licenses that fail to load silently in production
             logger.FailedToLoadLicenseFile(exception, fileName);
         }
 

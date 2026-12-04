@@ -3,21 +3,15 @@ using System.Collections.Immutable;
 namespace Askyl.Dsm.WebHosting.Constants.DSM.System;
 
 /// <summary>
-/// Maps DSM language codes (both user language and supplang variants) to .NET culture names.
-/// User language codes: "fra", "deu", "spa", etc.
-/// Supplang codes: "fre", "ger", "spn", etc. (differ for some languages).
+/// DSM language codes, user ("fra") and supplang ("fre") variants alike, mapped to .NET culture names.
 /// </summary>
 public static class DsmLanguageCodes
 {
     /// <summary>
-    /// Value indicating the DSM language is set to browser default.
+    /// DSM follows the browser's language.
     /// </summary>
     public const string DefaultBrowser = "def";
 
-    /// <summary>
-    /// All DSM language codes mapped to .NET culture names (sorted alphabetically by code).
-    /// Includes both user language codes and supplang variants.
-    /// </summary>
     public static readonly ImmutableDictionary<string, string> All = new Dictionary<string, string>()
     {
         { "ces", "cs-CZ" },

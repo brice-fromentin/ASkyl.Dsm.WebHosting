@@ -8,8 +8,7 @@ public sealed class WebSiteConfiguration
     #region General
 
     /// <summary>
-    /// Gets or sets the unique identifier for this configuration.
-    /// Defaults to Guid.Empty for new configurations until persisted.
+    /// Guid.Empty until the configuration is persisted.
     /// </summary>
     public Guid Id { get; set; } = Guid.Empty;
 
@@ -32,7 +31,7 @@ public sealed class WebSiteConfiguration
     public bool AutoStart { get; set; } = true;
 
     /// <summary>
-    /// Graceful shutdown timeout in seconds. Defaults to <c>WebSiteConstants.DefaultProcessTimeoutSeconds</c> (10s).
+    /// Graceful shutdown timeout in seconds.
     /// </summary>
     public int ProcessTimeoutSeconds { get; set; } = WebSiteConstants.DefaultProcessTimeoutSeconds;
 

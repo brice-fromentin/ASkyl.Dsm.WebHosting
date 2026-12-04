@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogPlatformInfoService { }
 
-/// <summary>
-/// Structured logging extension methods for platform information detection.
-/// </summary>
 public static partial class PlatformInfoLoggingExtensions
 {
     /// <summary>

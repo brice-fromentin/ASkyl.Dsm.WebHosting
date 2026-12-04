@@ -11,8 +11,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 /// <summary>
 /// Client-side proxy for IFileSystemService that calls REST API endpoints.
 /// </summary>
-/// <param name="httpClientFactory">HttpClientFactory to create the named client.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public class FileSystemService(IHttpClientFactory httpClientFactory, ILocalizer localizer) : IFileSystemService
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.HttpClientName);

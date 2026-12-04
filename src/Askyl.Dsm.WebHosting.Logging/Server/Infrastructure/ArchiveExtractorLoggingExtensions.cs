@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogArchiveExtractorService { }
 
-/// <summary>
-/// Structured logging extension methods for archive extraction operations.
-/// </summary>
 public static partial class ArchiveExtractorLoggingExtensions
 {
     /// <summary>

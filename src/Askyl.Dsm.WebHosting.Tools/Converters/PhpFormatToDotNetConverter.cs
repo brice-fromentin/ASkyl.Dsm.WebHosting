@@ -4,20 +4,17 @@ using Askyl.Dsm.WebHosting.Constants.DSM.API;
 namespace Askyl.Dsm.WebHosting.Tools.Converters;
 
 /// <summary>
-/// Converts PHP-style date/time format strings (used by DSM) to .NET format strings.
-/// Example: <c>"Y/m/d"</c> → <c>"yyyy/MM/dd"</c>, <c>"H:i"</c> → <c>"HH:mm"</c>.
+/// Converts DSM's PHP date/time formats to .NET ones, such as <c>"Y/m/d"</c> → <c>"yyyy/MM/dd"</c>.
 /// </summary>
 /// <remarks>
-/// PHP format reference: https://www.php.net/manual/en/datetime.format.php
-/// .NET format reference: https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings
+/// References: https://www.php.net/manual/en/datetime.format.php and
+/// https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings
 /// </remarks>
 public static class PhpFormatToDotNetConverter
 {
     /// <summary>
-    /// Converts a PHP-style date/time format string to a .NET custom format string.
+    /// The .NET format, or null for a blank one.
     /// </summary>
-    /// <param name="phpFormat">PHP format string (e.g. "Y/m/d", "H:i", "d/m/Y H:i").</param>
-    /// <returns>.NET format string, or <c>null</c> if input is null/whitespace.</returns>
     public static string? Convert(string? phpFormat)
     {
         if (String.IsNullOrWhiteSpace(phpFormat))
@@ -31,7 +28,7 @@ public static class PhpFormatToDotNetConverter
         {
             var ch = phpFormat[i];
 
-            // Handle PHP escape mechanism: \x means literal 'x'
+            // PHP's \x is a literal x
             if (ch == '\\')
             {
                 if (i + 1 < phpFormat.Length)

@@ -1,9 +1,8 @@
 namespace Askyl.Dsm.WebHosting.Data.Contracts;
 
 /// <summary>
-/// The DSM endpoint, read at startup and again on <see cref="Reload"/>, and the system language, read once at startup. On the NAS, DSM is
-/// reached over loopback on the HTTPS port of its web configuration (DSM.json); a developer machine names DSM's
-/// URL in the ADWH_DSM_URL environment variable instead.
+/// The DSM endpoint, read at startup and on <see cref="Reload"/>, and the system language, read once at startup.
+/// On the NAS, loopback on the HTTPS port of DSM.json; on a developer machine, the URL in ADWH_DSM_URL.
 /// </summary>
 public interface IDsmSettingsService
 {
