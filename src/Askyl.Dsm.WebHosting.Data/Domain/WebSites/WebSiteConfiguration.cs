@@ -36,13 +36,7 @@ public sealed class WebSiteConfiguration
     /// </summary>
     public int ProcessTimeoutSeconds { get; set; } = WebSiteConstants.DefaultProcessTimeoutSeconds;
 
-    public Dictionary<string, string> AdditionalEnvironmentVariables
-    {
-        get => _additionalEnvironmentVariables;
-        init => _additionalEnvironmentVariables = value;
-    }
-
-    private Dictionary<string, string> _additionalEnvironmentVariables = [];
+    public Dictionary<string, string> AdditionalEnvironmentVariables { get; set; } = [];
 
     #endregion
 
@@ -67,8 +61,7 @@ public sealed class WebSiteConfiguration
     public WebSiteConfiguration Clone()
     {
         var copy = (WebSiteConfiguration)MemberwiseClone();
-        // Not a collection expression: copying through one needs `with` arguments, a C# 15 preview feature
-        copy._additionalEnvironmentVariables = _additionalEnvironmentVariables.ToDictionary();
+        copy.AdditionalEnvironmentVariables = new(AdditionalEnvironmentVariables);
 
         return copy;
     }
