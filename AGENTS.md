@@ -80,7 +80,8 @@ The checks, each covering what the previous one cannot see:
 - `.git/hooks/pre-commit`, `commit-msg` and `pre-push` hold the staged change, the message and every commit about
   to be pushed against `.git/forbidden-patterns`, the local values, which are never committed
 - `.local/guards/publish-guard.py`, a Claude Code `PreToolUse` hook in `.claude/settings.local.json`, holds an
-  assistant's `gh pr|issue|release|api` text and files and every `git push`, the wiki's included, against the same file
+  assistant's `gh pr|issue|release|api` inline text and files and every `git push`, the wiki's included, against the
+  same file
 - CI's `lint` job rejects a pull request adding a `/Users/` path, a private address or a `.home` host name, and
   names the file, never the line: it is the only check that runs for a commit made elsewhere
 
