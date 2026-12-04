@@ -67,7 +67,8 @@ public sealed class WebSiteConfiguration
     public WebSiteConfiguration Clone()
     {
         var copy = (WebSiteConfiguration)MemberwiseClone();
-        copy._additionalEnvironmentVariables = [with(_additionalEnvironmentVariables)];
+        // Not a collection expression: copying through one needs `with` arguments, a C# 15 preview feature
+        copy._additionalEnvironmentVariables = _additionalEnvironmentVariables.ToDictionary();
 
         return copy;
     }
