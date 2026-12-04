@@ -12,7 +12,6 @@ public static class DeferredMessageExtensions
         /// </summary>
         public IRuleBuilderOptions<T, TValue> WithLocalizedMessage(string resourceKey)
         {
-            // The Func overload defers resolution to validation time
             return ruleOptions.WithMessage(_ => ResolveResource(resourceKey));
         }
     }

@@ -111,6 +111,13 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
+### The browser gives up on a stop that takes longer than 25 s
+
+The client's `HttpClient` times out after `ApplicationConstants.HttpClientTimeoutSeconds`, 25 s (`Ui.Client/Program.cs`),
+while a site's shutdown timeout may be set up to `WebSiteConstants.MaxProcessTimeoutSeconds`, 120 s, and a stop waits
+for it before killing the process. A site that ignores SIGTERM with a timeout above about 25 s therefore shows a
+failure in the browser while the server goes on and stops it. Traced in the source, not run.
+
 ### A package upgrade deletes the ASP.NET runtimes installed from the application
 
 Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on

@@ -103,7 +103,8 @@ builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSi
 
 // DSM's nginx proxies over loopback and appends the client last to X-Forwarded-For: the default ForwardLimit of 1
 // reads only that entry, so the login throttle sees the real, unspoofable address. nginx also terminates TLS:
-// without XForwardedProto, Request.IsHttps is always false and UseHsts writes nothing.
+// without XForwardedProto, Request.IsHttps is always false and UseHsts writes nothing. Only the loopback proxies below
+// may set either header, so a client cannot spoof them.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;

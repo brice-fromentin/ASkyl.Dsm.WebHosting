@@ -25,8 +25,8 @@ public static class ApplicationConstants
     public const string DsmHttpClientName = "Dsm";
 
     /// <summary>
-    /// Must exceed <see cref="WebSiteConstants.DefaultProcessTimeoutSeconds"/> and a login's <see cref="DsmLoginTimeoutSeconds"/>
-    /// plus a full diagnostic, so a login against a silent DSM still ends on the diagnostic.
+    /// The browser's: must exceed a site's shutdown timeout (<see cref="WebSiteConstants.DefaultProcessTimeoutSeconds"/>), or it gives
+    /// up on a stop first, and a login's <see cref="DsmLoginTimeoutSeconds"/> plus a full diagnostic.
     /// </summary>
     public const int HttpClientTimeoutSeconds = 25;
 

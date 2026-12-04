@@ -347,9 +347,6 @@ public sealed class SiteLifecycleManager(
         }
     }
 
-    /// <summary>
-    /// Force kills a process that didn't stop gracefully.
-    /// </summary>
     private async Task ForceKillProcessAsync(IProcessHandle process, CancellationToken cancellationToken)
     {
         logger.DidNotStopGracefully(Configuration.Name);
@@ -365,9 +362,6 @@ public sealed class SiteLifecycleManager(
         }
     }
 
-    /// <summary>
-    /// Creates the process start info with environment variables.
-    /// </summary>
     private ProcessStartInfo CreateProcessStartInfo()
     {
         var startInfo = new ProcessStartInfo

@@ -23,18 +23,9 @@ public interface IWebSiteHostingService
     /// </summary>
     Task<WebSiteInstanceResult> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Removes a website by ID.
-    /// </summary>
     Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Starts a website by ID.
-    /// </summary>
     Task<ApiResult> StartWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Stops a website by ID.
-    /// </summary>
     Task<ApiResult> StopWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 }

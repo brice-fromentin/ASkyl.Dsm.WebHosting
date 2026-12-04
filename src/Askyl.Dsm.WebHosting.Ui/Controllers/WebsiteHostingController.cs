@@ -37,23 +37,14 @@ public class WebsiteHostingController(IWebSiteHostingService hostingService) : C
     public async Task<ActionResult<WebSiteInstance>> UpdateWebsite([FromBody] WebSiteConfiguration configuration, CancellationToken cancellationToken)
         => Ok(await hostingService.UpdateWebsiteAsync(configuration, cancellationToken));
 
-    /// <summary>
-    /// Removes a website.
-    /// </summary>
     [HttpDelete(WebsiteHostingRoutes.RemoveRoute + "/{id}")]
     public async Task<ActionResult<ApiResult>> RemoveWebsite(Guid id, CancellationToken cancellationToken)
         => Ok(await hostingService.RemoveWebsiteAsync(id, cancellationToken));
 
-    /// <summary>
-    /// Starts a website.
-    /// </summary>
     [HttpPost(WebsiteHostingRoutes.StartRoute + "/{id}")]
     public async Task<ActionResult<ApiResult>> StartWebsite(Guid id, CancellationToken cancellationToken)
         => Ok(await hostingService.StartWebsiteAsync(id, cancellationToken));
 
-    /// <summary>
-    /// Stops a website.
-    /// </summary>
     [HttpPost(WebsiteHostingRoutes.StopRoute + "/{id}")]
     public async Task<ActionResult<ApiResult>> StopWebsite(Guid id, CancellationToken cancellationToken)
         => Ok(await hostingService.StopWebsiteAsync(id, cancellationToken));

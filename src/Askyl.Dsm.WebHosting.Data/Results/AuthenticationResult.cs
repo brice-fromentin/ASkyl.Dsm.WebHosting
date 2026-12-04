@@ -43,7 +43,7 @@ public sealed class AuthenticationResult : ApiResult
         => new(true, message, culture, dateFormat, timeFormat, ApiErrorCode.None);
 
     /// <summary>
-    /// Creates a failure for invalid credentials.
+    /// Creates a login failure other than an unreachable DSM.
     /// </summary>
     public static AuthenticationResult CreateNotAuthenticated(string message)
         => new(false, message, null, null, null, ApiErrorCode.Failure);

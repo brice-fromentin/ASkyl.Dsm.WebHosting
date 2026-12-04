@@ -16,7 +16,8 @@ public interface ICultureManager
     CultureInfo CurrentCulture { get; }
 
     /// <summary>
-    /// Applies the login's culture and date/time formats; a null keeps the current culture or the culture's own format.
+    /// Applies the login's culture and date/time formats; a null or unsupported culture falls back to DSM's, then the
+    /// browser's, and a null format to the culture's own.
     /// </summary>
     void InitializeFromLogin(string? culture, string? dateFormat, string? timeFormat);
 
