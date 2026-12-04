@@ -114,25 +114,22 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     public async Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (site is null)
-        {
-            throw new ArgumentNullException(nameof(site));
-        }
+        ArgumentNullException.ThrowIfNull(site);
 
         // Find the proxy using composite key
         var proxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
-        if (proxy is null || !proxy.UUID.HasValue)
+        if (proxy?.UUID is not { } uuid)
         {
             logger.NoReverseProxyToDelete(site.Name);
             return; // Graceful no-op
         }
 
-        logger.DeletingReverseProxy(proxy.UUID, site.Name);
+        logger.DeletingReverseProxy(uuid, site.Name);
 
         try
         {
-            await DeleteByUuidAsync((Guid)proxy.UUID, site.Name, cancellationToken);
+            await DeleteByUuidAsync(uuid, site.Name, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -140,7 +137,7 @@ public partial class ReverseProxyManagerService(
         }
         catch (Exception ex)
         {
-            logger.FailedToDeleteReverseProxy(ex, proxy.UUID, site.Name);
+            logger.FailedToDeleteReverseProxy(ex, uuid, site.Name);
             throw;
         }
     }
