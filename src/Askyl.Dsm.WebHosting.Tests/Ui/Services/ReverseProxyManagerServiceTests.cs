@@ -51,13 +51,15 @@ public class ReverseProxyManagerServiceTests
         };
     }
 
+    const string AccessControlProfile = "an-access-control-profile";
+
     ReverseProxy CreateProxy(Guid? uuid = null)
     {
         return new ReverseProxy
         {
             UUID = uuid ?? Guid.NewGuid(),
-            Description = "ADWH:TestSite",
-            Frontend = new ReverseProxyFrontend("test.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)),
+            Description = $"{ReverseProxyConstants.DescriptionPrefix}TestSite",
+            Frontend = new ReverseProxyFrontend("test.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)) { Acl = AccessControlProfile },
             Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 5001, (int)ProtocolType.HTTP)
         };
     }
@@ -92,9 +94,10 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         // Act
-        await service.CreateAsync(site);
+        var created = await service.CreateAsync(site);
 
         // Assert
+        Assert.True(created);
         _dsmSession.Verify(
             s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
             Times.Exactly(2));
@@ -117,9 +120,10 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
         // Act
-        await service.CreateAsync(site);
+        var created = await service.CreateAsync(site);
 
-        // Assert - no create call should be made
+        // Assert - no create call should be made, and the caller is told the rule was not its own
+        Assert.False(created);
         _dsmSession.Verify(
             s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
             Times.Once);
@@ -162,6 +166,23 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(
             s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenARuleThePackageDidNotCreateHasTheAddress_LeavesItAlone()
+    {
+        // Only a rule described with the package's prefix is the package's: one made by hand is never taken over
+        var handMade = CreateProxy() with { Description = "Made in DSM" };
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .ReturnsAsync(new ApiResponseBase<object> { Success = false, Error = new ApiError { Code = 4154 } });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().CreateAsync(CreateSite()));
+
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Once);
     }
 
     #endregion
@@ -238,7 +259,7 @@ public class ReverseProxyManagerServiceTests
     [Fact]
     public async Task UpdateAsync_WhenRulesHoldBothConfigurations_UpdatesThePreviousOne()
     {
-        // A rule made by hand can hold the new values: it is not the site's
+        // Another of the package's rules can hold the new values: it is not this site's
         var site = CreateSite();
         site.HostName = "renamed.local";
         var foreignProxy = CreateProxy() with { Frontend = new ReverseProxyFrontend("renamed.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)) };
@@ -278,6 +299,28 @@ public class ReverseProxyManagerServiceTests
         Assert.Equal(site.PublicPort, sent.Parameters.Frontend.Port);
         Assert.Equal((int)site.Protocol, sent.Parameters.Frontend.Protocol);
         Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
+
+        // Rebuilt rather than copied, the frontend lost the access control profile set on the rule in DSM (measured)
+        Assert.Equal(AccessControlProfile, sent.Parameters.Frontend.Acl);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_DoesNotFallBackOnARuleThePackageDidNotCreate()
+    {
+        var site = CreateSite();
+        site.HostName = "renamed.local";
+        var handMade = CreateProxy() with
+        {
+            Description = "Made in DSM",
+            Frontend = new ReverseProxyFrontend("renamed.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false))
+        };
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
+
+        await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => CreateService().UpdateAsync(CreateSite(), site));
+
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
     }
 
     #endregion
@@ -312,6 +355,19 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(
             s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ARuleThePackageDidNotCreate_IsLeftAlone()
+    {
+        var handMade = CreateProxy() with { Description = "Made in DSM" };
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
+
+        await CreateService().DeleteAsync(CreateSite());
+
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()), Times.Never);
     }
 
     [Fact]

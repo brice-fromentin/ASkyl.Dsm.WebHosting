@@ -111,23 +111,6 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
-### An add can take over, then delete, a rule no site holds
-
-`ReverseProxyManagerService.CreateAsync` reuses a rule with the same host name, ports and protocol, with only a
-Warning in the log (1700002). Between sites this no longer happens: `WebSiteHostingService` refuses a site, added or
-edited, whose host name, protocol and public port another site has, under a lock that adds, edits and removals share.
-A rule no site holds is still reused, and an add then refused at persistence deletes it: one made by hand with the
-same four, or any site's rule while `websites.json` is unreadable and the list therefore empty. Traced in the source,
-not run.
-
-### A cancelled site edit stays in the form
-
-`WebSiteConfigurationDialog.razor` edits the grid's own `WebSiteInstance`, and `Home.razor`
-(`ShowWebSiteConfigurationDialogAsync`) returns on Cancel without reloading. Values typed then abandoned, or refused
-by the server, come back when the same row is edited again and go out with the next save, the host name and ports
-included. Traced in the source, not run. Editing a copy is not enough: `SelectedInstance` is not refreshed when the
-list reloads, so a second edit would then start from the values before the first.
-
 ### A package upgrade deletes the ASP.NET runtimes installed from the application
 
 Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on

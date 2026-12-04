@@ -1,4 +1,6 @@
+@using System.Text.Json
 @using Askyl.Dsm.WebHosting.Constants.DSM.FileStation
+@using Askyl.Dsm.WebHosting.Constants.JSON
 @using Askyl.Dsm.WebHosting.Constants.Network
 @using Askyl.Dsm.WebHosting.Constants.UI
 @using Askyl.Dsm.WebHosting.Data.Domain.FileSystem
@@ -119,7 +121,11 @@
 
     protected override void OnInitialized()
     {
-        Configuration = Content?.Configuration ?? new();
+        // A copy: Cancel must leave the list's site as it was, or what was typed and abandoned here, host name and
+        // ports included, would go out with the next save
+        Configuration = Content?.Configuration is { } configuration
+            ? JsonSerializer.Deserialize<WebSiteConfiguration>(JsonSerializer.Serialize(configuration, JsonOptionsCache.Options), JsonOptionsCache.Options)!
+            : new();
     }
 
     #endregion

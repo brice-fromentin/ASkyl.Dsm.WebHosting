@@ -129,7 +129,12 @@ public class WebSiteHostingService(
                 // DSM and disk agree, and deleting the rule would break a site that survives a restart.
                 // CancellationToken.None so the cleanup still runs when the caller cancelled — which
                 // persistence now observes, since it is handed the token rather than defaulting it.
-                await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                // Only a rule this add created: one found in place may be another site's, unlisted while
+                // websites.json cannot be read.
+                if (proxyResult.Value == true)
+                {
+                    await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                }
 
                 throw;
             }
@@ -565,15 +570,16 @@ public class WebSiteHostingService(
     /// <summary>
     /// Creates a reverse proxy rule for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    /// <returns>On success, whether the rule was created rather than found in place.</returns>
+    private async Task<ApiResultBool> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.CreateAsync(configuration, cancellationToken);
+            var created = await reverseProxyManager.CreateAsync(configuration, cancellationToken);
             logger.ReverseProxyRuleCreated(configuration.Name);
-            return ApiResult.CreateSuccess();
+            return ApiResultBool.CreateSuccess(created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -582,7 +588,7 @@ public class WebSiteHostingService(
         catch (Exception ex)
         {
             logger.FailedToCreateReverseProxyRule(ex, configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResultBool.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 

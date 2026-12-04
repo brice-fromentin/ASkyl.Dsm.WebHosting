@@ -766,6 +766,44 @@ public class ComponentRenderingTests : IAsyncLifetime
         Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
     }
 
+    [Fact]
+    public async Task WebsiteDialog_Cancelled_LeavesTheSiteAsItWas()
+    {
+        // The dialog edited the list's own object: an abandoned host name went out with the next save, which now moves
+        // the site's rule in DSM
+        var site = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName, HostName = "before.example" });
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => cut.FindAll("fluent-text-input").Single(input => input.GetAttribute("value") == "before.example").Input("abandoned.example"));
+        cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Cancel]).Click();
+
+        Assert.Equal("before.example", site.Configuration.HostName);
+    }
+
+    [Fact]
+    public async Task Home_EditsTheSiteAsReloaded()
+    {
+        // The selection kept the previous list's object: once the dialog stopped editing that object, Edit after a
+        // reload would have opened the site as it was before
+        var id = Guid.NewGuid();
+        WebSiteInstance Site(string hostName) => new(new WebSiteConfiguration { Id = id, Name = SiteName, HostName = hostName });
+        _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("before.example")]))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("after.example")]));
+        var provider = _ctx.Render<FluentDialogProvider>();
+        var home = _ctx.Render<Home>();
+
+        home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
+        await home.InvokeAsync(() => home.FindAll("tr").Single(row => row.TextContent.Contains(SiteName, StringComparison.Ordinal)).Click());
+        home.Find($"fluent-button[aria-label='{_localizer[LK.Common.Refresh]}']").Click();
+        home.WaitForAssertion(() => _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).Click();
+
+        provider.WaitForAssertion(() => Assert.Contains("after.example", provider.Markup, StringComparison.Ordinal));
+    }
+
     const string MissingChannel = "9.0";
 
     static WebSiteInstance UnreadableSite() => new(new WebSiteConfiguration

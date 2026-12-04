@@ -42,6 +42,9 @@ the host name, either port or the protocol kept the rule's UUID, and a host name
 another rule were refused with code `4154`, both rules left as they were. `create` refused such a rule with the same
 code on 2026-12-03, whatever its internal port.
 
+`frontend.acl` holds the UUID of a Login Portal access control profile, or `null`. An `update` whose frontend left it
+`null` removed the profile from the rule (measured on 2026-12-04): the application copies the frontend it listed.
+
 ## `SYNO.Core.User.get` is administrator-only
 
 Calling it as a non-administrator returns error code `105` (permission denied) rather than a result.

@@ -134,7 +134,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _processRunner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(handle.Object);
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>())).Returns((AssemblyRuntimeInfo?)null);
@@ -333,7 +333,7 @@ public class WebSiteHostingServiceTests : IDisposable
     /// </summary>
     sealed class AsyncOnlyReverseProxyManagerService : IReverseProxyManagerService, IAsyncDisposable
     {
-        public Task CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -427,6 +427,27 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AddWebsiteAsync_WhenPersistenceFails_LeavesARuleItDidNotCreate()
+    {
+        // A rule found already in place is not this add's to remove: with websites.json unreadable, the list is empty
+        // and the rule found is another site's
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var service = CreateService();
+        var configuration = CreateRunnableConfiguration();
+
+        // A directory where the atomic save wants to put its temporary file: the write fails
+        Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
+
+        var result = await service.AddWebsiteAsync(configuration);
+
+        Assert.False(result.Success);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task AddWebsiteAsync_WhenCancelledAfterTheRuleIsCreated_StillRemovesIt()
     {
         // Arrange — cancel between step 2 and step 3, the exact window in which the rule exists and the
@@ -438,7 +459,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Callback(cancellation.Cancel)
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -574,7 +595,12 @@ public class WebSiteHostingServiceTests : IDisposable
         // Two tabs: DSM calls and persistence lie between the check and the site's arrival in the list
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(() => Task.Delay(200));
+            .Returns(async () =>
+            {
+                await Task.Delay(200);
+
+                return true;
+            });
 
         var service = CreateService();
         var twin = CreateRunnableConfiguration();
@@ -647,7 +673,12 @@ public class WebSiteHostingServiceTests : IDisposable
         var added = await service.AddWebsiteAsync(other);
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(() => Task.Delay(200));
+            .Returns(async () =>
+            {
+                await Task.Delay(200);
+
+                return true;
+            });
 
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Id;
@@ -849,7 +880,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns((AssemblyRuntimeInfo?)null);
 
@@ -877,7 +908,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("8.0", true));
 
@@ -905,7 +936,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
 

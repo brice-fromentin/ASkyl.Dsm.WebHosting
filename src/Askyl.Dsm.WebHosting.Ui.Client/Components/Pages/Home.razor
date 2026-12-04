@@ -110,6 +110,9 @@
             Instances = [];
             await ShowSafeErrorToast($"{localizer[LK.Error.FailedToLoadWebsites]}: {ex.Message}");
         }
+
+        // The selection follows the list: kept on the previous one, Edit would open the site as it was
+        SelectedInstance = Instances.Find(instance => instance.Id == SelectedInstance?.Id);
     }
 
     private async Task HandleInstanceDoubleClicked(WebSiteInstance instance)
