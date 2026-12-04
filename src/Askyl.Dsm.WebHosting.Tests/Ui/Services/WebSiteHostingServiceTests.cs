@@ -278,6 +278,26 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateWebsiteAsync_WhenChangeRequiresNoRestart_ReachesTheRunningSitesManager()
+    {
+        // The manager kept the configuration it was created with: a new name or shutdown timeout was saved and shown,
+        // but the running site went on stopping with the old timeout and naming itself by the old name
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"{arguments[0]} is running");
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var renamed = CreateRunnableConfiguration();
+        renamed.Id = id;
+        renamed.Name = "RenamedSite";
+
+        await service.UpdateWebsiteAsync(renamed);
+        var result = await service.StartWebsiteAsync(id);
+
+        Assert.Equal("RenamedSite is running", result.Message);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_RestartsProcess_WhenPortChanges()
     {
         // Arrange — the opposite guard: a port change IS in ConfigurationRequiresRestart, so the

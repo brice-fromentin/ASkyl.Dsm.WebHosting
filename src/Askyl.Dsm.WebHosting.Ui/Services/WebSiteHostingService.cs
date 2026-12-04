@@ -403,6 +403,10 @@ public class WebSiteHostingService(
             entry.LifecycleManager.Dispose();
             entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
         }
+        else
+        {
+            entry.LifecycleManager.Configuration = newConfiguration;
+        }
 
         logger.InstanceUpdated(newConfiguration.Name);
 

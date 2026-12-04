@@ -37,6 +37,12 @@ public sealed class SiteLifecycleManager(
     private volatile bool _isDisposing;
 
     /// <summary>
+    /// The site's current configuration. An edit that keeps the process running replaces it here, so the name and the
+    /// shutdown timeout it reads stay current.
+    /// </summary>
+    public WebSiteConfiguration Configuration { get; set; } = configuration;
+
+    /// <summary>
     /// Starts the website process with configured environment variables.
     /// Returns failure if already running, executable not found, or manager is disposing.
     /// </summary>
@@ -44,7 +50,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_isDisposing)
         {
-            logger.CannotStartSiteDisposing(configuration.Name);
+            logger.CannotStartSiteDisposing(Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
         }
 
@@ -67,7 +73,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_isDisposing)
         {
-            logger.CannotStopSiteDisposing(configuration.Name);
+            logger.CannotStopSiteDisposing(Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
         }
 
@@ -166,7 +172,7 @@ public sealed class SiteLifecycleManager(
                     // pending caller awaiting a TaskCompletionSource nobody will ever complete.
                     // Release the caller before logging so a failing logger cannot strand it.
                     command.Fail(localizer[LK.Error.OperationFailed]);
-                    logger.LifecycleCommandFailed(ex, command.GetType().Name, configuration.Name);
+                    logger.LifecycleCommandFailed(ex, command.GetType().Name, Configuration.Name);
                 }
             }
         }
@@ -207,8 +213,8 @@ public sealed class SiteLifecycleManager(
     {
         if (_process?.HasExited == false)
         {
-            logger.SiteAlreadyRunning(configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteAlreadyRunning, configuration.Name]);
+            logger.SiteAlreadyRunning(Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteAlreadyRunning, Configuration.Name]);
         }
 
         // Dispose stale process handle from a previously exited process
@@ -218,28 +224,28 @@ public sealed class SiteLifecycleManager(
         // in a folder closed to DSM's http group were reported missing, for a file that was there
         try
         {
-            File.OpenRead(configuration.ApplicationRealPath).Dispose();
+            File.OpenRead(Configuration.ApplicationRealPath).Dispose();
         }
         catch (UnauthorizedAccessException)
         {
-            logger.ApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
-            return ApiResult.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath]);
+            logger.ApplicationNotReadable(Configuration.Name, Configuration.ApplicationRealPath);
+            return ApiResult.CreateFailure(localizer[LK.Error.ApplicationNotReadable, Configuration.ApplicationPath]);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException)
         {
-            logger.ApplicationBinaryNotFound(configuration.ApplicationRealPath);
-            return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, configuration.ApplicationRealPath]);
+            logger.ApplicationBinaryNotFound(Configuration.ApplicationRealPath);
+            return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, Configuration.ApplicationRealPath]);
         }
 
         // Detect and validate framework compatibility
-        var runtimeInfo = assemblyRuntimeDetector.Detect(configuration.ApplicationRealPath);
+        var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath);
 
         if (runtimeInfo is { IsCompatible: false })
         {
             // The result is for whoever is looking at the interface, so it is localized. The log is not:
             // it is read later, by whoever is diagnosing, and a NAS set to another language turned this
             // line into one nobody can grep for.
-            logger.SiteStartBlockedIncompatible(configuration.Name, runtimeInfo.Channel);
+            logger.SiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
 
             return ApiResult.CreateFailure(localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);
         }
@@ -249,12 +255,12 @@ public sealed class SiteLifecycleManager(
             var startInfo = CreateProcessStartInfo();
             _process = processRunner.Start(startInfo);
 
-            logger.SiteStarted(configuration.Name, _process.Id);
+            logger.SiteStarted(Configuration.Name, _process.Id);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStartSite(ex, configuration.Name);
+            logger.FailedToStartSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -263,7 +269,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_process?.HasExited != false)
         {
-            logger.SiteAlreadyStopped(configuration.Name);
+            logger.SiteAlreadyStopped(Configuration.Name);
             DisposeStaleProcess();
             return ApiResult.CreateSuccess();
         }
@@ -274,17 +280,17 @@ public sealed class SiteLifecycleManager(
         try
         {
             await StopProcessAsync(processToStop, cancellationToken);
-            logger.SiteStopped(configuration.Name);
+            logger.SiteStopped(Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
         {
-            logger.SiteProcessNotFound(ex, configuration.Name);
+            logger.SiteProcessNotFound(ex, Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStopSite(ex, configuration.Name);
+            logger.FailedToStopSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -303,11 +309,11 @@ public sealed class SiteLifecycleManager(
 
     private async Task ProcessDisposeCommand()
     {
-        logger.DisposingLifecycleManager(configuration.Name);
+        logger.DisposingLifecycleManager(Configuration.Name);
 
         if (_process?.HasExited == false)
         {
-            logger.ForceKillingProcessOnDispose(configuration.Name);
+            logger.ForceKillingProcessOnDispose(Configuration.Name);
 
             try
             {
@@ -316,7 +322,7 @@ public sealed class SiteLifecycleManager(
             }
             catch (Exception ex)
             {
-                logger.FailedToKillProcessOnDispose(ex, configuration.Name);
+                logger.FailedToKillProcessOnDispose(ex, Configuration.Name);
             }
         }
 
@@ -334,14 +340,14 @@ public sealed class SiteLifecycleManager(
     {
         if (process?.HasExited != false)
         {
-            logger.ProcessAlreadyDead(configuration.Name);
+            logger.ProcessAlreadyDead(Configuration.Name);
             return;
         }
 
         process.SendGracefulShutdownSignal();
 
-        int timeoutSeconds = configuration.ProcessTimeoutSeconds;
-        logger.SentSigTerm(configuration.Name, timeoutSeconds);
+        int timeoutSeconds = Configuration.ProcessTimeoutSeconds;
+        logger.SentSigTerm(Configuration.Name, timeoutSeconds);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
@@ -354,7 +360,7 @@ public sealed class SiteLifecycleManager(
         {
             if (!process.HasExited)
             {
-                logger.ProcessWaitTimeout(configuration.Name, process.Id, timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
+                logger.ProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
                 await ForceKillProcessAsync(process, cancellationToken);
             }
         }
@@ -365,7 +371,7 @@ public sealed class SiteLifecycleManager(
     /// </summary>
     private async Task ForceKillProcessAsync(IProcessHandle process, CancellationToken cancellationToken)
     {
-        logger.DidNotStopGracefully(configuration.Name);
+        logger.DidNotStopGracefully(Configuration.Name);
 
         try
         {
@@ -374,7 +380,7 @@ public sealed class SiteLifecycleManager(
         }
         catch (Exception killEx)
         {
-            logger.FailedToForceKill(killEx, configuration.Name);
+            logger.FailedToForceKill(killEx, Configuration.Name);
         }
     }
 
@@ -386,18 +392,18 @@ public sealed class SiteLifecycleManager(
         var startInfo = new ProcessStartInfo
         {
             FileName = WebSiteConstants.DotnetExecutable,
-            Arguments = configuration.ApplicationRealPath,
-            WorkingDirectory = Path.GetDirectoryName(configuration.ApplicationRealPath)!,
+            Arguments = Configuration.ApplicationRealPath,
+            WorkingDirectory = Path.GetDirectoryName(Configuration.ApplicationRealPath)!,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
 
-        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{configuration.InternalPort}";
-        startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = configuration.Environment;
+        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
+        startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
 
-        foreach (var envVar in configuration.AdditionalEnvironmentVariables)
+        foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
         {
             startInfo.Environment[envVar.Key] = envVar.Value;
         }

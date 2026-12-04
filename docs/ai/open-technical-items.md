@@ -111,14 +111,6 @@ never adopted it.
 The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
 measured on it on 2026-11-02; this one was not, since no failing command was provoked.
 
-### An edited shutdown timeout waits for the next restart
-
-`SiteLifecycleManager` keeps the configuration it was created with, and reads `ProcessTimeoutSeconds` from it when it
-stops the site (`SiteLifecycleManager.cs:343`). `WebSiteHostingService.UpdateInstanceAsync` recreates the manager only
-for a change `ConfigurationRequiresRestart` lists, which leaves out the timeout and the name: an edit of either is
-saved and shown, but the site keeps stopping with the previous timeout, and logging the previous name, until a change
-that restarts it or the next package start. Traced in the source, not run.
-
 ### A package upgrade deletes the ASP.NET runtimes installed from the application
 
 Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on
