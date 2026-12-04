@@ -1,8 +1,14 @@
+using System.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Threading;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Diagnostics;
 
+/// <remarks>
+/// Durations are bounded by a reference stopwatch started just before the timer, never by a fixed figure: the timer
+/// cannot measure more than the reference, however loaded the machine, while a wrong unit (microseconds read as
+/// milliseconds) would. Fixed upper bounds of 5 and 100 ms failed under load.
+/// </remarks>
 public class OperationTimerTests
 {
     #region Construction & Start
@@ -11,10 +17,13 @@ public class OperationTimerTests
     public void Ctor_StartsStopwatchImmediately()
     {
         // Act
+        var reference = Stopwatch.StartNew();
         var timer = new OperationTimer(_ => { });
+        Thread.Sleep(5);
 
-        // Assert — timer should show elapsed time near zero (stopwatch just started)
-        Assert.InRange(timer.ElapsedMilliseconds, 0L, 5L);
+        // Assert — started by the constructor: no later, or it would read less than the sleep; no earlier than the
+        // reference
+        Assert.InRange(timer.ElapsedMilliseconds, 5L, reference.ElapsedMilliseconds);
         timer.Dispose();
     }
 
@@ -50,6 +59,8 @@ public class OperationTimerTests
         long capturedDuration = -1;
 
         // Act
+        var reference = Stopwatch.StartNew();
+
         using (new OperationTimer(elapsed => capturedDuration = elapsed))
         {
             // Simulate some work
@@ -57,7 +68,7 @@ public class OperationTimerTests
         }
 
         // Assert — callback should receive elapsed time >= sleep duration
-        Assert.InRange(capturedDuration, 10L, 100L);
+        Assert.InRange(capturedDuration, 10L, reference.ElapsedMilliseconds);
     }
 
     [Fact]
@@ -135,10 +146,11 @@ public class OperationTimerTests
     public void ElapsedMilliseconds_ReturnsZeroInitially()
     {
         // Act
+        var reference = Stopwatch.StartNew();
         var timer = new OperationTimer(_ => { });
 
-        // Assert — should be 0 or very close to 0
-        Assert.InRange(timer.ElapsedMilliseconds, 0L, 5L);
+        // Assert — no more than the time since just before it was created
+        Assert.InRange(timer.ElapsedMilliseconds, 0L, reference.ElapsedMilliseconds);
         timer.Dispose();
     }
 
@@ -153,13 +165,15 @@ public class OperationTimerTests
         long capturedDuration = -1;
 
         // Act
+        var reference = Stopwatch.StartNew();
+
         using (new OperationTimer(elapsed => capturedDuration = elapsed))
         {
             Thread.Sleep(5);
         }
 
         // Assert — callback should receive elapsed time >= sleep duration
-        Assert.InRange(capturedDuration, 5L, 100L);
+        Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
     }
 
     [Fact]
@@ -178,10 +192,11 @@ public class OperationTimerTests
             }
         }
 
+        var reference = Stopwatch.StartNew();
         MethodWithEarlyReturn();
 
         // Assert — callback should receive elapsed time >= sleep duration
-        Assert.InRange(capturedDuration, 5L, 100L);
+        Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
     }
 
     [Fact]
@@ -191,6 +206,8 @@ public class OperationTimerTests
         long capturedDuration = -1;
 
         // Act
+        var reference = Stopwatch.StartNew();
+
         try
         {
             using (new OperationTimer(elapsed => capturedDuration = elapsed))
@@ -205,7 +222,7 @@ public class OperationTimerTests
         }
 
         // Assert — callback should still be invoked on exception with elapsed time
-        Assert.InRange(capturedDuration, 5L, 100L);
+        Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
     }
 
     #endregion
@@ -220,6 +237,8 @@ public class OperationTimerTests
         long capturedDuration = -1;
 
         // Act
+        var reference = Stopwatch.StartNew();
+
         using (new OperationTimer(elapsed => capturedDuration = elapsed))
         using (await SemaphoreLock.AcquireAsync(owner))
         {
@@ -227,7 +246,7 @@ public class OperationTimerTests
         }
 
         // Assert
-        Assert.InRange(capturedDuration, 5L, 100L);
+        Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
         Assert.Equal(1, owner.Semaphore.CurrentCount); // Semaphore released
     }
 
