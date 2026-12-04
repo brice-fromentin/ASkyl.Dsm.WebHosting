@@ -36,7 +36,13 @@ public sealed class WebSiteConfiguration
     /// </summary>
     public int ProcessTimeoutSeconds { get; set; } = WebSiteConstants.DefaultProcessTimeoutSeconds;
 
-    public Dictionary<string, string> AdditionalEnvironmentVariables { get; init; } = [];
+    public Dictionary<string, string> AdditionalEnvironmentVariables
+    {
+        get => _additionalEnvironmentVariables;
+        init => _additionalEnvironmentVariables = value;
+    }
+
+    private Dictionary<string, string> _additionalEnvironmentVariables = [];
 
     #endregion
 
@@ -49,6 +55,22 @@ public sealed class WebSiteConfiguration
     public ProtocolType Protocol { get; set; } = ProtocolType.HTTPS;
 
     public bool EnableHSTS { get; set; } = true;
+
+    #endregion
+
+    #region Copy
+
+    /// <summary>
+    /// A copy to edit, sharing nothing the edit could change. Fields are copied one by one, so a property added later is
+    /// copied too; the dictionary is the only mutable member and gets its own.
+    /// </summary>
+    public WebSiteConfiguration Clone()
+    {
+        var copy = (WebSiteConfiguration)MemberwiseClone();
+        copy._additionalEnvironmentVariables = [with(_additionalEnvironmentVariables)];
+
+        return copy;
+    }
 
     #endregion
 }
