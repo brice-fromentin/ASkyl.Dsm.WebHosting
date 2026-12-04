@@ -389,6 +389,12 @@ public class WebSiteHostingService(
         var oldConfiguration = existingInstance.Configuration;
         var requiresRestart = ConfigurationRequiresRestart(oldConfiguration, newConfiguration);
 
+        // Before the stop below, so a site disabled by this edit stops with its new name and timeout
+        if (!requiresRestart)
+        {
+            entry.LifecycleManager.Configuration = newConfiguration;
+        }
+
         if (wasRunning && (!newConfiguration.IsEnabled || requiresRestart))
         {
             logger.StoppingSiteDisabledOrRestart(newConfiguration.Name);
@@ -402,10 +408,6 @@ public class WebSiteHostingService(
         {
             entry.LifecycleManager.Dispose();
             entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
-        }
-        else
-        {
-            entry.LifecycleManager.Configuration = newConfiguration;
         }
 
         logger.InstanceUpdated(newConfiguration.Name);

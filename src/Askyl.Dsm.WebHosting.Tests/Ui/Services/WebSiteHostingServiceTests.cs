@@ -298,6 +298,27 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateWebsiteAsync_DisablingARunningSite_StopsItWithTheEditedTimeout()
+    {
+        // Disabling stops the site within the same edit: before the hand-over, with the previous name and timeout
+        SetupRunningProcess();
+        var recorder = new CapturingLogger<ILogSiteLifecycleManager>();
+        _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(ILogSiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var disabled = CreateRunnableConfiguration();
+        disabled.Id = id;
+        disabled.Name = "RenamedSite";
+        disabled.ProcessTimeoutSeconds = 45;
+        disabled.IsEnabled = false;
+
+        await service.UpdateWebsiteAsync(disabled);
+
+        Assert.Contains("Site 'RenamedSite' sent SIGTERM (timeout 45s)", recorder.Messages);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_RestartsProcess_WhenPortChanges()
     {
         // Arrange — the opposite guard: a port change IS in ConfigurationRequiresRestart, so the

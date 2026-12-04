@@ -37,8 +37,8 @@ public sealed class SiteLifecycleManager(
     private volatile bool _isDisposing;
 
     /// <summary>
-    /// The site's current configuration. An edit that keeps the process running replaces it here, so the name and the
-    /// shutdown timeout it reads stay current.
+    /// The site's current configuration. An edit that keeps this manager replaces it here, so the name and the shutdown
+    /// timeout it reads stay current.
     /// </summary>
     public WebSiteConfiguration Configuration { get; set; } = configuration;
 
