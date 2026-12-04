@@ -34,9 +34,6 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// Renders the pages and dialogs with the real FluentUI services, to catch what only shows at runtime.
 /// </summary>
 /// <remarks>
-/// The FluentUI 5 compile spike built clean and passed every test while its login page threw on load, its
-/// number fields fetched a script from a CDN and its error dialogs threw on an angle bracket. None of that
-/// was visible without rendering; these tests render.
 /// JavaScript interop runs in loose mode, so it returns defaults, but every call is recorded.
 /// </remarks>
 public class ComponentRenderingTests : IAsyncLifetime
@@ -400,7 +397,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void Routes_CoversThePageUntilTheServerSaysWhoIsSignedIn()
     {
-        // The guard asks the server before any page renders, and that wait used to show nothing at all
+        // The guard asks the server before any page renders: the overlay must cover that wait
         var check = new TaskCompletionSource();
         _navigationGuard.Setup(guard => guard.OnNavigateAsync(It.IsAny<NavigationContext>())).Returns(check.Task);
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("notfound");
@@ -477,8 +474,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void LoadingOverlay_IsFullScreen()
     {
-        // Otherwise FluentUI 5 positions the loader from its parent's box, which inside a dialog is 0x0 at the
-        // bottom-left of the viewport: the loader showed in a corner of the screen
+        // Otherwise FluentUI 5 positions the loader from its parent's box, inside a dialog 0x0 at the viewport's bottom-left
         var cut = _ctx.Render<Home>();
 
         Assert.True(cut.Find("fluent-overlay").HasAttribute("fullscreen"));
@@ -511,9 +507,8 @@ public class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void HomeGrid_KeepsItsColumnOrderWhenTheCultureChanges()
     {
-        // FluentUI 5 remembers column order by key, and a column without ColumnId is keyed by its title: once the
-        // titles were translated, only "Framework" still matched its old key and jumped to the front. Seen in a
-        // browser after the login culture (en-US) gave way to the system one (fr-FR).
+        // FluentUI 5 remembers column order by key, the title without ColumnId: once the titles were translated, the one
+        // still matching its old key jumped to the front.
         string[] keys = [LK.Home.GridColumnName, LK.Home.GridColumnPath, LK.Home.GridColumnFramework, LK.Home.GridColumnInternalPort, LK.Home.GridColumnState];
         var original = CultureInfo.CurrentUICulture;
 
@@ -675,9 +670,8 @@ public class ComponentRenderingTests : IAsyncLifetime
     sealed class Worker : WorkingStateBase;
 
     /// <summary>
-    /// A clock that moves only when told to, and fires each timer it created at its due time, then once per period,
-    /// setting its own time to each firing as a real clock would. Firing every timer on every move hid a timer that
-    /// never repeats.
+    /// A clock that moves only when told to, firing each timer it created at its due time, then once per period, and
+    /// setting its own time to each firing as a real clock would.
     /// </summary>
     sealed class ManualTimeProvider : TimeProvider
     {
@@ -744,8 +738,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public async Task WebsiteDialog_EndsItsWait_BeforeAskingToInstallTheMissingFramework()
     {
-        // Kept up, the dialog's overlay came over this question once its counter showed, and nothing could be clicked
-        // (measured on the Virtual DSM)
+        // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel }, MissingChannel));
         var site = new WebSiteInstance(new WebSiteConfiguration
@@ -764,6 +757,59 @@ public class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.FrameworkNotInstalled, MissingChannel], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_Cancelled_LeavesTheSiteAsItWas()
+    {
+        // The dialog must not edit the list's own object: an abandoned host name would go out with the next save
+        var site = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName, HostName = "before.example" });
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => cut.FindAll("fluent-text-input").Single(input => input.GetAttribute("value") == "before.example").Input("abandoned.example"));
+        cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Cancel]).Click();
+
+        Assert.Equal("before.example", site.Configuration.HostName);
+    }
+
+    [Fact]
+    public async Task Home_EditsTheSiteAsReloaded()
+    {
+        // The selection must not keep the previous list's object, or Edit after a reload opens the site as it was before
+        var id = Guid.NewGuid();
+        WebSiteInstance Site(string hostName) => new(new WebSiteConfiguration { Id = id, Name = SiteName, HostName = hostName });
+        _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("before.example")]))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("after.example")]));
+        var provider = _ctx.Render<FluentDialogProvider>();
+        var home = _ctx.Render<Home>();
+
+        home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
+        await home.InvokeAsync(() => home.FindAll("tr").Single(row => row.TextContent.Contains(SiteName, StringComparison.Ordinal)).Click());
+        home.Find($"fluent-button[aria-label='{_localizer[LK.Common.Refresh]}']").Click();
+        home.WaitForAssertion(() => _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).Click();
+
+        provider.WaitForAssertion(() => Assert.Contains("after.example", provider.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Home_AfterAFailedReload_HasNothingToEdit()
+    {
+        // A failed reload must still update the selection, or Edit stays on the site as it was before
+        _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([new(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName })]))
+            .ReturnsAsync(WebSiteInstancesResult.CreateFailure(SiteName));
+        CaptureToasts();
+        var home = _ctx.Render<Home>();
+
+        home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
+        await home.InvokeAsync(() => home.FindAll("tr").Single(row => row.TextContent.Contains(SiteName, StringComparison.Ordinal)).Click());
+        home.Find($"fluent-button[aria-label='{_localizer[LK.Common.Refresh]}']").Click();
+
+        home.WaitForAssertion(() => Assert.True(home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).HasAttribute("disabled")));
     }
 
     const string MissingChannel = "9.0";

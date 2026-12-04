@@ -10,8 +10,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 /// resources, in the culture the rest of the UI uses. FluentUI 5 ships English only.
 /// </summary>
 /// <remarks>
-/// A string is looked up as <see cref="GlobalizationConstants.FluentUIResourcePrefix"/> plus FluentUI's key, and one the
-/// application does not translate keeps FluentUI's English.
+/// Looked up as <see cref="GlobalizationConstants.FluentUIResourcePrefix"/> plus FluentUI's key; untranslated keeps English.
 /// </remarks>
 public sealed class FluentUILocalizer : IFluentLocalizer
 {

@@ -7,40 +7,24 @@
 {
     #region Parameters
 
-    /// <summary>
-    /// The bound value for two-way binding.
-    /// </summary>
     [Parameter]
     public int Value { get; set; }
 
-    /// <summary>
-    /// Callback invoked when the value changes.
-    /// </summary>
     [Parameter, EditorRequired]
     public EventCallback<int> ValueChanged { get; set; }
 
     /// <summary>
-    /// Optional callback to execute after value binding completes.
-    /// Useful for post-processing or validation.
+    /// Runs after the value is bound.
     /// </summary>
     [Parameter]
     public Action? AfterCallback { get; set; }
 
-    /// <summary>
-    /// Label text for the field.
-    /// </summary>
     [Parameter]
     public string? Label { get; set; }
 
-    /// <summary>
-    /// CSS class for the component.
-    /// </summary>
     [Parameter]
     public string? Class { get; set; }
 
-    /// <summary>
-    /// Name attribute for form submission and browser autofill.
-    /// </summary>
     [Parameter]
     public string? Name { get; set; }
 
@@ -60,14 +44,12 @@
         {
             await ValueChanged.InvokeAsync(newValue);
 
-            // Invoke after callback if provided
             AfterCallback?.Invoke();
         }
     }
 
     /// <summary>
-    /// Handles the change event (fired when the field loses focus or user confirms input).
-    /// This is a fallback for password managers that may not trigger @oninput reliably.
+    /// Fallback for password managers, which may not fire @oninput.
     /// </summary>
     private async Task HandleChange(ChangeEventArgs args)
     {
@@ -75,7 +57,6 @@
         {
             await ValueChanged.InvokeAsync(newValue);
 
-            // Invoke after callback if provided
             AfterCallback?.Invoke();
         }
     }

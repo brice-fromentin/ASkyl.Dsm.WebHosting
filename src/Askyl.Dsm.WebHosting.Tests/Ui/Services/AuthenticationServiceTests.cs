@@ -97,8 +97,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task LoginAsync_WhenDsmNeverAnswers_GivesUpInTimeToSaySo()
     {
-        // Arrange — a hung DSM used to hold the login past the browser's own wait, so the browser gave up
-        // first and the diagnostic never showed
+        // Arrange — a hung DSM must not hold the login past the browser's own wait, or the diagnostic never shows
         _time = new ExpiredTimeProvider();
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
             .Returns(async (LoginCredentials _, CancellationToken token) =>
@@ -118,8 +117,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task IsAuthenticatedAsync_WhenDsmNeverAnswers_FailsClosedInTimeToSaySo()
     {
-        // Arrange — the check behind every navigation used to wait out the HTTP client's 100 s, so the browser gave up
-        // first, then the login page asked again and waited as long
+        // Arrange — the check behind every navigation must not wait out the HTTP client's 100 s, past the browser's wait
         _time = new ExpiredTimeProvider();
         _dsmSession.SetupGet(s => s.HasSession).Returns(true);
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>()))
@@ -202,8 +200,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task LoginAsync_RejectsEmptyCredentials_WithoutContactingDsm()
     {
-        // Arrange — validation replaced the model-binding filter, so the service itself must refuse
-        // input the shared validator rejects, before any DSM call is made.
+        // Arrange — the service itself must refuse what the shared validator rejects, before any DSM call.
         var service = CreateService();
 
         // Act
@@ -236,8 +233,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task LoginAsync_ReturnsAdministratorMessage_WhenUserIsNotAdministrator()
     {
-        // Arrange — credentials are valid but the user lacks administrator rights, which must
-        // surface a distinct message rather than the generic authentication failure.
+        // Arrange — valid credentials without administrator rights get a distinct message, not the generic failure.
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult(false, null, ApiErrorCode.Forbidden));
 
@@ -290,8 +286,7 @@ public class AuthenticationServiceTests
         // Act
         var result = await service.LogoutAsync();
 
-        // Assert — must use the revoking variant, so the SID is invalidated on the NAS rather than
-        // only forgotten locally.
+        // Assert — the revoking variant, so the SID is invalidated on the NAS, not only forgotten locally.
         Assert.True(result.Success);
         _dsmSession.Verify(s => s.DisconnectAsync(It.IsAny<CancellationToken>()), Times.Once);
         _dsmSession.Verify(s => s.Disconnect(), Times.Never);
@@ -304,8 +299,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task IsAuthenticatedAsync_DoesNotClearAnything_WhenNoSessionWasEverEstablished()
     {
-        // Arrange — an anonymous visitor reaching the login page. Nothing expired and nothing is
-        // invalid, so the service must not report a validation failure or clear a session.
+        // Arrange — an anonymous visitor on the login page: nothing to report as invalid, no session to clear.
         _dsmSession.SetupGet(s => s.HasSession).Returns(false);
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
@@ -359,8 +353,7 @@ public class AuthenticationServiceTests
     [Fact]
     public async Task IsAuthenticatedAsync_ReturnsFalse_WhenSessionInvalid()
     {
-        // Arrange — "invalid session" presupposes a session existed; without HasSession the fixture
-        // was really describing an anonymous caller, which must not be cleared or warned about.
+        // Arrange — a session existed: an anonymous caller is never cleared nor warned about.
         _dsmSession.SetupGet(s => s.HasSession).Returns(true);
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);

@@ -10,15 +10,9 @@ using Microsoft.FluentUI.AspNetCore.Components;
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
 /// <summary>
-/// Holds the UI sources to what the installed FluentUI really accepts, where the build cannot.
+/// Holds the UI sources to what the installed FluentUI really accepts: a removed parameter still compiles and renders
+/// as a stray HTML attribute, and stylesheets and selectors fail as silently.
 /// </summary>
-/// <remarks>
-/// FluentUI components capture unmatched attributes, so a parameter the library removed still compiles and
-/// renders as a stray HTML attribute: no error, no warning. The FluentUI 5 compile spike measured it twice —
-/// <c>SelectedOption</c> on <c>FluentSelect</c> and <c>Fill</c> on <c>FluentButton</c> — both green until an
-/// audit script found them, and its first run here found three more already on 4.14.5. Stylesheets and
-/// selectors fail the same way, silently.
-/// </remarks>
 public partial class UiSourceAuditTests
 {
     /// <summary>
@@ -207,9 +201,8 @@ public partial class UiSourceAuditTests
     }
 
     /// <summary>
-    /// Whether an attribute reaches a declared parameter. Directives other than <c>@bind-</c> are Blazor's own;
-    /// a lowercase or hyphenated name is an HTML attribute passed through on purpose, such as <c>class</c> or
-    /// <c>aria-label</c>. Matching ignores case, as Blazor's parameter binding does.
+    /// Whether an attribute reaches a declared parameter, ignoring case as Blazor does. Directives other than <c>@bind-</c>
+    /// are Blazor's own; a lowercase or hyphenated name, such as <c>aria-label</c>, is an HTML attribute passed through.
     /// </summary>
     static bool IsDeclared(Type component, string attribute)
     {
@@ -239,8 +232,7 @@ public partial class UiSourceAuditTests
     [Fact]
     public void TheAudit_FindsTagsFromEveryAssemblyItCovers()
     {
-        // The guard that keeps the rest of this class honest: a parser that silently found nothing, or a
-        // root that pointed at the wrong directory, would pass every assertion below in green.
+        // Guard: a parser that found nothing, or a root pointing at the wrong directory, would pass every assertion below.
         var covered = Tags().Where(tag => tag.Component is not null).Select(tag => tag.Component!.Assembly).ToHashSet();
 
         Assert.All(ComponentAssemblies, assembly => Assert.Contains(assembly, covered));
@@ -310,8 +302,7 @@ public partial class UiSourceAuditTests
     [Fact]
     public void EveryGridColumn_HasAKeyThatSurvivesTranslation()
     {
-        // FluentUI 5 restores column order by key, and without ColumnId the key is the localized title: when the
-        // culture changed, the one title that reads the same in both languages jumped to the front
+        // FluentUI 5 restores column order by key, the localized title without ColumnId: a culture change reordered them.
         string[] unkeyed = [.. Tags()
             .Where(tag => tag.Component is not null && IsGridColumn(tag.Component) && !tag.Attributes.Contains(nameof(ColumnBase<object>.ColumnId), StringComparer.Ordinal))
             .Select(tag => $"{tag.Location} <{tag.Name}>")];

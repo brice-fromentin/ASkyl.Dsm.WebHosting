@@ -12,8 +12,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 /// <summary>
 /// Client-side proxy for IDotnetVersionService that calls REST API endpoints.
 /// </summary>
-/// <param name="httpClientFactory">HttpClientFactory to create the named client.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public partial class DotnetVersionService(IHttpClientFactory httpClientFactory, ILocalizer localizer) : IDotnetVersionService
 {
     [GeneratedRegex(RuntimeConstants.VersionPattern)]
@@ -53,7 +51,7 @@ public partial class DotnetVersionService(IHttpClientFactory httpClientFactory, 
     /// <inheritdoc/>
     public async Task RefreshCacheAsync(CancellationToken cancellationToken = default)
     {
-        // Client-side: Just reload versions which will get fresh data from server
+        // Reloading the versions fetches fresh data from the server
         await GetInstalledVersionsAsync(cancellationToken);
     }
 

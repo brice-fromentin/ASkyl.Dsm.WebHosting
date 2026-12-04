@@ -186,14 +186,12 @@ public class BlankLineAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        // Check blank line between try block and first catch
         if (HasBlankLineBetween(tryStmt.Block, catches[0].CatchKeyword))
         {
             var diagnostic = Diagnostic.Create(ExtraBeforeCatchRule, catches[0].CatchKeyword.GetLocation());
             context.ReportDiagnostic(diagnostic);
         }
 
-        // Check blank line between consecutive catch blocks
         for (var i = 1; i < catches.Count; i++)
         {
             var previousCatch = catches[i - 1];
@@ -206,7 +204,6 @@ public class BlankLineAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        // Check blank line between last catch and finally
         if (tryStmt.Finally is not null && catches.Count > 0)
         {
             var lastCatch = catches[catches.Count - 1];

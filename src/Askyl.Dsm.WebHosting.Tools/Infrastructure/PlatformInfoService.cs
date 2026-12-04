@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Service that provides platform information including operating system, architecture, and configured channel version.
+/// The operating system, the architecture and the configured .NET channel.
 /// </summary>
 public sealed class PlatformInfoService(ILogger<ILogPlatformInfoService> logger)
 {
@@ -27,7 +27,6 @@ public sealed class PlatformInfoService(ILogger<ILogPlatformInfoService> logger)
     {
         var basePath = AppContext.BaseDirectory;
 
-        // Load configuration (settings file is required for the application to function)
         var configuration = new ConfigurationBuilder()
             .SetBasePath(basePath)
             .AddJsonFile(ApplicationConstants.SettingsFileName, optional: false, reloadOnChange: false)

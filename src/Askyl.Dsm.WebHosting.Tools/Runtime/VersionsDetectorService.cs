@@ -11,8 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 
 /// <summary>
-/// Service that detects installed .NET framework versions by executing dotnet --info.
-/// Implements ISemaphoreOwner for thread-safe cache initialization.
+/// Detects the installed .NET versions from <c>dotnet --info</c>, cached.
 /// </summary>
 public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetectorService> logger) : IVersionsDetectorService, ISemaphoreOwner
 {
@@ -48,22 +47,21 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
     /// <inheritdoc/>
     public async Task<List<FrameworkInfo>> GetInstalledVersionsAsync()
     {
-        // Return cached data if already initialized (BLAZING FAST!) ⚡
         if (Volatile.Read(ref _cacheInitialized))
         {
-            return [.. _cachedFrameworks];  // Return copy to prevent external modification
+            return [.. _cachedFrameworks];  // A copy: callers must not modify the cache
         }
 
         using (await SemaphoreLock.AcquireAsync(this))
         {
-            // Double-check lock pattern - another thread may have initialized while waiting
+            // Another caller may have filled the cache while this one waited
             if (Volatile.Read(ref _cacheInitialized))
             {
                 return [.. _cachedFrameworks];
             }
 
             await RefreshCacheInternalAsync();
-            Volatile.Write(ref _cacheInitialized, true);  // Mark as initialized for fast subsequent calls
+            Volatile.Write(ref _cacheInitialized, true);
             return [.. _cachedFrameworks];
         }
     }
@@ -86,8 +84,7 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
     }
 
     /// <summary>
-    /// Internal cache refresh logic without semaphore acquisition.
-    /// Called by both GetInstalledVersionsAsync and RefreshCacheAsync after acquiring the lock.
+    /// Refreshes the cache; the caller holds the semaphore.
     /// </summary>
     private async Task RefreshCacheInternalAsync()
     {
@@ -101,7 +98,7 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
             if (!File.Exists(dotnetPath))
             {
                 logger.DotnetExecutableNotFound(dotnetPath);
-                return;  // Can't refresh without dotnet executable
+                return;
             }
 
             var output = await ExecuteProcessAndGetOutputAsync(dotnetPath, "--info", default);
@@ -114,18 +111,18 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
             else
             {
                 logger.DotnetInfoEmptyOutput();
-                return;  // Preserve existing cache on empty output
+                return;  // Keeps the previous cache
             }
         }
         catch (Exception ex)
         {
             logger.FailedToRefreshFrameworkCache(ex);
-            return;  // Preserve existing cached data on failure
+            return;  // Keeps the previous cache
         }
 
         if (newFrameworks is not null)
         {
-            _cachedFrameworks = newFrameworks;  // Update cache with fresh data
+            _cachedFrameworks = newFrameworks;
         }
     }
 
@@ -170,13 +167,11 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
         {
             var trimmedLine = line.Trim();
 
-            // Skip empty lines
             if (String.IsNullOrWhiteSpace(trimmedLine))
             {
                 continue;
             }
 
-            // Detect main sections
             var detectedSection = DetectCurrentSection(trimmedLine);
 
             if (detectedSection is not null)
@@ -185,7 +180,6 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
                 continue;
             }
 
-            // Parse versions in current section
             if (currentSection is not null)
             {
                 ParseVersionsInSection(frameworks, currentSection, trimmedLine);
@@ -197,7 +191,6 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
 
     internal string? DetectCurrentSection(string trimmedLine)
     {
-        // Detect main sections using constants
         if (trimmedLine.StartsWith(DotnetInfoParserConstants.SdkSectionHeader))
         {
             return DotnetInfoParserConstants.FrameworkTypeSdk;
@@ -208,7 +201,6 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
         }
         else if (trimmedLine.StartsWith(DotnetInfoParserConstants.MainSdkSectionHeader))
         {
-            // Main SDK base section
             return DotnetInfoParserConstants.FrameworkTypeMainSdk;
         }
 
@@ -217,7 +209,6 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
 
     internal void ParseVersionsInSection(List<FrameworkInfo> frameworks, string currentSection, string trimmedLine)
     {
-        // Parse versions in each section using constants
         if (currentSection == DotnetInfoParserConstants.FrameworkTypeSdk)
         {
             // Format: "  9.0.300 [/usr/local/share/dotnet/sdk]"

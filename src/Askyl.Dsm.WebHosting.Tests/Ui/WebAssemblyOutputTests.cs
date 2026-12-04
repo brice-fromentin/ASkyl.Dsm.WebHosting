@@ -6,15 +6,9 @@ using Microsoft.FluentUI.AspNetCore.Components;
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
 /// <summary>
-/// Holds the WebAssembly the browser downloads to the assemblies the build compiled against.
+/// Holds the webcil the browser downloads to the DLLs the build compiled against: the SDK reconverts a DLL only when
+/// it is newer than its webcil, so a package upgrade can ship the old one while every DLL-loading test passes.
 /// </summary>
-/// <remarks>
-/// The SDK converts a DLL to webcil only when the DLL is newer than the existing output, and the output name
-/// carries no version (<c>ConvertDllsToWebCil</c>, WebAssembly pack 10.0.13). A package upgrade whose DLL
-/// predates the last local build therefore keeps the old webcil. After the move to FluentUI 5.0.1 the browser
-/// still received 4.14.5 and failed on <c>DefaultValues</c> at startup, while every other test passed: tests load
-/// the DLLs, never the webcil. <c>dotnet clean</c> clears it.
-/// </remarks>
 public class WebAssemblyOutputTests
 {
     const string ClientProject = "Askyl.Dsm.WebHosting.Ui.Client";

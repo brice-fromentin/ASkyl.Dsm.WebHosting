@@ -5,23 +5,16 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Abstracts process spawning to enable unit testing without real process creation.
+/// Process spawning, behind an interface so tests need no real process.
 /// </summary>
 public interface IProcessRunner
 {
-    /// <summary>
-    /// Starts a new process with the specified configuration.
-    /// </summary>
-    /// <param name="startInfo">The start configuration for the process.</param>
-    /// <returns>A handle to the running process.</returns>
     IProcessHandle Start(ProcessStartInfo startInfo);
 }
 
 /// <summary>
-/// Production implementation of <see cref="IProcessRunner"/> that spawns real OS processes.
+/// Spawns real OS processes.
 /// </summary>
-/// <param name="logger">Logger instance.</param>
-/// <param name="loggerFactory">Logger factory for creating child loggers.</param>
 public sealed class SystemProcessRunner(ILogger<ILogSystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
 {
     public IProcessHandle Start(ProcessStartInfo startInfo)
@@ -37,15 +30,11 @@ public sealed class SystemProcessRunner(ILogger<ILogSystemProcessRunner> logger,
     }
 
     /// <summary>
-    /// Forwards a child's redirected output to the log. A redirected pipe that nobody reads fills the
-    /// operating system buffer (64 KB on Linux) and blocks the child on its next write, so every stream
-    /// enabled in <see cref="ProcessStartInfo"/> must be consumed for the lifetime of the process.
+    /// Logs every redirected stream: an unread pipe fills its 64 KB Linux buffer and blocks the child on its next write.
     /// </summary>
-    /// <param name="process">The freshly started process.</param>
     private void DrainRedirectedStreams(Process process)
     {
-        // Captured up front: the handlers outlive SystemProcessHandle.Dispose, which disposes the
-        // Process, and reading Id from a disposed Process throws.
+        // The handlers outlive SystemProcessHandle.Dispose, and Id throws on a disposed Process
         var processId = process.Id;
 
         if (process.StartInfo.RedirectStandardOutput)
@@ -62,11 +51,8 @@ public sealed class SystemProcessRunner(ILogger<ILogSystemProcessRunner> logger,
     }
 
     /// <summary>
-    /// Logs a single output line, ignoring the null line that signals end of stream.
+    /// Logs one output line; null marks the end of the stream.
     /// </summary>
-    /// <param name="processId">The process identifier.</param>
-    /// <param name="line">The line received, or null at end of stream.</param>
-    /// <param name="isError">Whether the line came from standard error.</param>
     private void LogLine(int processId, string? line, bool isError)
     {
         if (line is null)

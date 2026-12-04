@@ -9,9 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 
 /// <summary>
-/// Detects the required .NET runtime framework from <c>*.runtimeconfig.json</c> files
-/// next to the assembly. This approach works reliably even when the assembly is published
-/// (where <c>TargetFrameworkAttribute</c> is stripped by the linker/trimmer).
+/// Detects an assembly's .NET channel from the <c>*.runtimeconfig.json</c> next to it, which survives publishing where
+/// trimming strips <c>TargetFrameworkAttribute</c>.
 /// </summary>
 public sealed partial class AssemblyRuntimeDetector(
     ILogger<ILogAssemblyRuntimeDetector> logger,
@@ -74,8 +73,7 @@ public sealed partial class AssemblyRuntimeDetector(
     }
 
     /// <summary>
-    /// Normalizes a full version string (e.g., <c>"10.0.8"</c>) to a channel (e.g., <c>"10.0"</c>).
-    /// Returns the input unchanged if it is already a two-part channel.
+    /// Reduces a version such as <c>10.0.8</c> to its channel, <c>10.0</c>.
     /// </summary>
     private static string ExtractChannelFromVersion(string version)
     {
@@ -92,14 +90,12 @@ public sealed partial class AssemblyRuntimeDetector(
 
         var runtimeOptions = doc.RootElement.GetProperty("runtimeOptions");
 
-        // Try runtimeOptions.framework.version first
         if (runtimeOptions.TryGetProperty("framework", out var frameworkProp) &&
             frameworkProp.TryGetProperty("version", out var versionProp))
         {
             return versionProp.GetString();
         }
 
-        // Fallback: extract channel from runtimeOptions.tf m
         return ExtractChannelFromTfm(runtimeOptions);
     }
 

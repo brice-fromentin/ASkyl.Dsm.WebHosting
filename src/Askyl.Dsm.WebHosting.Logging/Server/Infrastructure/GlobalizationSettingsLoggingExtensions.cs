@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogGlobalizationSettings { }
 
-/// <summary>
-/// Structured logging extension methods for globalization settings discovery.
-/// </summary>
 public static partial class GlobalizationSettingsLoggingExtensions
 {
     /// <summary>

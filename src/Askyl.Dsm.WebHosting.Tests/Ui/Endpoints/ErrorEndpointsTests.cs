@@ -12,9 +12,8 @@ public class ErrorEndpointsTests
     [Fact]
     public void HandleStatusCode_EncodesOriginalPath_InHtmlResponse()
     {
-        // Status code re-execution supplies OriginalPath as a raw, URL-decoded string — unlike
-        // Request.Path, which is a PathString and renders percent-encoded. This is the path that
-        // reaches the HTML body in production, so it is the one that must be encoded.
+        // Re-execution supplies OriginalPath URL-decoded, unlike Request.Path (a percent-encoded PathString): it is
+        // the path that reaches the HTML body in production, so the one that must be encoded.
         var context = CreateContextWithReExecutedPath(MaliciousPath);
 
         var result = ErrorEndpoints.HandleStatusCode(context);

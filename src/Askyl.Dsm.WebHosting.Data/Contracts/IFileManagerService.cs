@@ -6,31 +6,22 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IFileManagerService
 {
     /// <summary>
-    /// Initializes the file manager by creating default directories (downloads, temp) if they don't exist.
-    /// The root path is configured via constructor parameter.
+    /// Creates the default directories (downloads, temp) under the root if missing.
     /// </summary>
     void Initialize();
 
     /// <summary>
-    /// Gets or creates a directory with the specified name.
-    /// Returns the full path to the directory.
+    /// Full path of a directory under the root, created if missing.
     /// </summary>
-    /// <param name="name">The directory name relative to the root.</param>
-    /// <returns>The full path to the directory.</returns>
     string GetDirectory(string name);
 
     /// <summary>
-    /// Deletes a directory with the specified name if it exists.
+    /// Deletes a directory under the root if it exists.
     /// </summary>
-    /// <param name="name">The directory name relative to the root.</param>
     void DeleteDirectory(string name);
 
     /// <summary>
-    /// Gets the full path for a file within a specific directory.
-    /// Ensures the directory exists before returning the path.
+    /// Full path of a file in a directory under the root, the directory created if missing.
     /// </summary>
-    /// <param name="directory">The directory name relative to the root.</param>
-    /// <param name="file">The file name.</param>
-    /// <returns>The full path to the file.</returns>
     string GetFullName(string directory, string file);
 }

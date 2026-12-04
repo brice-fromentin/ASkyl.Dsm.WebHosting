@@ -9,14 +9,8 @@ using Askyl.Dsm.WebHosting.Logging;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Implementation of IDotnetVersionService that wraps VersionsDetector and Downloader.
-/// This service is registered in Ui only (server-side) since it requires access to
-/// the file system for .NET installation detection.
+/// IDotnetVersionService over VersionsDetector and Downloader; server-side only, as it reads the file system.
 /// </summary>
-/// <param name="logger">Logger instance.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
-/// <param name="versionsDetector">Service for detecting installed .NET versions.</param>
-/// <param name="downloader">Service for downloading .NET runtimes.</param>
 public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logger, ILocalizer localizer, IVersionsDetectorService versionsDetector, IDownloaderService downloader) : IDotnetVersionService
 {
     [GeneratedRegex(RuntimeConstants.VersionPattern)]
@@ -77,8 +71,7 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
     }
 
     /// <summary>
-    /// Forces a cache refresh by re-executing dotnet --info.
-    /// Call this after install/uninstall operations.
+    /// Re-runs dotnet --info; call after an install or uninstall.
     /// </summary>
     public async Task RefreshCacheAsync(CancellationToken cancellationToken = default)
     {
@@ -104,9 +97,7 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
         }
         catch (HttpRequestException ex)
         {
-            // Reaching Microsoft's release index is the only part of this that leaves the machine, and it
-            // is the part most likely to fail. Saying so beats "the operation failed", which reads as a
-            // defect in this application rather than as something to retry.
+            // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
             logger.FailedToGetChannels(ex);
             return ChannelsResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
         }
@@ -142,9 +133,7 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
         }
         catch (HttpRequestException ex)
         {
-            // Reaching Microsoft's release index is the only part of this that leaves the machine, and it
-            // is the part most likely to fail. Saying so beats "the operation failed", which reads as a
-            // defect in this application rather than as something to retry.
+            // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
             logger.FailedToGetReleases(ex, channel);
             return ReleasesResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
         }

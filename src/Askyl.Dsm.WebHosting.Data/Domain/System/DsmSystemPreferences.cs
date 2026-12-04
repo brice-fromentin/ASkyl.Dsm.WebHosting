@@ -1,11 +1,8 @@
 namespace Askyl.Dsm.WebHosting.Data.Domain.DsmSystem;
 
 /// <summary>
-/// The DSM endpoint the application uses, and the system language in raw DSM format before conversion to .NET format.
+/// The DSM endpoint the application uses, and the system language in raw DSM format.
 /// </summary>
-/// <param name="server">The address the application connects to.</param>
-/// <param name="port">DSM's HTTPS port at that address.</param>
-/// <param name="language">System language (e.g. "def" for default browser language, or a specific code).</param>
 public sealed class DsmSystemPreferences(
     string server,
     int port,
@@ -22,8 +19,7 @@ public sealed class DsmSystemPreferences(
     public int Port { get; init; } = port;
 
     /// <summary>
-    /// System language in DSM format (e.g. "def" for default browser language, or a specific code).
-    /// When "def", the browser language should be used as fallback.
+    /// DSM language code; "def" means the browser's language.
     /// </summary>
     public string Language { get; init; } = language;
 }

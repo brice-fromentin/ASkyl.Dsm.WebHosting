@@ -12,7 +12,7 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Authorization;
 
 /// <summary>
-/// The filter that gates every API controller in the application, and had no tests at all.
+/// The filter that gates every API controller in the application.
 /// </summary>
 public class AuthorizeSessionAttributeTests
 {
@@ -61,8 +61,7 @@ public class AuthorizeSessionAttributeTests
         // Act
         await new AuthorizeSessionAttribute().OnAuthorizationAsync(context);
 
-        // Assert — a status the caller can branch on. ForbidResult needs a registered authentication
-        // scheme, which this application does not have, so it threw and surfaced as 500.
+        // Assert — not ForbidResult: it needs an authentication scheme this application never registers, and surfaced as 500.
         var result = Assert.IsType<UnauthorizedResult>(context.Result);
 
         Assert.Equal(StatusCodes.Status401Unauthorized, result.StatusCode);
@@ -87,8 +86,7 @@ public class AuthorizeSessionAttributeTests
     [Fact]
     public async Task OnAuthorizationAsync_PassesTheRequestAbortedToken()
     {
-        // Validation calls DSM over the network. A client that hangs up should not leave that call
-        // running, and nothing else would notice if the token stopped being forwarded.
+        // A client that hangs up must cancel validation's DSM call; nothing else would notice a token no longer forwarded.
         using var cancellation = new CancellationTokenSource();
 
         var received = CancellationToken.None;

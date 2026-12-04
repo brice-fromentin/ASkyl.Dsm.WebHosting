@@ -11,9 +11,6 @@ public interface ILogCultureManager { }
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogClient { }
 
-/// <summary>
-/// Structured logging extension methods for client-side (WASM) events.
-/// </summary>
 public static partial class ClientLoggingExtensions
 {
     #region Client Utilities — 7100001–7100010

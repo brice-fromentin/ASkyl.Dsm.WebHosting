@@ -3,14 +3,12 @@ using Askyl.Dsm.WebHosting.Data.Domain.Licensing;
 namespace Askyl.Dsm.WebHosting.Ui.Client.Interfaces;
 
 /// <summary>
-/// Facade service for license management operations.
-/// Implemented by Ui.Client to fetch static license files from wwwroot/licenses/
-/// via parallel HTTP requests for optimal performance.
+/// The third-party licenses, from the static files in wwwroot/licenses/.
 /// </summary>
 public interface ILicenseService
 {
     /// <summary>
-    /// Gets the list of available licenses, loading them on-demand if not already loaded.
+    /// Loads the licenses on first call, then returns them.
     /// </summary>
     Task<IReadOnlyList<LicenseInfo>> GetLicensesAsync();
 }

@@ -11,13 +11,10 @@ using FluentValidation;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Implementation of IAuthenticationService that wraps DsmSession.
+/// IAuthenticationService over DsmSession.
 /// </summary>
-/// <param name="dsmSession">The DSM session for making authentication calls.</param>
 /// <param name="diagnosticService">Decides whether a failed login means DSM is unreachable.</param>
 /// <param name="timeProvider">Times the login's DSM budget.</param>
-/// <param name="logger">Logger for tracking authentication operations.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
@@ -33,8 +30,7 @@ public class AuthenticationService(
     {
         var model = new LoginCredentials(login, password, otpCode);
 
-        // Validated here rather than by a model-binding filter, so a rejection is an ordinary
-        // failure result carrying the localized reason instead of a short-circuited 400.
+        // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
         var validation = await credentialsValidator.ValidateAsync(model, cancellationToken);
 
         if (!validation.IsValid)
@@ -87,8 +83,7 @@ public class AuthenticationService(
     /// <inheritdoc/>
     public async Task<ApiResult> LogoutAsync(CancellationToken cancellationToken = default)
     {
-        // Revokes the SID on the NAS as well as clearing it locally: a captured SID would otherwise
-        // stay usable until DSM expired it, which is the whole point of logging out.
+        // Revoked on the NAS too: a captured SID would otherwise stay usable until DSM expires it
         await dsmSession.DisconnectAsync(cancellationToken);
 
         logger.UserLoggedOut();
@@ -99,23 +94,20 @@ public class AuthenticationService(
     /// <inheritdoc/>
     public async Task<ApiResultBool> IsAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
-        // Captured before validating: a caller who never signed in is not a failure, and warning that
-        // their session "expired or is invalid on server" would be false as well as noisy.
+        // Captured before validating: a caller who never signed in has no failed session to report
         var hadSession = dsmSession.HasSession;
         bool isValid;
 
         try
         {
-            // Bounded like the login: a DSM that takes connections and never answers would otherwise hold every
-            // navigation past the browser's own wait
+            // Bounded like the login: a DSM that accepts connections but never answers would hold every navigation
             using var timeout = new CancellationTokenSource(DsmTimeout, timeProvider);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             isValid = await dsmSession.ValidateSessionAsync(linked.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Fails closed, as any validation short of an explicit success; the refreshed report sends the login
-            // page straight to the diagnostic
+            // Fails closed; the refreshed report sends the login page straight to the diagnostic
             logger.SessionValidationTransportFailed(ex);
             await diagnosticService.RecheckAsync(CancellationToken.None);
             isValid = false;

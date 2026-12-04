@@ -14,8 +14,7 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 /// <summary>
-/// Tests for SiteLifecycleManager using fake IProcessRunner/IProcessHandle.
-/// Validates the IProcessRunner abstraction enables testable process lifecycle management.
+/// Tests for SiteLifecycleManager, through fake IProcessRunner/IProcessHandle.
 /// </summary>
 [Trait("Category", "FileSystem")]
 public class SiteLifecycleManagerTests : IDisposable
@@ -158,8 +157,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [UnsupportedOSPlatform("windows")]
     public async Task StartAsync_ApplicationNotReadable_SaysSoInsteadOfNotFound()
     {
-        // A site created in a folder closed to DSM's http group: File.Exists answered false and the user read that a
-        // file which was there could not be found. Mode 000 closes the folder as the missing ACL entry does
+        // A folder closed to DSM's http group is not a missing file; mode 000 closes it as the missing ACL entry does
         var closed = Path.Combine(_tempDir, "closed");
         Directory.CreateDirectory(closed);
         _configuration.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
@@ -459,8 +457,7 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     /// <summary>
-    /// Process handle that never exits gracefully, used to test the force-kill fallback path.
-    /// WaitForExitAsync always throws OperationCanceledException to simulate timeout.
+    /// Process handle whose WaitForExitAsync always times out, to test the force-kill fallback.
     /// </summary>
     private sealed class FakeStubbornProcessHandle : IProcessHandle
     {
@@ -526,9 +523,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task StartAsync_IncompatibleFramework_LogsInEnglishNotTheLocalizedMessage()
     {
-        // The result is user-facing and localized. The log is not: it is read later, by whoever is
-        // diagnosing, and it used to be handed the same localized sentence — so a NAS set to another
-        // language produced a log line nobody could grep for. Seen in a production log in French.
+        // The result is localized for the user; the log stays in English, greppable whatever the NAS's language.
         const string localized = "MESSAGE-LOCALISE-QUI-NE-DOIT-PAS-ETRE-JOURNALISE";
 
         var recorder = new CapturingLogger<ILogSiteLifecycleManager>();

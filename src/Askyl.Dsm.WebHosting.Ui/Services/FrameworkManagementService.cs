@@ -25,9 +25,7 @@ public class FrameworkManagementService(
             return InstallationResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
         }
 
-        // Uninstall checked this and install did not. A malformed version travelled as far as the release
-        // lookup, matched nothing, threw, and came back as a generic failure — so the caller was told the
-        // operation failed rather than what was wrong with what they typed.
+        // Checked here, or a malformed version fails later as a generic error instead of saying what is wrong
         if (!dotnetVersionService.IsValidVersionFormat(version))
         {
             return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
@@ -35,13 +33,10 @@ public class FrameworkManagementService(
 
         try
         {
-            // Download the specific framework version
             var fileName = await downloader.DownloadVersionToAsync(version, channel, true, cancellationToken);
 
-            // Extract and install
             archiveExtractor.Decompress(fileName);
 
-            // Force cache refresh to detect the new installation
             await dotnetVersionService.RefreshCacheAsync(cancellationToken);
 
             logger.FrameworkInstalled(version);
@@ -73,16 +68,12 @@ public class FrameworkManagementService(
 
         try
         {
-            // Prevent uninstall if this is the only release for the configured channel
-            // Ensure uninstall allowed according to configured channel (if any)
             await EnsureUninstallAllowedForChannelAsync(version, cancellationToken);
 
-            // Delete the directories related to the specified version
             fileManager.DeleteDirectory($"host/fxr/{version}");
             fileManager.DeleteDirectory($"shared/Microsoft.AspNetCore.App/{version}");
             fileManager.DeleteDirectory($"shared/Microsoft.NETCore.App/{version}");
 
-            // Force cache refresh to detect the removal
             await dotnetVersionService.RefreshCacheAsync(cancellationToken);
 
             logger.FrameworkUninstalled(version);

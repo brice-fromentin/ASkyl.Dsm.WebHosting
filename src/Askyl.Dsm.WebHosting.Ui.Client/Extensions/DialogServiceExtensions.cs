@@ -7,9 +7,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Extensions;
 /// Message boxes for plain text, which is all this application ever shows in them.
 /// </summary>
 /// <remarks>
-/// FluentUI 5 renders a message box's text as sanitized HTML and throws on any angle bracket outside an allowed
-/// tag, so System.Text.Json's "'&lt;' is an invalid start of a value" made the error handler itself throw.
-/// Encoding first leaves no bracket to reject, and the markup renders the original text.
+/// FluentUI 5 renders the text as sanitized HTML and throws on a stray angle bracket: encoding leaves none to reject.
 /// </remarks>
 public static class DialogServiceExtensions
 {
@@ -26,9 +24,8 @@ public static class DialogServiceExtensions
         public Task<DialogResult> ShowInfoTextAsync(string message) => dialogService.ShowInfoAsync(WebUtility.HtmlEncode(message));
 
         /// <summary>
-        /// Shows a confirmation message box whose text is displayed as written, never interpreted as HTML.
-        /// Its Yes and No buttons come translated from <see cref="Services.FluentUILocalizer"/>, so the text must be a
-        /// yes-or-no question.
+        /// Shows a confirmation message box whose text is displayed as written; its buttons are Yes and No, so the
+        /// text must be a yes-or-no question.
         /// </summary>
         public Task<DialogResult> ShowConfirmationTextAsync(string message) => dialogService.ShowConfirmationAsync(WebUtility.HtmlEncode(message));
     }

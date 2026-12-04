@@ -1,19 +1,13 @@
 namespace Askyl.Dsm.WebHosting.Constants.DSM.System;
 
-/// <summary>
-/// Defines DSM system-level configuration defaults and constants.
-/// </summary>
 public static class SystemDefaults
 {
     #region Configuration File Paths
 
-    /// <summary>
-    /// Path to Synology system configuration file.
-    /// </summary>
     public const string SynoInfoConfPath = "/etc/synoinfo.conf";
 
     /// <summary>
-    /// Path to DSM's own web server configuration, which holds the HTTPS port.
+    /// Holds DSM's HTTPS port.
     /// </summary>
     public const string DsmWebConfigPath = "/usr/syno/etc/www/DSM.json";
 
@@ -22,8 +16,7 @@ public static class SystemDefaults
     #region Configuration Keys
 
     /// <summary>
-    /// Key name for system language in synoinfo.conf (e.g. "def" for default browser language, or a specific code).
-    /// If "def", the browser language should be used as fallback.
+    /// A DSM language code, or <see cref="DefaultLanguage"/> to follow the browser.
     /// </summary>
     public const string KeyLanguage = "language";
 
@@ -32,9 +25,6 @@ public static class SystemDefaults
     /// </summary>
     public const string KeyDsmWebConfigSsl = "ssl";
 
-    /// <summary>
-    /// Port property in DSM.json.
-    /// </summary>
     public const string KeyDsmWebConfigPort = "port";
 
     #endregion
@@ -71,12 +61,12 @@ public static class SystemDefaults
     #region Default Values
 
     /// <summary>
-    /// DSM's documented default HTTPS port, used when its web configuration cannot give one.
+    /// DSM's documented default, used when DSM.json gives none.
     /// </summary>
     public const int DefaultHttpsPort = 5001;
 
     /// <summary>
-    /// Value for language field in synoinfo.conf when browser language should be used.
+    /// DSM follows the browser's language.
     /// </summary>
     public const string DefaultLanguage = "def";
 

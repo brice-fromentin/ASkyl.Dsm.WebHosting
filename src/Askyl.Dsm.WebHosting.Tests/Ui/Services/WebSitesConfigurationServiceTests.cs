@@ -349,9 +349,8 @@ public class WebSitesConfigurationServiceTests : IDisposable
     [Fact]
     public async Task GetAllSitesAsync_WhenTheFileIsCorrupted_FailsAndLeavesTheFileAlone()
     {
-        // The file is the only copy of the truth. Answering an unreadable one with an empty
-        // configuration stopped every site without saying so, and the next successful write then
-        // persisted that emptiness — the bytes needed to repair it having already been renamed away.
+        // The file is the only copy of the truth: an unreadable one must not load as empty, stopping every site silently
+        // and letting the next write persist that emptiness.
         const string damaged = "{ this is not json";
 
         File.WriteAllText(_configFilePath, damaged);
@@ -388,9 +387,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
     [Fact]
     public async Task RemoveSiteAsync_WhenTheSaveFails_LeavesTheSiteRetrievableAndTheRemovalRetryable()
     {
-        // Every mutator changes the cached configuration before writing it. A failed write therefore left
-        // the cache describing a file that was never written: the site vanished from the cache while
-        // staying on disk, and a second attempt to remove it reported "not found" until a restart.
+        // Every mutator changes the cache before writing: a failed write must not leave it describing a file never written.
         var site = new WebSiteConfiguration { Name = "Doomed", ApplicationPath = _tempDir, InternalPort = 5001, HostName = "doomed.local" };
         var bystander = new WebSiteConfiguration { Name = "Bystander", ApplicationPath = _tempDir, InternalPort = 5002, HostName = "bystander.local" };
 
@@ -412,9 +409,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
         // The disk still has it, so the service must still report it.
         Assert.Contains(await service.GetAllSitesAsync(), s => s.Name == "Doomed");
 
-        // And nothing else may have moved. Recovering by dropping the cache passed the assertion above
-        // but not this one: the reload it triggered answers an unreadable file with an empty
-        // configuration, and the next successful write then persists that emptiness over the rest.
+        // And nothing else may have moved: dropping the cache instead passes the assertion above, not this one.
         Assert.Contains(await service.GetAllSitesAsync(), s => s.Name == "Bystander");
 
         // And once whatever blocked the write is gone, the removal must actually work.

@@ -6,9 +6,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogDsmConnectionDiagnosticService { }
 
-/// <summary>
-/// Structured logging extension methods for the DSM connection diagnostic.
-/// </summary>
 public static partial class DsmConnectionDiagnosticLoggingExtensions
 {
     /// <summary>

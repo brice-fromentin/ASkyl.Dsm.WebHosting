@@ -14,7 +14,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <param name="settings">DSM settings, reloaded at the start of every run.</param>
 /// <param name="apiClient">DSM API client, for the SYNO.API.Info probe.</param>
 /// <param name="certificatePolicy">The certificate policy of the DSM HTTP client, so the checklist decides as it does.</param>
-/// <param name="logger">Logger for the outcome of each run.</param>
 public sealed class DsmConnectionDiagnosticService(
     IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<ILogDsmConnectionDiagnosticService> logger)
     : IDsmConnectionDiagnosticService, ISemaphoreOwner, IDisposable
@@ -48,8 +47,7 @@ public sealed class DsmConnectionDiagnosticService(
     {
         var runsBeforeWaiting = Volatile.Read(ref _runsStarted);
 
-        // The caller's token is deliberately not used: a visitor closing the tab must not cancel a run that
-        // another visitor is waiting for. Every step is bounded by StepTimeout instead.
+        // Not the caller's token: closing a tab must not cancel a run another visitor awaits; StepTimeout bounds each step
         using var @lock = await SemaphoreLock.AcquireAsync(this);
 
         // A run that started after this caller asked read the same file this caller would read

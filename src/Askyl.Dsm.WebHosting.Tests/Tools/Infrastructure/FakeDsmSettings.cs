@@ -9,9 +9,8 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 
 /// <summary>
-/// Builds a <see cref="DsmSettingsService"/> over an in-memory synoinfo.conf and a synthetic ADWH_DSM_URL.
-/// Tests must never construct it with <see cref="SystemFileReader"/> or the process environment: those read
-/// the machine's real files and a developer's real ADWH_DSM_URL, which carry live NAS details when present.
+/// Builds a <see cref="DsmSettingsService"/> over an in-memory synoinfo.conf and a synthetic ADWH_DSM_URL. Never use
+/// <see cref="SystemFileReader"/> or the process environment in tests: they can carry live NAS details.
 /// </summary>
 internal static class FakeDsmSettings
 {

@@ -12,9 +12,8 @@ public static class FluentUIServiceCollectionExtensions
     extension(IServiceCollection services)
     {
         /// <summary>
-        /// Adds the FluentUI services, restoring the FluentStack gap FluentUI 4 applied by default and translating
-        /// FluentUI's built-in strings through the application's resources.
-        /// The rendering tests call this too, so they render what the application renders.
+        /// Adds FluentUI with FluentUI 4's default FluentStack gap and translated built-in strings; the rendering tests
+        /// call it too, so they render what the application renders.
         /// </summary>
         public IServiceCollection AddFluentUIComponentsWithDefaults()
             => services.AddFluentUIComponents(configuration =>

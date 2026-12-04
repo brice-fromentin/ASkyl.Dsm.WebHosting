@@ -8,9 +8,7 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IAssemblyRuntimeDetector
 {
     /// <summary>
-    /// Detects the target framework of a .NET assembly file.
+    /// Detects the target framework of an assembly; null if the file is not a .NET assembly or cannot be read.
     /// </summary>
-    /// <param name="assemblyPath">The absolute path to the assembly file.</param>
-    /// <returns>Detection result, or null if the file is not a .NET assembly or cannot be read.</returns>
     AssemblyRuntimeInfo? Detect(string assemblyPath);
 }

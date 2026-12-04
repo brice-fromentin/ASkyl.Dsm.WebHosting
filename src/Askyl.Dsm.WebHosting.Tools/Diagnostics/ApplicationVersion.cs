@@ -9,8 +9,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Diagnostics;
 public static class ApplicationVersion
 {
     /// <summary>
-    /// Full informational version, such as <c>0.7.0+85dedaa…</c>: the number update-version.sh writes, and the commit
-    /// the SDK appends to it. The number alone names every build made between two bumps; the commit names one.
+    /// Informational version, such as <c>0.7.0+85dedaa…</c>: the number names every build between two bumps, the
+    /// commit the SDK appends names one.
     /// </summary>
     public static string Current { get; } = typeof(ApplicationVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? String.Empty;
 
@@ -37,10 +37,8 @@ public static class ApplicationVersion
     static ApplicationVersion() => (Number, Commit) = Split(Current);
 
     /// <summary>
-    /// Splits an informational version into its number and its commit.
+    /// Splits an informational version into its number and its commit, empty when none was appended.
     /// </summary>
-    /// <param name="informationalVersion">Such as <c>0.7.0+85dedaa…</c>, or <c>0.7.0</c> when no commit was appended.</param>
-    /// <returns>The number, and the commit or an empty string.</returns>
     public static (string Number, string Commit) Split(string informationalVersion)
     {
         var separator = informationalVersion.IndexOf(ApplicationConstants.BuildMetadataSeparator);

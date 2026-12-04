@@ -8,15 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace Askyl.Dsm.WebHosting.Ui.Controllers;
 
 /// <summary>
-/// Controller for framework (ASP.NET) installation and uninstallation operations.
-/// Requires authentication via server-side session.
+/// ASP.NET framework installation and uninstallation.
 /// </summary>
-/// <remarks>
-/// CSRF Protection: The session cookie uses SameSite=Strict, which prevents browsers
-/// from sending it on cross-origin requests. Combined with [AuthorizeSession] validation
-/// against the DSM server, this provides adequate CSRF defense without requiring
-/// [ValidateAntiForgeryToken] on each endpoint.
-/// </remarks>
+/// <remarks>No antiforgery token: the SameSite=Strict session cookie, validated against DSM, is the CSRF defense.</remarks>
 [ApiController]
 [Route(FrameworkManagementRoutes.ControllerBaseRoute)]
 [AuthorizeSession]
@@ -25,8 +19,6 @@ public class FrameworkManagementController(IFrameworkManagementService managemen
     /// <summary>
     /// Installs the specified ASP.NET framework version.
     /// </summary>
-    /// <param name="model">The installation model containing version and channel.</param>
-    /// <returns>An InstallationResult indicating success or failure (always HTTP 200).</returns>
     [HttpPost(FrameworkManagementRoutes.InstallRoute)]
     public async Task<ActionResult<InstallationResult>> InstallFramework([FromBody] InstallFramework model, CancellationToken cancellationToken)
         => Ok(await managementService.InstallFrameworkAsync(model.Version, model.Channel, cancellationToken));
@@ -34,8 +26,6 @@ public class FrameworkManagementController(IFrameworkManagementService managemen
     /// <summary>
     /// Uninstalls the specified ASP.NET framework version.
     /// </summary>
-    /// <param name="version">The version to uninstall.</param>
-    /// <returns>An InstallationResult indicating success or failure (always HTTP 200).</returns>
     [HttpPost(FrameworkManagementRoutes.UninstallRoute + "/{version}")]
     public async Task<ActionResult<InstallationResult>> UninstallFramework(string version, CancellationToken cancellationToken)
         => Ok(await managementService.UninstallFrameworkAsync(version, cancellationToken));
