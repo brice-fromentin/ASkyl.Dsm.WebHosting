@@ -574,6 +574,24 @@ when a version is to be released.
 version passes silently. Under the bump-per-pull-request rule, that is a pull request that looks bumped but
 is not. Comparing against the current `<Version>`, which the script already prints, would close it.
 
+### The .NET 11 migration is postponed
+
+Decided by the maintainer on 2026-11-27: the application and the runtime the package bundles stay on .NET 10 (LTS).
+
+- .NET 11 is a Standard Term Support release whose support ends on 2028-11-14, the same day as .NET 10's: moving
+  buys no support time.
+- On Linux, .NET 11's ReadyToRun code assumes x86-64-v3 (AVX2) and Arm64 with LSE. A CPU without them compiles the
+  shared framework at startup instead; the application's own assemblies are IL only already. Several NAS processors
+  lack them, Celeron J/N, Atom C3000 and Realtek RTD1296 among them. On Arm64 without LSE every ReadyToRun image is
+  rejected, measured upstream at about three times the startup time on a Raspberry Pi 4 (dotnet/runtime#137348); the
+  fix, dotnet/runtime#137369, was still an open pull request on 2026-12-03. No figure exists for x64 without AVX2.
+- The Virtual DSM's processor exposes x86-64-v3, so it cannot show that cost.
+- A copy retargeted to `net11.0` on 2026-11-26 built after four small fixes and passed the suite.
+
+Revisit when #137369 ships in an 11.0 servicing release and the x64 cost is known, or move straight to .NET 12 (LTS,
+November 2027). Either way, "A package upgrade deletes the ASP.NET runtimes installed from the application" comes
+first: with another channel bundled, every .NET 10 site would stop at the upgrade.
+
 ## Test coverage
 
 `ProcessHandle`, `ProcessTerminator`, `DownloaderService`, `RequestTrackingMiddleware` and the six
