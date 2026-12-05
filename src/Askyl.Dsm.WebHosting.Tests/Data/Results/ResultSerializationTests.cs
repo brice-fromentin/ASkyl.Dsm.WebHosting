@@ -213,7 +213,7 @@ public class ResultSerializationTests
     {
         // Arrange
         var instance = new WebSiteInstance(new WebSiteConfiguration { Name = "Test" });
-        var result = WebSiteInstanceResult.CreateSuccess(instance, "Added");
+        var result = WebSiteInstanceResult.CreateSuccess(instance, RuntimeWarning.DetectionFailed);
         var json = JsonSerializer.Serialize(result, JsonOptions);
 
         // Act
@@ -223,6 +223,8 @@ public class ResultSerializationTests
         Assert.NotNull(deserialized);
         Assert.True(deserialized.Success);
         Assert.NotNull(deserialized.Value);
+        // The dialog reads nothing else to warn about the runtime
+        Assert.Equal(RuntimeWarning.DetectionFailed, deserialized.RuntimeWarning);
     }
 
     #endregion

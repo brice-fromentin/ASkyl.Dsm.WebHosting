@@ -178,7 +178,7 @@
                 return;
             }
 
-            if (!String.IsNullOrEmpty(result.Message) && result.Value?.RequiredFramework is string channel)
+            if (result.RuntimeWarning == RuntimeWarning.FrameworkMissing && result.Value?.RequiredFramework is string channel)
             {
                 var confirmMessage = localizer[LK.WebsiteConfig.FrameworkNotInstalled, channel];
                 var confirmResult = await DialogService.ShowConfirmationTextAsync(confirmMessage);
@@ -186,7 +186,12 @@
                 if (!confirmResult.Cancelled)
                 {
                     await ShowAspNetReleasesDialogAsync(channel);
+                    await StartSavedSiteAsync(result.Value);
                 }
+            }
+            else if (result.RuntimeWarning == RuntimeWarning.DetectionFailed)
+            {
+                await DialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.RuntimeUndetectable]);
             }
 
             await Dialog.CloseAsync();
@@ -237,6 +242,40 @@
         using (this.CreateWorkingState(localizer[LK.Loading.GrantingAccess]))
         {
             return await FileSystemService.GrantSiteAccessAsync(new(Configuration.ApplicationPath, Configuration.ApplicationRealPath));
+        }
+    }
+
+    /// <summary>
+    /// The save tried to start the site and could not without its framework: once the framework dialog closes, the same
+    /// start runs again. A refusal says why the site stays stopped, the framework still missing included.
+    /// </summary>
+    private async Task StartSavedSiteAsync(WebSiteInstance site)
+    {
+        // The server's rule after a save: enabled, and running before the edit or started automatically
+        if (site.IsRunning || !site.Configuration.IsEnabled || !(Content is { IsRunning: true } || site.Configuration.AutoStart))
+        {
+            return;
+        }
+
+        ApiResult started;
+
+        // Ends before the message box, as for the save
+        using (this.CreateWorkingState(localizer[LK.Loading.StartingWebsite, site.Configuration.Name]))
+        {
+            try
+            {
+                started = await HostingService.StartWebsiteAsync(site.Id);
+            }
+            catch (Exception)
+            {
+                // The site is saved: an unanswered request must not read as a failed save, which also keeps the dialog open
+                started = ApiResult.CreateFailure(localizer[LK.Error.FailedToStartWebsite]);
+            }
+        }
+
+        if (!started.Success)
+        {
+            await DialogService.ShowErrorTextAsync(started.Message ?? localizer[LK.Error.FailedToStartWebsite]);
         }
     }
 

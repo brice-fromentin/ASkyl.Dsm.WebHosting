@@ -613,25 +613,24 @@ public class WebSiteHostingService(
     #region Helpers
 
     /// <summary>
-    /// Detects the required .NET runtime from the assembly and attaches a warning if incompatible or undetectable.
+    /// Detects the required .NET runtime from the assembly. A success whatever it finds: the site is saved by then, and
+    /// a failure would tell the dialog to save it again.
     /// </summary>
     private WebSiteInstanceResult AttachRuntimeInfo(WebSiteInstance instance, string applicationPath)
     {
         var runtimeInfo = assemblyRuntimeDetector.Detect(applicationPath);
 
-        if (runtimeInfo is null)
+        // Also when undetectable: an edit's previous channel would make the dialog offer a framework nothing needs
+        instance.RequiredFramework = runtimeInfo?.Channel;
+
+        var warning = runtimeInfo switch
         {
-            return WebSiteInstanceResult.CreateSuccess(instance, localizer[LK.Error.RuntimeDetectionFailed]);
-        }
+            null => RuntimeWarning.DetectionFailed,
+            { IsCompatible: false } => RuntimeWarning.FrameworkMissing,
+            _ => RuntimeWarning.None
+        };
 
-        instance.RequiredFramework = runtimeInfo.Channel;
-
-        if (!runtimeInfo.IsCompatible)
-        {
-            return WebSiteInstanceResult.CreateSuccess(instance, localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);
-        }
-
-        return WebSiteInstanceResult.CreateSuccess(instance);
+        return WebSiteInstanceResult.CreateSuccess(instance, warning);
     }
 
     /// <summary>

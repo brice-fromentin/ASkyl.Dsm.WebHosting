@@ -32,6 +32,14 @@ fi
 log_info ".NET runtime installation step completed."
 
 # -----------------------------------------------------------------------------
+# Runtimes Installed From The Application
+# -----------------------------------------------------------------------------
+update_progress 0.6 "Restoring runtimes"
+log_info "Restoring runtimes installed from the application..."
+restore_runtimes
+log_info "Runtime restore step completed."
+
+# -----------------------------------------------------------------------------
 # .NET Runtime Verification
 # -----------------------------------------------------------------------------
 update_progress 0.8 "Verifying .NET runtime"

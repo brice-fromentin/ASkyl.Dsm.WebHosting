@@ -25,6 +25,11 @@ log_info "Cleaned PID files"
 
 backup_file "$PACKAGE_DIR/admin-ui/websites.json"
 
+# Refuses the upgrade: the old package stays in place, with its runtimes
+if ! backup_runtimes; then
+    exit 1
+fi
+
 log_info "Finished preupgrade script"
 
 exit 0

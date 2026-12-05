@@ -305,6 +305,9 @@ and **ITreeContentService** (`LoadChildDirectoriesAsync()`), both implemented in
     (API info response).
 - **Results/** — strongly-typed success/failure types replacing exceptions for control flow.  
   Generic variants (`ApiResultData<T>`, `ApiResultItems<T>`) and domain-specific results (InstallationResult, WebSiteInstanceResult, etc.).
+  Saving a site succeeds once it is saved, whatever its runtime: `WebSiteInstanceResult.RuntimeWarning` then says what
+  that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never the
+  message, which the dialog used to test as a flag.
 - **Exceptions/** — 4 custom exception types for unrecoverable failures: FileStationApiException, LastReleaseUninstallException, MissingChannelConfigurationException, ReverseProxyNotFoundException
 
 ### 4. Askyl.Dsm.WebHosting.Globalization
@@ -1113,6 +1116,19 @@ the binaries in `target/admin-ui/`, and the .NET runtimes in `target/runtimes/`.
 which is why `preupgrade` backs up `websites.json` and `postupgrade` restores it. Nothing backs up the Serilog
 rolling files.
 
+The runtimes take the same path: `preupgrade` copies `runtimes/host` and `runtimes/shared` into
+`upgrade-backup/runtimes/`, first deleting any copy an interrupted upgrade left there, and records the version the old
+package bundled, read from its archive in `runtimes/downloads/`. An incomplete copy is deleted and refuses the upgrade,
+with a message in Package Center: the old package is still in place, every runtime with it, whereas a partial copy
+would come back as a broken runtime. `cp`'s reason goes to `install.log`, where that message sends the user. The copy
+takes real space: DSM 7.2.2 ships GNU coreutils 8.30, whose `cp` shares no btrfs blocks by default (measured), so an
+upgrade needs room for the runtimes, or it is refused: 103 to 119 MB for the bundled one alone, depending on the
+architecture (10.0.14: arm 103, x64 110, arm64 119). `postupgrade` extracts the new bundled runtime, then
+moves back every version directory the new package does not ship, except the old bundled one when the new package
+bundles a patch of the same channel: from another channel it stays, since its sites still need it. Without the old
+archive the old bundled runtime is kept too, one runtime too many rather than one too few. `UpgradeScriptsTests` runs
+the real scripts over a fake package.
+
 ### Port Configuration
 
 The application listens on HTTP `7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and proxied via
@@ -1133,12 +1149,12 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 |--------|---------|
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
-| `preupgrade` | Service stop, configuration backup |
-| `postupgrade` | Configuration restore, runtime reinstall and verification; does not start the service itself |
+| `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
+| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | Nothing — exits immediately |
 | `start-stop-status` | Service lifecycle management with PID tracking |
-| `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify |
+| `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify, runtime carry-over |
 
 ### Version Management
 
