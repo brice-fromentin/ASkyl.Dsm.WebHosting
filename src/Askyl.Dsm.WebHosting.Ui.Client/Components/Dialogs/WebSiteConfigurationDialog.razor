@@ -258,7 +258,15 @@
         // Ends before the message box, as for the save
         using (this.CreateWorkingState(localizer[LK.Loading.StartingWebsite, site.Configuration.Name]))
         {
-            started = await HostingService.StartWebsiteAsync(site.Id);
+            try
+            {
+                started = await HostingService.StartWebsiteAsync(site.Id);
+            }
+            catch (Exception)
+            {
+                // The site is saved: an unanswered request must not read as a failed save, which also keeps the dialog open
+                started = ApiResult.CreateFailure(localizer[LK.Error.FailedToStartWebsite]);
+            }
         }
 
         if (!started.Success)

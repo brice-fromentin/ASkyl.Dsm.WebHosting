@@ -317,13 +317,13 @@ backup_runtimes() {
         else
             rm -rf "$backup"
             log_fatal_with_temp "Failed to back up $runtimes_dir/$dir" \
-                               "The upgrade could not keep the installed .NET runtimes. Free some space on the volume, then upgrade again."
+                               "The upgrade could not copy the installed .NET runtimes and changed nothing. The reason is in the package's install.log."
             return 1
         fi
     done
 
     # Without it, postupgrade keeps the old package's own runtime too: one runtime too many, never one too few
-    if archive="$runtimes_dir/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
+    if [ -d "$backup" ] && archive="$runtimes_dir/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
         archive_runtime_version "$archive" > "$backup/bundled-version"
         log_info "Previous bundled runtime: $(cat "$backup/bundled-version")"
     fi

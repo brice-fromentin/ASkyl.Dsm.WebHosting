@@ -110,6 +110,7 @@ The package scripts use various environment variables for configuration and Syno
 |----------|-------------|---------------|
 | `SYNOPKG_PKGNAME` | Package name as defined in INFO file | `AskylWebHosting` |
 | `SYNOPKG_PKGDEST` | Package installation directory | `/var/packages/AskylWebHosting/target` |
+| `SYNOPKG_PKGVAR` | Package variable data directory, the real path behind `/var/packages/AskylWebHosting/var` | `/volume1/@appdata/AskylWebHosting` (DSM 7.2.2) |
 | `SYNOPKG_DSM_ARCH` | Target DSM architecture | `x86_64` |
 | `SYNOPKG_PKG_PROGRESS_PATH` | Installation progress file path | `/tmp/synopkg_progress.XXXXX` |
 | `SYNOPKG_TEMP_LOGFILE` | Temporary log file for user messages | `/tmp/synopkg_temp.log` |
@@ -119,7 +120,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Default Value | Usage |
 |----------|-------------|---------------|-------|
 | `PACKAGE_DIR` | Package installation directory | `$SYNOPKG_PKGDEST` or `/var/packages/AskylWebHosting/target` | Application files location |
-| `VAR_DIR` | Package variable data directory | `/var/packages/AskylWebHosting/var` | Runtime data, logs, PID files |
+| `VAR_DIR` | Package variable data directory | `$SYNOPKG_PKGVAR` or `/var/packages/AskylWebHosting/var` | Runtime data, logs, PID files |
 | `LOG_FILE` | Default log file path | `$VAR_DIR/logs/install.log` | Installation and upgrade logs |
 
 ### Application-Specific Variables

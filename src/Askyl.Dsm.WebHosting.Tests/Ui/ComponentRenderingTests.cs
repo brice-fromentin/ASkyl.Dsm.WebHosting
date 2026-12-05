@@ -779,16 +779,30 @@ public class ComponentRenderingTests : IAsyncLifetime
         _hostingService.Verify(service => service.StartWebsiteAsync(id, It.IsAny<CancellationToken>()), Times.Exactly(starts));
     }
 
-    [Fact]
-    public async Task WebsiteDialog_SaysWhy_WhenTheSiteStillCannotStart()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebsiteDialog_SaysWhy_WhenTheSiteStillCannotStart(bool unanswered)
     {
-        // Closing the releases dialog without installing leaves the framework missing: the site stays stopped, and says so
+        // Closing the releases dialog without installing leaves the framework missing: the site stays stopped, and says so.
+        // An unanswered request says the start failed, not the save: the site is saved
         const string refusal = "The framework is still missing";
-        _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure(refusal));
+        var start = _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()));
+
+        if (unanswered)
+        {
+            start.ThrowsAsync(new HttpRequestException());
+        }
+        else
+        {
+            start.ReturnsAsync(ApiResult.CreateFailure(refusal));
+        }
+
+        var expected = unanswered ? _localizer[LK.Error.FailedToStartWebsite] : refusal;
 
         var (cut, _) = await SaveThroughTheFrameworkDialogAsync(edit: false, autoStart: true, wasRunning: false);
 
-        cut.WaitForAssertion(() => Assert.Contains(refusal, WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Contains(expected, WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
     }
 

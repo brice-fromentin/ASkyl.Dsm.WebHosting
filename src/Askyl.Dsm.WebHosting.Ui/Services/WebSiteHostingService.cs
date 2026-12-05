@@ -619,12 +619,13 @@ public class WebSiteHostingService(
     {
         var runtimeInfo = assemblyRuntimeDetector.Detect(applicationPath);
 
+        // Also when undetectable: an edit's previous channel would make the dialog offer a framework nothing needs
+        instance.RequiredFramework = runtimeInfo?.Channel;
+
         if (runtimeInfo is null)
         {
             return WebSiteInstanceResult.CreateSuccess(instance, localizer[LK.Error.RuntimeDetectionFailed]);
         }
-
-        instance.RequiredFramework = runtimeInfo.Channel;
 
         if (!runtimeInfo.IsCompatible)
         {

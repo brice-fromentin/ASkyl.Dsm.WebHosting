@@ -952,6 +952,27 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateWebsiteAsync_ForgetsThePreviousFramework_WhenTheNewApplicationIsUndetectable()
+    {
+        // Kept, the previous channel made the dialog offer to install a framework the new application may not need
+        SetupRunningProcess();
+        var service = CreateService();
+        var config = CreateRunnableConfiguration();
+        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(new AssemblyRuntimeInfo("8.0", true));
+        var added = await service.AddWebsiteAsync(config);
+        Assert.Equal("8.0", added.Value!.RequiredFramework);
+
+        var edited = CreateRunnableConfiguration();
+        edited.Id = added.Value.Id;
+        edited.ApplicationRealPath = Path.Combine(_tempDir, "Other.dll");
+        File.WriteAllText(edited.ApplicationRealPath, String.Empty);
+        var result = await service.UpdateWebsiteAsync(edited);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Null(result.Value!.RequiredFramework);
+    }
+
+    [Fact]
     public async Task AddWebsiteAsync_ReturnsWarning_WhenRuntimeNotInstalled()
     {
         // Arrange
