@@ -300,7 +300,7 @@ verify_dotnet_runtime() {
 backup_runtimes() {
     local runtimes_dir="$PACKAGE_DIR/runtimes"
     local backup="$BACKUP_DIR/runtimes"
-    local archive dir
+    local archive dir error
 
     # A copy left by an interrupted upgrade must never come back, least of all after an uninstall
     rm -rf "$backup"
@@ -312,12 +312,12 @@ backup_runtimes() {
             continue
         fi
 
-        # Its reason, a full volume say, goes where the refusal message sends the user
-        if mkdir -p "$backup" && cp -a "$runtimes_dir/$dir" "$backup/" 2>>"$LOG_FILE"; then
+        if error=$({ mkdir -p "$backup" && cp -a "$runtimes_dir/$dir" "$backup/"; } 2>&1); then
             log_info "Backed up $runtimes_dir/$dir"
         else
+            # Logged once the partial copy is gone: on a full volume the log could not grow before
             rm -rf "$backup"
-            log_fatal_with_temp "Failed to back up $runtimes_dir/$dir" \
+            log_fatal_with_temp "Failed to back up $runtimes_dir/$dir: $error" \
                                "The upgrade could not copy the installed .NET runtimes and changed nothing. The reason is in the package's install.log."
             return 1
         fi
