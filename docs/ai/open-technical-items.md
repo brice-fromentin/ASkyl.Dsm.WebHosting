@@ -136,6 +136,16 @@ added; the next upgrade logged "No file to backup", then restored the copy taken
 sites deleted with it were back in the grid, failing to start (`ApplicationBinaryNotFound`, their folders gone).
 Deleting the backup when there is nothing to back up, or after restoring it, closes it.
 
+### A failed upgrade's runtime copy is lost at the next attempt
+
+When `postupgrade` cannot install the new bundled runtime it exits before `restore_runtimes`, and DSM has replaced
+`target` by then: the copy in `var/upgrade-backup/runtimes` is the only one left of the runtimes installed from the
+application. The next upgrade's `preupgrade` deletes it first (`backup_runtimes`, `common-functions.sh`), so that a copy
+left by an interrupted upgrade never comes back after an uninstall, and those runtimes are lost, as every upgrade lost
+them before 0.8.4. They can be installed again from the interface. Keeping that copy means telling a failed upgrade
+from an uninstall, which `postuninst` can do from 0.8.4 on through `SYNOPKG_PKG_STATUS`. Not measured: whether DSM's
+repair of a failed upgrade runs `preupgrade` at all.
+
 ### The website lifecycle path still drops the cancellation token
 
 `Ui/Services/WebSiteHostingService.cs`. `AddWebsiteAsync` and `UpdateWebsiteAsync` now hand their token to

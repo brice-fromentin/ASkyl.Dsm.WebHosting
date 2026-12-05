@@ -64,6 +64,23 @@ public sealed class UpgradeScriptsTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
     }
 
+    [Fact]
+    public async Task PreUpgrade_RefusesTheUpgrade_WhenTheCopyIsIncomplete()
+    {
+        // A partial copy would come back as a broken runtime; refused, the upgrade leaves the old package as it was
+        await InstallPackageAsync("10.0.14");
+        var unreadable = Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App", UserInstalled, Marker);
+        Directory.CreateDirectory(Path.GetDirectoryName(unreadable)!);
+        await File.WriteAllTextAsync(unreadable, UserInstalled);
+        File.SetUnixFileMode(unreadable, UnixFileMode.None);
+
+        var (exitCode, output) = await RunAsync("preupgrade");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.True(File.Exists(unreadable), output);
+        Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), output);
+    }
+
     /// <summary>
     /// What DSM leaves in target before postinst runs, plus the runtime postinst extracts from the bundled archive.
     /// </summary>
@@ -104,6 +121,13 @@ public sealed class UpgradeScriptsTests : IDisposable
 
     private async Task RunScriptAsync(string script)
     {
+        var (exitCode, output) = await RunAsync(script);
+
+        Assert.True(exitCode == 0, $"{script} exited {exitCode}\n{output}");
+    }
+
+    private async Task<(int ExitCode, string Output)> RunAsync(string script)
+    {
         // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
         var scripts = Path.Combine(_work, "package", "scripts");
 
@@ -129,7 +153,8 @@ public sealed class UpgradeScriptsTests : IDisposable
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
+        var log = Path.Combine(Var, "logs", "install.log");
 
-        Assert.True(process.ExitCode == 0, $"{script} exited {process.ExitCode}\n{await output}\n{await error}");
+        return (process.ExitCode, $"{await output}\n{await error}\n{(File.Exists(log) ? await File.ReadAllTextAsync(log) : String.Empty)}");
     }
 }

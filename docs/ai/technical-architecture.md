@@ -1115,7 +1115,9 @@ rolling files.
 
 The runtimes take the same path: `preupgrade` copies `runtimes/host` and `runtimes/shared` into
 `upgrade-backup/runtimes/`, first deleting any copy an interrupted upgrade left there, and records the version the old
-package bundled, read from its archive in `runtimes/downloads/`. `postupgrade` extracts the new bundled runtime, then
+package bundled, read from its archive in `runtimes/downloads/`. An incomplete copy is deleted and refuses the upgrade,
+with a message in Package Center: the old package is still in place, every runtime with it, whereas a partial copy
+would come back as a broken runtime. `postupgrade` extracts the new bundled runtime, then
 moves back every version directory the new package does not ship, except the old bundled one when the new package
 bundles a patch of the same channel: from another channel it stays, since its sites still need it. Without the old
 archive the old bundled runtime is kept too, one runtime too many rather than one too few. `UpgradeScriptsTests` runs
@@ -1141,7 +1143,7 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 |--------|---------|
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
-| `preupgrade` | Service stop, configuration and runtimes backup |
+| `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | Nothing — exits immediately |

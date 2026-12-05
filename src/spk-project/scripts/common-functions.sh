@@ -296,7 +296,7 @@ verify_dotnet_runtime() {
 # Runtimes installed from the application live in target, which DSM replaces on upgrade: preupgrade copies them
 # out, postupgrade puts them back once the new package's runtime is extracted.
 
-# Usage: backup_runtimes (preupgrade, the old package still installed)
+# Usage: backup_runtimes (preupgrade, the old package still installed); fails when the copy is incomplete
 backup_runtimes() {
     local runtimes_dir="$PACKAGE_DIR/runtimes"
     local backup="$BACKUP_DIR/runtimes"
@@ -304,18 +304,21 @@ backup_runtimes() {
 
     # A copy left by an interrupted upgrade must never come back, least of all after an uninstall
     rm -rf "$backup"
-    mkdir -p "$backup"
 
-    # Copied, not moved: the old package keeps every runtime if the upgrade stops after this script
+    # Copied, not moved: refusing the upgrade on a failure leaves the old package every runtime, whereas a partial copy
+    # would come back as a broken runtime
     for dir in host shared; do
         if [ ! -d "$runtimes_dir/$dir" ]; then
             continue
         fi
 
-        if cp -a "$runtimes_dir/$dir" "$backup/"; then
+        if mkdir -p "$backup" && cp -a "$runtimes_dir/$dir" "$backup/"; then
             log_info "Backed up $runtimes_dir/$dir"
         else
-            log_error "Failed to back up $runtimes_dir/$dir"
+            rm -rf "$backup"
+            log_fatal_with_temp "Failed to back up $runtimes_dir/$dir" \
+                               "The upgrade could not keep the installed .NET runtimes. Free some space on the volume, then upgrade again."
+            return 1
         fi
     done
 
