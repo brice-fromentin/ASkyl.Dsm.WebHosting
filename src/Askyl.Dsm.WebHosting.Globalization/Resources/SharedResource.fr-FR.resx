@@ -715,6 +715,9 @@
   <data name="FluentUI_MessageBox_Information" xml:space="preserve">
     <value>Information</value>
   </data>
+  <data name="FluentUI_MessageBox_Warning" xml:space="preserve">
+    <value>Avertissement</value>
+  </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">
     <value>DSM n'a pas accordé l'accès à {0} au groupe http. Accordez-le dans File Station : « Lire » sur le dossier de l'application, et seulement « Traverser les dossiers/Exécuter les fichiers » sur chaque dossier au-dessus, jusqu'à son dossier partagé.</value>

@@ -715,6 +715,9 @@
   <data name="FluentUI_MessageBox_Information" xml:space="preserve">
     <value>Information</value>
   </data>
+  <data name="FluentUI_MessageBox_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">
     <value>DSM did not grant the http group access to {0}. Grant it in File Station: "Read" on the application's folder, and only "Traverse folders/Execute files" on each folder above it, up to its shared folder.</value>

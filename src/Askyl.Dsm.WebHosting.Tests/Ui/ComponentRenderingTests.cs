@@ -596,6 +596,7 @@ public class ComponentRenderingTests : IAsyncLifetime
         {
             _ = dialogService.ShowErrorTextAsync(SiteName);
             _ = dialogService.ShowInfoTextAsync(SiteName);
+            _ = dialogService.ShowWarningTextAsync(SiteName);
             _ = dialogService.ShowConfirmationTextAsync(SiteName);
             _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = new WebSiteInstance());
         });
