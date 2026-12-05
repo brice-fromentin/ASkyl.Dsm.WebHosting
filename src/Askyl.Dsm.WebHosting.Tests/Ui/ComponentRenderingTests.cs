@@ -771,13 +771,38 @@ public class ComponentRenderingTests : IAsyncLifetime
     {
         // The save could not start it without its framework; nothing else starts it once the framework is installed. Same
         // rule as the server's after a save: enabled, and running before the edit or started automatically
+        _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
+
+        var (cut, id) = await SaveThroughTheFrameworkDialogAsync(edit, autoStart, wasRunning);
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<WebSiteConfigurationDialog>()));
+        _hostingService.Verify(service => service.StartWebsiteAsync(id, It.IsAny<CancellationToken>()), Times.Exactly(starts));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_SaysWhy_WhenTheSiteStillCannotStart()
+    {
+        // Closing the releases dialog without installing leaves the framework missing: the site stays stopped, and says so
+        const string refusal = "The framework is still missing";
+        _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure(refusal));
+
+        var (cut, _) = await SaveThroughTheFrameworkDialogAsync(edit: false, autoStart: true, wasRunning: false);
+
+        cut.WaitForAssertion(() => Assert.Contains(refusal, WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
+    }
+
+    /// <summary>
+    /// Saves a site whose framework is missing, accepts the installation offer and closes the releases dialog.
+    /// </summary>
+    async Task<(IRenderedComponent<FluentDialogProvider> Cut, Guid Id)> SaveThroughTheFrameworkDialogAsync(bool edit, bool autoStart, bool wasRunning)
+    {
         var id = Guid.NewGuid();
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
         _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
-        _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Id = edit ? id : Guid.Empty,
@@ -797,8 +822,7 @@ public class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxYesKey)).Click());
         cut.WaitForAssertion(() => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]).Click());
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<WebSiteConfigurationDialog>()));
-        _hostingService.Verify(service => service.StartWebsiteAsync(id, It.IsAny<CancellationToken>()), Times.Exactly(starts));
+        return (cut, id);
     }
 
     [Fact]
