@@ -1119,7 +1119,8 @@ package bundled, read from its archive in `runtimes/downloads/`. An incomplete c
 with a message in Package Center: the old package is still in place, every runtime with it, whereas a partial copy
 would come back as a broken runtime. `cp`'s reason goes to `install.log`, where that message sends the user. The copy
 takes real space: DSM 7.2.2 ships GNU coreutils 8.30, whose `cp` shares no btrfs blocks by default (measured), so an
-upgrade needs room for the runtimes, about 105 MB for the bundled one alone, or it is refused. `postupgrade` extracts the new bundled runtime, then
+upgrade needs room for the runtimes, or it is refused: 103 to 119 MB for the bundled one alone, depending on the
+architecture (10.0.14: arm 103, x64 110, arm64 119). `postupgrade` extracts the new bundled runtime, then
 moves back every version directory the new package does not ship, except the old bundled one when the new package
 bundles a patch of the same channel: from another channel it stays, since its sites still need it. Without the old
 archive the old bundled runtime is kept too, one runtime too many rather than one too few. `UpgradeScriptsTests` runs
