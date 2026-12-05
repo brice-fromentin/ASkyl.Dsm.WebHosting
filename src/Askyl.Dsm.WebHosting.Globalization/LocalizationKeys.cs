@@ -115,6 +115,7 @@ public static class LK
         public const string UpdateButton = "WebsiteConfig_UpdateButton";
         public const string CreateButton = "WebsiteConfig_CreateButton";
         public const string FrameworkNotInstalled = "WebsiteConfig_FrameworkNotInstalled";
+        public const string RuntimeUndetectable = "WebsiteConfig_RuntimeUndetectable";
         public const string ErrorModifying = "WebsiteConfig_ErrorModifying";
         public const string ActionUpdating = "WebsiteConfig_ActionUpdating";
         public const string ActionCreating = "WebsiteConfig_ActionCreating";
@@ -230,7 +231,6 @@ public static class LK
         public const string SiteAccessGrantFailed = "Error_SiteAccessGrantFailed";
         public const string SiteFolderNotAcl = "Error_SiteFolderNotAcl";
         public const string RuntimeNotInstalled = "Error_RuntimeNotInstalled";
-        public const string RuntimeDetectionFailed = "Error_RuntimeDetectionFailed";
         public const string InstanceNotFound = "Error_InstanceNotFound";
         public const string SiteNotFound = "Error_SiteNotFound";
         public const string SessionExpired = "Error_SessionExpired";

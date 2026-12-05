@@ -326,6 +326,9 @@
   <data name="WebsiteConfig_FrameworkNotInstalled" xml:space="preserve">
     <value>Le site web nécessite .NET {0} qui n'est pas installé. Installer maintenant ?</value>
   </data>
+  <data name="WebsiteConfig_RuntimeUndetectable" xml:space="preserve">
+    <value>Le site est enregistré, mais la version .NET dont son application a besoin n'a pas pu être lue dans son fichier runtimeconfig.json : rien ne vérifie que ce runtime est installé. Vérifiez que le site démarre.</value>
+  </data>
   <data name="WebsiteConfig_ErrorModifying" xml:space="preserve">
     <value>Erreur lors de la {0} du site web : {1}</value>
   </data>
@@ -546,9 +549,6 @@
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requiert .NET {0}, mais ce runtime n'est pas installé</value>
-  </data>
-  <data name="Error_RuntimeDetectionFailed" xml:space="preserve">
-    <value>Impossible de détecter la version .NET du runtime de l'assembly</value>
   </data>
   <data name="Error_InstanceNotFound" xml:space="preserve">
     <value>Instance introuvable</value>

@@ -743,7 +743,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     {
         // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel }, MissingChannel));
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel }, RuntimeWarning.FrameworkMissing));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -814,9 +814,9 @@ public class ComponentRenderingTests : IAsyncLifetime
         var id = Guid.NewGuid();
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.FrameworkMissing));
         _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.FrameworkMissing));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Id = edit ? id : Guid.Empty,
@@ -837,6 +837,32 @@ public class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]).Click());
 
         return (cut, id);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
+    {
+        // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.DetectionFailed));
+        var site = new WebSiteInstance(new WebSiteConfiguration
+        {
+            Name = SiteName,
+            ApplicationPath = "/web/site/App.dll",
+            ApplicationRealPath = "/volume1/web/site/App.dll",
+            InternalPort = 18110,
+            HostName = "site.example"
+        });
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.RuntimeUndetectable], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
+        _hostingService.Verify(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

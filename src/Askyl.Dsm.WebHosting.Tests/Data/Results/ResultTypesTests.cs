@@ -282,13 +282,14 @@ public class ResultTypesTests
         var instance = new WebSiteInstance(new WebSiteConfiguration { Name = "Test" });
 
         // Act
-        var result = WebSiteInstanceResult.CreateSuccess(instance, "Added");
+        var result = WebSiteInstanceResult.CreateSuccess(instance, RuntimeWarning.FrameworkMissing);
 
         // Assert
         Assert.True(result.Success);
         Assert.Same(instance, result.Value);
         Assert.Equal(ApiErrorCode.None, result.ErrorCode);
-        Assert.Equal("Added", result.Message);
+        Assert.Equal(RuntimeWarning.FrameworkMissing, result.RuntimeWarning);
+        Assert.Null(result.Message);
     }
 
     [Fact]

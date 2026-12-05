@@ -305,6 +305,9 @@ and **ITreeContentService** (`LoadChildDirectoriesAsync()`), both implemented in
     (API info response).
 - **Results/** — strongly-typed success/failure types replacing exceptions for control flow.  
   Generic variants (`ApiResultData<T>`, `ApiResultItems<T>`) and domain-specific results (InstallationResult, WebSiteInstanceResult, etc.).
+  Saving a site succeeds once it is saved, whatever its runtime: `WebSiteInstanceResult.RuntimeWarning` then says what
+  that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never the
+  message, which the dialog used to test as a flag.
 - **Exceptions/** — 4 custom exception types for unrecoverable failures: FileStationApiException, LastReleaseUninstallException, MissingChannelConfigurationException, ReverseProxyNotFoundException
 
 ### 4. Askyl.Dsm.WebHosting.Globalization

@@ -178,7 +178,7 @@
                 return;
             }
 
-            if (!String.IsNullOrEmpty(result.Message) && result.Value?.RequiredFramework is string channel)
+            if (result.RuntimeWarning == RuntimeWarning.FrameworkMissing && result.Value?.RequiredFramework is string channel)
             {
                 var confirmMessage = localizer[LK.WebsiteConfig.FrameworkNotInstalled, channel];
                 var confirmResult = await DialogService.ShowConfirmationTextAsync(confirmMessage);
@@ -188,6 +188,10 @@
                     await ShowAspNetReleasesDialogAsync(channel);
                     await StartSavedSiteAsync(result.Value);
                 }
+            }
+            else if (result.RuntimeWarning == RuntimeWarning.DetectionFailed)
+            {
+                await DialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.RuntimeUndetectable]);
             }
 
             await Dialog.CloseAsync();

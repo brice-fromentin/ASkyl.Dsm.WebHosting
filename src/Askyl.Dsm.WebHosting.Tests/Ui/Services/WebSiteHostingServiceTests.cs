@@ -58,7 +58,6 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Error.SiteNotFound, It.IsAny<object>()]).Returns("Site not found");
         _localizer.Setup(l => l[LK.Validation.EnvVarKeyTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable key too long");
         _localizer.Setup(l => l[LK.Validation.EnvVarValueTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable value too long");
-        _localizer.Setup(l => l[LK.Error.RuntimeDetectionFailed]).Returns("Runtime detection failed");
         _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, It.IsAny<object>()]).Returns("Runtime not installed");
 
         _scopeFactory.Setup(f => f.CreateScope()).Returns(_serviceScope.Object);
@@ -949,6 +948,7 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
         Assert.Equal("8.0", result.Value!.RequiredFramework);
+        Assert.Equal(RuntimeWarning.None, result.RuntimeWarning);
     }
 
     [Fact]
@@ -970,6 +970,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(result.Success, result.Message);
         Assert.Null(result.Value!.RequiredFramework);
+        Assert.Equal(RuntimeWarning.DetectionFailed, result.RuntimeWarning);
     }
 
     [Fact]
@@ -994,10 +995,11 @@ public class WebSiteHostingServiceTests : IDisposable
         // Act
         var result = await service.AddWebsiteAsync(config);
 
-        // Assert
+        // Assert: a success, since the site is saved, with the warning the dialog acts on
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
-        Assert.NotNull(result.Message);
+        Assert.Equal(RuntimeWarning.FrameworkMissing, result.RuntimeWarning);
+        Assert.Null(result.Message);
     }
 
     #endregion

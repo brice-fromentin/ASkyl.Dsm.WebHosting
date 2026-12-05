@@ -326,6 +326,9 @@
   <data name="WebsiteConfig_FrameworkNotInstalled" xml:space="preserve">
     <value>The website requires .NET {0} which is not installed. Install now?</value>
   </data>
+  <data name="WebsiteConfig_RuntimeUndetectable" xml:space="preserve">
+    <value>The site is saved, but the .NET version its application needs could not be read from its runtimeconfig.json file, so nothing checks that this runtime is installed. Make sure the site starts.</value>
+  </data>
   <data name="WebsiteConfig_ErrorModifying" xml:space="preserve">
     <value>Error {0} website: {1}</value>
   </data>
@@ -546,9 +549,6 @@
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requires .NET {0}, but this runtime is not installed</value>
-  </data>
-  <data name="Error_RuntimeDetectionFailed" xml:space="preserve">
-    <value>Could not detect .NET runtime version from assembly</value>
   </data>
   <data name="Error_InstanceNotFound" xml:space="preserve">
     <value>Instance not found</value>
