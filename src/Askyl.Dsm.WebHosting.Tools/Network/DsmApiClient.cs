@@ -68,7 +68,6 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     /// <summary>
     /// Sends the SYNO.API.Info request for the connection diagnostic, leaving the handshake cache alone.
     /// </summary>
-    /// <returns>Whether DSM answered with its API list, and the HTTP status it answered with.</returns>
     public async Task<(bool Answered, int StatusCode)> ProbeAsync(CancellationToken cancellationToken)
     {
         var parameters = new InformationsQueryParameters();
@@ -116,9 +115,8 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     }
 
     /// <summary>
-    /// Runs the SYNO.API.Info handshake again, whatever the cache holds. A login calls it before sending the
-    /// password: DSM's port may have changed hands since the cached handshake, and whatever does not answer as
-    /// DSM then never receives it. A service that imitates DSM's answer still would.
+    /// Repeats the handshake whatever the cache holds: a login calls it first, as DSM's port may have changed hands, so a
+    /// listener that does not answer as DSM never gets the password (one imitating DSM still would).
     /// </summary>
     public async Task ConfirmDsmAsync(CancellationToken cancellationToken)
     {
@@ -175,10 +173,8 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
             request.Headers.Add(NetworkConstants.CookieHeader, NetworkConstants.SsidCookiePrefix + sid);
         }
 
-        // The timer must be started before the request: SendAsync buffers the whole body by default, so
-        // it is the measurement. It reports on disposal, which is why it reads a captured status rather
-        // than the response — the response is disposed first, and dereferencing it here would replace a
-        // failed send's own exception with a NullReferenceException.
+        // Started before the request, as SendAsync buffers the whole body. It reports after the response is disposed, so it
+        // reads a captured status: dereferencing the response would replace a failed send's exception with a NullReferenceException
         var statusCode = 0;
 
         using var timer = new OperationTimer(elapsed => logger.ApiRequest(request.Method.Method, url, statusCode, elapsed));

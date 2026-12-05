@@ -5,7 +5,6 @@ namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 /// </summary>
 public enum DsmCheckStatus
 {
-    /// <summary>The check passed.</summary>
     Passed,
 
     /// <summary>The check failed; the run stopped here.</summary>

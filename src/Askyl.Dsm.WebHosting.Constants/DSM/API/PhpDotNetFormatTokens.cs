@@ -12,18 +12,7 @@ namespace Askyl.Dsm.WebHosting.Constants.DSM.API;
 public static class PhpDotNetFormatTokens
 {
     /// <summary>
-    /// Unmapped PHP tokens with no .NET equivalent:
-    /// 'e' — Timezone identifier (e.g. "Europe/Paris")
-    /// 'T' — Timezone abbreviation (e.g. "CEST")
-    /// 'O' — GMT offset without colon (e.g. "+0200")
-    /// 'I' — DST indicator (0 or 1)
-    /// 'Z' — Timezone offset in seconds (-43200 to 50400)
-    /// 'w' — Day of week (0=Sun..6=Sat)
-    /// 'N' — Day of week (1=Mon..7=Sun)
-    /// 'S' — Ordinal suffix (st, nd, rd, th)
-    /// 'c' — ISO 8601 (compound)
-    /// 'r' — RFC 2822 (compound)
-    /// 'u' — Unix timestamp (compound)
+    /// Left unmapped, having no .NET equivalent: e, T, O, I, Z, w, N, S and the compounds c, r, u.
     /// </summary>
     public static readonly ImmutableDictionary<char, string> All = new Dictionary<char, string>()
     {

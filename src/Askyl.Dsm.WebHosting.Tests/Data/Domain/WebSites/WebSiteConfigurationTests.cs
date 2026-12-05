@@ -18,6 +18,44 @@ public class WebSiteConfigurationTests
         return new();
     }
 
+    #region Clone
+
+    [Fact]
+    public void Clone_CopiesEveryValueAndSharesNothingMutable()
+    {
+        // The site dialog edits the clone: whatever it shares with the list's site, an abandoned edit would change
+        var original = new WebSiteConfiguration
+        {
+            Id = Guid.NewGuid(),
+            Name = "Site",
+            HostName = "site.example",
+            InternalPort = PortMin + 1,
+            AdditionalEnvironmentVariables = { ["KEY"] = "value" }
+        };
+
+        var copy = original.Clone();
+
+        foreach (var property in typeof(WebSiteConfiguration).GetProperties())
+        {
+            var value = property.GetValue(original);
+            var copied = property.GetValue(copy);
+
+            if (value is string or ValueType)
+            {
+                Assert.Equal(value, copied);
+            }
+            else
+            {
+                // A mutable member added later fails here until Clone gives the copy its own
+                Assert.NotSame(value, copied);
+            }
+        }
+
+        Assert.Equal(original.AdditionalEnvironmentVariables, copy.AdditionalEnvironmentVariables);
+    }
+
+    #endregion
+
     #region Name
 
     [Fact]

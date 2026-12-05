@@ -52,8 +52,7 @@ public static class ErrorEndpoints
             return TypedResults.Json(new ApiResult(false, $"Resource not found: {originalPath}"), statusCode: statusCode);
         }
 
-        // The path is caller-controlled and arrives URL-decoded, so it must be encoded before it
-        // reaches an HTML response body.
+        // Caller-controlled and URL-decoded: encoded before it reaches the HTML body
         var encodedPath = HtmlEncoder.Default.Encode(originalPath);
 
         var html = $"""

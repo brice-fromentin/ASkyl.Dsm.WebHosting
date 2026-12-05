@@ -5,13 +5,10 @@ namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 /// </summary>
 public enum DsmCheckFailure
 {
-    /// <summary>No failure.</summary>
     None,
 
-    /// <summary>The port refused the connection.</summary>
     PortRefused,
 
-    /// <summary>The port did not answer in time.</summary>
     PortTimedOut,
 
     /// <summary>

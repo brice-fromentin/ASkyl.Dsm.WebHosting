@@ -6,11 +6,8 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Server-side implementation of ILogDownloadService for creating log archive streams.
-/// Gathers logs from package logs directory, debug log file, and application logs directory.
+/// Builds the log archive: package logs, the debug log and the application logs.
 /// </summary>
-/// <param name="logger">Logger instance.</param>
-/// <param name="fileReader">File system abstraction for reading files and directories.</param>
 public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
 {
     public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
@@ -22,10 +19,8 @@ public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileRea
 
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
         {
-            // Add package logs directory if it exists
             await TryAddDirectoryToArchiveAsync(archive, LogConstants.PackageLogDirectoryPath, LogConstants.LogArchivePackagePrefix, LogConstants.LogArchivePackageDisplayName, baseDirectory, cancellationToken);
 
-            // Add debug log file if it exists
             if (fileReader.FileExists(LogConstants.DebugLogFilePath))
             {
                 await AddFileToArchiveAsync(archive, LogConstants.DebugLogFilePath, LogConstants.LogArchiveDebugEntryPath, cancellationToken);
@@ -36,7 +31,6 @@ public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileRea
                 logger.DebugLogNotFound(LogConstants.DebugLogFilePath);
             }
 
-            // Add application logs directory if it exists
             var logsPath = Path.Combine(baseDirectory, LogConstants.LogsDirectoryName);
             await TryAddDirectoryToArchiveAsync(archive, logsPath, LogConstants.LogArchiveAppPrefix, LogConstants.LogArchiveAppDisplayName, baseDirectory, cancellationToken);
         }

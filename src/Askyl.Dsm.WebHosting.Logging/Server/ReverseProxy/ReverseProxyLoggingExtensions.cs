@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogReverseProxyManagerService { }
 
-/// <summary>
-/// Structured logging extension methods for reverse proxy events.
-/// </summary>
 public static partial class ReverseProxyLoggingExtensions
 {
     #region Create

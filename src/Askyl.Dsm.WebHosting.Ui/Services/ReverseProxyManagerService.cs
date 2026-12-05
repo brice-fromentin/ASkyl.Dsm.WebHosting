@@ -20,17 +20,17 @@ public partial class ReverseProxyManagerService(
     /// <summary>
     /// Creates a reverse proxy for the specified site with idempotency check.
     /// </summary>
-    public async Task CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
+    /// <returns>Whether this call created the rule, rather than finding one of the package's already in place.</returns>
+    public async Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
         logger.CreatingReverseProxy(site.Name);
 
-        // Idempotency check: See if proxy already exists using composite key
         var existingProxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (existingProxy is not null)
         {
             logger.ReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
-            return;
+            return false;
         }
 
         var description = GetDescription(site.Name);
@@ -51,7 +51,7 @@ public partial class ReverseProxyManagerService(
             throw new InvalidOperationException($"Failed to create reverse proxy for site '{site.Name}'");
         }
 
-        // Verify creation by searching using composite key (more reliable than relying on response UUID)
+        // Read back rather than trusting the response's UUID
         var createdProxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (createdProxy is null)
@@ -61,23 +61,35 @@ public partial class ReverseProxyManagerService(
         }
 
         logger.ReverseProxyCreated(site.Name, createdProxy.UUID);
+
+        return true;
     }
 
     /// <summary>
-    /// Updates a reverse proxy using composite key lookup.
+    /// Points the reverse proxy of the previous configuration at the given one.
     /// </summary>
-    public async Task UpdateAsync(WebSiteConfiguration config, CancellationToken cancellationToken = default)
+    public async Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration config, CancellationToken cancellationToken = default)
     {
         logger.UpdatingReverseProxy(config.Name);
 
-        // Find the proxy using composite key (backend port + frontend config)
-        var proxy = await FindByCompositeKeyAsync(config, cancellationToken) ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
+        // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
+        // answer was lost, or a rule edited in DSM by hand
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        var proxy = FindByCompositeKey(allProxies, previous)
+            ?? FindByCompositeKey(allProxies, config)
+            ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
 
-        // Update using record 'with' expression — preserves all existing properties
         var updatedProxy = proxy with
         {
             Description = GetDescription(config.Name),
-            Frontend = new(config.HostName, config.PublicPort, (int)config.Protocol, new(config.EnableHSTS)),
+            // Copied, not rebuilt: a rebuilt frontend dropped the access control profile set on the rule in DSM (measured)
+            Frontend = proxy.Frontend with
+            {
+                Fqdn = config.HostName,
+                Port = config.PublicPort,
+                Protocol = (int)config.Protocol,
+                Https = (proxy.Frontend.Https ?? new()) with { Hsts = config.EnableHSTS }
+            },
             Backend = new(NetworkConstants.Localhost, config.InternalPort, (int)ProtocolType.HTTP)
         };
 
@@ -100,25 +112,21 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     public async Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (site is null)
-        {
-            throw new ArgumentNullException(nameof(site));
-        }
+        ArgumentNullException.ThrowIfNull(site);
 
-        // Find the proxy using composite key
         var proxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
-        if (proxy is null || !proxy.UUID.HasValue)
+        if (proxy?.UUID is not { } uuid)
         {
             logger.NoReverseProxyToDelete(site.Name);
-            return; // Graceful no-op
+            return;
         }
 
-        logger.DeletingReverseProxy(proxy.UUID, site.Name);
+        logger.DeletingReverseProxy(uuid, site.Name);
 
         try
         {
-            await DeleteByUuidAsync((Guid)proxy.UUID, site.Name, cancellationToken);
+            await DeleteByUuidAsync(uuid, site.Name, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -126,7 +134,7 @@ public partial class ReverseProxyManagerService(
         }
         catch (Exception ex)
         {
-            logger.FailedToDeleteReverseProxy(ex, proxy.UUID, site.Name);
+            logger.FailedToDeleteReverseProxy(ex, uuid, site.Name);
             throw;
         }
     }
@@ -136,19 +144,25 @@ public partial class ReverseProxyManagerService(
     #region Helper Methods
 
     /// <summary>
-    /// Finds a reverse proxy using composite key (backend port + frontend configuration).
-    /// This is the primary identification method (no UUID storage).
+    /// Finds the site's rule by backend port and frontend: no UUID is stored.
     /// </summary>
     private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
     {
         var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
 
-        return allProxies.FirstOrDefault(p =>
+        return FindByCompositeKey(allProxies, config);
+    }
+
+    /// <summary>
+    /// Only among the package's own rules, told by their description: one made in DSM is never reused, moved or deleted.
+    /// </summary>
+    private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
+        => proxies.FirstOrDefault(p =>
+            p.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true &&
             p.Backend.Port == config.InternalPort &&
             String.Equals(p.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase) &&
             p.Frontend.Port == config.PublicPort &&
             p.Frontend.Protocol == (int)config.Protocol);
-    }
 
     /// <summary>
     /// Gets all reverse proxies from DSM.

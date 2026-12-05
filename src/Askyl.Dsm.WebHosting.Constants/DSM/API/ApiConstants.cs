@@ -1,8 +1,5 @@
 namespace Askyl.Dsm.WebHosting.Constants.DSM.API;
 
-/// <summary>
-/// Contains all Synology DSM API constants: names, methods, versions, and composite values.
-/// </summary>
 public static class ApiConstants
 {
     #region API Names — Core
@@ -61,7 +58,7 @@ public static class ApiConstants
     #region Composite
 
     /// <summary>
-    /// Comma-separated list of required API names for API handshake requests.
+    /// Queried together in the SYNO.API.Info handshake.
     /// </summary>
     public static readonly string RequiredApisJoined = $"{Auth},{FileStationInfo},{FileStationList},{CoreAcl},{CoreUser},{CoreUserSettings},{AppPortalReverseProxy}";
 

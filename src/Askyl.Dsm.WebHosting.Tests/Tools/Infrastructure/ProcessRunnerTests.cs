@@ -7,8 +7,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 public class ProcessRunnerTests
 {
     /// <summary>
-    /// Bytes the child writes to each redirected stream. Must exceed the operating system pipe
-    /// buffer (64 KB on Linux) for the test to exercise the blocking condition at all.
+    /// Lines written to each redirected stream (~160 KB): past the OS pipe buffer (64 KB on Linux), or nothing blocks.
     /// </summary>
     const int LineCount = 4000;
 
@@ -17,9 +16,7 @@ public class ProcessRunnerTests
     [Fact]
     public async Task Start_DrainsRedirectedOutput_WhenChildWritesPastPipeBuffer()
     {
-        // A redirected pipe nobody reads fills the OS buffer and blocks the child on its next
-        // write, forever. The child below writes ~160 KB to each stream, so it can only reach
-        // exit if the runner is draining both.
+        // A full, unread redirected pipe blocks the child forever: it exits only if the runner drains both streams
         if (OperatingSystem.IsWindows())
         {
             return;
@@ -36,8 +33,7 @@ public class ProcessRunnerTests
     }
 
     /// <summary>
-    /// Builds a POSIX shell child that floods both stdout and stderr, avoiding coreutils so the
-    /// test does not depend on which utilities the host provides.
+    /// Builds a POSIX shell child flooding stdout and stderr, without coreutils so it runs on any host.
     /// </summary>
     static ProcessStartInfo CreateNoisyChildStartInfo()
     {

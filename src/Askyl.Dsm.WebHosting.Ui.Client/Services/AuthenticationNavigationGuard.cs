@@ -8,8 +8,7 @@ using Microsoft.AspNetCore.Components.Routing;
 namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 
 /// <summary>
-/// Intercepts Blazor navigation to enforce authentication before any component renders.
-/// Prevents the flash of protected content when user is not authenticated.
+/// Checks authentication before any component renders, so protected content never flashes.
 /// </summary>
 public class AuthenticationNavigationGuard(IAuthenticationService authService, NavigationManager navigation) : INavigationGuard
 {
@@ -20,7 +19,6 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
     {
         var path = context.Path.TrimStart('/');
 
-        // Allow login page without auth check
         if (String.Equals(path, ApplicationConstants.LoginPagePath, StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -32,8 +30,7 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
         }
     }
 
-    // A server that never answered vouches for no one, so this denies. Were the exception left uncaught, Blazor would
-    // read its timeout as a cancelled navigation and render the page anyway
+    // Denies on no answer: uncaught, the timeout reads as a cancelled navigation and Blazor renders the page anyway
     private async Task<bool> IsSignedInAsync()
     {
         try

@@ -8,19 +8,12 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IFrameworkManagementService
 {
     /// <summary>
-    /// Installs the specified ASP.NET framework version.
+    /// Installs an ASP.NET Core version (e.g. "8.0.1") of a channel (e.g. "8.0").
     /// </summary>
-    /// <param name="version">The version to install (e.g., "8.0.1").</param>
-    /// <param name="channel">The product channel (e.g., "8.0").</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>An InstallationResult indicating success or failure.</returns>
     Task<InstallationResult> InstallFrameworkAsync(string version, string channel, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Uninstalls the specified ASP.NET framework version.
+    /// Uninstalls an ASP.NET Core version.
     /// </summary>
-    /// <param name="version">The version to uninstall.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>An InstallationResult indicating success or failure.</returns>
     Task<InstallationResult> UninstallFrameworkAsync(string version, CancellationToken cancellationToken = default);
 }

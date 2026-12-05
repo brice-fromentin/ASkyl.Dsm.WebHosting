@@ -1,13 +1,10 @@
 namespace Askyl.Dsm.WebHosting.Globalization;
 
 /// <summary>
-/// Strongly-typed localization key constants, organized by domain.
-/// Keys are flat strings that match the &lt;data name="..."&gt; entries in SharedResource.resx.
-/// Use with <see cref="ILocalizer"/> for compile-time safety.
+/// Localization keys: each matches a &lt;data name="..."&gt; entry of SharedResource.resx.
 /// </summary>
 public static class LK
 {
-    /// <summary>Common UI strings shared across the application.</summary>
     public static class Common
     {
         public const string OK = "OK";
@@ -25,7 +22,6 @@ public static class LK
         public const string WarningIcon = "Common_WarningIcon";
     }
 
-    /// <summary>Authentication and login page strings.</summary>
     public static class Login
     {
         public const string PageTitle = "Login_PageTitle";
@@ -40,7 +36,6 @@ public static class LK
         public const string InsecureIcon = "Login_InsecureIcon";
     }
 
-    /// <summary>DSM connection diagnostic strings.</summary>
     public static class Diagnostic
     {
         public const string Unavailable = "Diagnostic_Unavailable";
@@ -65,7 +60,6 @@ public static class LK
         public const string FailureUnexpected = "Diagnostic_FailureUnexpected";
     }
 
-    /// <summary>Home page strings (toolbar, grid columns, toasts).</summary>
     public static class Home
     {
         public const string PageTitle = "Home_PageTitle";
@@ -93,7 +87,6 @@ public static class LK
         public const string ErrorLoggingOut = "Home_ErrorLoggingOut";
     }
 
-    /// <summary>Not found page strings.</summary>
     public static class NotFound
     {
         public const string PageTitle = "NotFound_PageTitle";
@@ -101,7 +94,6 @@ public static class LK
         public const string GoHome = "NotFound_GoHome";
     }
 
-    /// <summary>Website configuration dialog strings.</summary>
     public static class WebsiteConfig
     {
         public const string EditTitle = "WebsiteConfig_EditTitle";
@@ -130,7 +122,6 @@ public static class LK
         public const string ProtocolHttps = "WebsiteConfig_ProtocolHttps";
     }
 
-    /// <summary>ASP.NET releases dialog strings.</summary>
     public static class AspNetReleases
     {
         public const string DialogTitle = "AspNetReleases_DialogTitle";
@@ -147,7 +138,6 @@ public static class LK
         public const string UninstallationError = "AspNetReleases_UninstallationError";
     }
 
-    /// <summary>.NET versions dialog strings.</summary>
     public static class DotnetVersions
     {
         public const string DialogTitle = "DotnetVersions_DialogTitle";
@@ -157,14 +147,12 @@ public static class LK
         public const string ErrorSearching = "DotnetVersions_ErrorSearching";
     }
 
-    /// <summary>Licenses dialog strings.</summary>
     public static class Licenses
     {
         public const string DialogTitle = "Licenses_DialogTitle";
         public const string Loading = "Licenses_Loading";
     }
 
-    /// <summary>File selection dialog strings.</summary>
     public static class FileSelection
     {
         public const string DialogTitle = "FileSelection_DialogTitle";
@@ -175,7 +163,6 @@ public static class LK
         public const string File = "FileSelection_File";
     }
 
-    /// <summary>AutoDataGrid control strings.</summary>
     public static class AutoDataGrid
     {
         public const string Loading = "AutoDataGrid_Loading";
@@ -183,7 +170,6 @@ public static class LK
         public const string ItemsCount = "AutoDataGrid_ItemsCount";
     }
 
-    /// <summary>Loading/working state messages.</summary>
     public static class Loading
     {
         public const string SharedFolders = "Loading_SharedFolders";
@@ -203,7 +189,6 @@ public static class LK
         public const string StillWorking = "Loading_StillWorking";
     }
 
-    /// <summary>Error messages displayed to the user (toasts, dialogs, API responses).</summary>
     public static class Error
     {
         public const string AuthenticationFailed = "Error_AuthenticationFailed";
@@ -251,9 +236,9 @@ public static class LK
         public const string SessionExpired = "Error_SessionExpired";
         public const string FailedToCreateReverseProxy = "Error_FailedToCreateReverseProxy";
         public const string FailedToUpdateReverseProxy = "Error_FailedToUpdateReverseProxy";
+        public const string ReverseProxyRuleShared = "Error_ReverseProxyRuleShared";
     }
 
-    /// <summary>Success messages displayed to the user.</summary>
     public static class Success
     {
         public const string AuthenticationSuccessful = "Success_AuthenticationSuccessful";
@@ -262,7 +247,7 @@ public static class LK
         public const string UninstallationCompleted = "Success_UninstallationCompleted";
     }
 
-    /// <summary>Validation error messages from server-side services (not model-specific).</summary>
+    /// <summary>Server-side validation messages not tied to a model.</summary>
     public static class Validation
     {
         public const string PathTraversalDetected = "Validation_PathTraversalDetected";
@@ -272,7 +257,7 @@ public static class LK
         public const string EnvVarValueTooLong = "Validation_EnvVarValueTooLong";
     }
 
-    /// <summary>Validation messages for WebSiteConfiguration model.</summary>
+    /// <summary>Validation messages.</summary>
     public static class WebSiteConfiguration
     {
         public const string NameRequired = "WebSiteConfiguration_NameRequired";
@@ -289,7 +274,7 @@ public static class LK
         public const string InvalidPath = "WebSiteConfiguration_InvalidPath";
     }
 
-    /// <summary>Validation messages for LoginCredentials model.</summary>
+    /// <summary>Validation messages.</summary>
     public static class LoginCredentials
     {
         public const string LoginRequired = "LoginCredentials_LoginRequired";

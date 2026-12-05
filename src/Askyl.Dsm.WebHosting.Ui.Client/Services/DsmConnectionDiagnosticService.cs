@@ -13,8 +13,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 /// <summary>
 /// Proxy implementation of IDsmConnectionDiagnosticService that calls the REST API.
 /// </summary>
-/// <param name="httpClientFactory">HttpClientFactory to create the named client.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public class DsmConnectionDiagnosticService(IHttpClientFactory httpClientFactory, ILocalizer localizer) : IDsmConnectionDiagnosticService
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.HttpClientName);
@@ -38,8 +36,7 @@ public class DsmConnectionDiagnosticService(IHttpClientFactory httpClientFactory
             return DsmConnectionReportResult.CreateFailure(localizer[LK.Diagnostic.Unavailable]);
         }
 
-        // Deserialized as the client AuthenticationService does: the SDK's implicit System.Net.Http.Json
-        // makes ReadFromJsonAsync ambiguous with the Tools extension
+        // Not ReadFromJsonAsync: the SDK's implicit System.Net.Http.Json makes it ambiguous with the Tools extension
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
         return JsonSerializer.Deserialize<DsmConnectionReportResult>(json, JsonOptionsCache.Options)

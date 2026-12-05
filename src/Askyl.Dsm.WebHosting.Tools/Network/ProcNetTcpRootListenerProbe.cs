@@ -5,8 +5,7 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
 /// <summary>
-/// Tells who owns the socket listening on a loopback address, so a port an unprivileged process could have
-/// bound is never mistaken for DSM.
+/// Tells who owns a loopback listener, so a port an unprivileged process could bind is never taken for DSM.
 /// </summary>
 public interface IRootListenerProbe
 {
@@ -17,9 +16,8 @@ public interface IRootListenerProbe
 }
 
 /// <summary>
-/// Reads /proc/net/tcp, which any user can read. IPv4 only: DSM is reached on 127.0.0.1, and an IPv6 address
-/// never matches an IPv4 row. Anything it cannot read or parse counts as not root-owned, so the answer fails
-/// closed (and is always false off Linux).
+/// Reads /proc/net/tcp, readable by any user; IPv4 only, as DSM is reached on 127.0.0.1. Anything unreadable or
+/// unparsable counts as not root-owned, so it fails closed (always false off Linux).
 /// </summary>
 public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootListenerProbe
 {

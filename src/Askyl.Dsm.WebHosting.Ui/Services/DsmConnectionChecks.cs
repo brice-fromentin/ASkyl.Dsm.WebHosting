@@ -7,9 +7,8 @@ using Askyl.Dsm.WebHosting.Tools.Network;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// The network checks of the DSM connection diagnostic. Stateless; each reports a failure kind instead
-/// of throwing, and each await stops at its timeout — WaitAsync included, because a name lookup (only with
-/// ADWH_DSM_URL) ignores its token on Linux and macOS.
+/// The diagnostic's network checks: each reports a failure kind instead of throwing, and WaitAsync bounds every
+/// await, since a name lookup (only with ADWH_DSM_URL) ignores its token on Linux and macOS.
 /// </summary>
 internal static class DsmConnectionChecks
 {
@@ -39,8 +38,7 @@ internal static class DsmConnectionChecks
     }
 
     /// <summary>
-    /// Runs a TLS handshake under the application's own certificate policy (default validation everywhere
-    /// except a loopback IP literal with a root-owned listener, or the certificate a developer pinned).
+    /// Runs a TLS handshake under the application's own certificate policy.
     /// </summary>
     /// <returns>The failure, and for the log the certificate errors the policy saw and what ended the handshake.</returns>
     internal static async Task<(DsmCheckFailure Failure, SslPolicyErrors Errors, Exception? Cause)> InspectCertificateAsync(string host, int port, DsmCertificatePolicy policy, TimeSpan timeout)

@@ -11,36 +11,23 @@ public sealed class InstallationResult(bool success, string? message, string? ve
     [JsonConstructor]
     private InstallationResult() : this(false, null, null, null, ApiErrorCode.Failure) { }
 
-    /// <summary>
-    /// The installed version if the operation was successful. Null if failed.
-    /// </summary>
     public string? Version { get; init; } = version;
 
-    /// <summary>
-    /// Timestamp when installation was completed. Null if failed.
-    /// </summary>
     public DateTime? InstalledAt { get; init; } = installedAt;
 
     /// <summary>
-    /// Creates a successful installation result with the installed version and timestamp.
+    /// Creates a success for the version installed or uninstalled.
     /// </summary>
-    /// <param name="version">The version that was installed or uninstalled.</param>
-    /// <param name="message">The localized success message. Required: with a default, a call passing only the message
-    /// compiled, sent it as the version and showed the English default for install and uninstall alike.</param>
+    /// <param name="message">Required: with a default, a message-only call compiled and sent the message as the version.</param>
     public static InstallationResult CreateSuccess(string version, string message)
         => new(true, message, version, DateTime.UtcNow, ApiErrorCode.None);
 
     /// <summary>
-    /// Hides the inherited factory, which called on this type with one argument still compiled and returned a plain
-    /// <see cref="ApiResult"/> without a version.
+    /// Hides the inherited factory, which compiled here with one argument and returned no version.
     /// </summary>
     [Obsolete("Use CreateSuccess(version, message).", error: true)]
     public static new ApiResult CreateSuccess(string? message = null) => ApiResult.CreateSuccess(message);
 
-    /// <summary>
-    /// Creates a failed installation result.
-    /// </summary>
-    /// <param name="message">Error message describing the installation failure.</param>
     public static new InstallationResult CreateFailure(string message)
         => new(false, message, null, null, ApiErrorCode.Failure);
 }

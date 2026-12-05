@@ -13,8 +13,7 @@ public class CoreAclGetData
     public List<CoreAclRule> Acl { get; set; } = [];
 
     /// <summary>
-    /// Nullable so that an answer without it is refused rather than read as false, which would cut the folder off from
-    /// the permissions it inherits.
+    /// Nullable so a missing value is refused, not read as false, which would cut the folder off from inherited permissions.
     /// </summary>
     [JsonPropertyName("is_inherited")]
     public bool? IsInherited { get; set; }

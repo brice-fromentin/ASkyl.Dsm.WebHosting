@@ -73,7 +73,7 @@
 
     private CultureInfo ResolveCulture()
     {
-        // Priority 1: DSM system culture (from /etc/synoinfo.conf)
+        // DSM's own language first
         if (!String.IsNullOrWhiteSpace(GlobalizationSettings.SystemCulture))
         {
             try
@@ -86,22 +86,20 @@
             }
         }
 
-        // Priority 2: parse Accept-Language header directly
-        // IRequestCultureFeature doesn't match neutral languages (e.g. "fr" -> "fr-FR"),
-        // so we parse the header ourselves and match against supported cultures.
+        // Then the browser's: IRequestCultureFeature does not match a neutral language such as "fr", so the header is read here
         var acceptLanguage = HttpContextAccessor?.HttpContext?.Request.Headers[GlobalizationConstants.AcceptLanguageHeader].ToString();
 
         if (!String.IsNullOrWhiteSpace(acceptLanguage))
         {
             var language = acceptLanguage.Split(',')[0].Split(';')[0].Trim();
 
-            // Handle neutral languages (e.g. "fr") — match to supported culture
+            // The neutral tag of a supported culture, such as "fr"
             if (GlobalizationSettings.SupportedCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
             {
                 return new CultureInfo(language);
             }
 
-            // Return the first 2 chars if it looks like a valid BCP-47 tag
+            // Any other neutral tag .NET knows
             if (language.Length >= 2 && NeutralCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
             {
                 return new CultureInfo(language);

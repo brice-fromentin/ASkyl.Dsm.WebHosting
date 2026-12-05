@@ -296,8 +296,7 @@ public class DsmApiClientTests : IDisposable
     [Fact]
     public async Task ExecuteAsync_WhenDsmRefusesTheCall_LeavesTheSeverityToTheCaller()
     {
-        // A wrong password, a non-administrator or an expired session is an expected refusal that the caller reports
-        // at its own level; logged as an error here as well, every typo counted as an error in a log review
+        // A wrong password, a non-administrator or an expired session is an expected refusal: the caller reports it
         var recorder = new CapturingLogger<ILogDsmApiClient>();
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
@@ -315,9 +314,8 @@ public class DsmApiClientTests : IDisposable
     [Fact]
     public async Task ExecuteAsync_WhenTheSendThrows_SurfacesTheOriginalException()
     {
-        // The request timer reports on disposal, which happens while this exception is unwinding. A
-        // callback that dereferenced the response would throw NullReferenceException from there and
-        // replace the real cause, leaving a network failure indistinguishable from a bug.
+        // The request timer reports while this exception unwinds: a callback reading the null response would replace
+        // the real cause with a NullReferenceException
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>(
                 "SendAsync",
@@ -338,8 +336,7 @@ public class DsmApiClientTests : IDisposable
     [Fact]
     public async Task ExecuteAsync_WhenTheHandshakeNeverAnswers_GivesUpWithTheCaller()
     {
-        // The first call after startup runs the SYNO.API.Info handshake. It used to ignore the caller's
-        // token, so a DSM that never answered held a login for the HttpClient's 100 s default.
+        // The first call runs the SYNO.API.Info handshake, which must honour the caller's token, not HttpClient's 100 s
         using var caller = new CancellationTokenSource();
 
         _httpHandler.Protected()

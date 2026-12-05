@@ -28,17 +28,15 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
     #region Initialization
 
     /// <summary>
-    /// Ensures service is initialized and configuration is loaded. Called as callback after acquiring semaphore.
+    /// Initializes the service and loads the configuration once; runs under the semaphore.
     /// </summary>
     private async Task EnsureInitializedAndLoadedAsync(CancellationToken cancellationToken)
     {
-        // Initialize if not already done (thread-safe because called within semaphore lock)
         if (!_initialized)
         {
             await EnsureServiceInitializationAsync();
         }
 
-        // Load configuration if not already loaded
         if (_cachedConfiguration == null)
         {
             _cachedConfiguration = await LoadConfigurationAsync(cancellationToken);
@@ -58,7 +56,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
             throw new DirectoryNotFoundException($"Application base directory does not exist: {baseDirectory}");
         }
 
-        // Test write access to base directory (needed for configuration file)
+        // The configuration file is saved here
         try
         {
             var testPath = Path.Combine(baseDirectory, ApplicationConstants.WriteTestFileName);
@@ -139,9 +137,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
         {
             logger.FailedToSaveConfiguration(ex, _configurationFilePath);
 
-            // Deliberately does NOT drop the cache: that is the only thing that would make a later
-            // operation reload, and a reload can now fail outright. Each mutator undoes its own change
-            // instead, so the cache stays the last state known to match the file on disk.
+            // The cache is kept, not dropped: each mutator undoes its own change, so it still matches the file
             throw;
         }
         finally

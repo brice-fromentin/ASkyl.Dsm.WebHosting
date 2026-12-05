@@ -80,8 +80,7 @@
     [Parameter]
     public EventCallback<TItem> OnRowDoubleClick { get; set; }
 
-    // NOTE: Emulating double-click because FluentDataGrid's OnRowDoubleClick is buggy and never fires.
-    // Using timestamp comparison — simplest solution.
+    // Double-click emulated by timestamps: FluentDataGrid's OnRowDoubleClick never fires
     private TItem? SelectedItem { get; set; }
     private TItem? _lastClickedItem { get; set; }
     private DateTime _lastClickTime { get; set; }

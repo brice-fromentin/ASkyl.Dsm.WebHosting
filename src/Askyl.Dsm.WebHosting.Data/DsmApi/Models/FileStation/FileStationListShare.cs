@@ -17,7 +17,7 @@ public record FileStationListShare
     public string? SortDirection { get; init; } = "asc"; // "asc" or "desc"
 
     [JsonPropertyName("onlywritable")]
-    public bool? OnlyWritable { get; init; } // true to list only writable shared folders
+    public bool? OnlyWritable { get; init; }
 
     [JsonPropertyName("additional")]
     public string? Additional { get; init; } // "real_path,owner,time,perm,mount_point_type,volume_status"

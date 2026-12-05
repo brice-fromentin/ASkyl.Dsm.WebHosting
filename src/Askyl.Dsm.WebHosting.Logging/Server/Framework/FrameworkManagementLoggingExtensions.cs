@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogFrameworkManagementService { }
 
-/// <summary>
-/// Structured logging extension methods for .NET framework management events.
-/// </summary>
 public static partial class FrameworkManagementLoggingExtensions
 {
     /// <summary>

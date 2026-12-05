@@ -18,8 +18,7 @@ public class LoginRateLimitPolicyTests
     [Fact]
     public void Partition_SeparatesDistinctClients()
     {
-        // The defect this guards: a non-partitioned fixed window gave every caller the same bucket,
-        // so one anonymous client could exhaust the login allowance for every user.
+        // A non-partitioned window gave every caller one bucket: one anonymous client could exhaust everyone's logins.
         var first = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.10"));
         var second = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.11"));
 

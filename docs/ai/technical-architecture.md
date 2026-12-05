@@ -151,8 +151,11 @@ All projects share common build settings from `Directory.Build.props`:
 <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
 <TreatWarningsAsErrors>true</TreatWarningsAsErrors>  <!-- a removed FluentUI component is only warning RZ10012 -->
-<EnablePreviewFeatures>true</EnablePreviewFeatures>  <!-- C# 14 scoped extension keyword -->
 ```
+
+No `EnablePreviewFeatures`: it was set for C# 14's `extension` blocks, which are not a preview feature on `net10.0`,
+and it put every project in the next C# preview, marked every assembly `RequiresPreviewFeatures`, and let the formatter
+introduce preview syntax (collection expression `with` arguments). Removed in 0.8.3.
 
 **SDK:** `global.json` at the repository root pins the .NET 10 SDK band (`10.0.100`, `rollForward: latestFeature`,
 no previews): every command, from the root or from `src/`, takes the newest installed 10.0.x, as CI does

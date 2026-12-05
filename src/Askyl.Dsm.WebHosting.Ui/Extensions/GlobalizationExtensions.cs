@@ -16,10 +16,8 @@ public static class GlobalizationExtensions
     /// </summary>
     public static void ApplyDsmSystemCulture(this IApplicationBuilder app)
     {
-        // Synchronous scope on purpose: the caller is void, and both services resolved below are
-        // Singletons owned by the root provider, so this scope tracks nothing to dispose. Resolving
-        // anything Scoped here would need CreateAsyncScope — IDsmSession is IAsyncDisposable-only, and
-        // a synchronous Dispose on a scope holding one throws.
+        // Synchronous scope: both services are root Singletons. A Scoped one would need CreateAsyncScope, as
+        // IDsmSession is IAsyncDisposable-only and a synchronous Dispose of its scope throws.
         using var scope = app.ApplicationServices.CreateScope();
         var serviceProvider = scope.ServiceProvider;
 
@@ -36,9 +34,7 @@ public static class GlobalizationExtensions
     }
 
     /// <summary>
-    /// Configures request localization options from <see cref="IGlobalizationSettings"/>
-    /// and adds the request localization middleware to the pipeline.
-    /// Must be called after <see cref="Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton"/> registration of <see cref="IGlobalizationSettings"/>.
+    /// Adds request localization with the cultures of <see cref="IGlobalizationSettings"/>.
     /// </summary>
     public static IApplicationBuilder UseGlobalizationRequestLocalization(this IApplicationBuilder app)
     {

@@ -10,9 +10,7 @@ using Askyl.Dsm.WebHosting.Constants.Network;
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 
 /// <summary>
-/// Base class for DSM API request parameters.
-/// T is expected to be a record with init setters (immutable after construction).
-/// No cloning needed — init setters prevent mutation.
+/// Base of DSM API request parameters; T is an init-only record, so no cloning is needed.
 /// </summary>
 public abstract class ApiParametersBase<T> : IApiParameters where T : class, new()
 {

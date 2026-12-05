@@ -56,7 +56,7 @@
 {
     private LoginCredentials Model = new();
 
-    // Null until read, and when reading failed: the form then shows as it always did
+    // Null until read or when reading failed: the form then shows
     private DsmConnectionReport? Report;
 
     // Set when the page was opened over plain HTTP: the browser would drop the session cookies, so nothing else can work
@@ -86,8 +86,7 @@
 
             Report = (await diagnosticService.GetReportAsync()).Value;
 
-            // The server keeps its last report, so a failure seen earlier may be over. One re-check settles it; when
-            // that is refused (throttled), the kept report stays
+            // The server keeps its last report, maybe stale: re-check once; if throttled, the kept report stays
             if (Report is { IsHealthy: false } && await diagnosticService.RecheckAsync() is { Success: true, Value: { } current })
             {
                 Report = current;
@@ -95,7 +94,7 @@
         }
         catch (Exception exception) when (exception.IsNoAnswer)
         {
-            // The form shows, as when the report could not be read, or the kept report when only its re-check failed
+            // The form shows, or the kept report when only its re-check failed
             await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
         }
     }
@@ -126,13 +125,11 @@
                     }
                 }
 
-                // failed - either HTTP call failed or credentials invalid
                 var errorMessage = result.Message?.Trim() ?? localizer[LK.Error.AuthenticationFailed];
                 await ToastService.ShowErrorToastAsync(errorMessage);
                 return;
             }
 
-            // Initialize culture from login response (user preference or system fallback)
             cultureManager.InitializeFromLogin(result.Culture, result.DateFormat, result.TimeFormat);
 
             await ToastService.ShowSuccessToastAsync(localizer[LK.Success.AuthenticationSuccessful]);

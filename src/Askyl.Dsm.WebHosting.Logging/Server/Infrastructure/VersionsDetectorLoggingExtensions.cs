@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogVersionsDetectorService { }
 
-/// <summary>
-/// Structured logging extension methods for .NET version detection operations.
-/// </summary>
 public static partial class VersionsDetectorLoggingExtensions
 {
     /// <summary>

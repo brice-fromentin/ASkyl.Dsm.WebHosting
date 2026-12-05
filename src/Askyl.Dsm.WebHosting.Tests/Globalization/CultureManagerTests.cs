@@ -29,10 +29,7 @@ public class CultureManagerTests
     [Fact]
     public void ApplyCulture_WhenInteropFailsUnexpectedly_SwallowsItAndKeepsTheCulture()
     {
-        // Writing lang and dir is cosmetic and was fire-and-forget from an async void method that caught
-        // only JSException. Anything else — the renderer refusing interop, a disposed circuit, a cancelled
-        // call — escaped onto the synchronization context, where an unhandled exception faults the whole
-        // WebAssembly application over two DOM attributes.
+        // Writing lang and dir is cosmetic: any interop failure, not only JSException, must not fault the application
         var jsRuntime = CreateJsRuntimeMock();
         var recorder = new CapturingLogger<ILogCultureManager>();
 
@@ -44,8 +41,7 @@ public class CultureManagerTests
         // Act
         cultureManager.InitializeFromLogin("en-US", null, null);
 
-        // Assert — the culture still applied, and the failure was recorded rather than thrown away or
-        // left to take the application down.
+        // Assert — the culture still applied, and the failure was logged
         Assert.Equal("en-US", cultureManager.CurrentCulture.Name);
         Assert.Contains(recorder.Messages, m => m.Contains("html lang and dir", StringComparison.Ordinal));
     }
@@ -54,9 +50,8 @@ public class CultureManagerTests
 
     #region InitializeFromLogin
 
-    // Only cultures present in SupportedCultures can be applied — FindMatchingCulture rejects the rest and
-    // falls back to system resolution. Without the injected environment variable that list is just en-US,
-    // so asserting any other culture here would only pass on a host whose ambient culture happens to match.
+    // Without the environment variable SupportedCultures is just en-US: any other culture falls back to the
+    // system's, so it would pass only on a host whose ambient culture matches.
     [Theory]
     [InlineData("en-US")]
     public void InitializeFromLogin_ValidCulture_AppliesAndSyncsCulture(string cultureName)
@@ -78,8 +73,7 @@ public class CultureManagerTests
     [Fact]
     public void InitializeFromLogin_ValidButUnsupportedCulture_FallsBackToSystemResolution()
     {
-        // Arrange — a freshly constructed manager already reflects system resolution, so it supplies a
-        // host-independent expectation: both sides are computed the same way whatever the ambient culture is.
+        // Arrange — a fresh manager reflects system resolution, an expectation independent of the host's culture
         var expected = new CultureManager(CreateJsRuntimeMock().Object, CreateLoggerMock().Object).CurrentCulture.Name;
         var cultureManager = new CultureManager(CreateJsRuntimeMock().Object, CreateLoggerMock().Object);
 
@@ -232,11 +226,7 @@ public class CultureManagerTests
         var logger = CreateLoggerMock();
         var cultureManager = new CultureManager(jsRuntime.Object, logger.Object);
 
-        // Act — arbitrary format strings should not throw
-        // Note: DateTimeFormatInfo.ShortDatePattern is very permissive in .NET and accepts
-        // most strings as custom format patterns. The try/catch in CloneCultureWithFormats
-        // is defensive against theoretical edge cases (FormatException/NotSupportedException)
-        // that are not triggerable with standard format strings in unit tests.
+        // Act — arbitrary format strings should not throw (ShortDatePattern accepts almost any string)
         cultureManager.InitializeFromLogin("en-US", dateFormat, null);
 
         // Assert — method completes without throwing, format is applied (or kept as default if rejected)
@@ -304,9 +294,7 @@ public class CultureManagerTests
         Assert.Single(CultureManager.SupportedCultures);
         Assert.Equal("en-US", CultureManager.SupportedCultures[0].Name);
 
-        // Assert — a browser culture is always resolved, system is null (no environment variable).
-        // Its value is deliberately not asserted: it derives from the host's ambient culture, which is
-        // invariant on a CI runner and the developer's locale on a workstation.
+        // Assert — a browser culture is always resolved, its value host-dependent; system is null (no environment variable)
         Assert.NotNull(CultureManager.BrowserCulture);
         Assert.Null(CultureManager.SystemCulture);
         Assert.NotEmpty(CultureManager.SupportedCultures);

@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogSiteLifecycleManager { }
 
-/// <summary>
-/// Structured logging extension methods for process lifecycle events.
-/// </summary>
 public static partial class ProcessLoggingExtensions
 {
     /// <summary>
@@ -125,7 +122,7 @@ public static partial class ProcessLoggingExtensions
     public static partial void ProcessWaitTimeout(this ILogger<ILogSiteLifecycleManager> logger, string siteName, int processId, long timeoutMs);
 
     /// <summary>
-    /// Logs an unexpected failure while executing a queued lifecycle command. The command loop keeps running.
+    /// Logs an unexpected failure of a queued lifecycle command; the command loop keeps running.
     /// </summary>
     [LoggerMessage(EventId = 1600020, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' failed unexpectedly for site '{SiteName}'")]
     public static partial void LifecycleCommandFailed(this ILogger<ILogSiteLifecycleManager> logger, Exception ex, string commandName, string siteName);

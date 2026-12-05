@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogDsmSession { }
 
-/// <summary>
-/// Structured logging extension methods for DSM session management.
-/// </summary>
 public static partial class DsmSessionLoggingExtensions
 {
     /// <summary>
@@ -59,8 +56,7 @@ public static partial class DsmSessionLoggingExtensions
     public static partial void SessionValidatedAgainstDsm(this ILogger<ILogDsmSession> logger, int ttlMinutes);
 
     /// <summary>
-    /// Logs a session rejected because the request lacks the binding cookie issued at its login: a planted
-    /// session cookie, or a session opened before bindings existed.
+    /// Logs a session rejected for lacking its login's binding cookie: planted, or opened before bindings existed.
     /// </summary>
     [LoggerMessage(EventId = 2900009, Level = LogLevel.Warning, Message = "Session rejected: the request does not present the binding issued at login")]
     public static partial void SessionBindingRejected(this ILogger<ILogDsmSession> logger);

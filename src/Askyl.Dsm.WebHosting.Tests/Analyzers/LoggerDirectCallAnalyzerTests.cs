@@ -4,8 +4,7 @@ using Microsoft.CodeAnalysis.Testing;
 
 namespace Askyl.Dsm.WebHosting.Tests.Analyzers;
 
-// Net90: Analyzer.Testing (1.1.x) has no Net10 reference assemblies, and Net80 fails to resolve
-// System.Collections.Generic types used in test cases.
+// Net90: Analyzer.Testing 1.1.x has no Net10 reference assemblies, and Net80 cannot resolve List<T>.
 public class LoggerDirectCallAnalyzerTests
 {
     const string ILoggerStub = """

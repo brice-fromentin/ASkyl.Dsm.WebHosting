@@ -14,12 +14,9 @@ using Askyl.Dsm.WebHosting.Tools.Extensions;
 namespace Askyl.Dsm.WebHosting.Ui.Client.Services;
 
 /// <summary>
-/// Proxy implementation of IAuthenticationService that calls REST API endpoints.
-/// Singleton service for the app lifetime. Authentication is managed server-side
-/// via ASP.NET Core session (HttpOnly cookie), not client-side token storage.
+/// Proxy for IAuthenticationService; authentication lives server-side in an HttpOnly session cookie, not a client
+/// token.
 /// </summary>
-/// <param name="httpClientFactory">HttpClientFactory to create the named client.</param>
-/// <param name="localizer">Localizer for user-facing strings.</param>
 public class AuthenticationService(IHttpClientFactory httpClientFactory, ILocalizer localizer) : IAuthenticationService
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.HttpClientName);
@@ -33,7 +30,6 @@ public class AuthenticationService(IHttpClientFactory httpClientFactory, ILocali
 
         using var response = await httpClient.PostAsync(AuthenticationRoutes.LoginFullRoute, jsonContent, cancellationToken);
 
-        // Handle rate limiting (HTTP 429) with a user-friendly message
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             return AuthenticationResult.CreateNotAuthenticated(localizer[LK.Error.RateLimitExceeded]);

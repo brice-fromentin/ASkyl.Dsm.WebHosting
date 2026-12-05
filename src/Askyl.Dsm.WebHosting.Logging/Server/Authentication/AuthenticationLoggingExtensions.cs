@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogAuthenticationService { }
 
-/// <summary>
-/// Structured logging extension methods for authentication-related events.
-/// </summary>
 public static partial class AuthenticationLoggingExtensions
 {
     /// <summary>

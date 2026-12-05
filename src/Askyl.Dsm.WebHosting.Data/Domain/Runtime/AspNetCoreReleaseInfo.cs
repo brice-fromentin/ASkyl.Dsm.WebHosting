@@ -1,18 +1,17 @@
 namespace Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 
 /// <summary>
-/// Represents the release type of an ASP.NET Core channel. Mirrors exactly the ReleaseType enum from Microsoft.Deployment.DotNet.Releases.
-/// This avoids a direct dependency on the external library in the data model while allowing direct casting.
+/// Mirrors ReleaseType from Microsoft.Deployment.DotNet.Releases, so it casts directly without the data model depending on it.
 /// </summary>
 public enum AspNetCoreReleaseType
 {
     /// <summary>
-    /// Indicates a release is supported for the Long Term Support (LTS) timeframe (3 years).
+    /// Long Term Support.
     /// </summary>
     LTS = 0,
 
     /// <summary>
-    /// Indicates a release is supported for the Standard Term Support (STS) timeframe (18 months).
+    /// Standard Term Support.
     /// </summary>
     STS = 1,
 
@@ -23,7 +22,7 @@ public enum AspNetCoreReleaseType
 }
 
 /// <summary>
-/// Represents information about an ASP.NET Core release, including both channel and version details.
+/// An ASP.NET Core release, or a channel alone.
 /// </summary>
 public sealed class AspNetCoreReleaseInfo(
     string version,
@@ -34,43 +33,31 @@ public sealed class AspNetCoreReleaseInfo(
     AspNetCoreReleaseType releaseType = AspNetCoreReleaseType.Unknown)
 {
     /// <summary>
-    /// The specific version of the ASP.NET Core release (e.g., "8.0.1").
+    /// The release version (e.g. "8.0.1"); empty for a channel alone.
     /// </summary>
     public string Version { get; init; } = version ?? throw new ArgumentNullException(nameof(version));
 
     /// <summary>
-    /// The product version/channel (e.g., "8.0").
+    /// The channel (e.g. "8.0").
     /// </summary>
     public string ProductVersion { get; init; } = productVersion ?? throw new ArgumentNullException(nameof(productVersion));
 
-    /// <summary>
-    /// The release date of this version.
-    /// </summary>
     public DateTimeOffset? ReleaseDate { get; init; } = releaseDate;
 
-    /// <summary>
-    /// Indicates whether this release is a security update.
-    /// </summary>
     public bool IsSecurity { get; init; } = isSecurity;
 
-    /// <summary>
-    /// Indicates whether this release is part of a Long Term Support (LTS) channel.
-    /// </summary>
     public bool IsLts { get; init; } = isLts;
 
-    /// <summary>
-    /// The release type of the channel (LTS, Current, etc.).
-    /// </summary>
     public AspNetCoreReleaseType ReleaseType { get; init; } = releaseType;
 
     /// <summary>
-    /// Creates a channel-only instance for representing available channels.
+    /// A channel without a release, to list the available channels.
     /// </summary>
     public static AspNetCoreReleaseInfo CreateChannel(string productVersion, bool isLts, AspNetCoreReleaseType releaseType)
         => new(String.Empty, productVersion, null, false, isLts, releaseType);
 
     /// <summary>
-    /// Returns a display-friendly string for UI rendering (e.g., "8.0 (LTS)" or "9.0").
+    /// Displayed by the UI.
     /// </summary>
     public override string ToString()
         => IsLts ? $"{ProductVersion} (LTS)" : ProductVersion;

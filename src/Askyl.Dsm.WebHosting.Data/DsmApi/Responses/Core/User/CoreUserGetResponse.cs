@@ -3,8 +3,7 @@ using System.Text.Json.Serialization;
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 
 /// <summary>
-/// Response for SYNO.Core.User.get — returns user details for a specific username.
-/// Actual response: {"data":{"users":[{"name":"brice","uid":1026}]},"success":true}
+/// Response of SYNO.Core.User.get for one user: {"data":{"users":[{"name":…,"uid":…}]},"success":true}.
 /// </summary>
 public class CoreUserGetResponse : ApiResponseBase<CoreUserGetData>
 {

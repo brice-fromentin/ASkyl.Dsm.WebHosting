@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -114,9 +115,8 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Makes the runner hand back a live process handle and stubs the update side effects.
-    /// The handle reports itself exited once signalled, mirroring a real process — a handle stuck
-    /// at HasExited=false would leave the instance permanently "running" and hide restart bugs.
+    /// Makes the runner hand back a live handle and stubs the update side effects. The handle reports itself exited once
+    /// signalled, as a real process does: one stuck running would hide restart bugs.
     /// </summary>
     Mock<IProcessHandle> SetupRunningProcess()
     {
@@ -133,8 +133,8 @@ public class WebSiteHostingServiceTests : IDisposable
         _processRunner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(handle.Object);
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>())).Returns((AssemblyRuntimeInfo?)null);
 
@@ -142,8 +142,7 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Adds a site and returns its id. No explicit start is needed — AddWebsiteAsync starts the site
-    /// itself when IsEnabled and AutoStart are set, and both default to true.
+    /// Adds a site and returns its id; AddWebsiteAsync starts it, IsEnabled and AutoStart both defaulting to true.
     /// </summary>
     async Task<Guid> AddRunningSiteAsync(WebSiteHostingService service)
     {
@@ -277,6 +276,46 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateWebsiteAsync_WhenChangeRequiresNoRestart_ReachesTheRunningSitesManager()
+    {
+        // The running site's manager must take a new name and shutdown timeout, not keep those it was created with
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"{arguments[0]} is running");
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var renamed = CreateRunnableConfiguration();
+        renamed.Id = id;
+        renamed.Name = "RenamedSite";
+
+        await service.UpdateWebsiteAsync(renamed);
+        var result = await service.StartWebsiteAsync(id);
+
+        Assert.Equal("RenamedSite is running", result.Message);
+    }
+
+    [Fact]
+    public async Task UpdateWebsiteAsync_DisablingARunningSite_StopsItWithTheEditedTimeout()
+    {
+        // Disabling stops the site within the same edit: before the hand-over, with the previous name and timeout
+        SetupRunningProcess();
+        var recorder = new CapturingLogger<ILogSiteLifecycleManager>();
+        _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(ILogSiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var disabled = CreateRunnableConfiguration();
+        disabled.Id = id;
+        disabled.Name = "RenamedSite";
+        disabled.ProcessTimeoutSeconds = 45;
+        disabled.IsEnabled = false;
+
+        await service.UpdateWebsiteAsync(disabled);
+
+        Assert.Contains("Site 'RenamedSite' sent SIGTERM (timeout 45s)", recorder.Messages);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_RestartsProcess_WhenPortChanges()
     {
         // Arrange — the opposite guard: a port change IS in ConfigurationRequiresRestart, so the
@@ -305,10 +344,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_DisposesItsScopes_WithoutTrippingTheRealContainer()
     {
-        // Every scoped DSM service depends on IDsmSession, which implements IAsyncDisposable and not
-        // IDisposable. A real container refuses a synchronous Dispose on a scope holding one. The mocked
-        // scope factory the other tests use cannot see that — its scope disposes to a no-op — which is
-        // how a service that fails on every call reached production through a green suite.
+        // IDsmSession is IAsyncDisposable only: a real container refuses a synchronous Dispose on a scope holding it,
+        // which the mocked scope factory of the other tests cannot see.
         SetupRunningProcess();
 
         var services = new ServiceCollection();
@@ -327,14 +364,13 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Mirrors DsmSession: disposable only asynchronously, so a scope holding it cannot be disposed
-    /// synchronously.
+    /// Mirrors DsmSession: disposable only asynchronously, so a scope holding it cannot be disposed synchronously.
     /// </summary>
     sealed class AsyncOnlyReverseProxyManagerService : IReverseProxyManagerService, IAsyncDisposable
     {
-        public Task CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
-        public Task UpdateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -357,8 +393,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
 
-        // A directory where the atomic save wants to put its temporary file: the write fails, and the
-        // real configuration file is left untouched, which is exactly the state being compensated for.
+        // A directory where the atomic save wants its temporary file: the write fails, the real configuration untouched.
         Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
 
         _reverseProxyManager.Invocations.Clear();
@@ -378,9 +413,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task RemoveWebsiteAsync_WhenTheRuleWasNeverDeleted_DoesNotRecreateIt()
     {
-        // Arrange — deletion fails, so the rule is presumed still in DSM. Persistence then fails too.
-        // Restoring here would mean creating a rule that already exists, which is a different call with
-        // an unverified outcome; the failed deletion is already in the log.
+        // Arrange — deletion fails, so the rule presumably stays in DSM: when persistence fails too, recreating it would
+        // be a duplicate create with an unverified outcome.
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DSM refused the deletion"));
@@ -403,8 +437,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_WhenPersistenceFails_DeletesTheReverseProxyRuleItCreated()
     {
-        // Arrange — a duplicate name is rejected by AddSiteAsync, after the rule has been created in
-        // DSM. Nothing in this application lists DSM rules, so one left behind is invisible from here.
+        // Arrange — AddSiteAsync rejects a duplicate name after the rule exists in DSM, where a leftover is invisible from here.
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -414,6 +447,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         var duplicate = CreateRunnableConfiguration();
+        duplicate.HostName = "other.local";
 
         // Act
         var result = await service.AddWebsiteAsync(duplicate);
@@ -425,18 +459,38 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AddWebsiteAsync_WhenPersistenceFails_LeavesARuleItDidNotCreate()
+    {
+        // A rule found already in place is not this add's to remove: with websites.json unreadable, the list is empty
+        // and the rule found is another site's
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var service = CreateService();
+        var configuration = CreateRunnableConfiguration();
+
+        // A directory where the atomic save wants to put its temporary file: the write fails
+        Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
+
+        var result = await service.AddWebsiteAsync(configuration);
+
+        Assert.False(result.Success);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task AddWebsiteAsync_WhenCancelledAfterTheRuleIsCreated_StillRemovesIt()
     {
-        // Arrange — cancel between step 2 and step 3, the exact window in which the rule exists and the
-        // configuration does not. Persistence only observes that if the token reaches it, and the
-        // compensating delete only runs if it does not itself honour the cancellation.
+        // Arrange — cancel in the window where the rule exists and the configuration does not: persistence must observe
+        // the token, and the compensating delete must not.
         SetupRunningProcess();
 
         using var cancellation = new CancellationTokenSource();
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Callback(cancellation.Cancel)
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -448,6 +502,223 @@ public class WebSiteHostingServiceTests : IDisposable
             () => service.AddWebsiteAsync(configuration, cancellation.Token));
 
         _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task AddWebsiteAsync_WhenAnotherSiteHasTheSameRule_IsRefusedBeforeAskingForAccess()
+    {
+        // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it. Refused
+        // first, so the user is not asked to open a folder for a site that is refused anyway
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+        var closed = Path.Combine(_tempDir, "closed");
+        Directory.CreateDirectory(closed);
+        twin.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
+        File.WriteAllText(twin.ApplicationRealPath, String.Empty);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        _reverseProxyManager.Invocations.Clear();
+
+        try
+        {
+            var result = await service.AddWebsiteAsync(twin);
+
+            Assert.False(result.Success);
+            Assert.Equal("Rule shared with TestSite", result.Message);
+            _reverseProxyManager.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task UpdateWebsiteAsync_OntoAnotherSitesRule_IsRefusedBeforeAskingForAccess()
+    {
+        SetupRunningProcess();
+        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.HostName = "second.local";
+
+        var added = await service.AddWebsiteAsync(second);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = second.Name;
+        var closed = Path.Combine(_tempDir, "closed");
+        Directory.CreateDirectory(closed);
+        moved.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
+        File.WriteAllText(moved.ApplicationRealPath, String.Empty);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+
+        try
+        {
+            var result = await service.UpdateWebsiteAsync(moved);
+
+            Assert.False(result.Success);
+            Assert.Equal("Rule shared with TestSite", result.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Theory]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "TEST.local", ProtocolType.HTTPS, false)]
+    [InlineData(5002, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
+    [InlineData(5001, 8443, "test.local", ProtocolType.HTTPS, true)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "other.local", ProtocolType.HTTPS, true)]
+    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTP, true)]
+    public async Task UpdateWebsiteAsync_RefusesOnlyTheAddressOfAnotherSite(
+        int internalPort, int publicPort, string hostName, ProtocolType protocol, bool accepted)
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.InternalPort = 5003;
+        second.PublicPort = 9443;
+        second.HostName = "second.local";
+        second.Protocol = ProtocolType.HTTP;
+
+        var added = await service.AddWebsiteAsync(second);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = second.Name;
+        moved.InternalPort = internalPort;
+        moved.PublicPort = publicPort;
+        moved.HostName = hostName;
+        moved.Protocol = protocol;
+
+        var result = await service.UpdateWebsiteAsync(moved);
+
+        Assert.Equal(accepted, result.Success);
+        _reverseProxyManager.Verify(
+            r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()),
+            accepted ? Times.Once : Times.Never);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_TwoAtOnceWithTheSameAddress_AddsOnlyOne()
+    {
+        // Two tabs: DSM calls and persistence lie between the check and the site's arrival in the list
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(200);
+
+                return true;
+            });
+
+        var service = CreateService();
+        var twin = CreateRunnableConfiguration();
+        twin.Name = "Twin";
+        twin.InternalPort += 1;
+
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.AddWebsiteAsync(twin));
+
+        Assert.Single(results, result => result.Success);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_CarryingAnExistingSitesId_IsStillChecked()
+    {
+        // The id of a new site comes from the client and is replaced on saving: it must not exempt anything
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var twin = CreateRunnableConfiguration();
+        twin.Id = id;
+        twin.Name = "Twin";
+        twin.InternalPort += 1;
+
+        var result = await service.AddWebsiteAsync(twin);
+
+        Assert.False(result.Success);
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_DuringAnEditOfItsAddress_LeavesNoRuleBehind()
+    {
+        // The removal deletes the rule of the address the site has when it runs: during an edit, DSM's rule may
+        // already have moved
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        string? ruleHost = CreateRunnableConfiguration().HostName;
+
+        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns<WebSiteConfiguration, WebSiteConfiguration, CancellationToken>(async (previous, next, _) =>
+            {
+                ruleHost = previous.HostName == ruleHost ? next.HostName : ruleHost;
+                await Task.Delay(200);
+            });
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback<WebSiteConfiguration, CancellationToken>((site, _) => ruleHost = site.HostName == ruleHost ? null : ruleHost)
+            .Returns(Task.CompletedTask);
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = id;
+        moved.HostName = "moved.local";
+
+        await Task.WhenAll(service.UpdateWebsiteAsync(moved), service.RemoveWebsiteAsync(id));
+
+        Assert.Null(ruleHost);
+    }
+
+    [Fact]
+    public async Task UpdateWebsiteAsync_OntoTheAddressOfASiteBeingAdded_IsRefused()
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var other = CreateRunnableConfiguration();
+        other.Name = "Other";
+        other.InternalPort += 1;
+        other.HostName = "other.local";
+        var added = await service.AddWebsiteAsync(other);
+
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(200);
+
+                return true;
+            });
+
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Id;
+        moved.Name = other.Name;
+        moved.InternalPort = other.InternalPort;
+
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.UpdateWebsiteAsync(moved));
+
+        Assert.Single(results, result => result.Success);
     }
 
     [Fact]
@@ -464,6 +735,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
         second.InternalPort = 5002;
+        second.HostName = "second.local";
 
         var added = await service.AddWebsiteAsync(second);
 
@@ -472,6 +744,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var renamed = CreateRunnableConfiguration();
         renamed.Id = added.Value!.Id;
         renamed.InternalPort = 5002;
+        renamed.HostName = "second.local";
 
         _reverseProxyManager.Invocations.Clear();
 
@@ -480,11 +753,11 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        _reverseProxyManager.Verify(r => r.UpdateAsync(renamed, It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.UpdateAsync(second, renamed, It.IsAny<CancellationToken>()), Times.Once);
 
         // DSM must end up describing what is on disk, which is still the site under its own name.
         _reverseProxyManager.Verify(
-            r => r.UpdateAsync(It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
+            r => r.UpdateAsync(renamed, It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -496,8 +769,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_RejectsInvalidConfiguration_WithoutSideEffects()
     {
-        // Arrange — validation moved out of the model-binding filter into the service, so the
-        // service must refuse invalid input itself, before touching permissions or the proxy.
+        // Arrange — the service itself must refuse invalid input, before touching permissions or the proxy.
         var service = CreateService();
         var config = CreateRunnableConfiguration();
         config.Name = String.Empty;
@@ -638,7 +910,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns((AssemblyRuntimeInfo?)null);
 
@@ -666,7 +938,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("8.0", true));
 
@@ -694,7 +966,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
 

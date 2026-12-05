@@ -11,14 +11,9 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Reads the DSM endpoint at startup and again on <see cref="Reload"/>, the system language at startup only. On the NAS, DSM is
-/// reached over loopback on the HTTPS port of its web configuration (DSM.json), or DSM's default port when that
-/// file cannot give one. A developer machine names DSM's URL in ADWH_DSM_URL instead. The language comes from
-/// /etc/synoinfo.conf, or the default when that file is missing or unreadable.
+/// Reads DSM's endpoint (at startup and on <see cref="Reload"/>) and the language of synoinfo.conf (at startup): loopback
+/// on DSM.json's HTTPS port on a NAS, ADWH_DSM_URL on a developer machine.
 /// </summary>
-/// <param name="logger">Logger instance.</param>
-/// <param name="fileReader">File system abstraction for reading configuration files.</param>
-/// <param name="configuration">Application configuration, which holds ADWH_DSM_URL and the file path overrides.</param>
 public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
     // Swapped whole by Reload, so a reader sees one read's values, never a mix of two
@@ -105,9 +100,8 @@ public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, I
         }
     }
 
-    // synoinfo.conf is no fallback: moving DSM's port leaves it untouched, and its external_port_dsm_https is the
-    // router's public port ("Router Port" in Control Panel). A wrong port fails closed: the certificate policy
-    // accepts loopback only where root holds the listener
+    // Not synoinfo.conf: its external_port_dsm_https is the router's public port, untouched when DSM's port moves.
+    // A wrong port fails closed: the certificate policy accepts loopback only where root holds the listener
     static int ReadLoopbackPort(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
     {
         var path = WebConfigPath(configuration);

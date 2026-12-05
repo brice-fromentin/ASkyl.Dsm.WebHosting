@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 
 /// <summary>
-/// Service for downloading and managing .NET runtime releases.
+/// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
 public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager) : IDownloaderService
 {
@@ -78,7 +78,6 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
             throw new InvalidOperationException(RuntimeConstants.NoProductsReturnedErrorMessage);
         }
 
-        // 1. Explicit requested channel
         if (!String.IsNullOrWhiteSpace(desiredChannelVersion))
         {
             if (TryGetProductByVersion(products, desiredChannelVersion, strictWhenConfigured, String.Format(RuntimeConstants.ProductVersionNotFoundErrorMessage, desiredChannelVersion), out var result))
@@ -87,7 +86,6 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
             }
         }
 
-        // 2. Configured channel (if not already tried and not empty)
         var configured = platformInfo.ChannelVersion;
 
         if (!String.IsNullOrWhiteSpace(configured) && !String.Equals(configured, desiredChannelVersion, StringComparison.OrdinalIgnoreCase))
@@ -98,7 +96,6 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
             }
         }
 
-        // 3. Fallback latest
         return products.Select(p => (Product: p, Parsed: Version.TryParse(p.ProductVersion, out var v) ? v : new Version(0, 0)))
                        .OrderByDescending(t => t.Parsed)
                        .First().Product;
@@ -174,15 +171,8 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
         => (AspNetCoreReleaseType)releaseType;
 
     /// <summary>
-    /// Helper method to find a product by version and optionally throw if not found.
-    /// Uses the Try pattern to eliminate the need for null checking after the call.
+    /// Finds a product by version; when missing, throws <paramref name="errorMessage"/> in strict mode, else returns false.
     /// </summary>
-    /// <param name="products">The collection of products to search</param>
-    /// <param name="version">The version to search for</param>
-    /// <param name="strictMode">Whether to throw an exception if not found</param>
-    /// <param name="errorMessage">The error message to use in the exception</param>
-    /// <param name="result">The found product if successful</param>
-    /// <returns>True if the product was found, false otherwise (unless strict mode throws an exception)</returns>
     private static bool TryGetProductByVersion(IReadOnlyList<Product> products, string version, bool strictMode, string errorMessage, out Product? result)
     {
         var product = products.FirstOrDefault(p => String.Equals(p.ProductVersion, version, StringComparison.OrdinalIgnoreCase));

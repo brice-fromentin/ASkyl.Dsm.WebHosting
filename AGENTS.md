@@ -21,8 +21,8 @@ Interactive WebAssembly).
 
 The orientation below is the minimum needed to know where to look; it is not a substitute for that document.
 
-Solution: `src/Askyl.Dsm.WebHosting.slnx` (XML slnx format). All projects target `net10.0` with `EnablePreviewFeatures=true` (C# 14 scoped
-`extension` blocks are used). Project dependency order: `Constants ← Data ← Globalization`; `Tools → Constants, Data, Logging`;
+Solution: `src/Askyl.Dsm.WebHosting.slnx` (XML slnx format). All projects target `net10.0` in C# 14 (scoped
+`extension` blocks are used), with no preview features. Project dependency order: `Constants ← Data ← Globalization`; `Tools → Constants, Data, Logging`;
 `Ui.Client → all of those`; `Ui (host) → everything + Ui.Client`; `Tests → everything incl. Analyzers`.
 
 Key structural facts that span multiple projects:

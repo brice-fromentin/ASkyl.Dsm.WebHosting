@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogAssemblyRuntimeDetector { }
 
-/// <summary>
-/// Structured logging extension methods for assembly runtime detection operations.
-/// </summary>
 public static partial class AssemblyRuntimeDetectorLoggingExtensions
 {
     /// <summary>

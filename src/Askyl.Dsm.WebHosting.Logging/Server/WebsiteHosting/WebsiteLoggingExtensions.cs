@@ -5,9 +5,6 @@ namespace Askyl.Dsm.WebHosting.Logging;
 /// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
 public interface ILogWebSiteHostingService { }
 
-/// <summary>
-/// Structured logging extension methods for website hosting events.
-/// </summary>
 public static partial class WebsiteLoggingExtensions
 {
     #region Add website
