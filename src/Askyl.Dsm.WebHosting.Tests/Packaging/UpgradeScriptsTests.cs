@@ -74,6 +74,9 @@ public sealed class UpgradeScriptsTests : IDisposable
         await File.WriteAllTextAsync(unreadable, UserInstalled);
         File.SetUnixFileMode(unreadable, UnixFileMode.None);
 
+        // Root reads it anyway: the copy would succeed and this test would prove nothing
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(unreadable));
+
         var (exitCode, output) = await RunAsync("preupgrade");
 
         Assert.NotEqual(0, exitCode);
@@ -140,7 +143,7 @@ public sealed class UpgradeScriptsTests : IDisposable
                 var copy = Path.Combine(scripts, Path.GetFileName(source));
                 File.Copy(source, copy);
                 // A start-stop-status that is not executable makes preupgrade fall back to pkill -f on this machine
-                File.SetUnixFileMode(copy, File.GetUnixFileMode(source));
+                File.SetUnixFileMode(copy, File.GetUnixFileMode(source) | UnixFileMode.UserExecute);
             }
         }
 

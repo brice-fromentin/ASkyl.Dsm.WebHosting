@@ -138,13 +138,20 @@ Deleting the backup when there is nothing to back up, or after restoring it, clo
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
-When `postupgrade` cannot install the new bundled runtime it exits before `restore_runtimes`, and DSM has replaced
-`target` by then: the copy in `var/upgrade-backup/runtimes` is the only one left of the runtimes installed from the
-application. The next upgrade's `preupgrade` deletes it first (`backup_runtimes`, `common-functions.sh`), so that a copy
-left by an interrupted upgrade never comes back after an uninstall, and those runtimes are lost, as every upgrade lost
-them before 0.8.4. They can be installed again from the interface. Keeping that copy means telling a failed upgrade
-from an uninstall, which `postuninst` can do from 0.8.4 on through `SYNOPKG_PKG_STATUS`. Not measured: whether DSM's
-repair of a failed upgrade runs `preupgrade` at all.
+The copy in `var/upgrade-backup/runtimes` outlives `target` in two cases, and is then the only one left of the runtimes
+installed from the application:
+
+- The new bundled runtime cannot be installed: `postinst`, the first to extract it during an upgrade, or `postupgrade`
+  exits before `restore_runtimes`. A volume the copy has just filled is the likeliest cause.
+- `restore_runtimes` fails to move a version folder back. It logs the error and keeps the copy, and the upgrade
+  succeeds without a word in Package Center: failing `postupgrade` there would leave a package without its own
+  runtime, for a rename within one volume.
+
+The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
+by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
+before 0.8.4, and can be installed again from the interface. Keeping the copy means telling a failed upgrade from an
+uninstall, which `postuninst` can do from 0.8.4 on through `SYNOPKG_PKG_STATUS`. Not measured: whether DSM's repair
+of a failed upgrade runs `preupgrade` at all.
 
 ### The website lifecycle path still drops the cancellation token
 
