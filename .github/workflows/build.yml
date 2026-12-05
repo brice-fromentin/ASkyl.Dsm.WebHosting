@@ -70,6 +70,29 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its base, for the scan below
+          fetch-depth: 2
+
+      # Shapes of local infrastructure, never values: the values sit in a gitignored pattern file, since a list
+      # holding them would publish them (AGENTS.md section 3). It names a file, never the line: this log is public.
+      - name: Scan for local infrastructure
+        if: github.event_name == 'pull_request'
+        run: |
+          pattern='/Users/[A-Za-z][^/ "]*/|(^|[^0-9.])(192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}([^0-9]|$)|[A-Za-z0-9-]+\.home([^A-Za-z0-9.-]|$)'
+          found=0
+          while IFS= read -r file; do
+            if git diff -U0 HEAD^1 HEAD -- "$file" | grep '^+' | grep -v '^+++' | grep -qE "$pattern"; then
+              echo "::error file=$file::adds a local path, a private address or a .home host name"
+              found=1
+            fi
+          done < <(git diff --name-only HEAD^1 HEAD)
+          # From the event file, not an env: entry, which the log would print in full
+          if jq -r '.pull_request.title + " " + (.pull_request.body // "")' "$GITHUB_EVENT_PATH" | grep -qE "$pattern"; then
+            echo "::error::the pull request title or description holds a local path, a private address or a .home host name"
+            found=1
+          fi
+          exit $found
 
       # Only tracked files: .opencode/node_modules ships hundreds of third-party .md files that
       # do not meet this repository's rules and are not ours to reformat.
