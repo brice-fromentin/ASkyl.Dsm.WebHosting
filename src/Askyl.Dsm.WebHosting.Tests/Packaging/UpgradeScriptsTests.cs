@@ -153,6 +153,8 @@ public sealed class UpgradeScriptsTests : IDisposable
         startInfo.ArgumentList.Add(Path.Combine(scripts, script));
         startInfo.Environment["SYNOPKG_PKGDEST"] = Target;
         startInfo.Environment["SYNOPKG_PKGVAR"] = Var;
+        // Inherited, it would take the scripts' log out of the test's folder
+        startInfo.Environment.Remove("LOG_FILE");
 
         using var process = Process.Start(startInfo)!;
         var output = process.StandardOutput.ReadToEndAsync();
