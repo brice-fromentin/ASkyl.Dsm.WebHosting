@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Runtime.Versioning;
+using Askyl.Dsm.WebHosting.Tests.Ui;
+
+namespace Askyl.Dsm.WebHosting.Tests.Packaging;
+
+/// <summary>
+/// Runs the package's real preupgrade and postupgrade over a fake package, replacing target in between as DSM does.
+/// </summary>
+[UnsupportedOSPlatform("windows")]
+public sealed class UpgradeScriptsTests : IDisposable
+{
+    private const string UserInstalled = "9.0.22";
+    private const string StaleBackup = "8.0.1";
+    private const string Marker = "marker";
+
+    private static readonly string[] FrameworkFolders = ["host/fxr", "shared/Microsoft.NETCore.App", "shared/Microsoft.AspNetCore.App"];
+
+    private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
+
+    private string Target => Path.Combine(_work, "target");
+
+    private string Var => Path.Combine(_work, "var");
+
+    public void Dispose() => Directory.Delete(_work, true);
+
+    [Theory]
+    [InlineData("10.0.14", "10.0.15", false)]
+    [InlineData("10.0.14", "11.0.0", true)]
+    [InlineData("10.0.14", "10.0.14", true)]
+    public async Task Upgrade_KeepsRuntimesInstalledFromTheApplication(string oldBundled, string newBundled, bool oldBundledKept)
+    {
+        // The old package, its runtime extracted, plus one installed from the application
+        await InstallPackageAsync(oldBundled);
+
+        foreach (var folder in FrameworkFolders)
+        {
+            Directory.CreateDirectory(Path.Combine(Target, "runtimes", folder, UserInstalled));
+            await File.WriteAllTextAsync(Path.Combine(Target, "runtimes", folder, UserInstalled, Marker), UserInstalled);
+        }
+
+        // Left in var by an upgrade that stopped half-way, possibly before an uninstall
+        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup", "runtimes", "shared", "Microsoft.NETCore.App", StaleBackup));
+
+        await RunScriptAsync("preupgrade");
+        Directory.Delete(Target, true);
+        await InstallPackageAsync(newBundled);
+        await RunScriptAsync("postupgrade");
+
+        var log = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log"));
+
+        foreach (var folder in FrameworkFolders)
+        {
+            var runtimes = Path.Combine(Target, "runtimes", folder);
+
+            Assert.True(File.Exists(Path.Combine(runtimes, UserInstalled, Marker)), $"{folder}/{UserInstalled} lost\n{log}");
+            Assert.True(Directory.Exists(Path.Combine(runtimes, newBundled)), $"{folder}/{newBundled} missing\n{log}");
+            Assert.Equal(oldBundledKept, Directory.Exists(Path.Combine(runtimes, oldBundled)));
+        }
+
+        Assert.False(Directory.Exists(Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App", StaleBackup)), log);
+        Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
+    }
+
+    /// <summary>
+    /// What DSM leaves in target before postinst runs, plus the runtime postinst extracts from the bundled archive.
+    /// </summary>
+    private async Task InstallPackageAsync(string bundled)
+    {
+        var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
+
+        foreach (var name in new[] { "aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz" })
+        {
+            WriteRuntimeArchive(Path.Combine(downloads, name), bundled);
+        }
+
+        await RunScriptAsync("postinst");
+    }
+
+    /// <summary>
+    /// The layout of Microsoft's archives: entries under "./", a dotnet host postinst can run.
+    /// </summary>
+    private static void WriteRuntimeArchive(string path, string version)
+    {
+        using var file = File.Create(path);
+        using var gzip = new GZipStream(file, CompressionLevel.Fastest);
+        using var tar = new TarWriter(gzip);
+
+        var host = new PaxTarEntry(TarEntryType.RegularFile, "./dotnet")
+        {
+            DataStream = new MemoryStream("#!/bin/sh\nexit 0\n"u8.ToArray()),
+            Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.OtherRead
+        };
+
+        tar.WriteEntry(host);
+
+        foreach (var folder in FrameworkFolders)
+        {
+            tar.WriteEntry(new PaxTarEntry(TarEntryType.Directory, $"./{folder}/{version}/"));
+        }
+    }
+
+    private async Task RunScriptAsync(string script)
+    {
+        // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
+        var scripts = Path.Combine(_work, "package", "scripts");
+
+        if (!Directory.Exists(scripts))
+        {
+            Directory.CreateDirectory(scripts);
+
+            foreach (var source in Directory.EnumerateFiles(Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project", "scripts")))
+            {
+                var copy = Path.Combine(scripts, Path.GetFileName(source));
+                File.Copy(source, copy);
+                // A start-stop-status that is not executable makes preupgrade fall back to pkill -f on this machine
+                File.SetUnixFileMode(copy, File.GetUnixFileMode(source));
+            }
+        }
+
+        var startInfo = new ProcessStartInfo("bash") { RedirectStandardError = true, RedirectStandardOutput = true };
+        startInfo.ArgumentList.Add(Path.Combine(scripts, script));
+        startInfo.Environment["SYNOPKG_PKGDEST"] = Target;
+        startInfo.Environment["SYNOPKG_PKGVAR"] = Var;
+
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.True(process.ExitCode == 0, $"{script} exited {process.ExitCode}\n{await output}\n{await error}");
+    }
+}

@@ -103,6 +103,9 @@ public class ComponentRenderingTests : IAsyncLifetime
         _ctx.Services.AddSingleton(_licenseService.Object);
         _ctx.Services.AddSingleton(_diagnosticService.Object);
         _ctx.Services.AddSingleton(_navigationGuard.Object);
+        // The framework dialog the site dialog opens
+        _ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
+        _ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
         _ctx.Services.AddSingleton(Mock.Of<ICultureManager>());
         _ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         _ctx.Services.AddSingleton<TimeProvider>(_time);
@@ -757,6 +760,45 @@ public class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.FrameworkNotInstalled, MissingChannel], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
+    }
+
+    [Theory]
+    [InlineData(false, true, false, 1)]
+    [InlineData(false, false, false, 0)]
+    [InlineData(true, false, true, 1)]
+    [InlineData(true, false, false, 0)]
+    public async Task WebsiteDialog_StartsTheSite_AfterTheFrameworkDialog(bool edit, bool autoStart, bool wasRunning, int starts)
+    {
+        // The save could not start it without its framework; nothing else starts it once the framework is installed. Same
+        // rule as the server's after a save: enabled, and running before the edit or started automatically
+        var id = Guid.NewGuid();
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, MissingChannel));
+        _hostingService.Setup(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
+        var site = new WebSiteInstance(new WebSiteConfiguration
+        {
+            Id = edit ? id : Guid.Empty,
+            Name = SiteName,
+            ApplicationPath = "/web/site/App.dll",
+            ApplicationRealPath = "/volume1/web/site/App.dll",
+            InternalPort = 18110,
+            HostName = "site.example",
+            AutoStart = autoStart
+        })
+        { IsRunning = wasRunning };
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+        cut.WaitForAssertion(() => cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxYesKey)).Click());
+        cut.WaitForAssertion(() => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]).Click());
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<WebSiteConfigurationDialog>()));
+        _hostingService.Verify(service => service.StartWebsiteAsync(id, It.IsAny<CancellationToken>()), Times.Exactly(starts));
     }
 
     [Fact]

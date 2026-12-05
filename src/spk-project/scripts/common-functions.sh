@@ -6,7 +6,7 @@
 #region Environment Variables
 
 PACKAGE_DIR="${SYNOPKG_PKGDEST:-/var/packages/AskylWebHosting/target}"
-VAR_DIR="/var/packages/AskylWebHosting/var"
+VAR_DIR="${SYNOPKG_PKGVAR:-/var/packages/AskylWebHosting/var}"
 LOG_FILE="${LOG_FILE:-$VAR_DIR/logs/install.log}"
 
 #endregion
@@ -208,6 +208,22 @@ restore_file() {
 
 #region .NET Runtime Management
 
+# Prints the name of the bundled runtime archive matching the OS architecture; fails on any other.
+runtime_archive_name() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo "aspnetcore-runtime-linux-x64.tar.gz" ;;
+        aarch64|arm64) echo "aspnetcore-runtime-linux-arm64.tar.gz" ;;
+        armv7l|armv7) echo "aspnetcore-runtime-linux-arm.tar.gz" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Prints the ASP.NET Core version a runtime archive holds, nothing when it cannot be read.
+# Usage: archive_runtime_version <archive>
+archive_runtime_version() {
+    tar -tzf "$1" 2>/dev/null | sed -n 's#^\./shared/Microsoft\.AspNetCore\.App/\([^/]*\)/.*#\1#p' | head -n 1
+}
+
 # Detects architecture and installs the .NET runtime by extracting the correct archive.
 install_dotnet_runtime() {
     log_info "Starting .NET runtime installation..."
@@ -217,24 +233,12 @@ install_dotnet_runtime() {
     local ARCHIVE_NAME=""
     log_info "Detected OS architecture: $OS_ARCH"
 
-    # Map OS architecture to runtime archive name
-    case "$OS_ARCH" in
-        x86_64|amd64)
-            ARCHIVE_NAME="aspnetcore-runtime-linux-x64.tar.gz"
-            ;; 
-        aarch64|arm64)
-            ARCHIVE_NAME="aspnetcore-runtime-linux-arm64.tar.gz"
-            ;; 
-        armv7l|armv7)
-            ARCHIVE_NAME="aspnetcore-runtime-linux-arm.tar.gz"
-            ;; 
-        *)
-            log_fatal_with_temp "Unsupported OS architecture: $OS_ARCH" \
-                               "This package does not support your Synology model's architecture."
-            log_debug "Error: Unsupported OS architecture: $OS_ARCH. Supported: x86_64, aarch64, armv7l"
-            return 1
-            ;; 
-    esac
+    if ! ARCHIVE_NAME=$(runtime_archive_name); then
+        log_fatal_with_temp "Unsupported OS architecture: $OS_ARCH" \
+                           "This package does not support your Synology model's architecture."
+        log_debug "Error: Unsupported OS architecture: $OS_ARCH. Supported: x86_64, aarch64, armv7l"
+        return 1
+    fi
 
     log_info "Using archive: $ARCHIVE_NAME"
 
@@ -282,6 +286,95 @@ verify_dotnet_runtime() {
         log_error ".NET runtime not found at expected location: $DOTNET_RUNTIME_PATH"
         log_debug "Error: .NET runtime installation failed. Runtime not found at $DOTNET_RUNTIME_PATH"
         return 1
+    fi
+}
+
+#endregion
+
+#region Runtime Carry-Over
+
+# Runtimes installed from the application live in target, which DSM replaces on upgrade: preupgrade copies them
+# out, postupgrade puts them back once the new package's runtime is extracted.
+
+# Usage: backup_runtimes (preupgrade, the old package still installed)
+backup_runtimes() {
+    local runtimes_dir="$PACKAGE_DIR/runtimes"
+    local backup="$BACKUP_DIR/runtimes"
+    local archive dir
+
+    # A copy left by an interrupted upgrade must never come back, least of all after an uninstall
+    rm -rf "$backup"
+    mkdir -p "$backup"
+
+    # Copied, not moved: the old package keeps every runtime if the upgrade stops after this script
+    for dir in host shared; do
+        if [ ! -d "$runtimes_dir/$dir" ]; then
+            continue
+        fi
+
+        if cp -a "$runtimes_dir/$dir" "$backup/"; then
+            log_info "Backed up $runtimes_dir/$dir"
+        else
+            log_error "Failed to back up $runtimes_dir/$dir"
+        fi
+    done
+
+    # Without it, postupgrade keeps the old package's own runtime too: one runtime too many, never one too few
+    if archive="$runtimes_dir/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
+        archive_runtime_version "$archive" > "$backup/bundled-version"
+        log_info "Previous bundled runtime: $(cat "$backup/bundled-version")"
+    fi
+}
+
+# Usage: restore_runtimes (postupgrade, after install_dotnet_runtime)
+restore_runtimes() {
+    local runtimes_dir="$PACKAGE_DIR/runtimes"
+    local backup="$BACKUP_DIR/runtimes"
+    local old_bundled="" new_bundled="" archive dir path version failed=0
+
+    if [ ! -d "$backup" ]; then
+        log_info "No runtimes to restore"
+        return 0
+    fi
+
+    if [ -f "$backup/bundled-version" ]; then
+        old_bundled=$(cat "$backup/bundled-version")
+    fi
+
+    if archive="$runtimes_dir/downloads/$(runtime_archive_name)"; then
+        new_bundled=$(archive_runtime_version "$archive")
+    fi
+
+    for dir in "$backup"/host/fxr/* "$backup"/shared/*/*; do
+        if [ ! -d "$dir" ]; then
+            continue
+        fi
+
+        path="${dir#"$backup"/}"
+        version="${dir##*/}"
+
+        # Shipped by the new package
+        if [ -e "$runtimes_dir/$path" ]; then
+            continue
+        fi
+
+        # The old package's runtime, superseded by a patch of its channel; from another channel its sites still need it
+        if [ "$version" = "$old_bundled" ] && [ "${old_bundled%.*}" = "${new_bundled%.*}" ]; then
+            log_info "Dropped $path, superseded by the bundled $new_bundled"
+            continue
+        fi
+
+        if mkdir -p "$(dirname "$runtimes_dir/$path")" && mv "$dir" "$runtimes_dir/$path"; then
+            log_info "Restored runtime $path"
+        else
+            log_error "Failed to restore runtime $path"
+            failed=1
+        fi
+    done
+
+    # Kept after a failure, for diagnosis; the next preupgrade clears it
+    if [ "$failed" -eq 0 ]; then
+        rm -rf "$backup"
     fi
 }
 

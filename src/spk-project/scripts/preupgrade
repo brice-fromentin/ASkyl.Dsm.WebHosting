@@ -24,6 +24,7 @@ rm -f "$VAR_DIR/admin-ui.pid" || true
 log_info "Cleaned PID files"
 
 backup_file "$PACKAGE_DIR/admin-ui/websites.json"
+backup_runtimes
 
 log_info "Finished preupgrade script"
 

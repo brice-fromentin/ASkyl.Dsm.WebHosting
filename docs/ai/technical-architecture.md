@@ -1113,6 +1113,14 @@ the binaries in `target/admin-ui/`, and the .NET runtimes in `target/runtimes/`.
 which is why `preupgrade` backs up `websites.json` and `postupgrade` restores it. Nothing backs up the Serilog
 rolling files.
 
+The runtimes take the same path: `preupgrade` copies `runtimes/host` and `runtimes/shared` into
+`upgrade-backup/runtimes/`, first deleting any copy an interrupted upgrade left there, and records the version the old
+package bundled, read from its archive in `runtimes/downloads/`. `postupgrade` extracts the new bundled runtime, then
+moves back every version directory the new package does not ship, except the old bundled one when the new package
+bundles a patch of the same channel: from another channel it stays, since its sites still need it. Without the old
+archive the old bundled runtime is kept too, one runtime too many rather than one too few. `UpgradeScriptsTests` runs
+the real scripts over a fake package.
+
 ### Port Configuration
 
 The application listens on HTTP `7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and proxied via
@@ -1133,12 +1141,12 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 |--------|---------|
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
-| `preupgrade` | Service stop, configuration backup |
-| `postupgrade` | Configuration restore, runtime reinstall and verification; does not start the service itself |
+| `preupgrade` | Service stop, configuration and runtimes backup |
+| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | Nothing — exits immediately |
 | `start-stop-status` | Service lifecycle management with PID tracking |
-| `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify |
+| `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify, runtime carry-over |
 
 ### Version Management
 
