@@ -81,6 +81,8 @@ public sealed class UpgradeScriptsTests : IDisposable
 
         Assert.NotEqual(0, exitCode);
         Assert.True(File.Exists(unreadable), output);
+        // cp's own reason, in the log the refusal message names
+        Assert.Contains(Path.Combine(UserInstalled, Marker), await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log")), StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), output);
     }
 

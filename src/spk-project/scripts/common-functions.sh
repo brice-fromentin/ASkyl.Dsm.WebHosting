@@ -312,7 +312,8 @@ backup_runtimes() {
             continue
         fi
 
-        if mkdir -p "$backup" && cp -a "$runtimes_dir/$dir" "$backup/"; then
+        # Its reason, a full volume say, goes where the refusal message sends the user
+        if mkdir -p "$backup" && cp -a "$runtimes_dir/$dir" "$backup/" 2>>"$LOG_FILE"; then
             log_info "Backed up $runtimes_dir/$dir"
         else
             rm -rf "$backup"
@@ -367,7 +368,7 @@ restore_runtimes() {
             continue
         fi
 
-        if mkdir -p "$(dirname "$runtimes_dir/$path")" && mv "$dir" "$runtimes_dir/$path"; then
+        if mkdir -p "$(dirname "$runtimes_dir/$path")" && mv "$dir" "$runtimes_dir/$path" 2>>"$LOG_FILE"; then
             log_info "Restored runtime $path"
         else
             log_error "Failed to restore runtime $path"
