@@ -65,6 +65,41 @@ public sealed class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task PostUpgrade_LeavesOutAnAspNetCoreVersion_WhoseRuntimeDidNotComeBack()
+    {
+        // Back alone, an ASP.NET Core version roll-forward picks fails every start, the interface's own included
+        await InstallPackageAsync("10.0.14");
+
+        foreach (var folder in FrameworkFolders)
+        {
+            Directory.CreateDirectory(Path.Combine(Target, "runtimes", folder, UserInstalled));
+        }
+
+        await RunScriptAsync("preupgrade");
+        Directory.Delete(Target, true);
+        await InstallPackageAsync("10.0.15");
+
+        var netCore = Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App");
+        File.SetUnixFileMode(netCore, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        try
+        {
+            // Root writes there anyway: the move would succeed and this test would prove nothing
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.CreateDirectory(Path.Combine(netCore, "probe")));
+            await RunScriptAsync("postupgrade");
+        }
+        finally
+        {
+            File.SetUnixFileMode(netCore, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var log = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log"));
+
+        Assert.False(Directory.Exists(Path.Combine(Target, "runtimes", "shared", "Microsoft.AspNetCore.App", UserInstalled)), log);
+        Assert.True(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
+    }
+
+    [Fact]
     public async Task PreUpgrade_RefusesTheUpgrade_WhenTheCopyIsIncomplete()
     {
         // A partial copy would come back as a broken runtime; refused, the upgrade leaves the old package as it was

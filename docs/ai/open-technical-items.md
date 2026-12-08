@@ -145,9 +145,10 @@ installed from the application:
   exits before `restore_runtimes`. A volume the copy has just filled is the likeliest cause.
 - `restore_runtimes` fails to move a version folder back. It logs the error and keeps the copy, and the upgrade
   succeeds without a word in Package Center: failing `postupgrade` there would leave a package without its own
-  runtime, for a rename within one volume. A version can come back half restored, its `host/fxr` without its
-  `Microsoft.NETCore.App` say: the interface lists it, and its sites fail at launch. Uninstalling it, then installing
-  it again from the interface repairs it.
+  runtime, for a rename within one volume. A version can come back incomplete. Its ASP.NET Core part is then left
+  out with its .NET runtime, since roll-forward would pick it and fail every start, the interface's own included
+  when it is a newer patch of the bundled channel: the interface does not list that version, and installing it again
+  from the interface completes it.
 
 The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
 by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them

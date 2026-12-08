@@ -328,6 +328,9 @@ backup_runtimes() {
         archive_runtime_version "$archive" > "$backup/bundled-version"
         log_info "Previous bundled runtime: $(cat "$backup/bundled-version")"
     fi
+
+    # The copy is complete: a log line or the best-effort version file failing to write must not refuse the upgrade
+    return 0
 }
 
 # Usage: restore_runtimes (postupgrade, after install_dotnet_runtime)
@@ -349,7 +352,8 @@ restore_runtimes() {
         new_bundled=$(archive_runtime_version "$archive")
     fi
 
-    for dir in "$backup"/host/fxr/* "$backup"/shared/*/*; do
+    # Microsoft.NETCore.App first, so the check below knows which came back; moved, it no longer matches the later glob
+    for dir in "$backup"/host/fxr/* "$backup"/shared/Microsoft.NETCore.App/* "$backup"/shared/*/*; do
         if [ ! -d "$dir" ]; then
             continue
         fi
@@ -367,6 +371,18 @@ restore_runtimes() {
             log_info "Dropped $path, superseded by the bundled $new_bundled"
             continue
         fi
+
+        # Without its .NET runtime, a version roll-forward picks would fail every start, the interface's own included
+        case "$path" in
+            shared/Microsoft.NETCore.App/*) ;;
+            shared/*)
+                if [ -d "$backup/shared/Microsoft.NETCore.App/$version" ]; then
+                    log_error "Left out runtime $path: its Microsoft.NETCore.App did not come back"
+                    failed=1
+                    continue
+                fi
+                ;;
+        esac
 
         if mkdir -p "$(dirname "$runtimes_dir/$path")" && mv "$dir" "$runtimes_dir/$path" 2>>"$LOG_FILE"; then
             log_info "Restored runtime $path"
