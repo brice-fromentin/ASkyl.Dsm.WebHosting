@@ -1124,10 +1124,12 @@ would come back as a broken runtime. `cp`'s reason goes to `install.log`, where 
 takes real space: DSM 7.2.2 ships GNU coreutils 8.30, whose `cp` shares no btrfs blocks by default (measured), so an
 upgrade needs room for the runtimes, or it is refused: 103 to 119 MB for the bundled one alone, depending on the
 architecture (10.0.14: arm 103, x64 110, arm64 119). `postupgrade` extracts the new bundled runtime, then
-moves back every version directory the new package does not ship, except the old bundled one when the new package
-bundles a patch of the same channel: from another channel it stays, since its sites still need it. Without the old
-archive the old bundled runtime is kept too, one runtime too many rather than one too few. `UpgradeScriptsTests` runs
-the real scripts over a fake package.
+moves back, `Microsoft.NETCore.App` first, every version directory of `host/fxr`, `Microsoft.NETCore.App` and
+`Microsoft.AspNetCore.App` the new package does not ship, except an ASP.NET Core version whose .NET runtime failed
+to come back (roll-forward would pick it and fail every start, the interface's own included) and the old bundled one
+when the new package bundles a patch of the same channel: from another channel it stays, since its sites still need
+it. Without the old archive the old bundled runtime is kept too, one runtime too many rather than one too few.
+`UpgradeScriptsTests` runs the real scripts over a fake package.
 
 ### Port Configuration
 

@@ -62,6 +62,8 @@ public sealed class UpgradeScriptsTests : IDisposable
 
         Assert.False(Directory.Exists(Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App", StaleBackup)), log);
         Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
+        // Each version is handled once: the install log is what a deployment review reads
+        Assert.Equal(oldBundledKept ? 0 : 1, log.Split($"Dropped shared/Microsoft.NETCore.App/{oldBundled},").Length - 1);
     }
 
     [Fact]

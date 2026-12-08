@@ -352,8 +352,9 @@ restore_runtimes() {
         new_bundled=$(archive_runtime_version "$archive")
     fi
 
-    # Microsoft.NETCore.App first, so the check below knows which came back; moved, it no longer matches the later glob
-    for dir in "$backup"/host/fxr/* "$backup"/shared/Microsoft.NETCore.App/* "$backup"/shared/*/*; do
+    # The three folders an installation from the interface adds and its uninstallation deletes, each listed once, and
+    # Microsoft.NETCore.App before the ASP.NET Core version that needs it, so the check below knows whether it came back
+    for dir in "$backup"/host/fxr/* "$backup"/shared/Microsoft.NETCore.App/* "$backup"/shared/Microsoft.AspNetCore.App/*; do
         if [ ! -d "$dir" ]; then
             continue
         fi
@@ -373,16 +374,11 @@ restore_runtimes() {
         fi
 
         # Without its .NET runtime, a version roll-forward picks would fail every start, the interface's own included
-        case "$path" in
-            shared/Microsoft.NETCore.App/*) ;;
-            shared/*)
-                if [ -d "$backup/shared/Microsoft.NETCore.App/$version" ]; then
-                    log_error "Left out runtime $path: its Microsoft.NETCore.App did not come back"
-                    failed=1
-                    continue
-                fi
-                ;;
-        esac
+        if [ "${path%/*}" = "shared/Microsoft.AspNetCore.App" ] && [ -d "$backup/shared/Microsoft.NETCore.App/$version" ]; then
+            log_error "Left out runtime $path: its Microsoft.NETCore.App did not come back"
+            failed=1
+            continue
+        fi
 
         if mkdir -p "$(dirname "$runtimes_dir/$path")" && mv "$dir" "$runtimes_dir/$path" 2>>"$LOG_FILE"; then
             log_info "Restored runtime $path"
