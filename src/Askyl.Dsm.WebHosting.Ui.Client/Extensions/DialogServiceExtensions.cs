@@ -24,6 +24,11 @@ public static class DialogServiceExtensions
         public Task<DialogResult> ShowInfoTextAsync(string message) => dialogService.ShowInfoAsync(WebUtility.HtmlEncode(message));
 
         /// <summary>
+        /// Shows a warning message box whose text is displayed as written, never interpreted as HTML.
+        /// </summary>
+        public Task<DialogResult> ShowWarningTextAsync(string message) => dialogService.ShowWarningAsync(WebUtility.HtmlEncode(message));
+
+        /// <summary>
         /// Shows a confirmation message box whose text is displayed as written; its buttons are Yes and No, so the
         /// text must be a yes-or-no question.
         /// </summary>

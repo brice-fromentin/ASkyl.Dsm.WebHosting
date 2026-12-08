@@ -68,7 +68,7 @@ public partial class UiSourceAuditTests
     [GeneratedRegex(@"<([A-Z][A-Za-z0-9]*)")]
     private static partial Regex TagStart();
 
-    [GeneratedRegex(@"\.Show(Error|Info|Confirmation)Async\(")]
+    [GeneratedRegex(@"\.Show(Error|Info|Warning|Success|Confirmation|MessageBox)Async\(")]
     private static partial Regex DirectMessageBoxCall();
 
     /// <summary>

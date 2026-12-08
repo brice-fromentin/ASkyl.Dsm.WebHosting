@@ -118,18 +118,6 @@ while a site's shutdown timeout may be set up to `WebSiteConstants.MaxProcessTim
 for it before killing the process. A site that ignores SIGTERM with a timeout above about 25 s therefore shows a
 failure in the browser while the server goes on and stops it. Traced in the source, not run.
 
-### A package upgrade deletes the ASP.NET runtimes installed from the application
-
-Runtimes installed through the framework dialog land in `<target>/runtimes/shared`, DSM replaces `target` on
-upgrade, and `preupgrade`/`postupgrade` carry over `websites.json` only. Measured on 2026-11-02: with ASP.NET
-9.0.22 installed from the application and a .NET 9 site running, the upgrade left `10.0.14` alone. The .NET 9
-site stayed stopped (`SiteStartBlockedIncompatible`, 1600005) and its host name answered 502, while the three
-.NET 10 sites restarted and `websites.json` came back intact. The grid shows that site as stopped, with no hint
-until Start is pressed. Either the runtimes live outside `target`, or the upgrade carries them over.
-
-Same gap in a smaller form: a site whose missing framework is installed from its own creation dialog is not
-started afterwards, autostart notwithstanding.
-
 ### Uninstalling leaves the sites' reverse-proxy rules in DSM
 
 `preuninst` stops the application, and nothing removes the rules created for sites. Measured on 2026-11-02:
@@ -147,6 +135,26 @@ in place when there is nothing to back up, and `postupgrade` restores whatever i
 added; the next upgrade logged "No file to backup", then restored the copy taken before the uninstall, and the four
 sites deleted with it were back in the grid, failing to start (`ApplicationBinaryNotFound`, their folders gone).
 Deleting the backup when there is nothing to back up, or after restoring it, closes it.
+
+### A failed upgrade's runtime copy is lost at the next attempt
+
+The copy in `var/upgrade-backup/runtimes` outlives `target` in two cases, and is then the only one left of the runtimes
+installed from the application:
+
+- The new bundled runtime cannot be installed: `postinst`, the first to extract it during an upgrade, or `postupgrade`
+  exits before `restore_runtimes`. A volume the copy has just filled is the likeliest cause.
+- `restore_runtimes` fails to move a version folder back. It logs the error and keeps the copy, and the upgrade
+  succeeds without a word in Package Center: failing `postupgrade` there would leave a package without its own
+  runtime, for a rename within one volume. A version can come back incomplete. Its ASP.NET Core part is then left
+  out with its .NET runtime, since roll-forward would pick it and fail every start, the interface's own included
+  when it is a newer patch of the bundled channel: the interface does not list that version, and installing it again
+  from the interface completes it.
+
+The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
+by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
+before 0.8.4, and can be installed again from the interface. Keeping the copy means telling a failed upgrade from an
+uninstall, which `postuninst` can do from 0.8.4 on through `SYNOPKG_PKG_STATUS`. Not measured: whether DSM's repair
+of a failed upgrade runs `preupgrade` at all.
 
 ### The website lifecycle path still drops the cancellation token
 
@@ -279,6 +287,9 @@ the properties to the templates, or delete the three entries.
 whole `package/` directory. `install_dotnet_runtime` (`common-functions.sh`) extracts the one matching
 `uname -m` and removes nothing, so the NAS keeps all three archives — 46.6 to 49.4 MB each in the last
 local build — plus the release metadata, for as long as the package is installed.
+
+Removing them must keep the one matching `uname -m`, or record its version elsewhere: `backup_runtimes` reads from it
+which runtime the old package bundled, and without it an upgrade keeps that runtime beside the new one.
 
 ### A locally built SPK ships the developer's own `websites.json`
 
@@ -589,8 +600,9 @@ Decided by the maintainer on 2026-11-27: the application and the runtime the pac
 - A copy retargeted to `net11.0` on 2026-11-26 built after four small fixes and passed the suite.
 
 Revisit when #137369 ships in an 11.0 servicing release and the x64 cost is known, or move straight to .NET 12 (LTS,
-November 2027). Either way, "A package upgrade deletes the ASP.NET runtimes installed from the application" comes
-first: with another channel bundled, every .NET 10 site would stop at the upgrade.
+November 2027). The upgrade no longer deletes the runtimes installed from the application, and keeps the old bundled
+runtime when the new package bundles another channel, so .NET 10 sites survive that upgrade; measure it on the Virtual
+DSM with the real packages before shipping.
 
 ## Test coverage
 

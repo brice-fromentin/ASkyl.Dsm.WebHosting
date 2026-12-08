@@ -10,10 +10,12 @@ public sealed class WebSiteInstanceResult(bool success, string? message, WebSite
     private WebSiteInstanceResult() : this(false, null, default!, ApiErrorCode.Failure) { }
 
     /// <summary>
-    /// A success may carry a warning as its message.
+    /// Set on a success only: the site is saved, and this says what its runtime lacks.
     /// </summary>
-    public static WebSiteInstanceResult CreateSuccess(WebSiteInstance value, string? message = null)
-        => new(true, message, value, ApiErrorCode.None);
+    public RuntimeWarning RuntimeWarning { get; init; }
+
+    public static WebSiteInstanceResult CreateSuccess(WebSiteInstance value, RuntimeWarning runtimeWarning = RuntimeWarning.None)
+        => new(true, null, value, ApiErrorCode.None) { RuntimeWarning = runtimeWarning };
 
     public static WebSiteInstanceResult CreateFailure(string message)
         => new(false, message, null, ApiErrorCode.Failure);
