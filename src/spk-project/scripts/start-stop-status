@@ -73,7 +73,8 @@ start_app() {
     fi
 
     log_info "START: Starting .NET application"
-    # Appended: an unhandled startup exception printed before Serilog is up must survive the next start
+    # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
+    echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"
     nohup dotnet "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 

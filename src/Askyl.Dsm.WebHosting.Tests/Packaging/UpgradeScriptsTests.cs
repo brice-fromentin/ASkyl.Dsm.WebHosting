@@ -143,13 +143,19 @@ public sealed class UpgradeScriptsTests : IDisposable
     [Theory]
     [InlineData("INSTALL", false)]
     [InlineData("UPGRADE", true)]
-    public async Task PreInst_ClearsABackupAnOlderUninstallLeft_OnAFreshInstallOnly(string status, bool kept)
+    public async Task PostInst_ClearsABackupAnOlderUninstallLeft_OnAFreshInstallOnly(string status, bool kept)
     {
         // An uninstall of 0.8.4 or older left its backup: the first upgrade after this install would restore it
         Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
         await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+        var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
 
-        var (exitCode, output) = await RunAsync("preinst", status);
+        foreach (var name in new[] { "aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz" })
+        {
+            WriteRuntimeArchive(Path.Combine(downloads, name), "10.0.16");
+        }
+
+        var (exitCode, output) = await RunAsync("postinst", status);
 
         Assert.True(exitCode == 0, output);
         Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
@@ -217,7 +223,9 @@ public sealed class UpgradeScriptsTests : IDisposable
         }
         else
         {
-            Assert.StartsWith(previous, await File.ReadAllTextAsync(log), StringComparison.Ordinal);
+            var kept = await File.ReadAllTextAsync(log);
+            Assert.StartsWith(previous, kept, StringComparison.Ordinal);
+            Assert.Contains("==== ", kept[previous.Length..], StringComparison.Ordinal);
         }
     }
 

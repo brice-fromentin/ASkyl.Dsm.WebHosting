@@ -22,6 +22,14 @@ mkdir -p "$VAR_DIR"
 mkdir -p "$VAR_DIR/logs"
 log_info "Var directory created at: $VAR_DIR"
 
+# A backup an older version left at its uninstall would be restored by this install's first upgrade. Here, not in
+# preinst: measured on DSM 7.2.2, preinst runs before the package's var directory is set up. On INSTALL only: an
+# upgrade runs postinst too, before postupgrade restores that backup
+if [ "$SYNOPKG_PKG_STATUS" = "INSTALL" ]; then
+    rm -rf "$BACKUP_DIR"
+    log_info "Cleared any upgrade backup an older version left"
+fi
+
 # -----------------------------------------------------------------------------
 # .NET Runtime Installation
 # -----------------------------------------------------------------------------

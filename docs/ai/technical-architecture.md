@@ -531,10 +531,12 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 **Serilog Configuration:**
 
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
-- Graceful flush: `Log.CloseAndFlush()` via `ApplicationStopping` lifetime hook
-- Activity correlation: not rendered. `Enrich` lists `WithActivity` (with `WithMachineName` and `WithThreadId`), but
-  no referenced package provides those enrichers, and the output template does not render the `TraceId`/`SpanId`
-  Serilog captures on its own either
+- Graceful flush: `Log.CloseAndFlush()` via the `ApplicationStopped` lifetime hook, after the sites' stop: on
+  `ApplicationStopping`, which fires before any hosted service stops, every site-stop line was lost
+- Activity correlation: not rendered. `Enrich` lists `FromLogContext` only (three enrichers no referenced package
+  provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
+- Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
+  (a site stop from the interface, a runtime installation) delays the sites' SIGTERM by its own length
 
 ---
 
@@ -1148,8 +1150,8 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Clears the debug log on a fresh install, and on `INSTALL` the `upgrade-backup/` an older version's uninstall left; logs the installation environment |
-| `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
+| `preinst` | Clears the debug log on a fresh install, logs the installation environment |
+| `postinst` | On `INSTALL`, clears the `upgrade-backup/` an older version's uninstall left; .NET runtime installation for the architecture reported by `uname -m` |
 | `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |

@@ -12,12 +12,6 @@ if [ "$SYNOPKG_PKG_STATUS" != "UPGRADE" ]; then
     rm -f /tmp/adwh-debug.log
 fi
 
-# A backup an older version left at its uninstall would be restored by this install's first upgrade: on INSTALL only,
-# since an empty status during an upgrade would erase the backup postupgrade is about to restore
-if [ "$SYNOPKG_PKG_STATUS" = "INSTALL" ]; then
-    rm -rf "$BACKUP_DIR"
-fi
-
 log_debug "PREINST: Starting preinst script (status: ${SYNOPKG_PKG_STATUS:-none})"
 update_progress 0.1 "Environment setup"
 

@@ -186,6 +186,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveWebAssemblyRenderMode()
                              .AddAdditionalAssemblies(typeof(Askyl.Dsm.WebHosting.Ui.Client._Imports).Assembly);
 
-app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => Log.CloseAndFlush());
+// Stopped, not Stopping: the sites stop in between, for up to 125 s, and their stop must reach the log
+app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => Log.CloseAndFlush());
 
 app.Run();
