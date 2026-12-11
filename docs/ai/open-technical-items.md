@@ -103,9 +103,9 @@ installed from the application:
 The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
 by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
 before 0.8.4, and can be installed again from the interface. Since 0.8.5 `postuninst` clears the backup on an
-uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade, or from an uninstall of
-0.8.4 or older: moving it back into `target` there is the remaining step, left undone for that last case. Not
-measured: whether DSM's repair of a failed upgrade runs `preupgrade` at all.
+uninstall and `preinst` on a fresh install (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` can only come from
+a failed upgrade: moving it back into `target` there is the remaining step. Not measured: whether DSM's repair of a
+failed upgrade runs `preupgrade` at all.
 
 ### The website lifecycle path still drops the cancellation token
 

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
@@ -136,6 +138,32 @@ public sealed class UpgradeScriptsTests : IDisposable
 
         Assert.True(exitCode == 0, output);
         Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+    }
+
+    [Theory]
+    [InlineData("INSTALL", false)]
+    [InlineData("UPGRADE", true)]
+    public async Task PreInst_ClearsABackupAnOlderUninstallLeft_OnAFreshInstallOnly(string status, bool kept)
+    {
+        // An uninstall of 0.8.4 or older left its backup: the first upgrade after this install would restore it
+        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
+        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+
+        var (exitCode, output) = await RunAsync("preinst", status);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+    }
+
+    [Fact]
+    public void Stop_WaitsLongerThanTheHostGivesItsSites()
+    {
+        // Copied by hand into the script: raising the site maximum without it would bring the early kill back
+        var script = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project", "scripts", "start-stop-status"));
+        var match = Regex.Match(script, @"^STOP_TIMEOUT_SECONDS=(\d+)$", RegexOptions.Multiline);
+
+        Assert.True(match.Success, "STOP_TIMEOUT_SECONDS not found");
+        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds);
     }
 
     [Fact]
@@ -278,7 +306,7 @@ public sealed class UpgradeScriptsTests : IDisposable
             {
                 var copy = Path.Combine(scripts, Path.GetFileName(source));
                 File.Copy(source, copy);
-                // A start-stop-status that is not executable makes preupgrade fall back to pkill -f on this machine
+                // Kept executable, as in the package: preupgrade and preuninst run start-stop-status directly
                 File.SetUnixFileMode(copy, File.GetUnixFileMode(source) | UnixFileMode.UserExecute);
             }
         }
