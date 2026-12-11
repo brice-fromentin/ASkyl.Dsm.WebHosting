@@ -136,6 +136,64 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
     }
 
+    [Theory]
+    [InlineData(GarbageCollectorMode.LowMemory, WebSiteConstants.DotnetSettingDisabled)]
+    [InlineData(GarbageCollectorMode.Throughput, WebSiteConstants.DotnetSettingEnabled)]
+    [InlineData(GarbageCollectorMode.Application, null)]
+    public async Task StartAsync_SetsTheGarbageCollector_TheSiteAsksFor(GarbageCollectorMode mode, string? expected)
+    {
+        // The runtime reads these once, at startup: Application leaves the decision to the application's own configuration
+        _configuration.GarbageCollector = mode;
+        var manager = CreateManager();
+
+        Assert.True((await manager.StartAsync()).Success);
+
+        var environment = _startedProcesses.Single().Environment;
+        Assert.Equal(expected, ValueOf(environment, WebSiteConstants.DotnetGcServerEnvironmentVariable));
+        Assert.Equal(expected, ValueOf(environment, WebSiteConstants.DotnetGcConcurrentEnvironmentVariable));
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task StartAsync_TheSitesOwnVariable_WinsOverItsGarbageCollectorMode()
+    {
+        _configuration.AdditionalEnvironmentVariables[WebSiteConstants.DotnetGcServerEnvironmentVariable] = WebSiteConstants.DotnetSettingEnabled;
+        var manager = CreateManager();
+
+        Assert.True((await manager.StartAsync()).Success);
+
+        var environment = _startedProcesses.Single().Environment;
+        Assert.Equal(WebSiteConstants.DotnetSettingEnabled, ValueOf(environment, WebSiteConstants.DotnetGcServerEnvironmentVariable));
+        Assert.Equal(WebSiteConstants.DotnetSettingDisabled, ValueOf(environment, WebSiteConstants.DotnetGcConcurrentEnvironmentVariable));
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task StartAsync_ApplicationMode_DropsAnInheritedGarbageCollectorSetting()
+    {
+        // Inherited from the package's own environment, it would decide in the application's place
+        _configuration.GarbageCollector = GarbageCollectorMode.Application;
+        Environment.SetEnvironmentVariable(WebSiteConstants.DotnetGcServerEnvironmentVariable, WebSiteConstants.DotnetSettingEnabled);
+
+        try
+        {
+            var manager = CreateManager();
+
+            Assert.True((await manager.StartAsync()).Success);
+            Assert.False(_startedProcesses.Single().Environment.ContainsKey(WebSiteConstants.DotnetGcServerEnvironmentVariable));
+
+            manager.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(WebSiteConstants.DotnetGcServerEnvironmentVariable, null);
+        }
+    }
+
+    static string? ValueOf(IDictionary<string, string?> environment, string name) => environment.TryGetValue(name, out var value) ? value : null;
+
     [Fact]
     public async Task StartAsync_ApplicationNotFound_ReturnsFailure()
     {

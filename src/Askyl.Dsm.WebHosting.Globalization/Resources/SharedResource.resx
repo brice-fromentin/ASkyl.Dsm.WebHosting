@@ -326,6 +326,18 @@
   <data name="WebsiteConfig_FrameworkNotInstalled" xml:space="preserve">
     <value>The website requires .NET {0} which is not installed. Install now?</value>
   </data>
+  <data name="WebsiteConfig_GarbageCollectorLabel" xml:space="preserve">
+    <value>Memory (garbage collector)</value>
+  </data>
+  <data name="WebsiteConfig_GarbageCollectorLowMemory" xml:space="preserve">
+    <value>Low memory</value>
+  </data>
+  <data name="WebsiteConfig_GarbageCollectorThroughput" xml:space="preserve">
+    <value>Throughput</value>
+  </data>
+  <data name="WebsiteConfig_GarbageCollectorApplication" xml:space="preserve">
+    <value>As the application sets it</value>
+  </data>
   <data name="WebsiteConfig_RuntimeUndetectable" xml:space="preserve">
     <value>The site is saved, but the .NET version its application needs could not be read from its runtimeconfig.json file, so nothing checks that this runtime is installed. Make sure the site starts.</value>
   </data>

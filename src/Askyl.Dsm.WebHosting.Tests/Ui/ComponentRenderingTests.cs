@@ -866,6 +866,49 @@ public class ComponentRenderingTests : IAsyncLifetime
         _hostingService.Verify(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(null, GarbageCollectorMode.Throughput)]
+    [InlineData(GarbageCollectorMode.Application, GarbageCollectorMode.Application)]
+    public async Task WebsiteDialog_OffersEveryGarbageCollectorMode_AndSavesTheOneShown(GarbageCollectorMode? chosen, GarbageCollectorMode saved)
+    {
+        // Untouched, the site keeps its own mode rather than the default; chosen, the choice is what gets saved
+        WebSiteConfiguration? sent = null;
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback<WebSiteConfiguration, CancellationToken>((configuration, _) => sent = configuration)
+            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance()));
+        var site = new WebSiteInstance(new WebSiteConfiguration
+        {
+            Id = Guid.NewGuid(),
+            Name = SiteName,
+            ApplicationPath = "/web/site/App.dll",
+            ApplicationRealPath = "/volume1/web/site/App.dll",
+            InternalPort = 18110,
+            HostName = "site.example",
+            GarbageCollector = GarbageCollectorMode.Throughput
+        });
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.GarbageCollectorLabel], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+
+        foreach (var option in new[] { LK.WebsiteConfig.GarbageCollectorLowMemory, LK.WebsiteConfig.GarbageCollectorThroughput, LK.WebsiteConfig.GarbageCollectorApplication })
+        {
+            Assert.Contains(_localizer[option], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal);
+        }
+
+        if (chosen is GarbageCollectorMode mode)
+        {
+            // FluentUI 5 raises the change from its own script; what is ours is the binding behind ValueChanged
+            var select = cut.FindComponents<FluentSelect<string, string>>().Single(component => component.Instance.Label == _localizer[LK.WebsiteConfig.GarbageCollectorLabel]);
+            await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)mode).ToString()));
+        }
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(saved, sent?.GarbageCollector));
+    }
+
     [Fact]
     public async Task WebsiteDialog_Cancelled_LeavesTheSiteAsItWas()
     {

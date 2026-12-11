@@ -52,20 +52,6 @@ Fix candidates, none tried: return the `did` (device id) that every successful `
 and the package ignores, once per browser, if DSM keys its trusted clients on it; or forward the browser's address,
 if DSM honours one from a proxy it trusts. A lockout of the package's own would only move the denial of service.
 
-### The application listens on every IPv4 interface, not only behind nginx
-
-`spk-project/scripts/start-stop-status:9` exports `ASPNETCORE_URLS="http://0.0.0.0:7120"`, and
-`spk-project/package/etc/adwh.sc` — the `port-config` protocol file `conf/resource` registers with DSM's firewall and
-port forwarding — declares 7120/tcp with `port_forward="yes"`. Nginx reaches the application over loopback
-(`adwh-alias.conf`, `proxy_pass http://127.0.0.1:7120`), but nothing in the package makes that the only path: unless
-the DSM firewall blocks the `adwh_http` service, a client on the network can reach port 7120 directly over plain HTTP,
-bypassing the TLS nginx terminates. Inferred from the binding; not tried against a NAS.
-
-A browser session cannot survive there — the session cookie is `CookieSecurePolicy.Always` (`Ui/Program.cs:37`) — but
-a login form posted to that port still carries the credentials in clear. Binding `127.0.0.1:7120` would make the alias
-the only way in; whether anything depends on the direct port, and whether `adwh.sc` should keep offering it for
-forwarding, is to be checked before changing it.
-
 ### Low: a failed login logs the submitted username verbatim
 
 `Ui/Services/AuthenticationService.cs:36,44` call `LoginFailed(login)`, EventId 1000001 at Warning:

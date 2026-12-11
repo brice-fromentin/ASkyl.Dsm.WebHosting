@@ -6,7 +6,8 @@ source "$(dirname "$0")/common-functions.sh"
 
 # Environment variables
 export ASPNETCORE_ENVIRONMENT="Production"
-export ASPNETCORE_URLS="http://0.0.0.0:7120"
+# Loopback only: nginx's /adwh alias, where TLS ends, is the only way in
+export ASPNETCORE_URLS="http://127.0.0.1:7120"
 
 # Application specific variables
 APP_DIR="$PACKAGE_DIR/admin-ui"

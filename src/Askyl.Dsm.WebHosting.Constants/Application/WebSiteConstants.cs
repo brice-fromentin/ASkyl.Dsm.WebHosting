@@ -18,6 +18,18 @@ public static class WebSiteConstants
 
     public const string DotnetExecutable = "dotnet";
 
+    /// <summary>
+    /// Read by the .NET runtime at startup; an environment variable takes precedence over the application's
+    /// runtimeconfig.json.
+    /// </summary>
+    public const string DotnetGcServerEnvironmentVariable = "DOTNET_gcServer";
+
+    public const string DotnetGcConcurrentEnvironmentVariable = "DOTNET_gcConcurrent";
+
+    public const string DotnetSettingDisabled = "0";
+
+    public const string DotnetSettingEnabled = "1";
+
     #endregion
 
     #region Channel

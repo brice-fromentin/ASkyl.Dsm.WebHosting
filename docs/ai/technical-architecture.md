@@ -621,7 +621,8 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Starts/stops processes via IProcessRunner abstraction (unit-testable)
 ├── Validates framework compatibility on start
 ├── IProcessHandle? delegates to SystemProcessHandle
-├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars)
+├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, the garbage collector from the site's
+│   GarbageCollectorMode, then custom vars, which win)
 ├── Graceful shutdown: ProcessTerminator (SIGTERM on Unix, CloseMainWindow on Windows)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback
@@ -1086,8 +1087,8 @@ still carries all of them.
 
 `adwh-alias.conf` provides reverse proxy from `/adwh` to `localhost:7120`. The configuration is injected into DSM's
 built-in Nginx via the `web-config` resource declaration (`nginx-static-config`, type `dsm`) in `conf/resource`.
-The alias is the intended access path, enabling sub-path access without port conflicts, but not the only one: the
-application listens on `0.0.0.0:7120` and `adwh.sc` marks that port for forwarding.
+The alias is the only access path, enabling sub-path access without port conflicts: the application listens on
+`127.0.0.1:7120` only, so a login always crosses the network inside nginx's TLS, never in clear to the port.
 
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
@@ -1133,15 +1134,11 @@ it. Without the old archive the old bundled runtime is kept too, one runtime too
 
 ### Port Configuration
 
-The application listens on HTTP `7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and proxied via
-Nginx `/adwh`.
+The application listens on HTTP `127.0.0.1:7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and
+proxied via Nginx `/adwh`; `ServiceConfigurationTests` pins both ends.
 
-`adwh.sc` declares service ports to DSM's firewall and port forwarding, not listening ports:
-
-| Protocol | Port | Bound by the application |
-|----------|------|--------------------------|
-| HTTP | 7120 | Yes |
-| HTTPS | 7121 | No — declared, but nothing in the source binds it |
+`adwh.sc` declares that port to DSM's firewall and port forwarding with `port_forward="no"`: nothing outside the NAS
+can reach it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound.
 
 Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
 

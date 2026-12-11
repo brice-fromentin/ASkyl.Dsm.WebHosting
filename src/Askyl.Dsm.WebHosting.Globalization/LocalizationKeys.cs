@@ -115,6 +115,10 @@ public static class LK
         public const string UpdateButton = "WebsiteConfig_UpdateButton";
         public const string CreateButton = "WebsiteConfig_CreateButton";
         public const string FrameworkNotInstalled = "WebsiteConfig_FrameworkNotInstalled";
+        public const string GarbageCollectorLabel = "WebsiteConfig_GarbageCollectorLabel";
+        public const string GarbageCollectorLowMemory = "WebsiteConfig_GarbageCollectorLowMemory";
+        public const string GarbageCollectorThroughput = "WebsiteConfig_GarbageCollectorThroughput";
+        public const string GarbageCollectorApplication = "WebsiteConfig_GarbageCollectorApplication";
         public const string RuntimeUndetectable = "WebsiteConfig_RuntimeUndetectable";
         public const string ErrorModifying = "WebsiteConfig_ErrorModifying";
         public const string ActionUpdating = "WebsiteConfig_ActionUpdating";

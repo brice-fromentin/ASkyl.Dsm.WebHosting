@@ -129,6 +129,19 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Contains(resultList, s => s.Name == "Site2");
     }
 
+    [Fact]
+    public async Task GetAllSitesAsync_ASiteSavedBeforeTheGarbageCollectorSetting_GetsLowMemory()
+    {
+        // A websites.json from 0.8.4 or earlier has no such field: those sites must get the NAS's default
+        EnsureConfigFileDeleted();
+        File.WriteAllText(_configFilePath, $$"""{ "Sites": [ { "Id": "{{Guid.NewGuid()}}", "Name": "Older" } ] }""");
+        var service = CreateService();
+
+        var site = (await service.GetAllSitesAsync()).Single();
+
+        Assert.Equal(GarbageCollectorMode.LowMemory, site.GarbageCollector);
+    }
+
     #endregion
 
     #region GetSiteAsync

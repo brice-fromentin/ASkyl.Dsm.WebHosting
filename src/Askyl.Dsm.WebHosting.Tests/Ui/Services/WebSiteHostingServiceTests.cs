@@ -336,6 +336,25 @@ public class WebSiteHostingServiceTests : IDisposable
         handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
     }
 
+    [Fact]
+    public async Task UpdateWebsiteAsync_RestartsProcess_WhenTheGarbageCollectorChanges()
+    {
+        // The runtime reads it once, at startup: left running, the site would keep its former mode
+        var handle = SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+
+        var changed = CreateRunnableConfiguration();
+        changed.Id = id;
+        changed.GarbageCollector = GarbageCollectorMode.Throughput;
+
+        var result = await service.UpdateWebsiteAsync(changed);
+
+        Assert.True(result.Success);
+        _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Exactly(2));
+        handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+    }
+
     #endregion
 
     #region Scope Disposal
