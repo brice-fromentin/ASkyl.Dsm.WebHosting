@@ -1143,14 +1143,15 @@ file to `/usr/local/etc/services.d/` at install only when it has none, so an upg
 `postupgrade` asks the `port-config` worker to reread it (`synopkghelper update`, allowed to the package user,
 measured on DSM 7.2.2).
 
-Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
+`INFO` sets `checkport="7120"`, but Synology documents that key as `yes`/`no`, checking only `adminport`, which
+`INFO` does not set: nothing documented checks `7120` for a conflict at install.
 
 ### Lifecycle Scripts
 
 | Script | Purpose |
 |--------|---------|
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment |
-| `postinst` | On `INSTALL`, clears the `upgrade-backup/` an older version's uninstall left; .NET runtime installation for the architecture reported by `uname -m` |
+| `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
 | `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |

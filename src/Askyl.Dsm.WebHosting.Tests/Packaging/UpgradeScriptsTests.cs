@@ -140,18 +140,17 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
     }
 
-    [Theory]
-    [InlineData("INSTALL", false)]
-    [InlineData("UPGRADE", true)]
-    public async Task PostInst_ClearsABackupAnOlderUninstallLeft_OnAFreshInstallOnly(string status, bool kept)
+    [Fact]
+    public async Task PostInst_KeepsTheUpgradeBackup_EvenOnAFreshInstall()
     {
-        // An uninstall of 0.8.4 or older left its backup: the first upgrade after this install would restore it
+        // After an upgrade whose postinst failed, the backup holds the only websites.json, and which status DSM gives a
+        // repair or a reinstall is not known: only postuninst, on an uninstall, may clear it
         Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
         await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
 
-        await InstallPackageAsync("10.0.16", status);
+        await InstallPackageAsync("10.0.16", "INSTALL");
 
-        Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+        Assert.True(File.Exists(Path.Combine(Var, "upgrade-backup", "websites.json")));
     }
 
     [Fact]

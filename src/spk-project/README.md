@@ -11,7 +11,7 @@ This directory contains the complete structure for creating a Synology package (
 Askyl DSM Web Hosting is a .NET web hosting management system designed to run on Synology NAS devices. This package provides:
 
 - .NET web application listening on `127.0.0.1:7120` only
-- Reached through DSM's own nginx at `/adwh`, over DSM's HTTPS, by the `adwh-alias.conf` alias
+- Reached through DSM's own nginx at `/adwh`, on DSM's HTTP or HTTPS port, by the `adwh-alias.conf` alias
 - Automated service management and port configuration
 
 ## Package Structure
@@ -25,6 +25,8 @@ spk-project/
 │   ├── postinst                    # Post-installation script
 │   ├── preuninst                   # Pre-uninstallation script
 │   ├── postuninst                  # Post-uninstallation script
+│   ├── preupgrade                  # Pre-upgrade script: stop, configuration and runtimes backup
+│   ├── postupgrade                 # Post-upgrade script: restore, port registration refresh
 │   ├── start-stop-status           # Service control script
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
@@ -34,6 +36,10 @@ spk-project/
 │   ├── etc/                        # Configuration files
 │   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:7120
 │   │   └── adwh.sc                 # Port configuration file
+│   ├── ui/                         # DSM main menu entry (dsmuidir)
+│   │   ├── config                  # Menu entry: title, icon, URL
+│   │   └── images/icon.png         # Menu icon
+│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build)
 │   └── admin-ui/                   # Published .NET application files
 ├── PACKAGE_ICON.PNG                # 72x72 package icon
 ├── PACKAGE_ICON_256.PNG            # 256x256 high-res icon
@@ -45,7 +51,6 @@ spk-project/
 ### DSM Integration
 
 - **Admin Link**: DSM main menu entry from `ui/config`, opening `adwh` on DSM's own address
-- **Port Management**: Automatic port conflict checking with `checkport="7120"`
 - **Service Control**: Integrated start/stop/status management through DSM
 
 ### Network Configuration
@@ -56,9 +61,10 @@ spk-project/
 
 ### Security Features
 
-- HTTPS-only access with strict security headers
-- Modern TLS 1.2/1.3 protocols and secure cipher suites
-- HSTS, X-Frame-Options, and other security headers
+- TLS and its certificate are DSM's own: the package configures none
+- Signing in needs HTTPS, since the session cookies are Secure; opened over HTTP, the login page offers HTTPS
+- X-Frame-Options, X-Content-Type-Options, Referrer-Policy and a Content Security Policy on every response; HSTS when
+  nginx reports HTTPS
 - WebSocket support for real-time features
 
 ## Building the Package
@@ -66,8 +72,8 @@ spk-project/
 Use the provided build script to create the SPK package:
 
 ```bash
-# From the project root directory
-./build-spk.sh
+# From the repository root
+./src/scripts/build-spk.sh
 ```
 
 The generated `.spk` file will be available in the `dist/` directory.
@@ -76,7 +82,7 @@ The generated `.spk` file will be available in the `dist/` directory.
 
 1. Upload the generated `.spk` file to your Synology NAS via Package Center
 2. Install the package through DSM's Package Center
-3. Access the application via the DSM menu item "Askyl DSM Web Hosting"
+3. Access the application via the DSM menu item "ASkyl Web Hosting"
 4. The application is available at `/adwh` on DSM's own address, such as `https://YOUR_NAS_IP:5001/adwh`
 
 ## Technical Requirements
@@ -173,9 +179,8 @@ When `beta="no"` (release mode):
 ## Development Notes
 
 - All service and configuration files are centralized in `package/etc/`
-- Scripts reference the unified `/var/packages/AskylWebHosting/target/etc/` path
 - The package uses official Synology APIs and follows DSM developer guidelines
-- No custom DSM UI components - uses native admin link integration
+- No custom DSM UI components: a DSM main menu entry from `ui/config`
 
 ## References
 

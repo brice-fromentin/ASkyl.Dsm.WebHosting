@@ -103,12 +103,18 @@ installed from the application:
 The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
 by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
 before 0.8.4, and can be installed again from the interface. Since 0.8.5 `postuninst` clears the backup on an
-uninstall and `postinst` on a fresh install (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade,
-or from an uninstall of 0.8.4 or older followed by a reinstall of such a version, whose postinst clears nothing: in
-that last case its `websites.json` is still restored by the first upgrade to 0.8.5 if no site was saved since. Moving
-a failed upgrade's copy back into `target` would need telling the two apart. Not measured: whether DSM's repair of a
-failed upgrade, or a reinstall over it, runs `preupgrade`, or runs `postinst` with `INSTALL`. The latter now clears
-that copy, and with it the only `websites.json` left: the price of clearing a leftover backup on a fresh install.
+uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade, or from an uninstall of
+0.8.4 or older (next entry). Moving a failed upgrade's copy back into `target` would need telling the two apart.
+`postinst` clears nothing, on purpose: which status DSM gives a repair of a failed upgrade, or a reinstall over it, is
+not measured, and with `INSTALL` a clear there would erase the only `websites.json` left.
+
+### An uninstall of 0.8.4 or older leaves its upgrade backup
+
+Those versions' `postuninst` clears nothing, so after a reinstall the first upgrade restores the old `websites.json`
+if no site was saved since: deleted sites come back as entries. 0.8.5 and later clear the backup on an uninstall.
+Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 and dropped: it cannot tell that backup
+from a failed upgrade's (above). Only installations from before the first release are concerned; removing
+`/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
 
 ### The website lifecycle path still drops the cancellation token
 
