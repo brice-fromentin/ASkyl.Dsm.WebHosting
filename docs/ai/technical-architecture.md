@@ -1138,7 +1138,25 @@ The application listens on HTTP `127.0.0.1:7120` only, set by `ASPNETCORE_URLS` 
 proxied via Nginx `/adwh`; `ServiceConfigurationTests` pins both ends.
 
 `adwh.sc` declares that port to DSM's firewall and port forwarding with `port_forward="no"`: nothing outside the NAS
-can reach it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound.
+can reach it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound. DSM copies that
+file to `/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy;
+`postupgrade` asks the `port-config` worker to reread it (`synopkghelper update`, allowed to the package user,
+measured on DSM 7.2.2).
+
+### Memory: Garbage Collector
+
+The admin UI runs workstation, non-concurrent garbage collection (`ServerGarbageCollection` and
+`ConcurrentGarbageCollection` off; `RuntimeConfigurationTests`). Each hosted site has a `GarbageCollectorMode`:
+`LowMemory` (the default, and what a site saved before the setting gets) sets `DOTNET_gcServer=0` and
+`DOTNET_gcConcurrent=0`, `Throughput` sets both to 1, `Application` sets nothing and removes an inherited value. The
+site's own environment variables are applied after them and win. Measured on the Virtual DSM: the variable takes
+precedence over the application's own `runtimeconfig.json` (a site compiled with server GC reported workstation GC).
+
+Measured on the Virtual DSM (2 cores, .NET 10.0.16), resident memory after 300 requests: a .NET 10 test site 80 to
+82 MB in all three modes, since .NET 9 and later adapt server GC (DATAS) from one heap; the same site on .NET 8.0.34,
+74 to 75 MB in `LowMemory` against 76 to 77 MB in `Throughput`. The admin UI showed no difference between server and
+workstation GC within 5 MB. Server GC creates a heap per core when it does not adapt, so the gap should grow with
+cores and real allocation rates: not measured, the instance has two cores.
 
 Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
 
@@ -1149,7 +1167,7 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
 | `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
-| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, verification; does not start the service itself |
+| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | Nothing — exits immediately |
 | `start-stop-status` | Service lifecycle management with PID tracking |
