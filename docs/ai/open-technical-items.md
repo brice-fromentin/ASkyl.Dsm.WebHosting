@@ -106,7 +106,9 @@ before 0.8.4, and can be installed again from the interface. Since 0.8.5 `postun
 uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade, or from an uninstall of
 0.8.4 or older (next entry). Moving a failed upgrade's copy back into `target` would need telling the two apart.
 `postinst` clears nothing, on purpose: which status DSM gives a repair of a failed upgrade, or a reinstall over it, is
-not measured, and with `INSTALL` a clear there would erase the only `websites.json` left.
+not measured, and with `INSTALL` a clear there would erase the only `websites.json` left. Kept is not restored: only
+`postupgrade` restores, so that file comes back at the next upgrade, and only if no site is saved before it, since the
+next `preupgrade` would overwrite it; copying it into `target/admin-ui/` restores it at once.
 
 ### An uninstall of 0.8.4 or older leaves its upgrade backup
 
