@@ -12,7 +12,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 /// Runs the package's real preupgrade and postupgrade over a fake package, replacing target in between as DSM does.
 /// </summary>
 [UnsupportedOSPlatform("windows")]
-public sealed class UpgradeScriptsTests : IDisposable
+public sealed partial class UpgradeScriptsTests : IDisposable
 {
     private const string UserInstalled = "9.0.22";
     private const string StaleBackup = "8.0.1";
@@ -148,16 +148,9 @@ public sealed class UpgradeScriptsTests : IDisposable
         // An uninstall of 0.8.4 or older left its backup: the first upgrade after this install would restore it
         Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
         await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
-        var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
 
-        foreach (var name in new[] { "aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz" })
-        {
-            WriteRuntimeArchive(Path.Combine(downloads, name), "10.0.16");
-        }
+        await InstallPackageAsync("10.0.16", status);
 
-        var (exitCode, output) = await RunAsync("postinst", status);
-
-        Assert.True(exitCode == 0, output);
         Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
     }
 
@@ -166,7 +159,7 @@ public sealed class UpgradeScriptsTests : IDisposable
     {
         // Copied by hand into the script: raising the site maximum without it would bring the early kill back
         var script = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project", "scripts", "start-stop-status"));
-        var match = Regex.Match(script, @"^STOP_TIMEOUT_SECONDS=(\d+)$", RegexOptions.Multiline);
+        var match = StopTimeoutPattern().Match(script);
 
         Assert.True(match.Success, "STOP_TIMEOUT_SECONDS not found");
         Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds);
@@ -259,7 +252,7 @@ public sealed class UpgradeScriptsTests : IDisposable
     /// <summary>
     /// What DSM leaves in target before postinst runs, plus the runtime postinst extracts from the bundled archive.
     /// </summary>
-    private async Task InstallPackageAsync(string bundled)
+    private async Task InstallPackageAsync(string bundled, string? status = null)
     {
         var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
 
@@ -268,7 +261,7 @@ public sealed class UpgradeScriptsTests : IDisposable
             WriteRuntimeArchive(Path.Combine(downloads, name), bundled);
         }
 
-        await RunScriptAsync("postinst");
+        await RunScriptAsync("postinst", status);
     }
 
     /// <summary>
@@ -294,12 +287,15 @@ public sealed class UpgradeScriptsTests : IDisposable
         }
     }
 
-    private async Task RunScriptAsync(string script)
+    private async Task RunScriptAsync(string script, string? status = null)
     {
-        var (exitCode, output) = await RunAsync(script);
+        var (exitCode, output) = await RunAsync(script, status);
 
         Assert.True(exitCode == 0, $"{script} exited {exitCode}\n{output}");
     }
+
+    [GeneratedRegex(@"^STOP_TIMEOUT_SECONDS=(\d+)$", RegexOptions.Multiline)]
+    private static partial Regex StopTimeoutPattern();
 
     private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null)
     {

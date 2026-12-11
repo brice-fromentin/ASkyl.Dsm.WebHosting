@@ -1041,9 +1041,8 @@ supported culture → the unmatched browser culture (`en-US` only if it cannot b
 
 ### X-Request-ID Propagation
 
-No trace identifier reaches the log output today. `appsettings.json` lists a `WithActivity` enricher (alongside
-`WithMachineName` and `WithThreadId`), but no referenced Serilog package provides any of the three, and every output
-template renders only timestamp, level, `EventId`, message and exception.
+No trace identifier reaches the log output today. `appsettings.json` enriches with `FromLogContext` only, and every
+output template renders only timestamp, level, `EventId`, message and exception.
 
 **Current State:** `RequestTrackingMiddleware` echoes the caller's `X-Request-ID` on the response, or generates one
 when the request carries none. The value is also stored in `HttpContext.Items`, but nothing reads it and it is never
@@ -1053,7 +1052,7 @@ The Blazor WebAssembly client does not include request ID headers on outgoing AP
 **Pipeline Flow (when Activities are active):**
 
 1. Incoming HTTP request creates `Activity` via ASP.NET Core hosting
-2. No enricher runs — `WithActivity` resolves to no referenced package. Serilog 4 still stamps `TraceId`/`SpanId` on
+2. No Activity enricher is configured. Serilog 4 still stamps `TraceId`/`SpanId` on
    each event from `Activity.Current` by itself (its documented behaviour, not measured here)
 3. Outgoing DSM API calls inherit Activity scope via `HttpClient` diagnostics handler
 4. No output template renders those identifiers; adding `{TraceId}` to the templates would surface them without a
