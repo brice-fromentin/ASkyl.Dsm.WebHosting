@@ -10,8 +10,8 @@ This directory contains the complete structure for creating a Synology package (
 
 Askyl DSM Web Hosting is a .NET web hosting management system designed to run on Synology NAS devices. This package provides:
 
-- .NET web application running on port 7120
-- HTTPS reverse proxy via nginx on port 7121
+- .NET web application listening on `127.0.0.1:7120` only
+- Reached through DSM's own nginx at `/adwh`, over DSM's HTTPS, by the `adwh-alias.conf` alias
 - Automated service management and port configuration
 
 ## Package Structure
@@ -32,7 +32,7 @@ spk-project/
 │   └── resource                    # Resource allocation (ports, nginx)
 ├── package/                        # Application content (packaged to package.tgz)
 │   ├── etc/                        # Configuration files
-│   │   ├── adwh-reverse-proxy.conf # Nginx HTTPS proxy config
+│   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:7120
 │   │   └── adwh.sc                 # Port configuration file
 │   └── admin-ui/                   # Published .NET application files
 ├── PACKAGE_ICON.PNG                # 72x72 package icon
@@ -44,15 +44,15 @@ spk-project/
 
 ### DSM Integration
 
-- **Admin Link**: Direct access via DSM menu using official `adminport`, `adminurl`, and `adminprotocol` fields
-- **Port Management**: Automatic port conflict checking with `checkport="7121,7120"`
+- **Admin Link**: DSM main menu entry from `ui/config`, opening `adwh` on DSM's own address
+- **Port Management**: Automatic port conflict checking with `checkport="7120"`
 - **Service Control**: Integrated start/stop/status management through DSM
 
 ### Network Configuration
 
-- **Port 7121**: HTTPS nginx reverse proxy (user-facing)
-- **Port 7120**: .NET application backend (internal)
-- **SSL/TLS**: Uses Synology's default certificates with modern TLS protocols
+- **Port 7120**: .NET application, loopback only; registered in `adwh.sc` with `port_forward="no"`, which
+  `postupgrade` makes DSM reread
+- **`/adwh`**: on DSM's own HTTP/HTTPS ports, through its nginx and certificate
 
 ### Security Features
 
@@ -77,13 +77,13 @@ The generated `.spk` file will be available in the `dist/` directory.
 1. Upload the generated `.spk` file to your Synology NAS via Package Center
 2. Install the package through DSM's Package Center
 3. Access the application via the DSM menu item "Askyl DSM Web Hosting"
-4. The application will be available at `https://YOUR_NAS_IP:7121/`
+4. The application is available at `/adwh` on DSM's own address, such as `https://YOUR_NAS_IP:5001/adwh`
 
 ## Technical Requirements
 
 - **DSM Version**: 7.2 or higher
-- **Architecture**: x86_64 (64-bit Intel/AMD processors only)
-- **Ports**: 7120 (internal), 7121 (HTTPS proxy)
+- **Architecture**: armv7, armv8 and x86_64 (`arch` in `INFO`)
+- **Ports**: 7120, on the NAS itself only
 - **Services**: nginx reloaded when the package starts or stops (`startstop_restart_services`), so `/adwh` follows it
 
 ## Configuration Files
@@ -128,7 +128,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
 | `ASPNETCORE_ENVIRONMENT` | .NET environment mode | `Production` | Application configuration |
-| `ASPNETCORE_URLS` | .NET application binding | `http://0.0.0.0:7120` | Internal application port |
+| `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:7120` | Loopback only, behind nginx's `/adwh` |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |
 | `PID_FILE` | Service process ID file | `$VAR_DIR/admin-ui.pid` | Process management |

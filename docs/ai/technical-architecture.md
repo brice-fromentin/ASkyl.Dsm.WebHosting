@@ -1137,11 +1137,13 @@ it. Without the old archive the old bundled runtime is kept too, one runtime too
 The application listens on HTTP `127.0.0.1:7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and
 proxied via Nginx `/adwh`; `ServiceConfigurationTests` pins both ends.
 
-`adwh.sc` declares that port to DSM's firewall and port forwarding with `port_forward="no"`: nothing outside the NAS
-can reach it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound. DSM copies that
+`adwh.sc` declares that port to DSM's firewall and port forwarding with `port_forward="no"`: the loopback binding
+already keeps the network out, and DSM no longer offers to forward it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound. DSM copies that
 file to `/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy;
 `postupgrade` asks the `port-config` worker to reread it (`synopkghelper update`, allowed to the package user,
 measured on DSM 7.2.2).
+
+Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
 
 ### Memory: Garbage Collector
 
@@ -1157,8 +1159,6 @@ Measured on the Virtual DSM (2 cores, .NET 10.0.16), resident memory after 300 r
 74 to 75 MB in `LowMemory` against 76 to 77 MB in `Throughput`. The admin UI showed no difference between server and
 workstation GC within 5 MB. Server GC creates a heap per core when it does not adapt, so the gap should grow with
 cores and real allocation rates: not measured, the instance has two cores.
-
-Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
 
 ### Lifecycle Scripts
 
