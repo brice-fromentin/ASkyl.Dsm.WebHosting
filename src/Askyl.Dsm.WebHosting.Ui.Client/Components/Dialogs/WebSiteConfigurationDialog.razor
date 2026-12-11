@@ -49,20 +49,8 @@
                         <FluentValidationMessage For="@(() => Configuration.InternalPort)" />
                     </FluentStack>
                 </FluentStack>
-                <FluentStack Orientation="Orientation.Horizontal">
-                    <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" />
-                        <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
-                    </FluentStack>
-                    <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <FluentSelect TOption="string" TValue="string" @bind-Value="GarbageCollector" Label="@localizer[LK.WebsiteConfig.GarbageCollectorLabel]" Class="full-size">
-                            @foreach (var mode in Enum.GetValues<GarbageCollectorMode>())
-                            {
-                                <FluentOption Value="@(((int)mode).ToString())">@localizer[mode switch { GarbageCollectorMode.LowMemory => LK.WebsiteConfig.GarbageCollectorLowMemory, GarbageCollectorMode.Throughput => LK.WebsiteConfig.GarbageCollectorThroughput, _ => LK.WebsiteConfig.GarbageCollectorApplication }]</FluentOption>
-                            }
-                        </FluentSelect>
-                    </FluentStack>
-                </FluentStack>
+                <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" />
+                <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                 <FluentCheckbox @bind-Value="Configuration.IsEnabled" Label="@localizer[LK.WebsiteConfig.EnabledLabel]" />
                 <FluentCheckbox @bind-Value="Configuration.AutoStart" Label="@localizer[LK.WebsiteConfig.AutoStartLabel]" />
 
@@ -123,12 +111,6 @@
     {
         get => ((int)Configuration.Protocol).ToString();
         set => Configuration.Protocol = Enum.Parse<ProtocolType>(value);
-    }
-
-    private string GarbageCollector
-    {
-        get => ((int)Configuration.GarbageCollector).ToString();
-        set => Configuration.GarbageCollector = Enum.Parse<GarbageCollectorMode>(value);
     }
 
     #endregion

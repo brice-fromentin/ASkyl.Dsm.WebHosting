@@ -377,38 +377,13 @@ public sealed class SiteLifecycleManager(
 
         startInfo.Environment[WebSiteConstants.AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
         startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
-        SetGarbageCollector(startInfo.Environment, Configuration.GarbageCollector);
 
-        // Last, so a variable the site sets itself wins over the package's
         foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
         {
             startInfo.Environment[envVar.Key] = envVar.Value;
         }
 
         return startInfo;
-    }
-
-    private static void SetGarbageCollector(IDictionary<string, string?> environment, GarbageCollectorMode mode)
-    {
-        // Removed first: in Application mode nothing inherited may decide instead of the application
-        environment.Remove(WebSiteConstants.DotnetGcServerEnvironmentVariable);
-        environment.Remove(WebSiteConstants.DotnetGcConcurrentEnvironmentVariable);
-
-        // Workstation goes with non-concurrent, server with background collections
-        var value = mode switch
-        {
-            GarbageCollectorMode.LowMemory => WebSiteConstants.DotnetSettingDisabled,
-            GarbageCollectorMode.Throughput => WebSiteConstants.DotnetSettingEnabled,
-            _ => null
-        };
-
-        if (value is null)
-        {
-            return;
-        }
-
-        environment[WebSiteConstants.DotnetGcServerEnvironmentVariable] = value;
-        environment[WebSiteConstants.DotnetGcConcurrentEnvironmentVariable] = value;
     }
 
     /// <summary>

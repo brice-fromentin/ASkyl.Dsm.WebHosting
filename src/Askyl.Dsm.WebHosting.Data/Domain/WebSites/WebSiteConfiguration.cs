@@ -37,8 +37,6 @@ public sealed class WebSiteConfiguration
 
     public Dictionary<string, string> AdditionalEnvironmentVariables { get; set; } = [];
 
-    public GarbageCollectorMode GarbageCollector { get; set; } = GarbageCollectorMode.LowMemory;
-
     #endregion
 
     #region Reverse Proxy

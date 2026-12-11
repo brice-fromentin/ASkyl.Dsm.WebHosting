@@ -621,8 +621,7 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Starts/stops processes via IProcessRunner abstraction (unit-testable)
 ├── Validates framework compatibility on start
 ├── IProcessHandle? delegates to SystemProcessHandle
-├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, the garbage collector from the site's
-│   GarbageCollectorMode, then custom vars, which win)
+├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars)
 ├── Graceful shutdown: ProcessTerminator (SIGTERM on Unix, CloseMainWindow on Windows)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback
@@ -1144,23 +1143,6 @@ file to `/usr/local/etc/services.d/` at install only when it has none, so an upg
 measured on DSM 7.2.2).
 
 Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
-
-### Memory: Garbage Collector
-
-The admin UI runs workstation, non-concurrent garbage collection (`ServerGarbageCollection` and
-`ConcurrentGarbageCollection` off; `RuntimeConfigurationTests`). Each hosted site has a `GarbageCollectorMode`:
-`LowMemory` (the default, and what a site saved before the setting gets) sets `DOTNET_gcServer=0` and
-`DOTNET_gcConcurrent=0`, `Throughput` sets both to 1, `Application` sets nothing and removes an inherited value. The
-site's own environment variables are applied after them and win. Measured on the Virtual DSM: the variable takes
-precedence over the application's own `runtimeconfig.json` (a site compiled with server GC reported workstation GC).
-Runtimes older than .NET 6 read only the `COMPlus_` prefix, so a .NET Core 3.1 or .NET 5 site keeps its own collector
-whatever the mode.
-
-Measured on the Virtual DSM (2 cores, .NET 10.0.16), resident memory after 300 requests: a .NET 10 test site 80 to
-82 MB in all three modes, since .NET 9 and later adapt server GC (DATAS) from one heap; the same site on .NET 8.0.34,
-74 to 75 MB in `LowMemory` against 76 to 77 MB in `Throughput`. The admin UI showed no difference between server and
-workstation GC within 5 MB. Server GC creates a heap per core when it does not adapt, so the gap should grow with
-cores and real allocation rates: not measured, the instance has two cores.
 
 ### Lifecycle Scripts
 

@@ -423,7 +423,6 @@ public class WebSiteHostingService(
         return oldConfig.ApplicationPath != newConfig.ApplicationPath
             || oldConfig.InternalPort != newConfig.InternalPort
             || oldConfig.Environment != newConfig.Environment
-            || oldConfig.GarbageCollector != newConfig.GarbageCollector
             || oldConfig.AdditionalEnvironmentVariables.Count != newConfig.AdditionalEnvironmentVariables.Count
             || !oldConfig.AdditionalEnvironmentVariables.All(
                 kvp => newConfig.AdditionalEnvironmentVariables.TryGetValue(kvp.Key, out var value)
