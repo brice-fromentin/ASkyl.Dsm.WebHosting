@@ -141,30 +141,6 @@ start_log() {
 
 #endregion
 
-#region Process Management
-
-# Check if a process is running by pattern
-is_process_running() {
-    local pattern="$1"
-    pgrep -f "$pattern" >/dev/null 2>&1
-}
-
-# Stop process by pattern with logging
-stop_process() {
-    local pattern="$1"
-    local description="${2:-process}"
-
-    if is_process_running "$pattern"; then
-        log_info "Found running $description, stopping them"
-        pkill -f "$pattern" || true
-        log_info "$description stopped"
-    else
-        log_info "No running $description found"
-    fi
-}
-
-#endregion
-
 #region File Management
 
 BACKUP_DIR="$VAR_DIR/upgrade-backup"

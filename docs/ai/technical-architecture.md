@@ -1153,8 +1153,8 @@ Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detect
 | `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
-| `postuninst` | Nothing — exits immediately |
-| `start-stop-status` | Service lifecycle management with PID tracking |
+| `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |
+| `start-stop-status` | Service lifecycle management with PID tracking. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
 | `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify, runtime carry-over |
 
 ### Version Management

@@ -123,6 +123,103 @@ public sealed class UpgradeScriptsTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), output);
     }
 
+    [Theory]
+    [InlineData("UNINSTALL", false)]
+    [InlineData("UPGRADE", true)]
+    public async Task PostUninst_ClearsTheUpgradeBackup_OnlyOnAnUninstall(string status, bool kept)
+    {
+        // Left after an uninstall, it made the next upgrade after a reinstall restore the sites removed with it
+        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup", "runtimes"));
+        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+
+        var (exitCode, output) = await RunAsync("postuninst", status);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+    }
+
+    [Fact]
+    public async Task Stop_WaitsForTheHostToFinish_RatherThanKillingIt()
+    {
+        // The host stops its sites within their own timeouts: killed after 2 s, none got its graceful shutdown
+        var finished = Path.Combine(_work, "finished");
+        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done" } };
+        using var host = Process.Start(startInfo)!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(Path.Combine(Var, "admin-ui.pid"), host.Id.ToString());
+
+            var (_, output) = await RunAsync("start-stop-status", argument: "stop");
+
+            Assert.True(File.Exists(finished), output);
+        }
+        finally
+        {
+            if (!host.HasExited)
+            {
+                host.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_KeepsTheApplicationLog_RotatingItPastItsLimit(bool large)
+    {
+        // Truncated at each start, what a failed start printed before Serilog was up was gone by the next one
+        Directory.CreateDirectory(Path.Combine(Target, "admin-ui"));
+        await File.WriteAllTextAsync(Path.Combine(Target, "admin-ui", "Askyl.Dsm.WebHosting.Ui.dll"), String.Empty);
+        var log = Path.Combine(Var, "logs", "application.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        var previous = "previous start\n" + (large ? new string('x', 1048576) : String.Empty);
+        await File.WriteAllTextAsync(log, previous);
+
+        var (exitCode, output) = await RunAsync("start-stop-status", argument: "start");
+        WaitForStartedProcess();
+
+        Assert.True(exitCode == 0, output);
+
+        if (large)
+        {
+            Assert.Equal(previous, await File.ReadAllTextAsync(log + ".1"));
+            Assert.DoesNotContain("previous start", await File.ReadAllTextAsync(log), StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.StartsWith(previous, await File.ReadAllTextAsync(log), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The dotnet process start-stop-status left running, on an empty dll: it fails at once, then its output is complete.
+    /// </summary>
+    private void WaitForStartedProcess()
+    {
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+
+        if (!File.Exists(pidFile))
+        {
+            return;
+        }
+
+        try
+        {
+            using var started = Process.GetProcessById(Int32.Parse(File.ReadAllText(pidFile)));
+
+            if (!started.WaitForExit(10000))
+            {
+                started.Kill();
+            }
+        }
+        catch (ArgumentException)
+        {
+            // Already gone
+        }
+    }
+
     /// <summary>
     /// What DSM leaves in target before postinst runs, plus the runtime postinst extracts from the bundled archive.
     /// </summary>
@@ -168,7 +265,7 @@ public sealed class UpgradeScriptsTests : IDisposable
         Assert.True(exitCode == 0, $"{script} exited {exitCode}\n{output}");
     }
 
-    private async Task<(int ExitCode, string Output)> RunAsync(string script)
+    private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null)
     {
         // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
         var scripts = Path.Combine(_work, "package", "scripts");
@@ -188,6 +285,17 @@ public sealed class UpgradeScriptsTests : IDisposable
 
         var startInfo = new ProcessStartInfo("bash") { RedirectStandardError = true, RedirectStandardOutput = true };
         startInfo.ArgumentList.Add(Path.Combine(scripts, script));
+
+        if (argument is not null)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (status is not null)
+        {
+            startInfo.Environment["SYNOPKG_PKG_STATUS"] = status;
+        }
+
         startInfo.Environment["SYNOPKG_PKGDEST"] = Target;
         startInfo.Environment["SYNOPKG_PKGVAR"] = Var;
         // Inherited, it would take the scripts' log out of the test's folder

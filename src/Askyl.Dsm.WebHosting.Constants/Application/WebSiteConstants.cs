@@ -40,6 +40,11 @@ public static class WebSiteConstants
 
     public const int MaxProcessTimeoutSeconds = 120;
 
+    /// <summary>
+    /// Added to <see cref="MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
+    /// </summary>
+    public const int HostShutdownMarginSeconds = 5;
+
     public const int ProcessKillCleanupDelayMs = 500;
 
     public const int MillisecondsPerSecond = 1000;
