@@ -1153,6 +1153,8 @@ The admin UI runs workstation, non-concurrent garbage collection (`ServerGarbage
 `DOTNET_gcConcurrent=0`, `Throughput` sets both to 1, `Application` sets nothing and removes an inherited value. The
 site's own environment variables are applied after them and win. Measured on the Virtual DSM: the variable takes
 precedence over the application's own `runtimeconfig.json` (a site compiled with server GC reported workstation GC).
+Runtimes older than .NET 6 read only the `COMPlus_` prefix, so a .NET Core 3.1 or .NET 5 site keeps its own collector
+whatever the mode.
 
 Measured on the Virtual DSM (2 cores, .NET 10.0.16), resident memory after 300 requests: a .NET 10 test site 80 to
 82 MB in all three modes, since .NET 9 and later adapt server GC (DATAS) from one heap; the same site on .NET 8.0.34,
