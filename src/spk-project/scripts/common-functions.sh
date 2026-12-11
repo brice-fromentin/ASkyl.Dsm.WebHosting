@@ -291,6 +291,21 @@ verify_dotnet_runtime() {
 
 #endregion
 
+#region Port Configuration
+
+# DSM copies the port-config protocol file at install only when it has none, so an upgrade keeps the old one: this
+# asks the worker to reread it. Measured on DSM 7.2.2: allowed to the package user.
+# Usage: update_port_config (postupgrade)
+update_port_config() {
+    if /usr/syno/sbin/synopkghelper update "${SYNOPKG_PKGNAME:-AskylWebHosting}" port-config >>"$LOG_FILE" 2>&1; then
+        log_info "Port configuration updated"
+    else
+        log_warning "Failed to update the port configuration"
+    fi
+}
+
+#endregion
+
 #region Runtime Carry-Over
 
 # Runtimes installed from the application live in target, which DSM replaces on upgrade: preupgrade copies them
