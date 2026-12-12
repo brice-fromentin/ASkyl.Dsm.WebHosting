@@ -118,6 +118,16 @@ Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 an
 from a failed upgrade's (above). Only installations from before the first release are concerned; removing
 `/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
 
+### A port 7120 already in use goes unnoticed
+
+Measured on DSM 7.2.2 with another process listening on `7120`: the package installs, `synopkg start` reports it
+running and Package Center shows it so, but the host exits on `AddressInUseException`. Only `application.log` holds
+the reason, out of reach without SSH, since the interface that serves the logs is the process that died. `checkport`
+in `INFO` does not cover it (`technical-architecture.md`, *Port Configuration*). Two fixes, neither tried: Synology's
+documented `servicetool --conf-port-conflict-check` in `preinst`, or `start-stop-status start` checking that the
+process is still alive a few seconds later, so that DSM reports a failed start. The wiki lists it under Known
+Limitations.
+
 ### The website lifecycle path still drops the cancellation token
 
 `Ui/Services/WebSiteHostingService.cs`. `AddWebsiteAsync` and `UpdateWebsiteAsync` now hand their token to
