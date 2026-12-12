@@ -1144,9 +1144,11 @@ file to `/usr/local/etc/services.d/` at install only when it has none, so an upg
 measured on DSM 7.2.2).
 
 `INFO` sets `checkport="7120"`, but Synology documents that key as `yes`/`no`, checking only `adminport`, which
-`INFO` does not set. Measured on DSM 7.2.2 with another process holding `7120`: `synopkg install` installs the
-package, `synopkg start` reports it running, and the host exits on `AddressInUseException`, written only to
-`application.log` (`open-technical-items.md`).
+`INFO` does not set. Measured on DSM 7.2.2 with another process holding `7120`: Package Center's manual
+installation, through its interface, shows no warning, installs the package and starts it, as `synopkg install` and
+`synopkg start` do, and the host exits on `AddressInUseException`, written only to `application.log`
+(`open-technical-items.md`). `servicetool --conf-port-conflict-check` sees only the ports `.sc` files declare (our own
+`adwh_http` once installed), not a process listening on one.
 
 ### Lifecycle Scripts
 

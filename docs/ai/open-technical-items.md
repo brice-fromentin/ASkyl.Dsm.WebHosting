@@ -120,13 +120,16 @@ from a failed upgrade's (above). Only installations from before the first releas
 
 ### A port 7120 already in use goes unnoticed
 
-Measured on DSM 7.2.2 with another process listening on `7120`: the package installs, `synopkg start` reports it
-running and Package Center shows it so, but the host exits on `AddressInUseException`. Only `application.log` holds
-the reason, out of reach without SSH, since the interface that serves the logs is the process that died. `checkport`
-in `INFO` does not cover it (`technical-architecture.md`, *Port Configuration*). Two fixes, neither tried: Synology's
-documented `servicetool --conf-port-conflict-check` in `preinst`, or `start-stop-status start` checking that the
-process is still alive a few seconds later, so that DSM reports a failed start. The wiki lists it under Known
-Limitations.
+Measured on DSM 7.2.2 with another process listening on `7120`: Package Center's manual installation, through its
+interface, shows no warning, installs the package and starts it, and so do `synopkg install` and `synopkg start`.
+Package Center shows it running, but the host exits on `AddressInUseException`. Only `application.log` holds the
+reason, out of reach without SSH, since the interface that serves the logs is the process that died. `checkport` in
+`INFO` does not cover it (`technical-architecture.md`, *Port Configuration*), and neither would Synology's
+`servicetool --conf-port-conflict-check`: measured, it reports only the ports a `.sc` file declares, our own
+`adwh_http` included once installed, and answers `IsConflict: false` for a port another process listens on. Fixes,
+none tried: `preinst` refusing when `/proc/net/tcp` shows a listener on the port; `start-stop-status start` checking
+that the process is still alive a few seconds later, so that DSM reports a failed start whatever its cause; or a Unix
+socket instead of a TCP port, which removes the conflict. The wiki lists it under Known Limitations.
 
 ### The website lifecycle path still drops the cancellation token
 
