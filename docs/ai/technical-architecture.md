@@ -531,10 +531,12 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 **Serilog Configuration:**
 
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
-- Graceful flush: `Log.CloseAndFlush()` via `ApplicationStopping` lifetime hook
-- Activity correlation: not rendered. `Enrich` lists `WithActivity` (with `WithMachineName` and `WithThreadId`), but
-  no referenced package provides those enrichers, and the output template does not render the `TraceId`/`SpanId`
-  Serilog captures on its own either
+- Graceful flush: `Log.CloseAndFlush()` via the `ApplicationStopped` lifetime hook, after the sites' stop: on
+  `ApplicationStopping`, which fires before any hosted service stops, every site-stop line was lost
+- Activity correlation: not rendered. `Enrich` lists `FromLogContext` only (three enrichers no referenced package
+  provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
+- Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
+  (a site stop from the interface, a runtime installation) delays the sites' SIGTERM by its own length
 
 ---
 
@@ -615,6 +617,7 @@ WebSiteHostingService (BackgroundService, Singleton)
 ├── SiteEntry pairs WebSiteInstance + SiteLifecycleManager
 ├── Loads configurations from JSON on startup
 ├── Detects required framework on init (sets RequiredFramework — not persisted)
+├── Assigns a new site the first port of 64001–64099 no site holds and nothing listens on; an edit keeps it
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)
@@ -1039,9 +1042,8 @@ supported culture → the unmatched browser culture (`en-US` only if it cannot b
 
 ### X-Request-ID Propagation
 
-No trace identifier reaches the log output today. `appsettings.json` lists a `WithActivity` enricher (alongside
-`WithMachineName` and `WithThreadId`), but no referenced Serilog package provides any of the three, and every output
-template renders only timestamp, level, `EventId`, message and exception.
+No trace identifier reaches the log output today. `appsettings.json` enriches with `FromLogContext` only, and every
+output template renders only timestamp, level, `EventId`, message and exception.
 
 **Current State:** `RequestTrackingMiddleware` echoes the caller's `X-Request-ID` on the response, or generates one
 when the request carries none. The value is also stored in `HttpContext.Items`, but nothing reads it and it is never
@@ -1051,7 +1053,7 @@ The Blazor WebAssembly client does not include request ID headers on outgoing AP
 **Pipeline Flow (when Activities are active):**
 
 1. Incoming HTTP request creates `Activity` via ASP.NET Core hosting
-2. No enricher runs — `WithActivity` resolves to no referenced package. Serilog 4 still stamps `TraceId`/`SpanId` on
+2. No Activity enricher is configured. Serilog 4 still stamps `TraceId`/`SpanId` on
    each event from `Activity.Current` by itself (its documented behaviour, not measured here)
 3. Outgoing DSM API calls inherit Activity scope via `HttpClient` diagnostics handler
 4. No output template renders those identifiers; adding `{TraceId}` to the templates would surface them without a
@@ -1084,10 +1086,10 @@ still carries all of them.
 
 ### Nginx Reverse Proxy Integration
 
-`adwh-alias.conf` provides reverse proxy from `/adwh` to `localhost:7120`. The configuration is injected into DSM's
+`adwh-alias.conf` provides reverse proxy from `/adwh` to `127.0.0.1:64000`. The configuration is injected into DSM's
 built-in Nginx via the `web-config` resource declaration (`nginx-static-config`, type `dsm`) in `conf/resource`.
-The alias is the intended access path, enabling sub-path access without port conflicts, but not the only one: the
-application listens on `0.0.0.0:7120` and `adwh.sc` marks that port for forwarding.
+The alias is the only access path, enabling sub-path access without port conflicts: the application listens on
+`127.0.0.1:64000` only, so a login always crosses the network inside nginx's TLS, never in clear to the port.
 
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
@@ -1133,30 +1135,40 @@ it. Without the old archive the old bundled runtime is kept too, one runtime too
 
 ### Port Configuration
 
-The application listens on HTTP `7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and proxied via
-Nginx `/adwh`.
+The package reserves TCP `64000`–`64099`. The application listens on HTTP `127.0.0.1:64000` only (`ADMIN_UI_PORT` in
+`common-functions.sh`, used by `ASPNETCORE_URLS` in `start-stop-status`), proxied via Nginx `/adwh`; each site gets
+one of `64001`–`64099` from `WebSiteHostingService` (_Background Service Pattern_). `WebSiteConstants` holds the
+range, and `ServiceConfigurationTests` holds the scripts, the nginx alias and `adwh.sc` to it.
 
-`adwh.sc` declares service ports to DSM's firewall and port forwarding, not listening ports:
+`adwh.sc` declares the whole range to DSM with `port_forward="no"`: the loopback binding already keeps the network
+out, and DSM does not offer to forward it. Measured on DSM 7.2.2, a declared range makes `servicetool
+--conf-port-conflict-check` report each of its ports, and DSM's reverse proxy then refuses a rule listening on one
+(error 4155) while still accepting a rule forwarding to one: the sites' rules stay possible, a rule of the user's on
+the range does not. The validator refuses such a public port before DSM does. DSM copies that file to
+`/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy; `postupgrade` asks the
+`port-config` worker to reread it (`synopkghelper update`, allowed to the package user, measured on DSM 7.2.2).
 
-| Protocol | Port | Bound by the application |
-|----------|------|--------------------------|
-| HTTP | 7120 | Yes |
-| HTTPS | 7121 | No — declared, but nothing in the source binds it |
-
-Port `7120` is declared in the SPK `INFO` file (`checkport`) for conflict detection during installation.
+DSM itself checks nothing at install. Measured on DSM 7.2.2 with another process holding the port: Package Center's
+manual installation, through its interface, shows no warning, installs the package and starts it, as `synopkg` does,
+and the host exits on `AddressInUseException`, written only to `application.log`. `servicetool` sees only the ports
+`.sc` files declare (our own `adwh_http` once installed), not a process listening on one. So `preinst` refuses a fresh
+install while a listener holds `64000` (`/proc/net/tcp`) or another package declares it (`servicetool`), and
+`preupgrade` refuses an upgrade while a listener holds it once our interface has stopped, which makes DSM start the
+old package again. `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
+`adminport`, which `INFO` does not set.
 
 ### Lifecycle Scripts
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Clears the debug log on a fresh install, logs the installation environment |
-| `postinst` | .NET runtime installation for the architecture reported by `uname -m` |
-| `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
-| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, verification; does not start the service itself |
+| `preinst` | Clears the debug log on a fresh install, logs the installation environment; refuses a fresh install while another service holds port 64000 |
+| `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
+| `preupgrade` | Service stop; refuses the upgrade while another process listens on port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
+| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
-| `postuninst` | Nothing — exits immediately |
-| `start-stop-status` | Service lifecycle management with PID tracking |
-| `common-functions.sh` | Shared utilities: logging, process management, runtime install/verify, runtime carry-over |
+| `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |
+| `start-stop-status` | Service lifecycle management with PID tracking. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `common-functions.sh` | Shared utilities: logging, runtime install/verify, runtime carry-over, port registration refresh, the admin UI's port and its checks |
 
 ### Version Management
 

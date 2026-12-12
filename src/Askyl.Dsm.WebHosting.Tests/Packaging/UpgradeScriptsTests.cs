@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
@@ -10,7 +12,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 /// Runs the package's real preupgrade and postupgrade over a fake package, replacing target in between as DSM does.
 /// </summary>
 [UnsupportedOSPlatform("windows")]
-public sealed class UpgradeScriptsTests : IDisposable
+public sealed partial class UpgradeScriptsTests : IDisposable
 {
     private const string UserInstalled = "9.0.22";
     private const string StaleBackup = "8.0.1";
@@ -23,6 +25,11 @@ public sealed class UpgradeScriptsTests : IDisposable
     private string Target => Path.Combine(_work, "target");
 
     private string Var => Path.Combine(_work, "var");
+
+    /// <summary>
+    /// SYNOPKG_TEMP_LOGFILE: what Package Center shows the user when a script refuses.
+    /// </summary>
+    private string PackageCenterMessage => Path.Combine(_work, "package-center.txt");
 
     public void Dispose() => Directory.Delete(_work, true);
 
@@ -123,10 +130,161 @@ public sealed class UpgradeScriptsTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), output);
     }
 
+    [Theory]
+    [InlineData("UNINSTALL", false)]
+    [InlineData("UPGRADE", true)]
+    public async Task PostUninst_ClearsTheUpgradeBackup_OnlyOnAnUninstall(string status, bool kept)
+    {
+        // Left after an uninstall, it made the next upgrade after a reinstall restore the sites removed with it
+        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup", "runtimes"));
+        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+
+        var (exitCode, output) = await RunAsync("postuninst", status);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+    }
+
+    [Fact]
+    public async Task PostInst_KeepsTheUpgradeBackup_EvenOnAFreshInstall()
+    {
+        // After an upgrade whose postinst failed, the backup holds the only websites.json, and which status DSM gives a
+        // repair or a reinstall is not known: only postuninst, on an uninstall, may clear it
+        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
+        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+
+        await InstallPackageAsync("10.0.16", "INSTALL");
+
+        Assert.True(File.Exists(Path.Combine(Var, "upgrade-backup", "websites.json")));
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, bool installs)
+    {
+        // DSM itself lets the package install, then report running while its interface cannot bind (measured)
+        var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared));
+
+        Assert.True(installs == (exitCode == 0), output);
+        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.AdminUiPort}", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherProcessListensOnTheAdminUisPort(bool listened, bool upgrades)
+    {
+        // Declared is no reason here: this package's own .sc declares the port by then
+        await InstallPackageAsync("10.0.16");
+
+        var (exitCode, output) = await RunAsync("preupgrade", "UPGRADE", environment: PortProbes(listened, declared: true));
+
+        Assert.True(upgrades == (exitCode == 0), output);
+        // Refused before any copy: DSM starts the old package again, as it was
+        Assert.Equal(upgrades, Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")));
+    }
+
+    [Fact]
+    public void Stop_WaitsLongerThanTheHostGivesItsSites()
+    {
+        // Copied by hand into the script: raising the site maximum without it would bring the early kill back
+        var script = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project", "scripts", "start-stop-status"));
+        var match = StopTimeoutPattern().Match(script);
+
+        Assert.True(match.Success, "STOP_TIMEOUT_SECONDS not found");
+        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds);
+    }
+
+    [Fact]
+    public async Task Stop_WaitsForTheHostToFinish_RatherThanKillingIt()
+    {
+        // The host stops its sites within their own timeouts: killed after 2 s, none got its graceful shutdown
+        var finished = Path.Combine(_work, "finished");
+        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done" } };
+        using var host = Process.Start(startInfo)!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(Path.Combine(Var, "admin-ui.pid"), host.Id.ToString());
+
+            var (_, output) = await RunAsync("start-stop-status", argument: "stop");
+
+            Assert.True(File.Exists(finished), output);
+        }
+        finally
+        {
+            if (!host.HasExited)
+            {
+                host.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_KeepsTheApplicationLog_RotatingItPastItsLimit(bool large)
+    {
+        // Truncated at each start, what a failed start printed before Serilog was up was gone by the next one
+        Directory.CreateDirectory(Path.Combine(Target, "admin-ui"));
+        await File.WriteAllTextAsync(Path.Combine(Target, "admin-ui", "Askyl.Dsm.WebHosting.Ui.dll"), String.Empty);
+        var log = Path.Combine(Var, "logs", "application.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        var previous = "previous start\n" + (large ? new string('x', 1048576) : String.Empty);
+        await File.WriteAllTextAsync(log, previous);
+
+        var (exitCode, output) = await RunAsync("start-stop-status", argument: "start");
+        WaitForStartedProcess();
+
+        Assert.True(exitCode == 0, output);
+
+        if (large)
+        {
+            Assert.Equal(previous, await File.ReadAllTextAsync(log + ".1"));
+            Assert.DoesNotContain("previous start", await File.ReadAllTextAsync(log), StringComparison.Ordinal);
+        }
+        else
+        {
+            var kept = await File.ReadAllTextAsync(log);
+            Assert.StartsWith(previous, kept, StringComparison.Ordinal);
+            Assert.Contains("==== ", kept[previous.Length..], StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The dotnet process start-stop-status left running, on an empty dll: it fails at once, then its output is complete.
+    /// </summary>
+    private void WaitForStartedProcess()
+    {
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+
+        if (!File.Exists(pidFile))
+        {
+            return;
+        }
+
+        try
+        {
+            using var started = Process.GetProcessById(Int32.Parse(File.ReadAllText(pidFile)));
+
+            if (!started.WaitForExit(10000))
+            {
+                started.Kill();
+            }
+        }
+        catch (ArgumentException)
+        {
+            // Already gone
+        }
+    }
+
     /// <summary>
     /// What DSM leaves in target before postinst runs, plus the runtime postinst extracts from the bundled archive.
     /// </summary>
-    private async Task InstallPackageAsync(string bundled)
+    private async Task InstallPackageAsync(string bundled, string? status = null)
     {
         var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
 
@@ -135,7 +293,7 @@ public sealed class UpgradeScriptsTests : IDisposable
             WriteRuntimeArchive(Path.Combine(downloads, name), bundled);
         }
 
-        await RunScriptAsync("postinst");
+        await RunScriptAsync("postinst", status);
     }
 
     /// <summary>
@@ -161,14 +319,39 @@ public sealed class UpgradeScriptsTests : IDisposable
         }
     }
 
-    private async Task RunScriptAsync(string script)
+    private async Task RunScriptAsync(string script, string? status = null)
     {
-        var (exitCode, output) = await RunAsync(script);
+        var (exitCode, output) = await RunAsync(script, status);
 
         Assert.True(exitCode == 0, $"{script} exited {exitCode}\n{output}");
     }
 
-    private async Task<(int ExitCode, string Output)> RunAsync(string script)
+    /// <summary>
+    /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
+    /// listening: only a listener on the admin UI's port counts.
+    /// </summary>
+    private Dictionary<string, string> PortProbes(bool listened, bool declared)
+    {
+        var table = Path.Combine(_work, "proc-net-tcp");
+        var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
+        File.WriteAllLines(table,
+        [
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1026        0 1 1",
+            $"   1: 0100007F:{adminPort} 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1026        0 2 1"
+        ]);
+
+        var tool = Path.Combine(_work, "servicetool");
+        File.WriteAllText(tool, $"#!/bin/bash\nprintf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: other\\n' \"$3\"\n");
+        File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        return new() { ["ADWH_PROC_NET_TCP"] = table, ["ADWH_SERVICETOOL"] = tool };
+    }
+
+    [GeneratedRegex(@"^STOP_TIMEOUT_SECONDS=(\d+)$", RegexOptions.Multiline)]
+    private static partial Regex StopTimeoutPattern();
+
+    private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null, Dictionary<string, string>? environment = null)
     {
         // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
         var scripts = Path.Combine(_work, "package", "scripts");
@@ -181,15 +364,35 @@ public sealed class UpgradeScriptsTests : IDisposable
             {
                 var copy = Path.Combine(scripts, Path.GetFileName(source));
                 File.Copy(source, copy);
-                // A start-stop-status that is not executable makes preupgrade fall back to pkill -f on this machine
+                // Kept executable, as in the package: preupgrade and preuninst run start-stop-status directly
                 File.SetUnixFileMode(copy, File.GetUnixFileMode(source) | UnixFileMode.UserExecute);
             }
         }
 
         var startInfo = new ProcessStartInfo("bash") { RedirectStandardError = true, RedirectStandardOutput = true };
         startInfo.ArgumentList.Add(Path.Combine(scripts, script));
+
+        if (argument is not null)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (status is not null)
+        {
+            startInfo.Environment["SYNOPKG_PKG_STATUS"] = status;
+        }
+
         startInfo.Environment["SYNOPKG_PKGDEST"] = Target;
         startInfo.Environment["SYNOPKG_PKGVAR"] = Var;
+        startInfo.Environment["SYNOPKG_TEMP_LOGFILE"] = PackageCenterMessage;
+        // Nothing listens and nothing is declared, whatever the machine running the tests holds
+        startInfo.Environment["ADWH_PROC_NET_TCP"] = Path.Combine(_work, "no-such-table");
+        startInfo.Environment["ADWH_SERVICETOOL"] = Path.Combine(_work, "no-such-tool");
+
+        foreach (var (name, value) in environment ?? [])
+        {
+            startInfo.Environment[name] = value;
+        }
         // Inherited, it would take the scripts' log out of the test's folder
         startInfo.Environment.Remove("LOG_FILE");
 

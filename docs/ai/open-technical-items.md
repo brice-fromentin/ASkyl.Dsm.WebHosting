@@ -52,20 +52,6 @@ Fix candidates, none tried: return the `did` (device id) that every successful `
 and the package ignores, once per browser, if DSM keys its trusted clients on it; or forward the browser's address,
 if DSM honours one from a proxy it trusts. A lockout of the package's own would only move the denial of service.
 
-### The application listens on every IPv4 interface, not only behind nginx
-
-`spk-project/scripts/start-stop-status:9` exports `ASPNETCORE_URLS="http://0.0.0.0:7120"`, and
-`spk-project/package/etc/adwh.sc` — the `port-config` protocol file `conf/resource` registers with DSM's firewall and
-port forwarding — declares 7120/tcp with `port_forward="yes"`. Nginx reaches the application over loopback
-(`adwh-alias.conf`, `proxy_pass http://127.0.0.1:7120`), but nothing in the package makes that the only path: unless
-the DSM firewall blocks the `adwh_http` service, a client on the network can reach port 7120 directly over plain HTTP,
-bypassing the TLS nginx terminates. Inferred from the binding; not tried against a NAS.
-
-A browser session cannot survive there — the session cookie is `CookieSecurePolicy.Always` (`Ui/Program.cs:37`) — but
-a login form posted to that port still carries the credentials in clear. Binding `127.0.0.1:7120` would make the alias
-the only way in; whether anything depends on the direct port, and whether `adwh.sc` should keep offering it for
-forwarding, is to be checked before changing it.
-
 ### Low: a failed login logs the submitted username verbatim
 
 `Ui/Services/AuthenticationService.cs:36,44` call `LoginFailed(login)`, EventId 1000001 at Warning:
@@ -76,40 +62,14 @@ would be the change if the trade is judged otherwise.
 
 ## Reliability
 
-### The package stop kills hosted sites instead of letting them shut down
-
-`spk-project/scripts/start-stop-status:88-94` sends SIGTERM, sleeps **2 seconds**, then sends SIGKILL. The
-host's graceful shutdown awaits `StopAllSitesAsync`, which gives each site
-`WebSiteConstants.DefaultProcessTimeoutSeconds` — **10 seconds**, configurable to 120 — so the host is
-SIGKILLed long before a slow site has drained.
-
-The consequence predicted here until 2026-11-02, sites **orphaned**, does not happen on DSM 7. Measured on the
-Virtual DSM 7.2.2: the package runs as the systemd unit `pkgctl-AskylWebHosting.service` with
-`KillMode=control-group`, and the hosted sites sit in the same cgroup. With three sites running, one of them
-built to take 20 s to drain, `synopkg stop` returned after 3.0 s with every process gone; `start-stop-status`
-logged "Process still running, force killing" at 2 s, and the application logged no site stop at all. Sites are
-killed rather than stopped: none gets its graceful shutdown. At the next start every enabled autostart site came
-back. Raising the script's wait above the configured site timeout is still the fix.
-
-### `pkill -f` matches a bare pattern
-
-`spk-project/scripts/common-functions.sh:159` — `pkill -f "$pattern" || true`. `-f` matches the entire command
-line, so any process whose arguments happen to contain the pattern is killed. A PID file is already maintained
-and should be preferred.
-
-The scripts do **not** run as root, as this entry used to say: `spk-project/conf/privilege` sets
-`"run-as": "package"`, and every script logged the package user's uid on 2026-11-02. A root process whose
-command line contained the pattern survived an uninstall. The reach is therefore the package user's own
-processes — the hosted sites among them.
-
 ### No lifecycle script uses `set -e`, `-u` or `pipefail`
 
 All eight scripts under `spk-project/scripts/` run on the user's NAS as the package user, and every one of them
 continues past a failed command. `build-spk.sh` gets this right at line 3 — the packaging scripts simply
 never adopted it.
 
-The disposable DSM this entry and the two above waited for now exists (AGENTS.md §13). The two above were
-measured on it on 2026-11-02; this one was not, since no failing command was provoked.
+The disposable DSM this entry waited for now exists (AGENTS.md §13); it was not measured on it, since no failing
+command was provoked.
 
 ### The browser gives up on a stop that takes longer than 25 s
 
@@ -125,16 +85,6 @@ after an uninstall with two sites configured, both rules were still in DSM, answ
 names. A reinstalled package does not list them, but recreating a site with the same host name, ports and
 protocol reuses the rule (`ReverseProxyAlreadyExists`, then normal operation), and deleting that site
 removes it. A rule whose site is never recreated stays until it is removed in DSM by hand.
-
-### An upgrade after a reinstall brings back the sites the uninstall removed
-
-`preupgrade` copies `websites.json` into `/var/packages/AskylWebHosting/var/upgrade-backup`, which lives in
-`@appdata` and survives an uninstall; `backup_file` (`spk-project/scripts/common-functions.sh`) leaves an older copy
-in place when there is nothing to back up, and `postupgrade` restores whatever it finds. Measured on 2026-11-02 and
-03 on the Virtual DSM: after an uninstall and a fresh install, the package had no `websites.json` until a site was
-added; the next upgrade logged "No file to backup", then restored the copy taken before the uninstall, and the four
-sites deleted with it were back in the grid, failing to start (`ApplicationBinaryNotFound`, their folders gone).
-Deleting the backup when there is nothing to back up, or after restoring it, closes it.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
@@ -152,9 +102,34 @@ installed from the application:
 
 The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
 by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
-before 0.8.4, and can be installed again from the interface. Keeping the copy means telling a failed upgrade from an
-uninstall, which `postuninst` can do from 0.8.4 on through `SYNOPKG_PKG_STATUS`. Not measured: whether DSM's repair
-of a failed upgrade runs `preupgrade` at all.
+before 0.8.4, and can be installed again from the interface. Since 0.8.5 `postuninst` clears the backup on an
+uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade, or from an uninstall of
+0.8.4 or older (next entry). Moving a failed upgrade's copy back into `target` would need telling the two apart.
+`postinst` clears nothing, on purpose: which status DSM gives a repair of a failed upgrade, or a reinstall over it, is
+not measured, and with `INSTALL` a clear there would erase the only `websites.json` left. Kept is not restored: only
+`postupgrade` restores, so that file comes back at the next upgrade, and only if no site is saved before it, since the
+next `preupgrade` would overwrite it; copying it into `target/admin-ui/` restores it at once.
+
+### An uninstall of 0.8.4 or older leaves its upgrade backup
+
+Those versions' `postuninst` clears nothing, so after a reinstall the first upgrade restores the old `websites.json`
+if no site was saved since: deleted sites come back as entries. 0.8.5 and later clear the backup on an uninstall.
+Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 and dropped: it cannot tell that backup
+from a failed upgrade's (above). Only installations from before the first release are concerned; removing
+`/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
+
+### A port of the package's range taken after the fact goes unnoticed
+
+The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
+Configuration*). A program that takes it while the package is stopped still leaves the interface down at the next
+start: Package Center shows the package running, and only `application.log` says why, out of reach without SSH since
+the interface that serves the logs is the process that died. Fix, not tried: `start-stop-status start` checking that
+the process is still alive a few seconds later, so that DSM reports a failed start whatever its cause.
+
+A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
+package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
+**Start** reports. Sites saved by an earlier build keep their port, outside the range. The wiki lists the 99-site
+ceiling and the interface's case under Known Limitations.
 
 ### The website lifecycle path still drops the cancellation token
 
@@ -270,17 +245,6 @@ name comes from the matched release object, never from the string the caller typ
 regardless. Currently harmless — `Program.cs:111` registers the service without a directory, so both
 resolve to the same place — and it only diverges under tests, which do supply one.
 
-### Three configured Serilog enrichers exist in no referenced package
-
-`Ui/appsettings.json:33-35` (and the Development file) list `WithMachineName`, `WithThreadId` and
-`WithActivity` under `Enrich`; `Ui.Client/wwwroot/appsettings.json` lists `WithActivity`. The resolved
-Serilog packages in `Ui/obj/project.assets.json` include no `Serilog.Enrichers.*`, so none of the three can
-bind. Not observed at runtime: `Serilog.Settings.Configuration` presumably skips the names it cannot resolve.
-
-Nothing is lost that the logs used to carry — no output template renders those properties either — but the
-configuration reads as if request correlation were in place. Either reference the enricher packages and add
-the properties to the templates, or delete the three entries.
-
 ### The installed package keeps all three runtime archives
 
 `src/scripts/build-spk.sh` downloads the three architectures into `package/runtimes/downloads` and tars the
@@ -290,18 +254,6 @@ local build — plus the release metadata, for as long as the package is install
 
 Removing them must keep the one matching `uname -m`, or record its version elsewhere: `backup_runtimes` reads from it
 which runtime the old package bundled, and without it an upgrade keeps that runtime beside the new one.
-
-### A locally built SPK ships the developer's own `websites.json`
-
-`src/Askyl.Dsm.WebHosting.Ui/websites.json` is gitignored — it is written by local runs and holds the local site
-configuration — but the Web SDK's default content glob publishes it into `admin-ui/`, and `build-spk.sh` cleans only
-`*Development.json`. Measured without reading the file: the published copy is byte-identical to the
-source (`cmp`), and the last locally built SPK lists `admin-ui/websites.json` in its `package.tgz`.
-
-A fresh install from such a package starts with that site list; an upgrade restores the NAS's own copy through
-`preupgrade`/`postupgrade`, so the developer's own NAS is unaffected. CI releases build from a clean checkout and do
-not carry it, but none has ever been published (see *No release has ever been published*), so every SPK
-installed so far was built locally. Excluding it from publish in the `.csproj`, or deleting it in `build-spk.sh`, closes it.
 
 ### Signing in over plain HTTP succeeds on the server but the user stays on the login page
 
@@ -318,13 +270,6 @@ shows a card with a button to the HTTPS version on DSM's port, which the host pa
 loaded over HTTP. And its button keeps the host the browser used but takes DSM's local HTTPS port, so behind a
 router or a reverse proxy that publishes DSM's HTTPS on another port the link misses (`DsmHttpsEndpoint`; found in
 review, reasoned from the code, not measured).
-
-### Cosmetic: packaging leaves precompressed development settings behind
-
-`build-spk.sh` deletes `*Development.json` from the publish output, which misses the client's
-`wwwroot/appsettings.Development.json.br` and `.gz`: both are in the last local publish output, and the published
-static-assets endpoints manifest still routes `appsettings.Development.json` to them. The client never loads them in
-production and their content is the versioned public file, so nothing leaks; the pattern just does not do what it says.
 
 ### Cosmetic: a region-qualified browser language falls through to `en-US` in `App.razor`
 
@@ -382,14 +327,6 @@ class was closed; two kinds of call were missed, both logging a message the `loc
   the same day: `ReverseProxyUpdateFailed` (1800006, Error) written in French for a French browser.
 
 A log line's language then depends on who triggered it, which defeats searching the archive for a message.
-
-### `application.log` is truncated on every start
-
-`spk-project/scripts/start-stop-status:64` starts the host with `> "$APP_LOG_FILE"`, so the console
-output captured in `var/logs/application.log` is overwritten at each start. Whatever the process printed
-before Serilog was up — an unhandled startup exception, for instance — survives only until the next start,
-and a host that fails to boot produces no downloadable archive at all. Appending (`>>`) with a size bound
-would keep it.
 
 ### Resolved by loopback mode: the package needed a DSM hostname and a matching certificate
 

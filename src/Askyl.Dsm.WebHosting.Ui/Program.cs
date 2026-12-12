@@ -24,6 +24,9 @@ var builder = WebApplication.CreateBuilder(args);
 Log.Logger = new LoggerConfiguration().ReadFrom.Configuration(builder.Configuration).CreateLogger();
 builder.Host.UseSerilog();
 
+// The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
+builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds));
+
 // Session store
 builder.Services.AddDistributedMemoryCache();
 
@@ -183,6 +186,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveWebAssemblyRenderMode()
                              .AddAdditionalAssemblies(typeof(Askyl.Dsm.WebHosting.Ui.Client._Imports).Assembly);
 
-app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => Log.CloseAndFlush());
+// Stopped, not Stopping: the sites stop in between, for up to 125 s, and their stop must reach the log
+app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => Log.CloseAndFlush());
 
 app.Run();

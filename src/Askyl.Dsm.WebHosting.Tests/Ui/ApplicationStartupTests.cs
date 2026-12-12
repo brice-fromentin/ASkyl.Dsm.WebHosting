@@ -18,6 +18,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
@@ -49,6 +51,15 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     static readonly string DiagnosticRecheckRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, DsmDiagnosticRoutes.RecheckFullRoute);
 
     static readonly string LoginRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, AuthenticationRoutes.LoginFullRoute);
+
+    [Fact]
+    public void Host_GivesTheSitesTheirFullShutdownTimeout()
+    {
+        // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
+        var options = factory.Services.GetRequiredService<IOptions<HostOptions>>().Value;
+
+        Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds), options.ShutdownTimeout);
+    }
 
     [Fact]
     public async Task Application_StartsWithoutSynoInfoConf()

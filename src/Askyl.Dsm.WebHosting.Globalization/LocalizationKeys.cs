@@ -103,7 +103,6 @@ public static class LK
         public const string AppSettingsSection = "WebsiteConfig_AppSettingsSection";
         public const string AppPathLabel = "WebsiteConfig_AppPathLabel";
         public const string EnvironmentLabel = "WebsiteConfig_EnvironmentLabel";
-        public const string InternalPortLabel = "WebsiteConfig_InternalPortLabel";
         public const string ShutdownTimeoutLabel = "WebsiteConfig_ShutdownTimeoutLabel";
         public const string EnabledLabel = "WebsiteConfig_EnabledLabel";
         public const string AutoStartLabel = "WebsiteConfig_AutoStartLabel";
@@ -237,6 +236,7 @@ public static class LK
         public const string FailedToCreateReverseProxy = "Error_FailedToCreateReverseProxy";
         public const string FailedToUpdateReverseProxy = "Error_FailedToUpdateReverseProxy";
         public const string ReverseProxyRuleShared = "Error_ReverseProxyRuleShared";
+        public const string NoFreeInternalPort = "Error_NoFreeInternalPort";
     }
 
     public static class Success
@@ -263,10 +263,9 @@ public static class LK
         public const string NameRequired = "WebSiteConfiguration_NameRequired";
         public const string NameLength = "WebSiteConfiguration_NameLength";
         public const string ApplicationPathRequired = "WebSiteConfiguration_ApplicationPathRequired";
-        public const string InternalPortRequired = "WebSiteConfiguration_InternalPortRequired";
         public const string PublicPortRequired = "WebSiteConfiguration_PublicPortRequired";
-        public const string InternalPortRange = "WebSiteConfiguration_InternalPortRange";
         public const string PublicPortRange = "WebSiteConfiguration_PublicPortRange";
+        public const string PublicPortReserved = "WebSiteConfiguration_PublicPortReserved";
         public const string EnvironmentRequired = "WebSiteConfiguration_EnvironmentRequired";
         public const string ProcessTimeoutRange = "WebSiteConfiguration_ProcessTimeoutRange";
         public const string HostNameRequired = "WebSiteConfiguration_HostNameRequired";

@@ -141,30 +141,6 @@ start_log() {
 
 #endregion
 
-#region Process Management
-
-# Check if a process is running by pattern
-is_process_running() {
-    local pattern="$1"
-    pgrep -f "$pattern" >/dev/null 2>&1
-}
-
-# Stop process by pattern with logging
-stop_process() {
-    local pattern="$1"
-    local description="${2:-process}"
-
-    if is_process_running "$pattern"; then
-        log_info "Found running $description, stopping them"
-        pkill -f "$pattern" || true
-        log_info "$description stopped"
-    else
-        log_info "No running $description found"
-    fi
-}
-
-#endregion
-
 #region File Management
 
 BACKUP_DIR="$VAR_DIR/upgrade-backup"
@@ -286,6 +262,47 @@ verify_dotnet_runtime() {
         log_error ".NET runtime not found at expected location: $DOTNET_RUNTIME_PATH"
         log_debug "Error: .NET runtime installation failed. Runtime not found at $DOTNET_RUNTIME_PATH"
         return 1
+    fi
+}
+
+#endregion
+
+#region Port Configuration
+
+# The admin UI's port, first of the range adwh.sc declares to DSM: WebSiteConstants.AdminUiPort, held together by
+# ServiceConfigurationTests
+ADMIN_UI_PORT=64000
+
+# A process listening on the admin UI's port, which servicetool does not see (measured on DSM 7.2.2): /proc/net/tcp
+# lists it, the port in hexadecimal, 0A for listening. ADWH_PROC_NET_TCP replaces those files in tests only.
+# Usage: admin_port_listened
+admin_port_listened() {
+    local files=() file port_hex
+    for file in ${ADWH_PROC_NET_TCP:-/proc/net/tcp /proc/net/tcp6}; do
+        # gawk stops at a file it cannot open, before its END block: tcp6 is missing when IPv6 is off
+        [ -r "$file" ] && files+=("$file")
+    done
+    [ ${#files[@]} -gt 0 ] || return 1
+    port_hex=$(printf ':%04X' "$ADMIN_UI_PORT")
+    awk -v port="$port_hex" '$4 == "0A" && substr($2, length($2) - 4) == port { found = 1 } END { exit !found }' "${files[@]}"
+}
+
+# Another package declaring the admin UI's port in its .sc file, as servicetool reports it. ADWH_SERVICETOOL replaces
+# the tool in tests only.
+# Usage: admin_port_declared (fresh install only: on upgrade, this package's own .sc declares it)
+admin_port_declared() {
+    local tool="${ADWH_SERVICETOOL:-/usr/syno/bin/servicetool}"
+    [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null | grep -q "IsConflict: true"
+}
+
+# DSM copies the port-config protocol file at install only when it has none, so an upgrade keeps the old one: this
+# asks the worker to reread it. Measured on DSM 7.2.2: allowed to the package user.
+# Usage: update_port_config (postupgrade)
+update_port_config() {
+    if /usr/syno/sbin/synopkghelper update "${SYNOPKG_PKGNAME:-AskylWebHosting}" port-config >>"$LOG_FILE" 2>&1; then
+        log_info "Port configuration updated"
+    else
+        log_warning "Failed to update the port configuration"
     fi
 }
 

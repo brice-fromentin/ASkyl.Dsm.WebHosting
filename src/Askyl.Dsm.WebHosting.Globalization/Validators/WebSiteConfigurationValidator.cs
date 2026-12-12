@@ -16,11 +16,6 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.ApplicationPathRequired)
             .Must(path => path != null && path.StartsWith("/")).WithLocalizedMessage(LK.WebSiteConfiguration.InvalidPath);
 
-        RuleFor(x => x.InternalPort)
-            .GreaterThan(0).WithLocalizedMessage(LK.WebSiteConfiguration.InternalPortRequired)
-            .InclusiveBetween(WebSiteConstants.MinWebApplicationPort, WebSiteConstants.MaxWebApplicationPort)
-            .WithLocalizedMessage(LK.WebSiteConfiguration.InternalPortRange);
-
         RuleFor(x => x.Environment)
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.EnvironmentRequired);
 
@@ -35,6 +30,9 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
         RuleFor(x => x.PublicPort)
             .GreaterThan(0).WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortRequired)
             .Must(port => WebSiteConstants.WellKnownWebPorts.Contains(port) || port is >= WebSiteConstants.MinWebApplicationPort and <= WebSiteConstants.MaxWebApplicationPort)
-            .WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortRange);
+            .WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortRange)
+            // DSM refuses it anyway once the range is declared, with a code the user cannot act on
+            .Must(port => port is < WebSiteConstants.ReservedPortFirst or > WebSiteConstants.ReservedPortLast)
+            .WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortReserved);
     }
 }

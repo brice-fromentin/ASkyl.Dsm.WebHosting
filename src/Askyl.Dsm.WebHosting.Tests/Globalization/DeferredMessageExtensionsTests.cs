@@ -1,4 +1,5 @@
 using System.Globalization;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
@@ -94,22 +95,21 @@ public class DeferredMessageExtensionsTests
             {
                 Name = "TestSite",
                 ApplicationPath = "/path/to/app.dll",
-                InternalPort = 5000,
                 HostName = "example.com",
                 Environment = "Production",
-                ProcessTimeoutSeconds = 30
+                ProcessTimeoutSeconds = 30,
+                PublicPort = WebSiteConstants.ReservedPortFirst // Inside the package's range to trigger that error
             };
-            config.InternalPort = 1; // Below minimum to trigger range error
 
             // Act
             var result = validator.Validate(config);
 
             // Assert
-            var error = result.Errors.FirstOrDefault(e => e.PropertyName == nameof(WebSiteConfiguration.InternalPort));
+            var error = result.Errors.FirstOrDefault(e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
             Assert.NotNull(error);
 
             // Verify the message was resolved from resources (not the raw key name)
-            var expected = Localizer.SharedResource.GetString("WebSiteConfiguration_InternalPortRange", new CultureInfo("en-US")) ?? "WebSiteConfiguration_InternalPortRange";
+            var expected = Localizer.SharedResource.GetString("WebSiteConfiguration_PublicPortReserved", new CultureInfo("en-US")) ?? "WebSiteConfiguration_PublicPortReserved";
             Assert.Equal(expected, error.ErrorMessage);
         }
         finally

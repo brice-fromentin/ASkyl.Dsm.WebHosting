@@ -601,7 +601,7 @@ public class ComponentRenderingTests : IAsyncLifetime
             _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = new WebSiteInstance());
         });
 
-        provider.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.InternalPortLabel], provider.Markup, StringComparison.Ordinal));
+        provider.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.ShutdownTimeoutLabel], provider.Markup, StringComparison.Ordinal));
 
         var french = Localizer.SharedResource.GetResourceSet(CultureInfo.GetCultureInfo(FrenchCulture), createIfNotExists: true, tryParents: false)!;
         string[] untranslated = [.. recorder.Keys.Where(key => french.GetString(GlobalizationConstants.FluentUIResourcePrefix + key) is null).Order(StringComparer.Ordinal)];
@@ -1010,7 +1010,7 @@ public class ComponentRenderingTests : IAsyncLifetime
         await cut.InvokeAsync(() => { shown = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = new WebSiteInstance()); });
 
         Assert.False(shown!.IsFaulted, shown.Exception?.ToString());
-        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.InternalPortLabel], cut.Markup, StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.ShutdownTimeoutLabel], cut.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(_ctx.JSInterop.Invocations, invocation => invocation.Identifier.Contains(CdnBackedMaskInterop, StringComparison.Ordinal));
     }
 }
