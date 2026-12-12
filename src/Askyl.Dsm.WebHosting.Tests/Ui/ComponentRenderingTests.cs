@@ -1080,11 +1080,11 @@ public class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, false, true)]
-    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS, true, false)]
-    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol, bool enabled, bool greyed)
+    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, true)]
+    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS, false)]
+    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol, bool enabled)
     {
-        // HSTS means nothing over HTTP, and a disabled site never starts automatically; otherwise both stay usable
+        // HSTS means nothing over HTTP, and a disabled site never starts automatically; crossed cases tell the two apart
         var site = ValidSite();
         site.Configuration.Protocol = protocol;
         site.Configuration.IsEnabled = enabled;
@@ -1093,8 +1093,8 @@ public class ComponentRenderingTests : IAsyncLifetime
         var checkboxes = cut.FindAll("fluent-checkbox");
 
         Assert.False(checkboxes[0].HasAttribute("disabled"));
-        Assert.Equal(greyed, checkboxes[1].HasAttribute("disabled"));
-        Assert.Equal(greyed, checkboxes[2].HasAttribute("disabled"));
+        Assert.Equal(!enabled, checkboxes[1].HasAttribute("disabled"));
+        Assert.Equal(protocol == Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, checkboxes[2].HasAttribute("disabled"));
     }
 
     [Fact]
