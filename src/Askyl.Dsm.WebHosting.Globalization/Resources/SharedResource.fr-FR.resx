@@ -568,6 +568,9 @@
   <data name="Error_NoFreeInternalPort" xml:space="preserve">
     <value>Tous les ports de 64001 à 64099 sont pris : supprimez un site, ou libérez un port, avant d'en ajouter un autre</value>
   </data>
+  <data name="Error_SitesNotLoaded" xml:space="preserve">
+    <value>La liste des sites n'a pas pu être lue au démarrage du paquet : rendez websites.json lisible, puis redémarrez le paquet</value>
+  </data>
 
   <!-- Success -->
   <data name="Success_AuthenticationSuccessful" xml:space="preserve">

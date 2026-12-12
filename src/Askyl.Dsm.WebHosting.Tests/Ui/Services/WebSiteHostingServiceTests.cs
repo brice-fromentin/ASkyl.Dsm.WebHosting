@@ -63,6 +63,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Validation.EnvVarValueTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable value too long");
         _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, It.IsAny<object>()]).Returns("Runtime not installed");
         _localizer.Setup(l => l[LK.Error.NoFreeInternalPort]).Returns("No free port");
+        _localizer.Setup(l => l[LK.Error.SitesNotLoaded]).Returns("Sites not loaded");
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<int>());
 
@@ -826,9 +827,37 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
 
-        Assert.False(result.Success);
+        Assert.Equal("Sites not loaded", result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task AddWebsiteAsync_WhenTheConfigurationHoldsSitesNotLoaded_IsRefusedBeforeAnyOtherCheck()
+    {
+        // Repaired after a startup that could not read it: its sites are on disk but unknown here, their rules included.
+        // Refused before the readability check, which would otherwise have the user grant folder access for nothing
+        SetupRunningProcess();
+        var saved = CreateRunnableConfiguration();
+        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(saved);
+
+        var unreadable = Path.Combine(_tempDir, "Unreadable.dll");
+        await File.WriteAllTextAsync(unreadable, String.Empty);
+        File.SetUnixFileMode(unreadable, UnixFileMode.None);
+
+        // Root reads it anyway: the readability check would pass and this test would prove nothing
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(unreadable));
+
+        var newcomer = CreateRunnableConfiguration();
+        newcomer.Name = "Newcomer";
+        newcomer.ApplicationRealPath = unreadable;
+
+        var result = await CreateService().AddWebsiteAsync(newcomer);
+
+        Assert.Equal("Sites not loaded", result.Message);
+        Assert.NotEqual(ApiErrorCode.ApplicationNotReadable, result.ErrorCode);
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

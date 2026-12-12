@@ -47,7 +47,8 @@ port, with code `4155`, and accepted as its backend port: measured on 2026-12-12
 frontend on 64050 refused and one on 64150 accepted in the same run, and both accepted once the declaration removed.
 
 `servicetool --conf-port-conflict-check --tcp <port>` writes one line per service declaring the port, tab-separated
-fields with the `.sc` section name last: `IsConflict: true`, `Port: 64000`, `Protocol: tcp`, `ServiceName: adwh_http`;
+fields with the `.sc` section name last and the line ending right after it (`od -c`): `IsConflict: true`, `Port: 64000`,
+`Protocol: tcp`, `ServiceName: adwh_http`;
 a free port gives one line with `IsConflict: false` and `ServiceName: (null)`. Measured on 2026-12-12 with two probe
 `.sc` files added beside this package's, and as the package user. It never reports a process merely listening.
 

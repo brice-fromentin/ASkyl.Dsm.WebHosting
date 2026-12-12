@@ -78,6 +78,13 @@ public class WebSiteHostingService(
         using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
 
         // Before the readability check, which may have the user grant folder access for nothing
+        var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
+
+        if (unloadedResult is not null)
+        {
+            return unloadedResult;
+        }
+
         var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
 
         if (sharedRuleResult is not null)
@@ -101,10 +108,6 @@ public class WebSiteHostingService(
 
         try
         {
-            // Before DSM is written to: unreadable, it hides the sites it holds, and a rule found at this address may be
-            // one of theirs
-            await configService.GetAllSitesAsync(cancellationToken);
-
             // Assigned here, never taken from the client: the rule created next points at it
             configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
 
@@ -669,6 +672,32 @@ public class WebSiteHostingService(
         var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
         return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
+    }
+
+    /// <summary>
+    /// Refuses an add while the configuration holds sites this process never loaded, being unreadable at startup or
+    /// repaired since: their addresses and ports are unknown here, so the add could take one of their rules over.
+    /// </summary>
+    private async Task<WebSiteInstanceResult?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    {
+        Exception? failure = null;
+
+        try
+        {
+            var saved = await configService.GetAllSitesAsync(cancellationToken);
+
+            if (saved.All(site => _sites.ContainsKey(site.Id)))
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failure = ex;
+        }
+
+        logger.SitesNotLoaded(failure, configuration.Name);
+        return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
     }
 
     private static bool HasSameAddress(WebSiteConfiguration first, WebSiteConfiguration second)

@@ -295,7 +295,7 @@ admin_port_listened() {
 admin_port_declared() {
     local tool="${ADWH_SERVICETOOL:-/usr/syno/bin/servicetool}"
     [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null \
-        | grep "IsConflict: true" | grep -qv "ServiceName: adwh_http$"
+        | grep "IsConflict: true" | grep -qv "ServiceName: adwh_http[[:space:]]*$"
 }
 
 # DSM copies the port-config protocol file at install only when it has none, so an upgrade keeps the old one: this

@@ -237,6 +237,7 @@ public static class LK
         public const string FailedToUpdateReverseProxy = "Error_FailedToUpdateReverseProxy";
         public const string ReverseProxyRuleShared = "Error_ReverseProxyRuleShared";
         public const string NoFreeInternalPort = "Error_NoFreeInternalPort";
+        public const string SitesNotLoaded = "Error_SitesNotLoaded";
     }
 
     public static class Success

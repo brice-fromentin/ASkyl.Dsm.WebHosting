@@ -11,7 +11,8 @@ public interface IReverseProxyManagerService
     Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The ports the package's rules at another address than the site's forward to.
+    /// The ports DSM's rules at another address than the site's forward to, the package's or not; throws when DSM does
+    /// not list them.
     /// </summary>
     Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 }

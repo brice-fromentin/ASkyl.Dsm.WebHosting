@@ -139,9 +139,9 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task GetBackendPortsOfOtherRulesAsync_ListsThePackagesRulesAtOtherAddressesOnly()
+    public async Task GetBackendPortsOfOtherRulesAsync_ListsEveryRuleAtAnotherAddress()
     {
-        // The site's own address is left out, being reused; a rule made in DSM is not the package's to weigh
+        // The site's own address is left out, its rule being taken over; a rule made in DSM by hand counts as well
         var site = CreateSite();
         var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64001, (int)ProtocolType.HTTP) };
         var elsewhere = CreateProxy() with
@@ -157,7 +157,18 @@ public class ReverseProxyManagerServiceTests
 
         var ports = await CreateService().GetBackendPortsOfOtherRulesAsync(site);
 
-        Assert.Equal([64002], ports);
+        Assert.Equal(new HashSet<int> { 64002, 64003 }, ports);
+    }
+
+    [Fact]
+    public async Task GetBackendPortsOfOtherRulesAsync_WhenDsmRefusesTheList_Throws()
+    {
+        // Empty, the set would hand the site a port a rule still forwards to
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().GetBackendPortsOfOtherRulesAsync(CreateSite()));
     }
 
     [Fact]

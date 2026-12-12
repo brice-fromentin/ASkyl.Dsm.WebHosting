@@ -172,6 +172,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     [InlineData(false, true, OtherPackage, false)]
     [InlineData(false, true, ThisPackage, true)]
     [InlineData(false, true, ThisPackage + " " + OtherPackage, false)]
+    [InlineData(false, true, ThisPackage + "_other", false)]
     public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool installs)
     {
         // DSM itself lets the package install, then report running while its interface cannot bind (measured). Its own
@@ -198,6 +199,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     [InlineData(false, true, OtherPackage, false)]
     [InlineData(false, true, ThisPackage, true)]
     [InlineData(false, true, ThisPackage + " " + OtherPackage, false)]
+    [InlineData(false, true, ThisPackage + "_other", false)]
     public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool upgrades)
     {
         // From a build before the range, this package's own .sc still declares 7120: another's declaration of 64000 counts

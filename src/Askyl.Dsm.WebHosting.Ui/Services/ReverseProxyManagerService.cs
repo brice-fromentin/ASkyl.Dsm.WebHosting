@@ -144,14 +144,14 @@ public partial class ReverseProxyManagerService(
     }
 
     /// <summary>
-    /// Rules an uninstall left, or a removal DSM refused, at other addresses: a site given one of their ports would answer
-    /// their host names too.
+    /// Every rule at another address, the package's or one made in DSM: a site given its port would answer its host name
+    /// too. Its own address is left out, its rule being taken over.
     /// </summary>
     public async Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required: true);
 
-        return allProxies.Where(p => IsPackageRule(p) && !IsAtAddress(p, site)).Select(p => p.Backend.Port).ToHashSet();
+        return allProxies.Where(p => !IsAtAddress(p, site)).Select(p => p.Backend.Port).ToHashSet();
     }
 
     #endregion
@@ -187,7 +187,7 @@ public partial class ReverseProxyManagerService(
     /// <summary>
     /// Gets all reverse proxies from DSM.
     /// </summary>
-    private async Task<List<ReverseProxy>> GetAllReverseProxiesAsync(CancellationToken cancellationToken)
+    private async Task<List<ReverseProxy>> GetAllReverseProxiesAsync(CancellationToken cancellationToken, bool required = false)
     {
         var parameters = new ReverseProxyListParameters();
         var response = await dsmSession.ExecuteAsync<ReverseProxyListResponse>(parameters, cancellationToken);
@@ -196,6 +196,12 @@ public partial class ReverseProxyManagerService(
         if (response?.Success != true)
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
+
+            // A lookup that misses meets DSM's own refusals next; a set of ports to avoid has nothing behind it
+            if (required)
+            {
+                throw new InvalidOperationException("DSM refused to list its reverse proxy rules");
+            }
         }
 
         return response?.Data?.Entries ?? [];

@@ -617,8 +617,9 @@ WebSiteHostingService (BackgroundService, Singleton)
 ├── SiteEntry pairs WebSiteInstance + SiteLifecycleManager
 ├── Loads configurations from JSON on startup
 ├── Detects required framework on init (sets RequiredFramework — not persisted)
-├── Assigns a new site the first port of 64001–64099 no site holds, nothing listens on and no other rule of the package
-│   forwards to; an edit keeps it
+├── Refuses an add while websites.json holds sites it did not load at startup (unreadable then, repaired since)
+├── Assigns a new site the first port of 64001–64099 no site holds, nothing listens on and no other DSM rule forwards
+│   to; an edit keeps it
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)

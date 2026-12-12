@@ -84,8 +84,9 @@ failure in the browser while the server goes on and stops it. Traced in the sour
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
 protocol reuses the rule (`ReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
-port, and deleting that site removes it. A new site never gets the port another of the package's rules forwards to,
-so a leftover keeps answering 502 rather than serving it. A rule whose site is never recreated stays until it is removed in DSM by hand.
+port, and deleting that site removes it. A new site never gets the port another rule forwards to, the package's or
+one made in DSM, and the add is refused when DSM does not list its rules: a leftover keeps answering 502 rather than
+serving the new site. A rule whose site is never recreated stays until it is removed in DSM by hand.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
