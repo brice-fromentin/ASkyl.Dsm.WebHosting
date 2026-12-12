@@ -278,6 +278,9 @@
   <data name="WebsiteConfig_AddTitle" xml:space="preserve">
     <value>Add website</value>
   </data>
+  <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
+    <value>All fields are required.</value>
+  </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
   </data>
@@ -718,12 +721,6 @@
   </data>
 
   <!-- FluentUI: its built-in strings, served by FluentUILocalizer -->
-  <data name="FluentUI_FluentInputBase_Required" xml:space="preserve">
-    <value>Required</value>
-  </data>
-  <data name="FluentUI_FluentInputBase_RequiredMessage" xml:space="preserve">
-    <value>This field is required</value>
-  </data>
   <data name="FluentUI_MessageBox_ButtonOk" xml:space="preserve">
     <value>OK</value>
   </data>

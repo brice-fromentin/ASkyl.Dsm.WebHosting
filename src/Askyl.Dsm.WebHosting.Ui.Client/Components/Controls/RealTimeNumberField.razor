@@ -2,7 +2,7 @@
 @using System.Linq.Expressions
 
 @* Not FluentNumberInput: it loads IMask from unpkg.com on first render, which the CSP refuses *@
-<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" TextInputType="TextInputType.Number" Name="@Name" Required="@Required" Message="@Message" />
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" TextInputType="TextInputType.Number" Name="@Name" Message="@Message" />
 
 @code
 {
@@ -34,9 +34,6 @@
 
     [Parameter]
     public string? Name { get; set; }
-
-    [Parameter]
-    public bool Required { get; set; }
 
     /// <summary>
     /// Help shown under the field.

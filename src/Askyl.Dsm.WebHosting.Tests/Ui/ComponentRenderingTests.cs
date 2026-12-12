@@ -1075,6 +1075,7 @@ public class ComponentRenderingTests : IAsyncLifetime
         var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
 
         Assert.True(cut.FindAll("fluent-text-input")[PathField].HasAttribute("readonly"));
+        Assert.Equal(_localizer[LK.WebsiteConfig.AppPathLabel], cut.FindAll("fluent-text-input")[PathField].GetAttribute("aria-label"));
         Assert.Contains(cut.FindAll("fluent-button"), button => button.TextContent.Trim() == _localizer[LK.WebsiteConfig.BrowseButton]);
     }
 
@@ -1159,7 +1160,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     {
         var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
 
-        foreach (var help in new[] { LK.WebsiteConfig.EnvironmentHelp, LK.WebsiteConfig.ShutdownTimeoutHelp, LK.WebsiteConfig.HostnameHelp, LK.WebsiteConfig.PublicPortHelp })
+        foreach (var help in new[] { LK.WebsiteConfig.AllFieldsRequired, LK.WebsiteConfig.EnvironmentHelp, LK.WebsiteConfig.ShutdownTimeoutHelp, LK.WebsiteConfig.HostnameHelp, LK.WebsiteConfig.PublicPortHelp })
         {
             Assert.Contains(_localizer[help], Decoded(cut), StringComparison.Ordinal);
         }

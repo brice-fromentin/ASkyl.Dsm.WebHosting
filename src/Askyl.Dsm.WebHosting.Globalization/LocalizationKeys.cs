@@ -99,6 +99,7 @@ public static class LK
         public const string EditTitle = "WebsiteConfig_EditTitle";
         public const string AddTitle = "WebsiteConfig_AddTitle";
         public const string GrantAccessQuestion = "WebsiteConfig_GrantAccessQuestion";
+        public const string AllFieldsRequired = "WebsiteConfig_AllFieldsRequired";
         public const string NameLabel = "WebsiteConfig_NameLabel";
         public const string AppSettingsSection = "WebsiteConfig_AppSettingsSection";
         public const string AppPathLabel = "WebsiteConfig_AppPathLabel";

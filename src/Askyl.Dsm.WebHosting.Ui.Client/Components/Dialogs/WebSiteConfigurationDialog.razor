@@ -23,30 +23,36 @@
         <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@(IsEditMode ? localizer[LK.WebsiteConfig.EditTitle] : localizer[LK.WebsiteConfig.AddTitle])</FluentText>
     </TitleTemplate>
     <ChildContent>
-        @* novalidate: the required fields mark themselves, and the validator, not the browser, says what is wrong *@
+        @* novalidate: the validator, not the browser, says what is wrong *@
         <EditForm EditContext="@_editContext" OnValidSubmit="ConfirmAsync" novalidate>
             <FluentValidator />
             <FluentStack Orientation="Orientation.Vertical">
-                <RealTimeTextField @bind-Value="Configuration.Name" Label="@localizer[LK.WebsiteConfig.NameLabel]" Class="full-size" Autofocus="true" Required="true" />
+                @* Every field is: one sentence, as Fluent 2 advises, rather than marks whose built-in message doubled ours *@
+                <FluentText>@localizer[LK.WebsiteConfig.AllFieldsRequired]</FluentText>
+                <RealTimeTextField @bind-Value="Configuration.Name" Label="@localizer[LK.WebsiteConfig.NameLabel]" Class="full-size" Autofocus="true" />
                 <FluentValidationMessage For="@(() => Configuration.Name)" />
 
                 <FluentDivider />
                 <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">@localizer[LK.WebsiteConfig.AppSettingsSection]</FluentText>
 
-                @* Read-only: the file browser alone knows the file's real path, which the server needs *@
-                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Bottom">
-                    <RealTimeTextField @bind-Value="Configuration.ApplicationPath" Label="@localizer[LK.WebsiteConfig.AppPathLabel]" Class="flex-full-width" ReadOnly="true" Required="true" />
-                    <FluentButton IconStart="@(new IconsRegular20.FolderOpen())" Appearance="ButtonAppearance.Outline" OnClick="SelectApplicationPath" Type="ButtonType.Button">@localizer[LK.WebsiteConfig.BrowseButton]</FluentButton>
+                @* Read-only: the file browser alone knows the file's real path, which the server needs. The label sits above the
+                   row, so the button lines up with the field; the field carries the same name for screen readers *@
+                <FluentStack Orientation="Orientation.Vertical">
+                    <FluentLabel>@localizer[LK.WebsiteConfig.AppPathLabel]</FluentLabel>
+                    <FluentStack Orientation="Orientation.Horizontal">
+                        <RealTimeTextField @bind-Value="Configuration.ApplicationPath" AriaLabel="@localizer[LK.WebsiteConfig.AppPathLabel]" Class="flex-full-width" ReadOnly="true" />
+                        <FluentButton IconStart="@(new IconsRegular20.FolderOpen())" Appearance="ButtonAppearance.Outline" OnClick="SelectApplicationPath" Type="ButtonType.Button">@localizer[LK.WebsiteConfig.BrowseButton]</FluentButton>
+                    </FluentStack>
                 </FluentStack>
                 <FluentValidationMessage For="@(() => Configuration.ApplicationPath)" />
-                <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.EnvironmentHelp]" />
+                <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.EnvironmentHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.Environment)" />
                 @if (IsEditMode)
                 {
                     @* Assigned by the server when the site was added: shown, never asked for *@
                     <FluentText>@localizer[LK.WebsiteConfig.InternalPortInfo, Configuration.InternalPort]</FluentText>
                 }
-                <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.ShutdownTimeoutHelp]" />
+                <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.ShutdownTimeoutHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                 <FluentCheckbox @bind-Value="Configuration.IsEnabled" Label="@localizer[LK.WebsiteConfig.EnabledLabel]" />
                 @* A disabled site never starts, automatically or not *@
@@ -55,7 +61,7 @@
                 <FluentDivider />
                 <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">@localizer[LK.WebsiteConfig.ReverseProxySection]</FluentText>
 
-                <RealTimeTextField @bind-Value="Configuration.HostName" Label="@localizer[LK.WebsiteConfig.HostnameLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.HostnameHelp]" />
+                <RealTimeTextField @bind-Value="Configuration.HostName" Label="@localizer[LK.WebsiteConfig.HostnameLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.HostnameHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.HostName)" />
                 <FluentStack Orientation="Orientation.Horizontal">
                     <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
@@ -68,7 +74,7 @@
                         <FluentValidationMessage For="@(() => Configuration.Protocol)" />
                     </FluentStack>
                     <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <RealTimeNumberField @bind-Value="Configuration.PublicPort" Label="@localizer[LK.WebsiteConfig.PublicPortLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.PublicPortHelp]" />
+                        <RealTimeNumberField @bind-Value="Configuration.PublicPort" Label="@localizer[LK.WebsiteConfig.PublicPortLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.PublicPortHelp]" />
                         <FluentValidationMessage For="@(() => Configuration.PublicPort)" />
                     </FluentStack>
                 </FluentStack>

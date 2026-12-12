@@ -1,6 +1,6 @@
 @using System.Linq.Expressions
 
-<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" ReadOnly="@ReadOnly" Required="@Required" Message="@Message" />
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" ReadOnly="@ReadOnly" Message="@Message" AriaLabel="@AriaLabel" />
 
 @code
 {
@@ -42,8 +42,11 @@
     [Parameter]
     public bool ReadOnly { get; set; }
 
+    /// <summary>
+    /// The field's accessible name when its visible label is a separate element.
+    /// </summary>
     [Parameter]
-    public bool Required { get; set; }
+    public string? AriaLabel { get; set; }
 
     /// <summary>
     /// Help shown under the field.

@@ -461,8 +461,8 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
   Licenses (tabbed viewer with parallel HTTP fetches), WebSiteConfiguration (add/edit website form: the application
   path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP and
-  auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; required
-  fields carry `Required` under a `novalidate` form; an `AddressInUse` refusal shows under the host name; editing
+  auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; one sentence says every field is required, Fluent's own
+  `Required` mark adding a message that doubled the validator's; an `AddressInUse` refusal shows under the host name; editing
   shows the assigned internal port, and both modes the public address).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, and the
   global providers (Toast, Dialog, Tooltip).
