@@ -617,6 +617,7 @@ WebSiteHostingService (BackgroundService, Singleton)
 ├── SiteEntry pairs WebSiteInstance + SiteLifecycleManager
 ├── Loads configurations from JSON on startup
 ├── Detects required framework on init (sets RequiredFramework — not persisted)
+├── Assigns a new site the first port of 64001–64099 no site holds and nothing listens on; an edit keeps it
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)
@@ -1085,10 +1086,10 @@ still carries all of them.
 
 ### Nginx Reverse Proxy Integration
 
-`adwh-alias.conf` provides reverse proxy from `/adwh` to `localhost:7120`. The configuration is injected into DSM's
+`adwh-alias.conf` provides reverse proxy from `/adwh` to `127.0.0.1:64000`. The configuration is injected into DSM's
 built-in Nginx via the `web-config` resource declaration (`nginx-static-config`, type `dsm`) in `conf/resource`.
 The alias is the only access path, enabling sub-path access without port conflicts: the application listens on
-`127.0.0.1:7120` only, so a login always crosses the network inside nginx's TLS, never in clear to the port.
+`127.0.0.1:64000` only, so a login always crosses the network inside nginx's TLS, never in clear to the port.
 
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
@@ -1134,34 +1135,40 @@ it. Without the old archive the old bundled runtime is kept too, one runtime too
 
 ### Port Configuration
 
-The application listens on HTTP `127.0.0.1:7120` only, set by `ASPNETCORE_URLS` in `start-stop-status` and
-proxied via Nginx `/adwh`; `ServiceConfigurationTests` pins both ends.
+The package reserves TCP `64000`–`64099`. The application listens on HTTP `127.0.0.1:64000` only (`ADMIN_UI_PORT` in
+`common-functions.sh`, used by `ASPNETCORE_URLS` in `start-stop-status`), proxied via Nginx `/adwh`; each site gets
+one of `64001`–`64099` from `WebSiteHostingService` (_Background Service Pattern_). `WebSiteConstants` holds the
+range, and `ServiceConfigurationTests` holds the scripts, the nginx alias and `adwh.sc` to it.
 
-`adwh.sc` declares that port to DSM's firewall and port forwarding with `port_forward="no"`: the loopback binding
-already keeps the network out, and DSM no longer offers to forward it. It used to offer it for forwarding, and to declare an HTTPS `7121` nothing ever bound. DSM copies that
-file to `/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy;
-`postupgrade` asks the `port-config` worker to reread it (`synopkghelper update`, allowed to the package user,
-measured on DSM 7.2.2).
+`adwh.sc` declares the whole range to DSM with `port_forward="no"`: the loopback binding already keeps the network
+out, and DSM does not offer to forward it. Measured on DSM 7.2.2, a declared range makes `servicetool
+--conf-port-conflict-check` report each of its ports, and DSM's reverse proxy then refuses a rule listening on one
+(error 4155) while still accepting a rule forwarding to one: the sites' rules stay possible, a rule of the user's on
+the range does not. The validator refuses such a public port before DSM does. DSM copies that file to
+`/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy; `postupgrade` asks the
+`port-config` worker to reread it (`synopkghelper update`, allowed to the package user, measured on DSM 7.2.2).
 
-`INFO` sets `checkport="7120"`, but Synology documents that key as `yes`/`no`, checking only `adminport`, which
-`INFO` does not set. Measured on DSM 7.2.2 with another process holding `7120`: Package Center's manual
-installation, through its interface, shows no warning, installs the package and starts it, as `synopkg install` and
-`synopkg start` do, and the host exits on `AddressInUseException`, written only to `application.log`
-(`open-technical-items.md`). `servicetool --conf-port-conflict-check` sees only the ports `.sc` files declare (our own
-`adwh_http` once installed), not a process listening on one.
+DSM itself checks nothing at install. Measured on DSM 7.2.2 with another process holding the port: Package Center's
+manual installation, through its interface, shows no warning, installs the package and starts it, as `synopkg` does,
+and the host exits on `AddressInUseException`, written only to `application.log`. `servicetool` sees only the ports
+`.sc` files declare (our own `adwh_http` once installed), not a process listening on one. So `preinst` refuses a fresh
+install while a listener holds `64000` (`/proc/net/tcp`) or another package declares it (`servicetool`), and
+`preupgrade` refuses an upgrade while a listener holds it once our interface has stopped, which makes DSM start the
+old package again. `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
+`adminport`, which `INFO` does not set.
 
 ### Lifecycle Scripts
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Clears the debug log on a fresh install, logs the installation environment |
+| `preinst` | Clears the debug log on a fresh install, logs the installation environment; refuses a fresh install while another service holds port 64000 |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
-| `preupgrade` | Service stop, configuration and runtimes backup; refuses the upgrade when the runtimes cannot be copied |
+| `preupgrade` | Service stop; refuses the upgrade while another process listens on port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |
 | `start-stop-status` | Service lifecycle management with PID tracking. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
-| `common-functions.sh` | Shared utilities: logging, runtime install/verify, runtime carry-over, port registration refresh |
+| `common-functions.sh` | Shared utilities: logging, runtime install/verify, runtime carry-over, port registration refresh, the admin UI's port and its checks |
 
 ### Version Management
 

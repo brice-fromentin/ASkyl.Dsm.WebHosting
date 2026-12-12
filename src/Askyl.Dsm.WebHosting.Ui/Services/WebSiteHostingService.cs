@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -98,6 +99,15 @@ public class WebSiteHostingService(
             return envVarResult;
         }
 
+        // Assigned here, never taken from the client: the rule created next points at it
+        configuration.InternalPort = FreeInternalPort();
+
+        if (configuration.InternalPort == 0)
+        {
+            logger.NoFreeInternalPort(configuration.Name);
+            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+        }
+
         try
         {
             var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
@@ -158,6 +168,9 @@ public class WebSiteHostingService(
 
         // What DSM's rule is found by, and restored to if saving fails
         var previousConfiguration = existingInstance.Configuration;
+
+        // Assigned when the site was added, and kept: the client has no say in it
+        configuration.InternalPort = previousConfiguration.InternalPort;
 
         // Before the readability check, which may have the user grant folder access for nothing
         var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
@@ -421,7 +434,6 @@ public class WebSiteHostingService(
     private static bool ConfigurationRequiresRestart(WebSiteConfiguration oldConfig, WebSiteConfiguration newConfig)
     {
         return oldConfig.ApplicationPath != newConfig.ApplicationPath
-            || oldConfig.InternalPort != newConfig.InternalPort
             || oldConfig.Environment != newConfig.Environment
             || oldConfig.AdditionalEnvironmentVariables.Count != newConfig.AdditionalEnvironmentVariables.Count
             || !oldConfig.AdditionalEnvironmentVariables.All(
@@ -659,6 +671,23 @@ public class WebSiteHostingService(
         => String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
             && first.PublicPort == second.PublicPort
             && first.Protocol == second.Protocol;
+
+    /// <summary>
+    /// The first site port no site holds and nothing listens on, or 0 when the package's range is full. A stopped site
+    /// keeps its port.
+    /// </summary>
+    private int FreeInternalPort()
+    {
+        var held = _sites.Values.Select(entry => entry.Instance.Configuration.InternalPort)
+            .Concat(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port))
+            .ToHashSet();
+
+        return FirstFreeSitePort(held);
+    }
+
+    internal static int FirstFreeSitePort(IReadOnlySet<int> held)
+        => Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1)
+            .FirstOrDefault(port => !held.Contains(port));
 
     /// <summary>
     /// Refuses an application this process cannot open: its sites run under the same account. Opening the file measures

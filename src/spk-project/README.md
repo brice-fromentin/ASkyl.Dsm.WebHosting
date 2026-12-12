@@ -10,7 +10,7 @@ This directory contains the complete structure for creating a Synology package (
 
 Askyl DSM Web Hosting is a .NET web hosting management system designed to run on Synology NAS devices. This package provides:
 
-- .NET web application listening on `127.0.0.1:7120` only
+- .NET web application listening on `127.0.0.1:64000` only, in the TCP range `64000`–`64099` the package reserves
 - Reached through DSM's own nginx at `/adwh`, on DSM's HTTP or HTTPS port, by the `adwh-alias.conf` alias
 - Automated service management and port configuration
 
@@ -34,7 +34,7 @@ spk-project/
 │   └── resource                    # Resource allocation (ports, nginx)
 ├── package/                        # Application content (packaged to package.tgz)
 │   ├── etc/                        # Configuration files
-│   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:7120
+│   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:64000
 │   │   └── adwh.sc                 # Port configuration file
 │   ├── ui/                         # DSM main menu entry (dsmuidir)
 │   │   ├── config                  # Menu entry: title, icon, URL
@@ -55,8 +55,9 @@ spk-project/
 
 ### Network Configuration
 
-- **Port 7120**: .NET application, loopback only; registered in `adwh.sc` with `port_forward="no"`, which
-  `postupgrade` makes DSM reread
+- **Ports 64000–64099**: declared in `adwh.sc` with `port_forward="no"`, which `postupgrade` makes DSM reread; 64000
+  for the .NET application, loopback only, the others for the hosted sites. Installation and upgrade refuse while
+  another service holds 64000
 - **`/adwh`**: on DSM's own HTTP/HTTPS ports, through its nginx and certificate
 
 ### Security Features
@@ -88,7 +89,7 @@ The generated `.spk` file will be available in the `dist/` directory.
 
 - **DSM Version**: 7.2 or higher
 - **Architecture**: armv7, armv8 and x86_64 (`arch` in `INFO`)
-- **Ports**: 7120, on the NAS itself only
+- **Ports**: 64000–64099, on the NAS itself only
 - **Services**: nginx reloaded when the package starts or stops (`startstop_restart_services`), so `/adwh` follows it
 
 ## Configuration Files
@@ -133,7 +134,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
 | `ASPNETCORE_ENVIRONMENT` | .NET environment mode | `Production` | Application configuration |
-| `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:7120` | Loopback only, behind nginx's `/adwh` |
+| `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:$ADMIN_UI_PORT` (64000) | Loopback only, behind nginx's `/adwh` |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |
 | `PID_FILE` | Service process ID file | `$VAR_DIR/admin-ui.pid` | Process management |

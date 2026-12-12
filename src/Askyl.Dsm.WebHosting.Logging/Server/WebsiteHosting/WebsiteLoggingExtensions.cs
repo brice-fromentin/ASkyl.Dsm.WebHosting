@@ -200,5 +200,11 @@ public static partial class WebsiteLoggingExtensions
     [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: this process cannot read {Path}, so the site could not start from it")]
     public static partial void ApplicationNotReadable(this ILogger<ILogWebSiteHostingService> logger, string siteName, string path);
 
+    /// <summary>
+    /// Logs a site refused because every port of the package's range is held by a site or a listening process.
+    /// </summary>
+    [LoggerMessage(EventId = 1800033, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: every port of the package's range is taken")]
+    public static partial void NoFreeInternalPort(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
     #endregion
 }

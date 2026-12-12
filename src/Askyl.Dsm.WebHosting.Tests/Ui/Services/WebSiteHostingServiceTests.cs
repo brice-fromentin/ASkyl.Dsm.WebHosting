@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
@@ -14,6 +16,7 @@ using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
+using TcpListener = System.Net.Sockets.TcpListener;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
@@ -59,6 +62,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Validation.EnvVarKeyTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable key too long");
         _localizer.Setup(l => l[LK.Validation.EnvVarValueTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable value too long");
         _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, It.IsAny<object>()]).Returns("Runtime not installed");
+        _localizer.Setup(l => l[LK.Error.NoFreeInternalPort]).Returns("No free port");
 
         _scopeFactory.Setup(f => f.CreateScope()).Returns(_serviceScope.Object);
         _serviceScope.As<IDisposable>().Setup(d => d.Dispose());
@@ -108,7 +112,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = _tempDir,
             ApplicationRealPath = Path.Combine(_tempDir, "MyApp.dll"),
-            InternalPort = 5001,
             HostName = "test.local"
         };
     }
@@ -315,25 +318,24 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task UpdateWebsiteAsync_RestartsProcess_WhenPortChanges()
+    public async Task UpdateWebsiteAsync_KeepsTheAssignedPort_WhateverTheClientSends()
     {
-        // Arrange — the opposite guard: a port change IS in ConfigurationRequiresRestart, so the
-        // site must be stopped and started again rather than left on the stale port.
+        // The port is the server's: an edit carrying another one must neither move the site nor restart it
         var handle = SetupRunningProcess();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
+        var assigned = (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.InternalPort;
 
-        // Act
-        var moved = CreateRunnableConfiguration();
-        moved.Id = id;
-        moved.InternalPort += 1;
+        var edited = CreateRunnableConfiguration();
+        edited.Id = id;
+        edited.InternalPort = assigned + 1;
 
-        var result = await service.UpdateWebsiteAsync(moved);
+        var result = await service.UpdateWebsiteAsync(edited);
 
-        // Assert
         Assert.True(result.Success);
-        _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Exactly(2));
-        handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+        Assert.Equal(assigned, result.Value!.Configuration.InternalPort);
+        _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Once);
+        handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
     }
 
     #endregion
@@ -579,14 +581,12 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
-    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "TEST.local", ProtocolType.HTTPS, false)]
-    [InlineData(5002, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
-    [InlineData(5001, 8443, "test.local", ProtocolType.HTTPS, true)]
-    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "other.local", ProtocolType.HTTPS, true)]
-    [InlineData(5001, WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTP, true)]
-    public async Task UpdateWebsiteAsync_RefusesOnlyTheAddressOfAnotherSite(
-        int internalPort, int publicPort, string hostName, ProtocolType protocol, bool accepted)
+    [InlineData(WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTPS, false)]
+    [InlineData(WebSiteConstants.DefaultPublicPort, "TEST.local", ProtocolType.HTTPS, false)]
+    [InlineData(8443, "test.local", ProtocolType.HTTPS, true)]
+    [InlineData(WebSiteConstants.DefaultPublicPort, "other.local", ProtocolType.HTTPS, true)]
+    [InlineData(WebSiteConstants.DefaultPublicPort, "test.local", ProtocolType.HTTP, true)]
+    public async Task UpdateWebsiteAsync_RefusesOnlyTheAddressOfAnotherSite(int publicPort, string hostName, ProtocolType protocol, bool accepted)
     {
         SetupRunningProcess();
 
@@ -596,7 +596,6 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
-        second.InternalPort = 5003;
         second.PublicPort = 9443;
         second.HostName = "second.local";
         second.Protocol = ProtocolType.HTTP;
@@ -606,7 +605,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Id;
         moved.Name = second.Name;
-        moved.InternalPort = internalPort;
         moved.PublicPort = publicPort;
         moved.HostName = hostName;
         moved.Protocol = protocol;
@@ -635,7 +633,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var twin = CreateRunnableConfiguration();
         twin.Name = "Twin";
-        twin.InternalPort += 1;
 
         var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.AddWebsiteAsync(twin));
 
@@ -653,7 +650,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var twin = CreateRunnableConfiguration();
         twin.Id = id;
         twin.Name = "Twin";
-        twin.InternalPort += 1;
 
         var result = await service.AddWebsiteAsync(twin);
 
@@ -698,7 +694,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var other = CreateRunnableConfiguration();
         other.Name = "Other";
-        other.InternalPort += 1;
         other.HostName = "other.local";
         var added = await service.AddWebsiteAsync(other);
 
@@ -713,7 +708,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Id;
         moved.Name = other.Name;
-        moved.InternalPort = other.InternalPort;
 
         var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.UpdateWebsiteAsync(moved));
 
@@ -733,7 +727,6 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var second = CreateRunnableConfiguration();
         second.Name = "SecondSite";
-        second.InternalPort = 5002;
         second.HostName = "second.local";
 
         var added = await service.AddWebsiteAsync(second);
@@ -742,7 +735,6 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var renamed = CreateRunnableConfiguration();
         renamed.Id = added.Value!.Id;
-        renamed.InternalPort = 5002;
         renamed.HostName = "second.local";
 
         _reverseProxyManager.Invocations.Clear();
@@ -762,6 +754,103 @@ public class WebSiteHostingServiceTests : IDisposable
 
     #endregion
 
+
+    #region Port Assignment
+
+    [Fact]
+    public async Task AddWebsiteAsync_AssignsAPortOfThePackagesRange_BeforeAskingDsm()
+    {
+        SetupRunningProcess();
+        var sentToDsm = new List<int>();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback<WebSiteConfiguration, CancellationToken>((configuration, _) => sentToDsm.Add(configuration.InternalPort))
+            .ReturnsAsync(true);
+
+        var service = CreateService();
+        var first = CreateRunnableConfiguration();
+        first.InternalPort = 5001;
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.HostName = "second.local";
+
+        var firstPort = (await service.AddWebsiteAsync(first)).Value!.Configuration.InternalPort;
+        var secondPort = (await service.AddWebsiteAsync(second)).Value!.Configuration.InternalPort;
+
+        Assert.InRange(firstPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
+        Assert.InRange(secondPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
+        Assert.NotEqual(firstPort, secondPort);
+        // Read when DSM is called: the rule must point at the assigned port, never at the client's
+        Assert.Equal([firstPort, secondPort], sentToDsm);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_SkipsAPortAnotherProgramListensOn()
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+        using var busy = ListenOnTheNextFreeSitePort();
+
+        var added = await service.AddWebsiteAsync(CreateRunnableConfiguration());
+
+        Assert.True(added.Success, added.Message);
+        Assert.NotEqual(((IPEndPoint)busy.LocalEndpoint).Port, added.Value!.Configuration.InternalPort);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenEveryPortOfTheRangeIsTaken_IsRefusedBeforeAskingDsm()
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+        var ports = new HashSet<int>();
+        WebSiteInstanceResult result;
+
+        // Fills the range: a port another program holds on this machine only ends it sooner
+        do
+        {
+            var site = CreateRunnableConfiguration();
+            site.Name = $"Site{ports.Count}";
+            site.HostName = $"site{ports.Count}.local";
+            result = await service.AddWebsiteAsync(site);
+
+            if (result.Success)
+            {
+                var port = result.Value!.Configuration.InternalPort;
+                Assert.InRange(port, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
+                Assert.True(ports.Add(port), $"port {port} assigned twice");
+            }
+        }
+        while (result.Success);
+
+        Assert.Equal("No free port", result.Message);
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(ports.Count));
+    }
+
+    [Fact]
+    public void FirstFreeSitePort_SkipsHeldPorts_AndIsZeroOnceTheRangeIsFull()
+    {
+        var everySitePort = Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1).ToHashSet();
+
+        Assert.Equal(WebSiteConstants.FirstSitePort, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteConstants.AdminUiPort }));
+        Assert.Equal(WebSiteConstants.FirstSitePort + 2, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteConstants.FirstSitePort, WebSiteConstants.FirstSitePort + 1 }));
+        Assert.Equal(WebSiteConstants.ReservedPortLast, WebSiteHostingService.FirstFreeSitePort(everySitePort.Where(port => port != WebSiteConstants.ReservedPortLast).ToHashSet()));
+        Assert.Equal(0, WebSiteHostingService.FirstFreeSitePort(everySitePort));
+    }
+
+    /// <summary>
+    /// A real listener on the port the next site would get, as another program on the NAS would hold it.
+    /// </summary>
+    private static TcpListener ListenOnTheNextFreeSitePort()
+    {
+        var listening = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port).ToHashSet();
+        var listener = new TcpListener(IPAddress.Loopback, WebSiteHostingService.FirstFreeSitePort(listening));
+        listener.Start();
+
+        return listener;
+    }
+
+    #endregion
 
     #region AddWebsiteAsync - Validation
 
@@ -834,7 +923,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web",
             ApplicationRealPath = "/volume1/web/app.dll",
-            InternalPort = 5001,
             HostName = "test.local",
             AdditionalEnvironmentVariables = new Dictionary<string, string> { [longKey] = "value" }
         };
@@ -858,7 +946,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web",
             ApplicationRealPath = "/volume1/web/app.dll",
-            InternalPort = 5001,
             HostName = "test.local",
             AdditionalEnvironmentVariables = new Dictionary<string, string> { ["KEY"] = longValue }
         };
@@ -881,7 +968,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web",
             ApplicationRealPath = "/volume1/web/app.dll",
-            InternalPort = 5001,
             HostName = "test.local",
             AdditionalEnvironmentVariables = new Dictionary<string, string> { [""] = "value" }
         };
@@ -904,7 +990,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web/app",
             ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            InternalPort = 5001,
             HostName = "test.local"
         };
 
@@ -932,7 +1017,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web/app",
             ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            InternalPort = 5001,
             HostName = "test.local"
         };
 
@@ -983,7 +1067,6 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web/app",
             ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            InternalPort = 5001,
             HostName = "test.local"
         };
 

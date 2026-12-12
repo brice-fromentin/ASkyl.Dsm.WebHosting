@@ -290,9 +290,6 @@
   <data name="WebsiteConfig_EnvironmentLabel" xml:space="preserve">
     <value>Environment</value>
   </data>
-  <data name="WebsiteConfig_InternalPortLabel" xml:space="preserve">
-    <value>Internal Port</value>
-  </data>
   <data name="WebsiteConfig_ShutdownTimeoutLabel" xml:space="preserve">
     <value>Shutdown Timeout (seconds)</value>
   </data>
@@ -568,6 +565,9 @@
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
     <value>Site '{0}' has the same host name, protocol and public port: each site needs its own, for its own reverse proxy rule</value>
   </data>
+  <data name="Error_NoFreeInternalPort" xml:space="preserve">
+    <value>Every port from 64001 to 64099 is taken: remove a site, or free a port, before adding another</value>
+  </data>
 
   <!-- Success -->
   <data name="Success_AuthenticationSuccessful" xml:space="preserve">
@@ -610,17 +610,14 @@
   <data name="WebSiteConfiguration_ApplicationPathRequired" xml:space="preserve">
     <value>Application path is required</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRequired" xml:space="preserve">
-    <value>Internal port is required</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRequired" xml:space="preserve">
     <value>Public port is required</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRange" xml:space="preserve">
-    <value>Internal port must be between 1024 and 65535</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRange" xml:space="preserve">
     <value>Public port must be 80, 443, or between 1024 and 65535</value>
+  </data>
+  <data name="WebSiteConfiguration_PublicPortReserved" xml:space="preserve">
+    <value>Ports 64000 to 64099 are reserved for the package and its sites</value>
   </data>
   <data name="WebSiteConfiguration_EnvironmentRequired" xml:space="preserve">
     <value>Environment is required</value>

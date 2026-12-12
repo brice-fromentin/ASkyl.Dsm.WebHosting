@@ -118,18 +118,18 @@ Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 an
 from a failed upgrade's (above). Only installations from before the first release are concerned; removing
 `/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
 
-### A port 7120 already in use goes unnoticed
+### A port of the package's range taken after the fact goes unnoticed
 
-Measured on DSM 7.2.2 with another process listening on `7120`: Package Center's manual installation, through its
-interface, shows no warning, installs the package and starts it, and so do `synopkg install` and `synopkg start`.
-Package Center shows it running, but the host exits on `AddressInUseException`. Only `application.log` holds the
-reason, out of reach without SSH, since the interface that serves the logs is the process that died. `checkport` in
-`INFO` does not cover it (`technical-architecture.md`, *Port Configuration*), and neither would Synology's
-`servicetool --conf-port-conflict-check`: measured, it reports only the ports a `.sc` file declares, our own
-`adwh_http` included once installed, and answers `IsConflict: false` for a port another process listens on. Fixes,
-none tried: `preinst` refusing when `/proc/net/tcp` shows a listener on the port; `start-stop-status start` checking
-that the process is still alive a few seconds later, so that DSM reports a failed start whatever its cause; or a Unix
-socket instead of a TCP port, which removes the conflict. The wiki lists it under Known Limitations.
+The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
+Configuration*). A program that takes it while the package is stopped still leaves the interface down at the next
+start: Package Center shows the package running, and only `application.log` says why, out of reach without SSH since
+the interface that serves the logs is the process that died. Fix, not tried: `start-stop-status start` checking that
+the process is still alive a few seconds later, so that DSM reports a failed start whatever its cause.
+
+A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
+package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
+**Start** reports. Sites saved by an earlier build keep their port, outside the range. The wiki lists the 99-site
+ceiling and the interface's case under Known Limitations.
 
 ### The website lifecycle path still drops the cancellation token
 

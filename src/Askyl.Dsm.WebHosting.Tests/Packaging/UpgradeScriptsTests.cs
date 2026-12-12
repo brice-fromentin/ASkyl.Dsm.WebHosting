@@ -26,6 +26,11 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
     private string Var => Path.Combine(_work, "var");
 
+    /// <summary>
+    /// SYNOPKG_TEMP_LOGFILE: what Package Center shows the user when a script refuses.
+    /// </summary>
+    private string PackageCenterMessage => Path.Combine(_work, "package-center.txt");
+
     public void Dispose() => Directory.Delete(_work, true);
 
     [Theory]
@@ -151,6 +156,34 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         await InstallPackageAsync("10.0.16", "INSTALL");
 
         Assert.True(File.Exists(Path.Combine(Var, "upgrade-backup", "websites.json")));
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, bool installs)
+    {
+        // DSM itself lets the package install, then report running while its interface cannot bind (measured)
+        var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared));
+
+        Assert.True(installs == (exitCode == 0), output);
+        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.AdminUiPort}", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherProcessListensOnTheAdminUisPort(bool listened, bool upgrades)
+    {
+        // Declared is no reason here: this package's own .sc declares the port by then
+        await InstallPackageAsync("10.0.16");
+
+        var (exitCode, output) = await RunAsync("preupgrade", "UPGRADE", environment: PortProbes(listened, declared: true));
+
+        Assert.True(upgrades == (exitCode == 0), output);
+        // Refused before any copy: DSM starts the old package again, as it was
+        Assert.Equal(upgrades, Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")));
     }
 
     [Fact]
@@ -293,10 +326,32 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.True(exitCode == 0, $"{script} exited {exitCode}\n{output}");
     }
 
+    /// <summary>
+    /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
+    /// listening: only a listener on the admin UI's port counts.
+    /// </summary>
+    private Dictionary<string, string> PortProbes(bool listened, bool declared)
+    {
+        var table = Path.Combine(_work, "proc-net-tcp");
+        var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
+        File.WriteAllLines(table,
+        [
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1026        0 1 1",
+            $"   1: 0100007F:{adminPort} 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1026        0 2 1"
+        ]);
+
+        var tool = Path.Combine(_work, "servicetool");
+        File.WriteAllText(tool, $"#!/bin/bash\nprintf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: other\\n' \"$3\"\n");
+        File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        return new() { ["ADWH_PROC_NET_TCP"] = table, ["ADWH_SERVICETOOL"] = tool };
+    }
+
     [GeneratedRegex(@"^STOP_TIMEOUT_SECONDS=(\d+)$", RegexOptions.Multiline)]
     private static partial Regex StopTimeoutPattern();
 
-    private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null)
+    private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null, Dictionary<string, string>? environment = null)
     {
         // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
         var scripts = Path.Combine(_work, "package", "scripts");
@@ -329,6 +384,15 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         startInfo.Environment["SYNOPKG_PKGDEST"] = Target;
         startInfo.Environment["SYNOPKG_PKGVAR"] = Var;
+        startInfo.Environment["SYNOPKG_TEMP_LOGFILE"] = PackageCenterMessage;
+        // Nothing listens and nothing is declared, whatever the machine running the tests holds
+        startInfo.Environment["ADWH_PROC_NET_TCP"] = Path.Combine(_work, "no-such-table");
+        startInfo.Environment["ADWH_SERVICETOOL"] = Path.Combine(_work, "no-such-tool");
+
+        foreach (var (name, value) in environment ?? [])
+        {
+            startInfo.Environment[name] = value;
+        }
         // Inherited, it would take the scripts' log out of the test's folder
         startInfo.Environment.Remove("LOG_FILE");
 

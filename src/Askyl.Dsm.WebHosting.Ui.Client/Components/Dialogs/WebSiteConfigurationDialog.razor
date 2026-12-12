@@ -39,16 +39,9 @@
                     </FluentStack>
                 </FluentStack>
                 <FluentValidationMessage For="@(() => Configuration.ApplicationPath)" />
-                <FluentStack Orientation="Orientation.Horizontal">
-                    <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" />
-                        <FluentValidationMessage For="@(() => Configuration.Environment)" />
-                    </FluentStack>
-                    <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <RealTimeNumberField @bind-Value="Configuration.InternalPort" Label="@localizer[LK.WebsiteConfig.InternalPortLabel]" Class="full-size" />
-                        <FluentValidationMessage For="@(() => Configuration.InternalPort)" />
-                    </FluentStack>
-                </FluentStack>
+                <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" />
+                <FluentValidationMessage For="@(() => Configuration.Environment)" />
+                @* No internal port: the server assigns it from the package's range, and the grid shows it once saved *@
                 <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" />
                 <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                 <FluentCheckbox @bind-Value="Configuration.IsEnabled" Label="@localizer[LK.WebsiteConfig.EnabledLabel]" />

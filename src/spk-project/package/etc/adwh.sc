@@ -1,5 +1,5 @@
 [adwh_http]
 title="ASkyl DSM Web Hosting"
-desc=".NET Web Hosting - HTTP"
+desc=".NET Web Hosting - interface and hosted sites"
 port_forward="no"
-dst.ports="7120/tcp"
+dst.ports="64000:64099/tcp"

@@ -56,7 +56,7 @@ static class LogEventIds
     #region Website Hosting — 1800000–1800999
 
     public const int WebsiteHostingBase = 1800000;
-    public const int WebsiteHostingLast = 1800032;
+    public const int WebsiteHostingLast = 1800033;
 
     #endregion
 
