@@ -63,6 +63,8 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Validation.EnvVarValueTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable value too long");
         _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, It.IsAny<object>()]).Returns("Runtime not installed");
         _localizer.Setup(l => l[LK.Error.NoFreeInternalPort]).Returns("No free port");
+        _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HashSet<int>());
 
         _scopeFactory.Setup(f => f.CreateScope()).Returns(_serviceScope.Object);
         _serviceScope.As<IDisposable>().Setup(d => d.Dispose());
@@ -374,6 +376,9 @@ public class WebSiteHostingServiceTests : IDisposable
         public Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -795,6 +800,35 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(added.Success, added.Message);
         Assert.NotEqual(((IPEndPoint)busy.LocalEndpoint).Port, added.Value!.Configuration.InternalPort);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_SkipsThePortsOtherRulesOfThePackageForwardTo()
+    {
+        // Left by an uninstall: given one of their ports, the site would answer their host names too
+        SetupRunningProcess();
+        var forwarded = new HashSet<int> { WebSiteConstants.FirstSitePort, WebSiteConstants.FirstSitePort + 1 };
+        _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(forwarded);
+
+        var added = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
+
+        Assert.True(added.Success, added.Message);
+        Assert.DoesNotContain(added.Value!.Configuration.InternalPort, forwarded);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenTheConfigurationCannotBeRead_TouchesNoRule()
+    {
+        // Unreadable, it hides its sites: a rule at the new site's address may be one of theirs, and must stay as it is
+        SetupRunningProcess();
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName), "{ not json");
+
+        var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
+
+        Assert.False(result.Success);
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+        _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

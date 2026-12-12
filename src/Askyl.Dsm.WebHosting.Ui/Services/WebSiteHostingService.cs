@@ -101,8 +101,12 @@ public class WebSiteHostingService(
 
         try
         {
+            // Before DSM is written to: unreadable, it hides the sites it holds, and a rule found at this address may be
+            // one of theirs
+            await configService.GetAllSitesAsync(cancellationToken);
+
             // Assigned here, never taken from the client: the rule created next points at it
-            configuration.InternalPort = FreeInternalPort();
+            configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
 
             if (configuration.InternalPort == 0)
             {
@@ -673,13 +677,18 @@ public class WebSiteHostingService(
             && first.Protocol == second.Protocol;
 
     /// <summary>
-    /// The first site port no site holds and nothing listens on, or 0 when the package's range is full. A stopped site
-    /// keeps its port.
+    /// The first site port no site holds, nothing listens on and no other rule of the package forwards to, or 0 when the
+    /// package's range is full. A stopped site keeps its port.
     /// </summary>
-    private int FreeInternalPort()
+    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
+        var forwarded = await reverseProxyManager.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
+
         var held = _sites.Values.Select(entry => entry.Instance.Configuration.InternalPort)
             .Concat(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port))
+            .Concat(forwarded)
             .ToHashSet();
 
         return FirstFreeSitePort(held);

@@ -83,8 +83,9 @@ failure in the browser while the server goes on and stops it. Traced in the sour
 `preuninst` stops the application, and nothing removes the rules created for sites. Measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
-protocol reuses the rule (`ReverseProxyAlreadyExists`), pointing it at the port the server assigned the site, and
-deleting that site removes it. A rule whose site is never recreated stays until it is removed in DSM by hand.
+protocol reuses the rule (`ReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
+port, and deleting that site removes it. A new site never gets the port another of the package's rules forwards to,
+so a leftover keeps answering 502 rather than serving it. A rule whose site is never recreated stays until it is removed in DSM by hand.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
@@ -130,6 +131,12 @@ A site's port is checked when it is assigned (no site holds it, nothing listens 
 package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
 **Start** reports. Sites saved by an earlier build keep the port they were saved with: one on 64000 would meet the interface. The wiki lists the 99-site
 ceiling and the interface's case under Known Limitations.
+
+Not measured on DSM 7.4, which the production NAS runs (the Virtual DSM runs 7.2.2): spksrc issue #7895 reports DSM
+7.4.1 refusing a package update, before its scripts ran, over that package's own declared port ("package port
+conflicts with others", 283). Its cause was not established, and the reporter had edited the package's metadata.
+This package's `.sc` has declared its port since before 0.8.4, which the production NAS took as an upgrade; the first
+upgrade from a build that declares the range to another is the check.
 
 ### The website lifecycle path still drops the cancellation token
 

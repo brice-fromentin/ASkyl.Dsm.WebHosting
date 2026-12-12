@@ -31,11 +31,8 @@ public partial class ReverseProxyManagerService(
         {
             logger.ReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
 
-            // Left by an uninstall, with the port its site had then: the recreated site has the one just assigned
-            if (existingProxy.Backend.Port != site.InternalPort)
-            {
-                await UpdateAsync(site, site, cancellationToken);
-            }
+            // Left by an uninstall, or a removal DSM refused: it carries that site's name, HSTS and port, not this one's
+            await UpdateAsync(site, site, cancellationToken);
 
             return false;
         }
@@ -146,12 +143,23 @@ public partial class ReverseProxyManagerService(
         }
     }
 
+    /// <summary>
+    /// Rules an uninstall left, or a removal DSM refused, at other addresses: a site given one of their ports would answer
+    /// their host names too.
+    /// </summary>
+    public async Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
+    {
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+
+        return allProxies.Where(p => IsPackageRule(p) && !IsAtAddress(p, site)).Select(p => p.Backend.Port).ToHashSet();
+    }
+
     #endregion
 
     #region Helper Methods
 
     /// <summary>
-    /// Finds the site's rule by backend port and frontend: no UUID is stored.
+    /// Finds the site's rule by its address: no UUID is stored.
     /// </summary>
     private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
     {
@@ -166,11 +174,15 @@ public partial class ReverseProxyManagerService(
     /// port is the server's, and a rule an uninstall left points at an older one.
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
-        => proxies.FirstOrDefault(p =>
-            p.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true &&
-            String.Equals(p.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase) &&
-            p.Frontend.Port == config.PublicPort &&
-            p.Frontend.Protocol == (int)config.Protocol);
+        => proxies.FirstOrDefault(p => IsPackageRule(p) && IsAtAddress(p, config));
+
+    private static bool IsPackageRule(ReverseProxy proxy)
+        => proxy.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true;
+
+    private static bool IsAtAddress(ReverseProxy proxy, WebSiteConfiguration config)
+        => String.Equals(proxy.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase)
+            && proxy.Frontend.Port == config.PublicPort
+            && proxy.Frontend.Protocol == (int)config.Protocol;
 
     /// <summary>
     /// Gets all reverse proxies from DSM.

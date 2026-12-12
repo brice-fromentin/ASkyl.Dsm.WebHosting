@@ -19,7 +19,8 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     private const string Marker = "marker";
 
     /// <summary>
-    /// servicetool's ServiceName: this package's section of adwh.sc, or another package's.
+    /// servicetool's ServiceName: this package's section of adwh.sc, or another package's. servicetool writes one line
+    /// per declaring service (measured): the probes take several names, space-separated.
     /// </summary>
     private const string ThisPackage = "adwh_http";
 
@@ -170,6 +171,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     [InlineData(true, false, OtherPackage, false)]
     [InlineData(false, true, OtherPackage, false)]
     [InlineData(false, true, ThisPackage, true)]
+    [InlineData(false, true, ThisPackage + " " + OtherPackage, false)]
     public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool installs)
     {
         // DSM itself lets the package install, then report running while its interface cannot bind (measured). Its own
@@ -195,6 +197,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     [InlineData(true, false, OtherPackage, false)]
     [InlineData(false, true, OtherPackage, false)]
     [InlineData(false, true, ThisPackage, true)]
+    [InlineData(false, true, ThisPackage + " " + OtherPackage, false)]
     public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool upgrades)
     {
         // From a build before the range, this package's own .sc still declares 7120: another's declaration of 64000 counts
@@ -363,7 +366,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         ]);
 
         var tool = Path.Combine(_work, "servicetool");
-        File.WriteAllText(tool, $"#!/bin/bash\nprintf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: {owner}\\n' \"$3\"\n");
+        File.WriteAllText(tool, $"#!/bin/bash\nfor name in {owner}; do printf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: %s\\n' \"$3\" \"$name\"; done\n");
         File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         return new() { ["ADWH_PROC_NET_TCP"] = table, ["ADWH_SERVICETOOL"] = tool };

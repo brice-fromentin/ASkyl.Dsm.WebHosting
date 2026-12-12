@@ -39,6 +39,6 @@ public class ServiceConfigurationTests
         var functions = File.ReadAllText(Path.Combine(Package, "scripts", "common-functions.sh"));
 
         Assert.StartsWith("[adwh_http]", services, StringComparison.Ordinal);
-        Assert.Contains("grep -qv \"ServiceName: adwh_http\"", functions, StringComparison.Ordinal);
+        Assert.Contains("grep -qv \"ServiceName: adwh_http$\"", functions, StringComparison.Ordinal);
     }
 }

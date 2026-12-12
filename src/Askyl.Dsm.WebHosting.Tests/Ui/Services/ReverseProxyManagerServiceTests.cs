@@ -108,29 +108,56 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_AlreadyExists_IsIdempotent()
+    public async Task CreateAsync_AlreadyExists_TakesTheRuleOverInsteadOfCreatingOne()
     {
-        // Arrange
+        // Same port as the leftover's, the usual case once sites are recreated in their old order: it still carries the
+        // old site's name and HSTS
         var service = CreateService();
-        var site = CreateSite();
+        var site = CreateSite("Recreated");
+        site.EnableHSTS = true;
         var existingProxy = CreateProxy(uuid: Guid.NewGuid());
+        ReverseProxyUpdateParameters? sent = null;
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
-        // Act
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
         var created = await service.CreateAsync(site);
 
-        // Assert - no create call should be made, and the caller is told the rule was not its own
+        // No create call, and the caller is told the rule was not its own
         Assert.False(created);
-        _dsmSession.Verify(
-            s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
-            Times.Once);
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        Assert.NotNull(sent);
+        Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
+        Assert.Equal($"{ReverseProxyConstants.DescriptionPrefix}Recreated", sent.Parameters.Description);
+        Assert.True(sent.Parameters.Frontend.Https!.Hsts);
+    }
 
-        _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()),
-            Times.Never);
+    [Fact]
+    public async Task GetBackendPortsOfOtherRulesAsync_ListsThePackagesRulesAtOtherAddressesOnly()
+    {
+        // The site's own address is left out, being reused; a rule made in DSM is not the package's to weigh
+        var site = CreateSite();
+        var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64001, (int)ProtocolType.HTTP) };
+        var elsewhere = CreateProxy() with
+        {
+            Frontend = new ReverseProxyFrontend("other.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)),
+            Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64002, (int)ProtocolType.HTTP)
+        };
+        var foreign = elsewhere with { Description = "made in DSM", Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64003, (int)ProtocolType.HTTP) };
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [atTheSitesAddress, elsewhere, foreign] } });
+
+        var ports = await CreateService().GetBackendPortsOfOtherRulesAsync(site);
+
+        Assert.Equal([64002], ports);
     }
 
     [Fact]
