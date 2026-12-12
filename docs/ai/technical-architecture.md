@@ -1090,6 +1090,8 @@ still carries all of them.
 built-in Nginx via the `web-config` resource declaration (`nginx-static-config`, type `dsm`) in `conf/resource`.
 The alias is the only access path, enabling sub-path access without port conflicts: the application listens on
 `127.0.0.1:64000` only, so a login always crosses the network inside nginx's TLS, never in clear to the port.
+DSM keeps its own copy of the file, under `/usr/local/etc/nginx/conf.d-available/`; an upgrade refreshes it,
+unlike the `port-config` copy (measured on DSM 7.2.2, moving `proxy_pass` from `7120` to `64000`).
 
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
