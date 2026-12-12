@@ -539,6 +539,8 @@ public class WebSiteHostingServiceTests : IDisposable
 
             Assert.False(result.Success);
             Assert.Equal("Rule shared with TestSite", result.Message);
+            // What the dialog shows under the host name rather than in a message box
+            Assert.Equal(ApiErrorCode.AddressInUse, result.ErrorCode);
             _reverseProxyManager.VerifyNoOtherCalls();
         }
         finally
@@ -579,6 +581,8 @@ public class WebSiteHostingServiceTests : IDisposable
 
             Assert.False(result.Success);
             Assert.Equal("Rule shared with TestSite", result.Message);
+            // What the dialog shows under the host name rather than in a message box
+            Assert.Equal(ApiErrorCode.AddressInUse, result.ErrorCode);
         }
         finally
         {

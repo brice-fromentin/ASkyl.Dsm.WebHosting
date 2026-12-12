@@ -1,4 +1,6 @@
-<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" />
+@using System.Linq.Expressions
+
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" ReadOnly="@ReadOnly" Required="@Required" Message="@Message" />
 
 @code
 {
@@ -9,6 +11,12 @@
 
     [Parameter, EditorRequired]
     public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>
+    /// Supplied by <c>@bind-Value</c>: the field the enclosing form validates when this one changes.
+    /// </summary>
+    [Parameter]
+    public Expression<Func<string?>>? ValueExpression { get; set; }
 
     /// <summary>
     /// Runs after the value is bound, e.g. to turn an empty string into null.
@@ -31,6 +39,21 @@
     [Parameter]
     public string? Name { get; set; }
 
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public bool Required { get; set; }
+
+    /// <summary>
+    /// Help shown under the field.
+    /// </summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    [CascadingParameter]
+    private EditContext? EditContext { get; set; }
+
     #endregion
 
     #region Properties
@@ -48,11 +71,15 @@
             await ValueChanged.InvokeAsync(newValue);
 
             AfterCallback?.Invoke();
+
+            // An error already shown follows the typing and goes once the value is right; a new one waits for the field
+            // to be left
+            FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: true);
         }
     }
 
     /// <summary>
-    /// Fallback for password managers, which may not fire @oninput.
+    /// Fallback for password managers, which may not fire @oninput; also fires when the edited field is left.
     /// </summary>
     private async Task HandleChange(ChangeEventArgs args)
     {
@@ -62,8 +89,9 @@
 
             AfterCallback?.Invoke();
         }
+
+        FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: false);
     }
 
     #endregion
-
 }

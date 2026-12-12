@@ -287,11 +287,23 @@
   <data name="WebsiteConfig_AppPathLabel" xml:space="preserve">
     <value>Chemin de l'application</value>
   </data>
+  <data name="WebsiteConfig_BrowseButton" xml:space="preserve">
+    <value>Parcourir…</value>
+  </data>
   <data name="WebsiteConfig_EnvironmentLabel" xml:space="preserve">
     <value>Environnement</value>
   </data>
+  <data name="WebsiteConfig_EnvironmentHelp" xml:space="preserve">
+    <value>Transmis à l'application dans ASPNETCORE_ENVIRONMENT</value>
+  </data>
+  <data name="WebsiteConfig_InternalPortInfo" xml:space="preserve">
+    <value>Port interne : {0}</value>
+  </data>
   <data name="WebsiteConfig_ShutdownTimeoutLabel" xml:space="preserve">
     <value>Délai d'arrêt (secondes)</value>
+  </data>
+  <data name="WebsiteConfig_ShutdownTimeoutHelp" xml:space="preserve">
+    <value>De 10 à 120 : le temps laissé au site pour finir ses requêtes quand il s'arrête</value>
   </data>
   <data name="WebsiteConfig_EnabledLabel" xml:space="preserve">
     <value>Activé</value>
@@ -305,11 +317,20 @@
   <data name="WebsiteConfig_HostnameLabel" xml:space="preserve">
     <value>Nom d'hôte</value>
   </data>
+  <data name="WebsiteConfig_HostnameHelp" xml:space="preserve">
+    <value>Doit désigner ce NAS ; en HTTPS, DSM doit avoir un certificat pour ce nom</value>
+  </data>
   <data name="WebsiteConfig_ProtocolLabel" xml:space="preserve">
     <value>Protocole</value>
   </data>
   <data name="WebsiteConfig_PublicPortLabel" xml:space="preserve">
     <value>Port public</value>
+  </data>
+  <data name="WebsiteConfig_PublicPortHelp" xml:space="preserve">
+    <value>80, 443, ou de 1024 à 65535, sauf 64000 à 64099</value>
+  </data>
+  <data name="WebsiteConfig_PublicAddressInfo" xml:space="preserve">
+    <value>Adresse publique : {0}</value>
   </data>
   <data name="WebsiteConfig_EnableHSTSLabel" xml:space="preserve">
     <value>Activer HSTS</value>
@@ -697,6 +718,12 @@
   </data>
 
   <!-- FluentUI: its built-in strings, served by FluentUILocalizer -->
+  <data name="FluentUI_FluentInputBase_Required" xml:space="preserve">
+    <value>Obligatoire</value>
+  </data>
+  <data name="FluentUI_FluentInputBase_RequiredMessage" xml:space="preserve">
+    <value>Ce champ est obligatoire</value>
+  </data>
   <data name="FluentUI_MessageBox_ButtonOk" xml:space="preserve">
     <value>OK</value>
   </data>

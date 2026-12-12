@@ -1013,4 +1013,157 @@ public class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.ShutdownTimeoutLabel], cut.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain(_ctx.JSInterop.Invocations, invocation => invocation.Identifier.Contains(CdnBackedMaskInterop, StringComparison.Ordinal));
     }
+
+    #region Website dialog, ergonomics
+
+    static WebSiteInstance ValidSite(Guid? id = null) => new(new WebSiteConfiguration
+    {
+        Id = id ?? Guid.Empty,
+        Name = SiteName,
+        ApplicationPath = "/web/site/App.dll",
+        ApplicationRealPath = "/volume1/web/site/App.dll",
+        HostName = "site.example"
+    });
+
+    async Task<IRenderedComponent<FluentDialogProvider>> OpenWebsiteDialogAsync(WebSiteInstance site)
+    {
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindComponents<WebSiteConfigurationDialog>()));
+
+        return cut;
+    }
+
+    static string Decoded(IRenderedComponent<FluentDialogProvider> cut) => WebUtility.HtmlDecode(cut.Markup);
+
+    // Order of the dialog's text fields: name, application path, environment, shutdown timeout, host name, public port
+    const int NameField = 0, PathField = 1, PublicPortField = 5;
+
+    [Fact]
+    public async Task WebsiteDialog_AnErrorShown_GoesOnceTheFieldIsRight()
+    {
+        // Shown after a submit, it stayed until the next one, even under a name typed since
+        var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
+        var required = _localizer[LK.WebSiteConfiguration.NameRequired];
+
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Contains(required, Decoded(cut), StringComparison.Ordinal));
+
+        cut.FindAll("fluent-text-input")[NameField].Input(SiteName);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(required, Decoded(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_ShowsOneMessagePerField()
+    {
+        // An empty name also failed the length rule: two messages for one mistake
+        var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebSiteConfiguration.NameRequired], Decoded(cut), StringComparison.Ordinal));
+        Assert.DoesNotContain(_localizer[LK.WebSiteConfiguration.NameLength], Decoded(cut), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_TheApplicationPath_IsChosenThroughALabelledButton()
+    {
+        // A typed path has no real path behind it and was refused on saving; the icon-only button had no accessible name
+        var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
+
+        Assert.True(cut.FindAll("fluent-text-input")[PathField].HasAttribute("readonly"));
+        Assert.Contains(cut.FindAll("fluent-button"), button => button.TextContent.Trim() == _localizer[LK.WebsiteConfig.BrowseButton]);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply()
+    {
+        // HSTS means nothing over HTTP, and a disabled site never starts automatically
+        var site = ValidSite();
+        site.Configuration.Protocol = Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP;
+        site.Configuration.IsEnabled = false;
+
+        var cut = await OpenWebsiteDialogAsync(site);
+        var checkboxes = cut.FindAll("fluent-checkbox");
+
+        Assert.False(checkboxes[0].HasAttribute("disabled"));
+        Assert.True(checkboxes[1].HasAttribute("disabled"));
+        Assert.True(checkboxes[2].HasAttribute("disabled"));
+    }
+
+    [Theory]
+    [InlineData(WebSiteConstants.DefaultPublicPort, WebSiteConstants.DefaultHttpPublicPort)]
+    [InlineData(8443, 8443)]
+    public async Task WebsiteDialog_SwitchingToHttp_MovesOnlyTheDefaultPort(int before, int after)
+    {
+        var site = ValidSite();
+        site.Configuration.PublicPort = before;
+        var cut = await OpenWebsiteDialogAsync(site);
+        var select = cut.FindComponent<FluentSelect<string, string>>();
+
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP).ToString()));
+
+        cut.WaitForAssertion(() => Assert.Equal(after.ToString(CultureInfo.InvariantCulture), cut.FindAll("fluent-text-input")[PublicPortField].GetAttribute("value")));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AnotherSitesAddress_IsSaidUnderTheHostName_UntilItChanges()
+    {
+        const string taken = "Site 'beta' has the same address";
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WebSiteInstanceResult(false, taken, null, ApiErrorCode.AddressInUse));
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains(taken, Decoded(cut), StringComparison.Ordinal));
+        Assert.Empty(cut.FindAll(MessageBoxTextSelector));
+
+        cut.FindAll("fluent-text-input")[4].Input("other.example");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(taken, Decoded(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AServerRefusal_SaysItsReasonAlone()
+    {
+        // "Operation failed, see the logs" before the reason only delayed it
+        const string reason = "Every port from 64001 to 64099 is taken";
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(WebSiteInstanceResult.CreateFailure(reason));
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal(reason, WebUtility.HtmlDecode(cut.Find(MessageBoxTextSelector).TextContent.Trim())));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_ShowsTheAssignedPortAndThePublicAddress()
+    {
+        var site = ValidSite(Guid.NewGuid());
+        site.Configuration.InternalPort = WebSiteConstants.FirstSitePort;
+        site.Configuration.PublicPort = 8443;
+
+        var cut = await OpenWebsiteDialogAsync(site);
+
+        Assert.Contains(_localizer[LK.WebsiteConfig.InternalPortInfo, WebSiteConstants.FirstSitePort], Decoded(cut), StringComparison.Ordinal);
+        Assert.Contains(_localizer[LK.WebsiteConfig.PublicAddressInfo, "https://site.example:8443"], Decoded(cut), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_ShowsHelpUnderTheFields()
+    {
+        var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
+
+        foreach (var help in new[] { LK.WebsiteConfig.EnvironmentHelp, LK.WebsiteConfig.ShutdownTimeoutHelp, LK.WebsiteConfig.HostnameHelp, LK.WebsiteConfig.PublicPortHelp })
+        {
+            Assert.Contains(_localizer[help], Decoded(cut), StringComparison.Ordinal);
+        }
+    }
+
+    #endregion
 }

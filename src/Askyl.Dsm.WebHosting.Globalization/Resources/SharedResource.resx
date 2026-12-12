@@ -273,43 +273,64 @@
 
   <!-- WebsiteConfig -->
   <data name="WebsiteConfig_EditTitle" xml:space="preserve">
-    <value>Edit Website</value>
+    <value>Edit website</value>
   </data>
   <data name="WebsiteConfig_AddTitle" xml:space="preserve">
-    <value>Add Website</value>
+    <value>Add website</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
   </data>
   <data name="WebsiteConfig_AppSettingsSection" xml:space="preserve">
-    <value>Application Settings</value>
+    <value>Application settings</value>
   </data>
   <data name="WebsiteConfig_AppPathLabel" xml:space="preserve">
-    <value>Application Path</value>
+    <value>Application path</value>
+  </data>
+  <data name="WebsiteConfig_BrowseButton" xml:space="preserve">
+    <value>Browse…</value>
   </data>
   <data name="WebsiteConfig_EnvironmentLabel" xml:space="preserve">
     <value>Environment</value>
   </data>
+  <data name="WebsiteConfig_EnvironmentHelp" xml:space="preserve">
+    <value>Given to the application as ASPNETCORE_ENVIRONMENT</value>
+  </data>
+  <data name="WebsiteConfig_InternalPortInfo" xml:space="preserve">
+    <value>Internal port: {0}</value>
+  </data>
   <data name="WebsiteConfig_ShutdownTimeoutLabel" xml:space="preserve">
-    <value>Shutdown Timeout (seconds)</value>
+    <value>Shutdown timeout (seconds)</value>
+  </data>
+  <data name="WebsiteConfig_ShutdownTimeoutHelp" xml:space="preserve">
+    <value>10 to 120: the time the site gets to finish its requests when it stops</value>
   </data>
   <data name="WebsiteConfig_EnabledLabel" xml:space="preserve">
     <value>Enabled</value>
   </data>
   <data name="WebsiteConfig_AutoStartLabel" xml:space="preserve">
-    <value>Auto Start</value>
+    <value>Auto start</value>
   </data>
   <data name="WebsiteConfig_ReverseProxySection" xml:space="preserve">
-    <value>Reverse Proxy</value>
+    <value>Reverse proxy</value>
   </data>
   <data name="WebsiteConfig_HostnameLabel" xml:space="preserve">
     <value>Hostname</value>
+  </data>
+  <data name="WebsiteConfig_HostnameHelp" xml:space="preserve">
+    <value>Must point at this NAS; over HTTPS, DSM needs a certificate for this name</value>
   </data>
   <data name="WebsiteConfig_ProtocolLabel" xml:space="preserve">
     <value>Protocol</value>
   </data>
   <data name="WebsiteConfig_PublicPortLabel" xml:space="preserve">
-    <value>Public Port</value>
+    <value>Public port</value>
+  </data>
+  <data name="WebsiteConfig_PublicPortHelp" xml:space="preserve">
+    <value>80, 443, or 1024 to 65535, except 64000 to 64099</value>
+  </data>
+  <data name="WebsiteConfig_PublicAddressInfo" xml:space="preserve">
+    <value>Public address: {0}</value>
   </data>
   <data name="WebsiteConfig_EnableHSTSLabel" xml:space="preserve">
     <value>Enable HSTS</value>
@@ -697,6 +718,12 @@
   </data>
 
   <!-- FluentUI: its built-in strings, served by FluentUILocalizer -->
+  <data name="FluentUI_FluentInputBase_Required" xml:space="preserve">
+    <value>Required</value>
+  </data>
+  <data name="FluentUI_FluentInputBase_RequiredMessage" xml:space="preserve">
+    <value>This field is required</value>
+  </data>
   <data name="FluentUI_MessageBox_ButtonOk" xml:space="preserve">
     <value>OK</value>
   </data>

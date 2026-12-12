@@ -8,6 +8,9 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
 {
     public WebSiteConfigurationValidator()
     {
+        // One message per field: an empty name is not also of the wrong length
+        RuleLevelCascadeMode = CascadeMode.Stop;
+
         RuleFor(x => x.Name)
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.NameRequired)
             .Length(1, 100).WithLocalizedMessage(LK.WebSiteConfiguration.NameLength);

@@ -452,12 +452,18 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
   looks frozen),  
   `DsmDiagnosticPanel` (the login page's connection diagnostic: the checks, their remedies, Re-check),
   `InsecureConnectionPanel` (the card offering HTTPS when the page was opened over plain HTTP),
-  `RealTimeNumberField` and `RealTimeTextField` (numeric/text input with real-time validation). Both wrap
-  `FluentTextInput`; the number field deliberately avoids `FluentNumberInput`, which loads IMask from unpkg.com
-  on first render and is refused by the CSP.
+  `RealTimeNumberField` and `RealTimeTextField` (numeric/text input bound on every keystroke). Both wrap
+  `FluentTextInput` without binding it, so they tell the enclosing `EditForm` themselves (`FieldValidation`): a
+  field is validated when left, and an error already shown follows the typing. Without that, messages appeared on
+  submit and stayed, even under a corrected value (measured). The number field deliberately avoids
+  `FluentNumberInput`, which loads IMask from unpkg.com on first render and is refused by the CSP.
 - **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
-  Licenses (tabbed viewer with parallel HTTP fetches), WebSiteConfiguration (add/edit website form).
+  Licenses (tabbed viewer with parallel HTTP fetches), WebSiteConfiguration (add/edit website form: the application
+  path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP and
+  auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; required
+  fields carry `Required` under a `novalidate` form; an `AddressInUse` refusal shows under the host name; editing
+  shows the assigned internal port, and both modes the public address).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, and the
   global providers (Toast, Dialog, Tooltip).
 - **Components/Pages/** — Home (dashboard with website grid), Login (authentication form), NotFound (404 handler).

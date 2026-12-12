@@ -1,3 +1,4 @@
+@using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Constants.DSM.FileStation
 @using Askyl.Dsm.WebHosting.Constants.Network
 @using Askyl.Dsm.WebHosting.Constants.UI
@@ -17,40 +18,44 @@
 
 <LoadingOverlay WorkingState="@this" />
 
-<FluentDialogBody @onkeydown:Enter="OnEnterKeyAsync">
+<FluentDialogBody>
     <TitleTemplate>
         <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@(IsEditMode ? localizer[LK.WebsiteConfig.EditTitle] : localizer[LK.WebsiteConfig.AddTitle])</FluentText>
     </TitleTemplate>
     <ChildContent>
-        <EditForm Model="@Configuration" OnValidSubmit="ConfirmAsync">
+        @* novalidate: the required fields mark themselves, and the validator, not the browser, says what is wrong *@
+        <EditForm EditContext="@_editContext" OnValidSubmit="ConfirmAsync" novalidate>
             <FluentValidator />
             <FluentStack Orientation="Orientation.Vertical">
-                <RealTimeTextField @bind-Value="Configuration.Name" Label="@localizer[LK.WebsiteConfig.NameLabel]" Class="full-size" Autofocus="true" />
+                <RealTimeTextField @bind-Value="Configuration.Name" Label="@localizer[LK.WebsiteConfig.NameLabel]" Class="full-size" Autofocus="true" Required="true" />
                 <FluentValidationMessage For="@(() => Configuration.Name)" />
 
                 <FluentDivider />
                 <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">@localizer[LK.WebsiteConfig.AppSettingsSection]</FluentText>
 
-                <FluentStack Orientation="Orientation.Vertical">
-                    <FluentLabel>@localizer[LK.WebsiteConfig.AppPathLabel]</FluentLabel>
-                    <FluentStack Orientation="Orientation.Horizontal">
-                        <RealTimeTextField @bind-Value="Configuration.ApplicationPath" Class="flex-full-width" />
-                        <FluentButton IconStart="@(new IconsRegular20.FolderOpen())" Appearance="ButtonAppearance.Outline" OnClick="SelectApplicationPath" Type="ButtonType.Button" />
-                    </FluentStack>
+                @* Read-only: the file browser alone knows the file's real path, which the server needs *@
+                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Bottom">
+                    <RealTimeTextField @bind-Value="Configuration.ApplicationPath" Label="@localizer[LK.WebsiteConfig.AppPathLabel]" Class="flex-full-width" ReadOnly="true" Required="true" />
+                    <FluentButton IconStart="@(new IconsRegular20.FolderOpen())" Appearance="ButtonAppearance.Outline" OnClick="SelectApplicationPath" Type="ButtonType.Button">@localizer[LK.WebsiteConfig.BrowseButton]</FluentButton>
                 </FluentStack>
                 <FluentValidationMessage For="@(() => Configuration.ApplicationPath)" />
-                <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" />
+                <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.EnvironmentHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.Environment)" />
-                @* No internal port: the server assigns it from the package's range, and the grid shows it once saved *@
-                <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" />
+                @if (IsEditMode)
+                {
+                    @* Assigned by the server when the site was added: shown, never asked for *@
+                    <FluentText>@localizer[LK.WebsiteConfig.InternalPortInfo, Configuration.InternalPort]</FluentText>
+                }
+                <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.ShutdownTimeoutHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                 <FluentCheckbox @bind-Value="Configuration.IsEnabled" Label="@localizer[LK.WebsiteConfig.EnabledLabel]" />
-                <FluentCheckbox @bind-Value="Configuration.AutoStart" Label="@localizer[LK.WebsiteConfig.AutoStartLabel]" />
+                @* A disabled site never starts, automatically or not *@
+                <FluentCheckbox @bind-Value="Configuration.AutoStart" Label="@localizer[LK.WebsiteConfig.AutoStartLabel]" Disabled="@(!Configuration.IsEnabled)" />
 
                 <FluentDivider />
                 <FluentText As="TextTag.H3" Size="TextSize.Size500" Weight="TextWeight.Semibold">@localizer[LK.WebsiteConfig.ReverseProxySection]</FluentText>
 
-                <RealTimeTextField @bind-Value="Configuration.HostName" Label="@localizer[LK.WebsiteConfig.HostnameLabel]" Class="full-size" />
+                <RealTimeTextField @bind-Value="Configuration.HostName" Label="@localizer[LK.WebsiteConfig.HostnameLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.HostnameHelp]" />
                 <FluentValidationMessage For="@(() => Configuration.HostName)" />
                 <FluentStack Orientation="Orientation.Horizontal">
                     <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
@@ -63,11 +68,16 @@
                         <FluentValidationMessage For="@(() => Configuration.Protocol)" />
                     </FluentStack>
                     <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
-                        <RealTimeNumberField @bind-Value="Configuration.PublicPort" Label="@localizer[LK.WebsiteConfig.PublicPortLabel]" Class="full-size" />
+                        <RealTimeNumberField @bind-Value="Configuration.PublicPort" Label="@localizer[LK.WebsiteConfig.PublicPortLabel]" Class="full-size" Required="true" Message="@localizer[LK.WebsiteConfig.PublicPortHelp]" />
                         <FluentValidationMessage For="@(() => Configuration.PublicPort)" />
                     </FluentStack>
                 </FluentStack>
-                <FluentCheckbox @bind-Value="Configuration.EnableHSTS" Label="@localizer[LK.WebsiteConfig.EnableHSTSLabel]" />
+                @* HSTS only means something over HTTPS *@
+                <FluentCheckbox @bind-Value="Configuration.EnableHSTS" Label="@localizer[LK.WebsiteConfig.EnableHSTSLabel]" Disabled="@(Configuration.Protocol == ProtocolType.HTTP)" />
+                @if (PublicAddress is string address)
+                {
+                    <FluentText>@localizer[LK.WebsiteConfig.PublicAddressInfo, address]</FluentText>
+                }
             </FluentStack>
             @* Inside the form rather than in ActionTemplate, so the submit button submits it *@
             <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.End">
@@ -98,13 +108,40 @@
 
     private WebSiteConfiguration Configuration { get; set; } = default!;
 
+    private EditContext _editContext = default!;
+
+    /// <summary>
+    /// A server refusal tied to a field, shown under it beside the validator's messages.
+    /// </summary>
+    private ValidationMessageStore _serverMessages = default!;
+
     private bool IsEditMode => Content?.Configuration?.Id != Guid.Empty;
 
     private string ProtocolProxy
     {
         get => ((int)Configuration.Protocol).ToString();
-        set => Configuration.Protocol = Enum.Parse<ProtocolType>(value);
+        set
+        {
+            var protocol = Enum.Parse<ProtocolType>(value);
+
+            // The other protocol's default port follows the switch; a port the user chose stays
+            if (Configuration.PublicPort == DefaultPort(Configuration.Protocol))
+            {
+                Configuration.PublicPort = DefaultPort(protocol);
+            }
+
+            Configuration.Protocol = protocol;
+            ClearServerMessages();
+        }
     }
+
+    /// <summary>
+    /// What visitors will open, the protocol's default port left out; null while the host name is empty.
+    /// </summary>
+    private string? PublicAddress => String.IsNullOrWhiteSpace(Configuration.HostName)
+        ? null
+        : $"{(Configuration.Protocol == ProtocolType.HTTP ? Uri.UriSchemeHttp : Uri.UriSchemeHttps)}://{Configuration.HostName}"
+            + (Configuration.PublicPort == DefaultPort(Configuration.Protocol) ? String.Empty : $":{Configuration.PublicPort}");
 
     #endregion
 
@@ -114,6 +151,26 @@
     {
         // A copy, or what Cancel abandons here would go out with the next save
         Configuration = Content?.Configuration?.Clone() ?? new();
+        _editContext = new(Configuration);
+        _serverMessages = new(_editContext);
+
+        // A refusal shown under the address goes as soon as a part of it changes
+        _editContext.OnFieldChanged += (_, args) =>
+        {
+            if (args.FieldIdentifier.FieldName is nameof(WebSiteConfiguration.HostName) or nameof(WebSiteConfiguration.PublicPort))
+            {
+                ClearServerMessages();
+            }
+        };
+    }
+
+    private static int DefaultPort(ProtocolType protocol)
+        => protocol == ProtocolType.HTTP ? WebSiteConstants.DefaultHttpPublicPort : WebSiteConstants.DefaultPublicPort;
+
+    private void ClearServerMessages()
+    {
+        _serverMessages.Clear();
+        _editContext.NotifyValidationStateChanged();
     }
 
     #endregion
@@ -132,9 +189,10 @@
 
         Configuration.ApplicationPath = selectedFile.Path;
         Configuration.ApplicationRealPath = selectedFile.RealPath;
-    }
 
-    private async Task OnEnterKeyAsync() => await ConfirmAsync();
+        // Read-only, the field never tells the form itself: its "required" message would stay after the choice
+        _editContext.NotifyFieldChanged(_editContext.Field(nameof(WebSiteConfiguration.ApplicationPath)));
+    }
 
     private async Task ConfirmAsync()
     {
@@ -145,6 +203,8 @@
                 await DialogService.ShowErrorTextAsync(localizer[LK.Error.ApplicationPathRequired]);
                 return;
             }
+
+            ClearServerMessages();
 
             var result = await SaveAsync();
 
@@ -165,9 +225,18 @@
                 }
             }
 
+            // Another site has this address: said under it, where it is changed
+            if (result.ErrorCode == ApiErrorCode.AddressInUse)
+            {
+                _serverMessages.Add(_editContext.Field(nameof(WebSiteConfiguration.HostName)), result.Message ?? localizer[LK.Error.OperationFailed]);
+                _editContext.NotifyValidationStateChanged();
+                return;
+            }
+
+            // The server's message says what failed: a generic "see the logs" before it only delayed it
             if (!result.Success)
             {
-                await DialogService.ShowErrorTextAsync($"{localizer[LK.Error.OperationFailed]}: {result.Message}");
+                await DialogService.ShowErrorTextAsync(result.Message ?? localizer[LK.Error.OperationFailed]);
                 return;
             }
 

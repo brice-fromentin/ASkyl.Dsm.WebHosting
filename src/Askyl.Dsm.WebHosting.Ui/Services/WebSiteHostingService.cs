@@ -671,7 +671,7 @@ public class WebSiteHostingService(
     {
         var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
-        return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
+        return other is null ? null : new(false, localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], null, ApiErrorCode.AddressInUse);
     }
 
     /// <summary>

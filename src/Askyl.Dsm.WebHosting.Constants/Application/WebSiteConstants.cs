@@ -56,6 +56,11 @@ public static class WebSiteConstants
     public const int DefaultPublicPort = 443;
 
     /// <summary>
+    /// The public port proposed for HTTP, as <see cref="DefaultPublicPort"/> is for HTTPS.
+    /// </summary>
+    public const int DefaultHttpPublicPort = 80;
+
+    /// <summary>
     /// Allowed as public ports although below <see cref="MinWebApplicationPort"/>.
     /// </summary>
     public static readonly int[] WellKnownWebPorts = [80, 443];
