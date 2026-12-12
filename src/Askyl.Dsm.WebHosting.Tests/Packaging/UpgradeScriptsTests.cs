@@ -18,6 +18,13 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     private const string StaleBackup = "8.0.1";
     private const string Marker = "marker";
 
+    /// <summary>
+    /// servicetool's ServiceName: this package's section of adwh.sc, or another package's.
+    /// </summary>
+    private const string ThisPackage = "adwh_http";
+
+    private const string OtherPackage = "other_http";
+
     private static readonly string[] FrameworkFolders = ["host/fxr", "shared/Microsoft.NETCore.App", "shared/Microsoft.AspNetCore.App"];
 
     private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
@@ -159,27 +166,41 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, bool installs)
+    [InlineData(false, false, OtherPackage, true)]
+    [InlineData(true, false, OtherPackage, false)]
+    [InlineData(false, true, OtherPackage, false)]
+    [InlineData(false, true, ThisPackage, true)]
+    public async Task PreInst_RefusesAFreshInstall_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool installs)
     {
-        // DSM itself lets the package install, then report running while its interface cannot bind (measured)
-        var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared));
+        // DSM itself lets the package install, then report running while its interface cannot bind (measured). Its own
+        // declaration is no reason: a repair may run preinst while it is still there
+        var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared, owner));
 
         Assert.True(installs == (exitCode == 0), output);
         Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.AdminUiPort}", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherProcessListensOnTheAdminUisPort(bool listened, bool upgrades)
+    [Fact]
+    public async Task PreInst_LeavesAnUpgradeToPreUpgrade()
     {
-        // Declared is no reason here: this package's own .sc declares the port by then
+        // preupgrade checked once the old interface stopped: here the probes would see what the upgrade replaces
+        var (exitCode, output) = await RunAsync("preinst", "UPGRADE", environment: PortProbes(listened: true, declared: true, OtherPackage));
+
+        Assert.True(exitCode == 0, output);
+        Assert.False(File.Exists(PackageCenterMessage), output);
+    }
+
+    [Theory]
+    [InlineData(false, false, OtherPackage, true)]
+    [InlineData(true, false, OtherPackage, false)]
+    [InlineData(false, true, OtherPackage, false)]
+    [InlineData(false, true, ThisPackage, true)]
+    public async Task PreUpgrade_RefusesTheUpgrade_WhileAnotherServiceHoldsTheAdminUisPort(bool listened, bool declared, string owner, bool upgrades)
+    {
+        // From a build before the range, this package's own .sc still declares 7120: another's declaration of 64000 counts
         await InstallPackageAsync("10.0.16");
 
-        var (exitCode, output) = await RunAsync("preupgrade", "UPGRADE", environment: PortProbes(listened, declared: true));
+        var (exitCode, output) = await RunAsync("preupgrade", "UPGRADE", environment: PortProbes(listened, declared, owner));
 
         Assert.True(upgrades == (exitCode == 0), output);
         // Refused before any copy: DSM starts the old package again, as it was
@@ -330,7 +351,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
     /// listening: only a listener on the admin UI's port counts.
     /// </summary>
-    private Dictionary<string, string> PortProbes(bool listened, bool declared)
+    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner)
     {
         var table = Path.Combine(_work, "proc-net-tcp");
         var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
@@ -342,7 +363,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         ]);
 
         var tool = Path.Combine(_work, "servicetool");
-        File.WriteAllText(tool, $"#!/bin/bash\nprintf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: other\\n' \"$3\"\n");
+        File.WriteAllText(tool, $"#!/bin/bash\nprintf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: {owner}\\n' \"$3\"\n");
         File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         return new() { ["ADWH_PROC_NET_TCP"] = table, ["ADWH_SERVICETOOL"] = tool };

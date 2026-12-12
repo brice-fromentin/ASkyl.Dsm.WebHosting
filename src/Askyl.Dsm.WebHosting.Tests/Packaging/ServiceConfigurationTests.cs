@@ -30,4 +30,15 @@ public class ServiceConfigurationTests
         Assert.Contains($"dst.ports=\"{WebSiteConstants.ReservedPortFirst}:{WebSiteConstants.ReservedPortLast}/tcp\"", services, StringComparison.Ordinal);
         Assert.Contains("port_forward=\"no\"", services, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void PortCheck_LeavesOutThisPackagesOwnDeclaration()
+    {
+        // servicetool reports the section's name: renamed in adwh.sc alone, the package would refuse itself
+        var services = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh.sc"));
+        var functions = File.ReadAllText(Path.Combine(Package, "scripts", "common-functions.sh"));
+
+        Assert.StartsWith("[adwh_http]", services, StringComparison.Ordinal);
+        Assert.Contains("grep -qv \"ServiceName: adwh_http\"", functions, StringComparison.Ordinal);
+    }
 }

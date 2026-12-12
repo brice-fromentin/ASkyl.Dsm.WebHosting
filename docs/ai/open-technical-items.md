@@ -82,9 +82,9 @@ failure in the browser while the server goes on and stops it. Traced in the sour
 
 `preuninst` stops the application, and nothing removes the rules created for sites. Measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
-names. A reinstalled package does not list them, but recreating a site with the same host name, ports and
-protocol reuses the rule (`ReverseProxyAlreadyExists`, then normal operation), and deleting that site
-removes it. A rule whose site is never recreated stays until it is removed in DSM by hand.
+names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
+protocol reuses the rule (`ReverseProxyAlreadyExists`), pointing it at the port the server assigned the site, and
+deleting that site removes it. A rule whose site is never recreated stays until it is removed in DSM by hand.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
@@ -128,7 +128,7 @@ the process is still alive a few seconds later, so that DSM reports a failed sta
 
 A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
 package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
-**Start** reports. Sites saved by an earlier build keep their port, outside the range. The wiki lists the 99-site
+**Start** reports. Sites saved by an earlier build keep the port they were saved with: one on 64000 would meet the interface. The wiki lists the 99-site
 ceiling and the interface's case under Known Limitations.
 
 ### The website lifecycle path still drops the cancellation token

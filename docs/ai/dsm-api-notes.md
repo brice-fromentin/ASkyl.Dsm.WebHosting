@@ -42,6 +42,10 @@ the host name, either port or the protocol kept the rule's UUID, and a host name
 another rule were refused with code `4154`, both rules left as they were. `create` refused such a rule with the same
 code on 2026-12-03, whatever its internal port.
 
+A port declared in a package's `.sc` file (`dst.ports`, a range included) is refused to `create` as a rule's frontend
+port, with code `4155`, and accepted as its backend port: measured on 2026-12-12 with `64000:64099/tcp` declared, a
+frontend on 64050 refused and one on 64150 accepted in the same run, and both accepted once the declaration removed.
+
 `frontend.acl` holds the UUID of a Login Portal access control profile, or `null`. An `update` whose frontend left it
 `null` removed the profile from the rule (measured on 2026-12-04): the application copies the frontend it listed.
 

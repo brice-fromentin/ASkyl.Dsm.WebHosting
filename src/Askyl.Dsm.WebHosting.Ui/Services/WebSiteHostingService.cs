@@ -99,17 +99,17 @@ public class WebSiteHostingService(
             return envVarResult;
         }
 
-        // Assigned here, never taken from the client: the rule created next points at it
-        configuration.InternalPort = FreeInternalPort();
-
-        if (configuration.InternalPort == 0)
-        {
-            logger.NoFreeInternalPort(configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
-        }
-
         try
         {
+            // Assigned here, never taken from the client: the rule created next points at it
+            configuration.InternalPort = FreeInternalPort();
+
+            if (configuration.InternalPort == 0)
+            {
+                logger.NoFreeInternalPort(configuration.Name);
+                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+            }
+
             var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
 
             if (!proxyResult.Success)
@@ -656,8 +656,8 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), or with the internal port
-    /// too, the two sites would silently share one.
+    /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), and the package finds its
+    /// rules by that address alone.
     /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
     private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)

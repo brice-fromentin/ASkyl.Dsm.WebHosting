@@ -1153,10 +1153,10 @@ the range does not. The validator refuses such a public port before DSM does. DS
 DSM itself checks nothing at install. Measured on DSM 7.2.2 with another process holding the port: Package Center's
 manual installation, through its interface, shows no warning, installs the package and starts it, as `synopkg` does,
 and the host exits on `AddressInUseException`, written only to `application.log`. `servicetool` sees only the ports
-`.sc` files declare (our own `adwh_http` once installed), not a process listening on one. So `preinst` refuses a fresh
-install while a listener holds `64000` (`/proc/net/tcp`) or another package declares it (`servicetool`), and
-`preupgrade` refuses an upgrade while a listener holds it once our interface has stopped, which makes DSM start the
-old package again. `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
+`.sc` files declare (our own `adwh_http` once installed), not a process listening on one, and it answers the package
+user. So `preinst` refuses a fresh install, and `preupgrade` an upgrade once our interface has stopped (DSM then starts
+the old package again), while a listener holds `64000` (`/proc/net/tcp`) or another package declares it
+(`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
 `adminport`, which `INFO` does not set.
 
 ### Lifecycle Scripts
@@ -1165,7 +1165,7 @@ old package again. `INFO` sets `checkport="no"`: Synology documents that key as 
 |--------|---------|
 | `preinst` | Clears the debug log on a fresh install, logs the installation environment; refuses a fresh install while another service holds port 64000 |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
-| `preupgrade` | Service stop; refuses the upgrade while another process listens on port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
+| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |

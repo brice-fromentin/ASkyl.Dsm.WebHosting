@@ -287,12 +287,14 @@ admin_port_listened() {
     awk -v port="$port_hex" '$4 == "0A" && substr($2, length($2) - 4) == port { found = 1 } END { exit !found }' "${files[@]}"
 }
 
-# Another package declaring the admin UI's port in its .sc file, as servicetool reports it. ADWH_SERVICETOOL replaces
-# the tool in tests only.
-# Usage: admin_port_declared (fresh install only: on upgrade, this package's own .sc declares it)
+# Another package declaring the admin UI's port in its .sc file, as servicetool reports it: this package's own
+# declaration, adwh_http in adwh.sc, is left out, being there after an install and missing before 64000 was reserved.
+# Measured on DSM 7.2.2: servicetool answers the package user. ADWH_SERVICETOOL replaces the tool in tests only.
+# Usage: admin_port_declared
 admin_port_declared() {
     local tool="${ADWH_SERVICETOOL:-/usr/syno/bin/servicetool}"
-    [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null | grep -q "IsConflict: true"
+    [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null \
+        | grep "IsConflict: true" | grep -qv "ServiceName: adwh_http"
 }
 
 # DSM copies the port-config protocol file at install only when it has none, so an upgrade keeps the old one: this

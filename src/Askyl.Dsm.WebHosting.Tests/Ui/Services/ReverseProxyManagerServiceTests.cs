@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -130,6 +131,35 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(
             s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ReusesARuleAnUninstallLeftAtItsAddress_PointingItAtTheAssignedPort()
+    {
+        // The leftover forwards to the port its site had; DSM refuses a second rule there (4154) whatever its port
+        var service = CreateService();
+        var site = CreateSite();
+        site.InternalPort = WebSiteConstants.FirstSitePort;
+        var leftover = CreateProxy();
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [leftover] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        var created = await service.CreateAsync(site);
+
+        // Not this call's own: a failed save must not delete it
+        Assert.False(created);
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        Assert.NotNull(sent);
+        Assert.Equal(leftover.UUID, sent.Parameters.UUID);
+        Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
     }
 
     [Fact]

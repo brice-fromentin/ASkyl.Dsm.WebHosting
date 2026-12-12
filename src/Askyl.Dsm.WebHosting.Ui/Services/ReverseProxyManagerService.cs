@@ -30,6 +30,13 @@ public partial class ReverseProxyManagerService(
         if (existingProxy is not null)
         {
             logger.ReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
+
+            // Left by an uninstall, with the port its site had then: the recreated site has the one just assigned
+            if (existingProxy.Backend.Port != site.InternalPort)
+            {
+                await UpdateAsync(site, site, cancellationToken);
+            }
+
             return false;
         }
 
@@ -155,11 +162,12 @@ public partial class ReverseProxyManagerService(
 
     /// <summary>
     /// Only among the package's own rules, told by their description: one made in DSM is never reused, moved or deleted.
+    /// The address alone finds it, DSM holding one rule per host name, public port and protocol (4154): the internal
+    /// port is the server's, and a rule an uninstall left points at an older one.
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
         => proxies.FirstOrDefault(p =>
             p.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true &&
-            p.Backend.Port == config.InternalPort &&
             String.Equals(p.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase) &&
             p.Frontend.Port == config.PublicPort &&
             p.Frontend.Protocol == (int)config.Protocol);
