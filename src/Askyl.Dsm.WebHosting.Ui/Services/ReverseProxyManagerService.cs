@@ -41,7 +41,7 @@ public partial class ReverseProxyManagerService(
         var proxy = new ReverseProxy
         {
             Description = description,
-            Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(site.EnableHSTS)),
+            Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(SendsHsts(site))),
             Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP)
         };
 
@@ -92,7 +92,7 @@ public partial class ReverseProxyManagerService(
                 Fqdn = config.HostName,
                 Port = config.PublicPort,
                 Protocol = (int)config.Protocol,
-                Https = (proxy.Frontend.Https ?? new()) with { Hsts = config.EnableHSTS }
+                Https = (proxy.Frontend.Https ?? new()) with { Hsts = SendsHsts(config) }
             },
             Backend = new(NetworkConstants.Localhost, config.InternalPort, (int)ProtocolType.HTTP)
         };
@@ -175,6 +175,11 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
         => proxies.FirstOrDefault(p => IsPackageRule(p) && IsAtAddress(p, config));
+
+    /// <summary>
+    /// HSTS only over HTTPS: the dialog greys it out over HTTP, where a browser ignores it anyway.
+    /// </summary>
+    private static bool SendsHsts(WebSiteConfiguration config) => config.EnableHSTS && config.Protocol == ProtocolType.HTTPS;
 
     private static bool IsPackageRule(ReverseProxy proxy)
         => proxy.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true;

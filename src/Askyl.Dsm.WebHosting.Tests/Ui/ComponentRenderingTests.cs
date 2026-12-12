@@ -1039,7 +1039,7 @@ public class ComponentRenderingTests : IAsyncLifetime
     static string Decoded(IRenderedComponent<FluentDialogProvider> cut) => WebUtility.HtmlDecode(cut.Markup);
 
     // Order of the dialog's text fields: name, application path, environment, shutdown timeout, host name, public port
-    const int NameField = 0, PathField = 1, PublicPortField = 5;
+    const int NameField = 0, PathField = 1, HostField = 4, PublicPortField = 5;
 
     [Fact]
     public async Task WebsiteDialog_AnErrorShown_GoesOnceTheFieldIsRight()
@@ -1079,20 +1079,57 @@ public class ComponentRenderingTests : IAsyncLifetime
         Assert.Contains(cut.FindAll("fluent-button"), button => button.TextContent.Trim() == _localizer[LK.WebsiteConfig.BrowseButton]);
     }
 
-    [Fact]
-    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply()
+    [Theory]
+    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, false, true)]
+    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS, true, false)]
+    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol, bool enabled, bool greyed)
     {
-        // HSTS means nothing over HTTP, and a disabled site never starts automatically
+        // HSTS means nothing over HTTP, and a disabled site never starts automatically; otherwise both stay usable
         var site = ValidSite();
-        site.Configuration.Protocol = Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP;
-        site.Configuration.IsEnabled = false;
+        site.Configuration.Protocol = protocol;
+        site.Configuration.IsEnabled = enabled;
 
         var cut = await OpenWebsiteDialogAsync(site);
         var checkboxes = cut.FindAll("fluent-checkbox");
 
         Assert.False(checkboxes[0].HasAttribute("disabled"));
-        Assert.True(checkboxes[1].HasAttribute("disabled"));
-        Assert.True(checkboxes[2].HasAttribute("disabled"));
+        Assert.Equal(greyed, checkboxes[1].HasAttribute("disabled"));
+        Assert.Equal(greyed, checkboxes[2].HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_HstsShowsUntickedOverHttp_AndComesBackWithHttps()
+    {
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        var select = cut.FindComponent<FluentSelect<string, string>>();
+        bool HstsTicked() => cut.FindComponents<FluentCheckbox>()[2].Instance.Value;
+
+        Assert.True(HstsTicked());
+
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP).ToString()));
+        cut.WaitForAssertion(() => Assert.False(HstsTicked()));
+
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS).ToString()));
+        cut.WaitForAssertion(() => Assert.True(HstsTicked()));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_ValidatesAFieldWhenItIsLeft_NotWhileTyping()
+    {
+        // Before any submit, a new error waits for the field to be left
+        var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
+        var invalid = _localizer[LK.WebSiteConfiguration.InvalidHostName];
+        var host = cut.FindAll("fluent-text-input")[HostField];
+
+        host.Input("bl_og");
+        Assert.DoesNotContain(invalid, Decoded(cut), StringComparison.Ordinal);
+
+        cut.FindAll("fluent-text-input")[HostField].Change("bl_og");
+        cut.WaitForAssertion(() => Assert.Contains(invalid, Decoded(cut), StringComparison.Ordinal));
+
+        // Left untouched, a required field says so too
+        cut.FindAll("fluent-text-input")[NameField].Change(String.Empty);
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebSiteConfiguration.NameRequired], Decoded(cut), StringComparison.Ordinal));
     }
 
     [Theory]
@@ -1123,9 +1160,41 @@ public class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.Contains(taken, Decoded(cut), StringComparison.Ordinal));
         Assert.Empty(cut.FindAll(MessageBoxTextSelector));
 
-        cut.FindAll("fluent-text-input")[4].Input("other.example");
+        cut.FindAll("fluent-text-input")[HostField].Input("other.example");
 
         cut.WaitForAssertion(() => Assert.DoesNotContain(taken, Decoded(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AnotherSitesAddress_GoesOnceAChangedPortIsLeft()
+    {
+        const string taken = "Site 'beta' has the same address";
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WebSiteInstanceResult(false, taken, null, ApiErrorCode.AddressInUse));
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Contains(taken, Decoded(cut), StringComparison.Ordinal));
+
+        cut.FindAll("fluent-text-input")[PublicPortField].Change("8443");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(taken, Decoded(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AnotherSitesAddress_DoesNotBlockTheNextSubmit()
+    {
+        // The other site may be gone since: the server judges the address again, the refusal coming back if it still holds
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WebSiteInstanceResult(false, "taken", null, ApiErrorCode.AddressInUse));
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Contains("taken", Decoded(cut), StringComparison.Ordinal));
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
     }
 
     [Fact]

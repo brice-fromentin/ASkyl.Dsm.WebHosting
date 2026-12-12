@@ -201,6 +201,59 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
+    public async Task CreateAsync_OverHttp_SendsNoHsts()
+    {
+        // The dialog greys HSTS out over HTTP, where a browser ignores it anyway: nothing asks DSM for it
+        var site = CreateSite();
+        site.Protocol = ProtocolType.HTTP;
+        site.PublicPort = WebSiteConstants.DefaultHttpPublicPort;
+        site.EnableHSTS = true;
+        var readBack = CreateProxy() with { Frontend = new ReverseProxyFrontend("test.local", WebSiteConstants.DefaultHttpPublicPort, (int)ProtocolType.HTTP, new ReverseProxyHttps(false)) };
+        ReverseProxyCreateParameters? sent = null;
+        var lists = 0;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(() =>
+            {
+                List<ReverseProxy> entries = Interlocked.Increment(ref lists) == 1 ? [] : [readBack];
+
+                return new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = entries } };
+            });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyCreateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        Assert.True(await CreateService().CreateAsync(site));
+        Assert.False(sent!.Parameters.Frontend.Https.Hsts);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OverHttp_SendsNoHsts()
+    {
+        var site = CreateSite();
+        site.Protocol = ProtocolType.HTTP;
+        site.PublicPort = WebSiteConstants.DefaultHttpPublicPort;
+        site.EnableHSTS = true;
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy()] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), site);
+
+        Assert.False(sent!.Parameters.Frontend.Https!.Hsts);
+    }
+
+    [Fact]
     public async Task CreateAsync_ThrowsOnApiFailure()
     {
         // Arrange

@@ -79,7 +79,7 @@
                     </FluentStack>
                 </FluentStack>
                 @* HSTS only means something over HTTPS *@
-                <FluentCheckbox @bind-Value="Configuration.EnableHSTS" Label="@localizer[LK.WebsiteConfig.EnableHSTSLabel]" Disabled="@(Configuration.Protocol == ProtocolType.HTTP)" />
+                <FluentCheckbox @bind-Value="HstsShown" Label="@localizer[LK.WebsiteConfig.EnableHSTSLabel]" Disabled="@(Configuration.Protocol == ProtocolType.HTTP)" />
                 @if (PublicAddress is string address)
                 {
                     <FluentText>@localizer[LK.WebsiteConfig.PublicAddressInfo, address]</FluentText>
@@ -142,11 +142,20 @@
     }
 
     /// <summary>
+    /// Unticked over HTTP, where HSTS means nothing and the server sends none; the choice comes back with HTTPS.
+    /// </summary>
+    private bool HstsShown
+    {
+        get => Configuration.EnableHSTS && Configuration.Protocol == ProtocolType.HTTPS;
+        set => Configuration.EnableHSTS = value;
+    }
+
+    /// <summary>
     /// What visitors will open, the protocol's default port left out; null while the host name is empty.
     /// </summary>
     private string? PublicAddress => String.IsNullOrWhiteSpace(Configuration.HostName)
         ? null
-        : $"{(Configuration.Protocol == ProtocolType.HTTP ? Uri.UriSchemeHttp : Uri.UriSchemeHttps)}://{Configuration.HostName}"
+        : $"{(Configuration.Protocol == ProtocolType.HTTP ? Uri.UriSchemeHttp : Uri.UriSchemeHttps)}{Uri.SchemeDelimiter}{Configuration.HostName}"
             + (Configuration.PublicPort == DefaultPort(Configuration.Protocol) ? String.Empty : $":{Configuration.PublicPort}");
 
     #endregion
@@ -160,7 +169,8 @@
         _editContext = new(Configuration);
         _serverMessages = new(_editContext);
 
-        // A refusal shown under the address goes as soon as a part of it changes
+        // A refusal shown under the address goes as soon as the host name is typed in or the protocol changed, and once a
+        // changed public port is left; the next submit clears it too, the server judging the address again
         _editContext.OnFieldChanged += (_, args) =>
         {
             if (args.FieldIdentifier.FieldName is nameof(WebSiteConfiguration.HostName) or nameof(WebSiteConfiguration.PublicPort))
@@ -168,6 +178,9 @@
                 ClearServerMessages();
             }
         };
+
+        // Before the validator runs: kept, a refusal counted as an error and blocked a submit the server would now accept
+        _editContext.OnValidationRequested += (_, _) => _serverMessages.Clear();
     }
 
     private static int DefaultPort(ProtocolType protocol)
@@ -209,8 +222,6 @@
                 await DialogService.ShowErrorTextAsync(localizer[LK.Error.ApplicationPathRequired]);
                 return;
             }
-
-            ClearServerMessages();
 
             var result = await SaveAsync();
 
