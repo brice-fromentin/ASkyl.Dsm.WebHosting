@@ -200,15 +200,17 @@ public class ReverseProxyManagerServiceTests
         Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
     }
 
-    [Fact]
-    public async Task CreateAsync_OverHttp_SendsNoHsts()
+    [Theory]
+    [InlineData(ProtocolType.HTTP, WebSiteConstants.DefaultHttpPublicPort, false)]
+    [InlineData(ProtocolType.HTTPS, WebSiteConstants.DefaultPublicPort, true)]
+    public async Task CreateAsync_SendsHsts_OnlyOverHttps(ProtocolType protocol, int publicPort, bool expected)
     {
-        // The dialog greys HSTS out over HTTP, where a browser ignores it anyway: nothing asks DSM for it
+        // The dialog greys HSTS out over HTTP, where a browser ignores it anyway: nothing asks DSM for it there
         var site = CreateSite();
-        site.Protocol = ProtocolType.HTTP;
-        site.PublicPort = WebSiteConstants.DefaultHttpPublicPort;
+        site.Protocol = protocol;
+        site.PublicPort = publicPort;
         site.EnableHSTS = true;
-        var readBack = CreateProxy() with { Frontend = new ReverseProxyFrontend("test.local", WebSiteConstants.DefaultHttpPublicPort, (int)ProtocolType.HTTP, new ReverseProxyHttps(false)) };
+        var readBack = CreateProxy() with { Frontend = new ReverseProxyFrontend("test.local", publicPort, (int)protocol, new ReverseProxyHttps(expected)) };
         ReverseProxyCreateParameters? sent = null;
         var lists = 0;
 
@@ -227,7 +229,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         Assert.True(await CreateService().CreateAsync(site));
-        Assert.False(sent!.Parameters.Frontend.Https.Hsts);
+        Assert.Equal(expected, sent!.Parameters.Frontend.Https.Hsts);
     }
 
     [Fact]

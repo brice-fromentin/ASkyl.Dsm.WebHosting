@@ -1126,10 +1126,20 @@ public class ComponentRenderingTests : IAsyncLifetime
 
         cut.FindAll("fluent-text-input")[HostField].Change("bl_og");
         cut.WaitForAssertion(() => Assert.Contains(invalid, Decoded(cut), StringComparison.Ordinal));
+    }
 
-        // Left untouched, a required field says so too
+    [Fact]
+    public async Task WebsiteDialog_ANameClearedAndLeft_SaysItIsRequired()
+    {
+        // A browser fires change only when the value differs from the one on focus: an untouched field stays quiet
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        var required = _localizer[LK.WebSiteConfiguration.NameRequired];
+
+        cut.FindAll("fluent-text-input")[NameField].Input(String.Empty);
+        Assert.DoesNotContain(required, Decoded(cut), StringComparison.Ordinal);
+
         cut.FindAll("fluent-text-input")[NameField].Change(String.Empty);
-        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebSiteConfiguration.NameRequired], Decoded(cut), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Contains(required, Decoded(cut), StringComparison.Ordinal));
     }
 
     [Theory]
