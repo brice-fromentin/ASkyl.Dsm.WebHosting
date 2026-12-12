@@ -706,8 +706,8 @@ public class WebSiteHostingService(
             && first.Protocol == second.Protocol;
 
     /// <summary>
-    /// The first site port no site holds, nothing listens on and no other rule of the package forwards to, or 0 when the
-    /// package's range is full. A stopped site keeps its port.
+    /// The first site port no site holds, nothing listens on and no other DSM rule forwards to, the package's or not, or 0
+    /// when the package's range is full; throws when DSM does not list its rules. A stopped site keeps its port.
     /// </summary>
     private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {

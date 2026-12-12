@@ -110,7 +110,9 @@ uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a f
 `postinst` clears nothing, on purpose: which status DSM gives a repair of a failed upgrade, or a reinstall over it, is
 not measured, and with `INSTALL` a clear there would erase the only `websites.json` left. Kept is not restored: only
 `postupgrade` restores, so that file comes back at the next upgrade, and only if no site is saved before it, since the
-next `preupgrade` would overwrite it; copying it into `target/admin-ui/` restores it at once.
+next `preupgrade` would overwrite it. Copying it into `target/admin-ui/` with the package stopped restores it at its
+next start: the file is read once, at startup, so a copy made while the package runs is not seen, and the next add,
+edit or removal writes the list loaded at startup over it.
 
 ### An uninstall of 0.8.4 or older leaves its upgrade backup
 

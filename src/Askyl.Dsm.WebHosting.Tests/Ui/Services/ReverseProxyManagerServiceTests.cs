@@ -141,7 +141,7 @@ public class ReverseProxyManagerServiceTests
     [Fact]
     public async Task GetBackendPortsOfOtherRulesAsync_ListsEveryRuleAtAnotherAddress()
     {
-        // The site's own address is left out, its rule being taken over; a rule made in DSM by hand counts as well
+        // The site's own address is left out, its package rule being taken over; a rule made in DSM by hand counts
         var site = CreateSite();
         var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64001, (int)ProtocolType.HTTP) };
         var elsewhere = CreateProxy() with

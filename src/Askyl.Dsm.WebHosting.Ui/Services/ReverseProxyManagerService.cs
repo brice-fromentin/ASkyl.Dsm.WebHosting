@@ -145,7 +145,7 @@ public partial class ReverseProxyManagerService(
 
     /// <summary>
     /// Every rule at another address, the package's or one made in DSM: a site given its port would answer its host name
-    /// too. Its own address is left out, its rule being taken over.
+    /// too. Its own address is left out: a package rule there is taken over, any other makes DSM refuse the create (4154).
     /// </summary>
     public async Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
@@ -197,7 +197,8 @@ public partial class ReverseProxyManagerService(
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
 
-            // A lookup that misses meets DSM's own refusals next; a set of ports to avoid has nothing behind it
+            // A create or update that misses meets DSM's refusal next, and a delete is best effort; a set of ports to avoid
+            // has nothing behind it
             if (required)
             {
                 throw new InvalidOperationException("DSM refused to list its reverse proxy rules");

@@ -804,9 +804,9 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task AddWebsiteAsync_SkipsThePortsOtherRulesOfThePackageForwardTo()
+    public async Task AddWebsiteAsync_SkipsThePortsOtherRulesForwardTo()
     {
-        // Left by an uninstall: given one of their ports, the site would answer their host names too
+        // Left by an uninstall, or made in DSM: given one of their ports, the site would answer their host names too
         SetupRunningProcess();
         var forwarded = new HashSet<int> { WebSiteConstants.FirstSitePort, WebSiteConstants.FirstSitePort + 1 };
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
@@ -830,6 +830,32 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal("Sites not loaded", result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_AfterAStartThatLoadedEverySite_IsAccepted()
+    {
+        // The guard runs in front of every add: a startup that left a saved site out would refuse them all
+        SetupRunningProcess();
+        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(CreateRunnableConfiguration());
+
+        var service = CreateService();
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var second = CreateRunnableConfiguration();
+            second.Name = "SecondSite";
+            second.HostName = "second.local";
+
+            var added = await service.AddWebsiteAsync(second);
+
+            Assert.True(added.Success, added.Message);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]
