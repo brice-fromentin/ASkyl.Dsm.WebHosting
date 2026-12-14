@@ -611,11 +611,15 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var home = _ctx.Render<Home>();
         home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
 
+        // A toast too: FluentUI 5.1 names its close button, which read "Close" in a French UI
+        var toasts = CaptureToasts();
         var provider = _ctx.Render<FluentDialogProvider>();
         var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+        var notifications = _ctx.Services.GetRequiredService<INotificationService>();
 
         await provider.InvokeAsync(() =>
         {
+            _ = notifications.ShowErrorToastAsync(SiteName);
             _ = dialogService.ShowErrorTextAsync(SiteName);
             _ = dialogService.ShowInfoTextAsync(SiteName);
             _ = dialogService.ShowWarningTextAsync(SiteName);
@@ -624,6 +628,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         });
 
         provider.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.ShutdownTimeoutLabel], provider.Markup, StringComparison.Ordinal));
+        toasts.WaitForAssertion(() => Assert.Contains(SiteName, toasts.Markup, StringComparison.Ordinal));
 
         var french = Localizer.SharedResource.GetResourceSet(CultureInfo.GetCultureInfo(FrenchCulture), createIfNotExists: true, tryParents: false)!;
         string[] untranslated = [.. recorder.Keys.Where(key => french.GetString(GlobalizationConstants.FluentUIResourcePrefix + key) is null).Order(StringComparer.Ordinal)];
