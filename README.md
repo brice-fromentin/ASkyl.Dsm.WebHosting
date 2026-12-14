@@ -72,6 +72,7 @@ The application will be available from the **DSM Menu**.
 
 ### 🏗️ Improvements
 
+* [ ] **Site Editing in a Side Panel:** evaluate Fluent's drawer, the admin-console pattern, against the site dialog for adding and editing a site.
 * [ ] **Health Checks:** real website liveness — a site counts as running purely because its process exists, so one that has wedged still reports healthy. Plus `/health` and DSM connectivity.
 * [ ] **Configuration Migration:** Version `websites.json` schema, migration tool, backup/restore
 * [ ] **Multi-Language E2E Testing:** Validate localization across all supported cultures

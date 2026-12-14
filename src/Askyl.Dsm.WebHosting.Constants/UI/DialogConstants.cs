@@ -2,7 +2,11 @@ namespace Askyl.Dsm.WebHosting.Constants.UI;
 
 public static class DialogConstants
 {
-    public const string WidthMedium = "75%";
+    /// <summary>
+    /// The site form: FluentUI 5's dialog is 600px at most, widened just enough for two columns of fields with their help.
+    /// A share of the window stretched short values such as a port across the whole screen.
+    /// </summary>
+    public const string WidthWebsite = "640px";
 
     public const string WidthLarge = "80%";
 

@@ -1245,5 +1245,16 @@ public class ComponentRenderingTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task WebsiteDialog_EveryField_LeavesTheSpacingToTheStacks()
+    {
+        // FluentUI's own field margin, added to the stack gap around fields only, spaced the rows unevenly
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        var fields = cut.FindAll("fluent-field");
+
+        Assert.NotEmpty(fields);
+        Assert.All(fields, field => Assert.Contains("my-0", field.ClassList));
+    }
+
     #endregion
 }

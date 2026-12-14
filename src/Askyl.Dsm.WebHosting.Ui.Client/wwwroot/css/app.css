@@ -50,6 +50,12 @@ body {
     min-height: var(--lineHeightBase300);
 }
 
+/* FluentUI's reboot.css puts 0.75rem under every heading; in a form section the stack's gap spaces the heading instead,
+   which left it closer to the divider above than to the fields it introduces */
+.section-heading > h3 {
+    margin-bottom: 0;
+}
+
 /* FluentUI 5 renders a validation message with nothing to say as an empty element, and a stack still spaces it */
 .fluent-validation-message:empty {
     display: none;

@@ -2,7 +2,7 @@
 @using System.Linq.Expressions
 
 @* Not FluentNumberInput: it loads IMask from unpkg.com on first render, which the CSP refuses *@
-<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" TextInputType="TextInputType.Number" Name="@Name" Message="@Message" />
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" TextInputType="TextInputType.Number" Name="@Name" Message="@Message" Margin="@Margin" />
 
 @code
 {
@@ -40,6 +40,12 @@
     /// </summary>
     [Parameter]
     public string? Message { get; set; }
+
+    /// <summary>
+    /// Replaces FluentUI's 12px field margin, for a form whose stacks do all the spacing.
+    /// </summary>
+    [Parameter]
+    public string? Margin { get; set; }
 
     [CascadingParameter]
     private EditContext? EditContext { get; set; }
