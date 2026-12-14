@@ -340,6 +340,17 @@ Singleton: they are stateless, and the Singleton `WebSiteHostingService` injects
 registration would make a captive dependency. `[ApiController]` still returns 400 for genuine model
 _binding_ failures — malformed JSON, wrong types — which is separate from these rules.
 
+**No async rule in a shared validator while the forms use `OnValidSubmit`.** The client binds the validators
+through Blazilla 3's `FluentValidator`. On .NET 8–10 `EditForm` validates synchronously before `OnValidSubmit`, and
+Blazilla runs that validation in an `async void` handler: an async rule throws
+`AsyncValidatorInvokedSynchronouslyException` there, the exception never reaches `EditContext.Validate()`, no
+message is stored, and a filled form is declared valid and submitted without the rule (measured with a throwaway
+`MustAsync` rule in the login validator, which also made its 9 unit tests fail). Field validation would also clear a
+field's message, then restore it once the rule completes. Blazilla 2.4.3 had the same submit path. A form that needs
+an async rule moves to `OnSubmit` + `await editContext.ValidateAsync()` (Blazilla's migration guide), or to
+`OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The server, which calls `ValidateAsync`,
+applies every rule either way.
+
 ### 5. Askyl.Dsm.WebHosting.Tools
 
 **Purpose:** Utility services, DSM API client, and runtime management tools.
