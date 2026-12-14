@@ -108,13 +108,13 @@
     <value>Authentification (compte DSM)</value>
   </data>
   <data name="Login_LoginLabel" xml:space="preserve">
-    <value>Identifiant :</value>
+    <value>Identifiant</value>
   </data>
   <data name="Login_PasswordLabel" xml:space="preserve">
-    <value>Mot de passe :</value>
+    <value>Mot de passe</value>
   </data>
   <data name="Login_OTPLabel" xml:space="preserve">
-    <value>OTP :</value>
+    <value>OTP</value>
   </data>
   <data name="Login_Authenticating" xml:space="preserve">
     <value>Authentification...</value>
