@@ -41,7 +41,7 @@
                     <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Class="section-heading">@localizer[LK.WebsiteConfig.AppSettingsSection]</FluentText>
                     @* Read-only: the file browser alone knows the file's real path, which the server needs. The label sits above the
                        row, so the button lines up with the field; the field carries the same name for screen readers *@
-                    <FluentStack Orientation="Orientation.Vertical">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.LabelGap">
                         <FluentLabel>@localizer[LK.WebsiteConfig.AppPathLabel]</FluentLabel>
                         <FluentStack Orientation="Orientation.Horizontal">
                             <RealTimeTextField @bind-Value="Configuration.ApplicationPath" AriaLabel="@localizer[LK.WebsiteConfig.AppPathLabel]" Class="flex-full-width" ReadOnly="true" Margin="@Margin.Vertical0" />
@@ -51,11 +51,11 @@
                     <FluentValidationMessage For="@(() => Configuration.ApplicationPath)" />
                     @* Two columns, so a short value gets a short field *@
                     <FluentStack Orientation="Orientation.Horizontal">
-                        <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap" Class="flex-full-width">
                             <RealTimeTextField @bind-Value="Configuration.Environment" Label="@localizer[LK.WebsiteConfig.EnvironmentLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.EnvironmentHelp]" Margin="@Margin.Vertical0" />
                             <FluentValidationMessage For="@(() => Configuration.Environment)" />
                         </FluentStack>
-                        <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap" Class="flex-full-width">
                             <RealTimeNumberField @bind-Value="Configuration.ProcessTimeoutSeconds" Label="@localizer[LK.WebsiteConfig.ShutdownTimeoutLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.ShutdownTimeoutHelp]" Margin="@Margin.Vertical0" />
                             <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                         </FluentStack>
@@ -78,7 +78,7 @@
                     <RealTimeTextField @bind-Value="Configuration.HostName" Label="@localizer[LK.WebsiteConfig.HostnameLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.HostnameHelp]" Margin="@Margin.Vertical0" />
                     <FluentValidationMessage For="@(() => Configuration.HostName)" />
                     <FluentStack Orientation="Orientation.Horizontal">
-                        <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap" Class="flex-full-width">
                             <FluentSelect TOption="string" TValue="string" @bind-Value="ProtocolProxy" Label="@localizer[LK.WebsiteConfig.ProtocolLabel]" Class="full-size" Margin="@Margin.Vertical0">
                                 @foreach (var protocol in Enum.GetValues<ProtocolType>())
                                 {
@@ -87,7 +87,7 @@
                             </FluentSelect>
                             <FluentValidationMessage For="@(() => Configuration.Protocol)" />
                         </FluentStack>
-                        <FluentStack Orientation="Orientation.Vertical" Class="flex-full-width">
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap" Class="flex-full-width">
                             <RealTimeNumberField @bind-Value="Configuration.PublicPort" Label="@localizer[LK.WebsiteConfig.PublicPortLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.PublicPortHelp]" Margin="@Margin.Vertical0" />
                             <FluentValidationMessage For="@(() => Configuration.PublicPort)" />
                         </FluentStack>
