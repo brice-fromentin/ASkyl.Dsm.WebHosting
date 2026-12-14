@@ -1276,7 +1276,9 @@ variable (`ApplicationConstants.DsmUrlEnvironmentVariable`), read through `IConf
 policy — full validation for a name, the root-listener rule only for a loopback literal — so DSM needs a trusted
 certificate for that name. A DSM still on its self-signed default is trusted instead by its SHA-256 fingerprint in
 `ADWH_DSM_CERT_SHA256` (`ApplicationConstants.DsmCertificateSha256EnvironmentVariable`, 64 hex digits): that one
-certificate, whatever its name, issuer or dates. A value that is not an absolute `https` URL stops the start. The test host hides a
+certificate, whatever its name, issuer or dates. A value that is not an absolute `https` URL stops the start. VS Code's
+two debug configurations read both variables from the gitignored `.local/debug.env`, one `KEY=value` line each
+without `export`, and F5 does not start without that file (ENOENT). The test host hides a
 developer's `ADWH_DSM_URL` (an in-memory `null` overrides the environment) and points both file paths at files it
 controls, and `AGENTS.md` §13 requires the maintainer's approval before an assistant launches the application.
 
