@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Constants.UI;
@@ -36,7 +37,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// <remarks>
 /// JavaScript interop runs in loose mode, so it returns defaults, but every call is recorded.
 /// </remarks>
-public class ComponentRenderingTests : IAsyncLifetime
+public partial class ComponentRenderingTests : IAsyncLifetime
 {
     /// <summary>
     /// The message System.Text.Json raises for an HTML body, measured; it reaches error dialogs through
@@ -135,15 +136,25 @@ public class ComponentRenderingTests : IAsyncLifetime
         Assert.All(gaps, stack => Assert.Contains($"column-gap: {LayoutConstants.StackGap}", stack.GetAttribute("style"), StringComparison.Ordinal));
     }
 
+    // Every margin utility FluentUI ships starts with one of these, whatever its size, breakpoint or sign
+    [GeneratedRegex(@"(^|\s)m[abelrstxy]-")]
+    private static partial Regex MarginClass();
+
     [Fact]
     public async Task EveryForm_LeavesTheSpacingToTheStacks()
     {
-        // FluentUI's own field margin, added to the stack gap around fields only, spaced the rows unevenly. A margin
-        // class of any size is refused, so a renamed default cannot slip through
-        var fields = _ctx.Render<Login>().FindAll("fluent-field").Concat((await OpenWebsiteDialogAsync(ValidSite())).FindAll("fluent-field")).ToList();
+        // FluentUI's own field margin, added to the stack gap around fields only, spaced the rows unevenly. Any margin
+        // class and any inline margin is refused, each form checked on its own so neither can pass on the other's fields
+        var loginFields = _ctx.Render<Login>().FindAll("fluent-field");
+        var dialogFields = (await OpenWebsiteDialogAsync(ValidSite())).FindAll("fluent-field");
 
-        Assert.NotEmpty(fields);
-        Assert.All(fields, field => Assert.DoesNotMatch(@"(^|\s)m[abelrstxy]-\d", field.ClassName ?? String.Empty));
+        Assert.Equal(3, loginFields.Count);
+        Assert.NotEmpty(dialogFields);
+        Assert.All(loginFields.Concat(dialogFields), field =>
+        {
+            Assert.DoesNotMatch(MarginClass(), field.ClassName ?? String.Empty);
+            Assert.DoesNotContain("margin", field.GetAttribute("style") ?? String.Empty, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
