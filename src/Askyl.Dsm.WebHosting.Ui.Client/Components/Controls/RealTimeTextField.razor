@@ -1,6 +1,6 @@
 @using System.Linq.Expressions
 
-<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" ReadOnly="@ReadOnly" Message="@Message" AriaLabel="@AriaLabel" Margin="@Margin" />
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" Autofocus="@Autofocus" TextInputType="@TextInputType" Name="@Name" ReadOnly="@ReadOnly" Message="@Message" AriaLabel="@AriaLabel" />
 
 @code
 {
@@ -53,12 +53,6 @@
     /// </summary>
     [Parameter]
     public string? Message { get; set; }
-
-    /// <summary>
-    /// Replaces FluentUI's 12px field margin, for a form whose stacks do all the spacing.
-    /// </summary>
-    [Parameter]
-    public string? Margin { get; set; }
 
     [CascadingParameter]
     private EditContext? EditContext { get; set; }

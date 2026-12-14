@@ -13,8 +13,8 @@ public static class LayoutConstants
     public const string SectionGap = "var(--spacingVerticalXXL)";
 
     /// <summary>
-    /// Between the fields of a form section: the 12px FluentUI 5 puts around a field as a margin, given by the stack
-    /// instead, so headings and texts get it too.
+    /// Between the fields of a form section: the 12px FluentUI 5 puts around a field as a margin, which the application
+    /// turns off (<c>DefaultStyles.FluentFieldClass</c>), given by the stack instead, so headings and texts get it too.
     /// </summary>
     public const string FieldGap = "var(--spacingVerticalM)";
 

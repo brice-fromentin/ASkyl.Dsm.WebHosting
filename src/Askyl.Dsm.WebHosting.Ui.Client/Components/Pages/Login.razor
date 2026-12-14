@@ -4,6 +4,7 @@
 
 @using Askyl.Dsm.WebHosting.Ui.Client.Components.Patterns.WorkingState
 @using Askyl.Dsm.WebHosting.Constants.Application
+@using Askyl.Dsm.WebHosting.Constants.UI
 @using Askyl.Dsm.WebHosting.Data.Domain.Authentication
 @using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics
 @using Askyl.Dsm.WebHosting.Data.Results
@@ -38,13 +39,16 @@
             <EditForm Model="@Model" OnValidSubmit="Authenticate">
                 <FluentValidator />
 
-                <FluentStack Orientation="Orientation.Vertical">
-                    <h2>@localizer[LK.Login.DialogTitle]</h2>
-                    <RealTimeTextField @bind-Value="Model.Login" Label="@localizer[LK.Login.LoginLabel]" Class="full-size" Autofocus="true" Name="username" />
-                    <FluentValidationMessage For="(() => Model.Login)" />
-                    <RealTimeTextField @bind-Value="Model.Password" TextInputType="TextInputType.Password" Label="@localizer[LK.Login.PasswordLabel]" Class="full-size" Name="password" />
-                    <FluentValidationMessage For="(() => Model.Password)" />
-                    <RealTimeTextField @bind-Value="Model.OtpCode" Label="@localizer[LK.Login.OTPLabel]" Class="full-size" Name="otp" />
+                @* The forms' one model, as in the site dialog: the title, the fields 12px apart, the button, one Fluent step apart *@
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">
+                    <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold" Class="form-heading">@localizer[LK.Login.DialogTitle]</FluentText>
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap">
+                        <RealTimeTextField @bind-Value="Model.Login" Label="@localizer[LK.Login.LoginLabel]" Class="full-size" Autofocus="true" Name="username" />
+                        <FluentValidationMessage For="(() => Model.Login)" />
+                        <RealTimeTextField @bind-Value="Model.Password" TextInputType="TextInputType.Password" Label="@localizer[LK.Login.PasswordLabel]" Class="full-size" Name="password" />
+                        <FluentValidationMessage For="(() => Model.Password)" />
+                        <RealTimeTextField @bind-Value="Model.OtpCode" Label="@localizer[LK.Login.OTPLabel]" Class="full-size" Name="otp" />
+                    </FluentStack>
                     <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary">@localizer[LK.Common.OK]</FluentButton>
                 </FluentStack>
             </EditForm>

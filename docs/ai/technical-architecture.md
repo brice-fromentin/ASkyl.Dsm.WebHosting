@@ -886,9 +886,11 @@ compiles. What the move established, for whoever touches the UI or the next majo
     `DialogConstants`.
   - **Form spacing.** Every input field carries FluentUI's own 12px vertical margin (`DefaultStyles.FluentFieldClass`,
     `my-3-o`), and `reboot.css` puts 0.75rem under every heading. Added to a stack's gap, they spaced a form's rows
-    unevenly: 10, 22 or 34px depending on what sat on each side (measured in the site dialog). The site form gives
-    its fields `Margin.Vertical0` (`RealTime*Field` pass it through) and its section headings the `section-heading`
-    class, so the stacks space everything; `WebsiteDialog_EveryField_LeavesTheSpacingToTheStacks` holds the first.
+    unevenly: 10, 22 or 34px depending on what sat on each side (measured in the site dialog). Every form follows one
+    model instead: `AddFluentUIComponentsWithDefaults()` turns the field margin off, a form heading carries the
+    `form-heading` class, and the stacks space everything, `LayoutConstants.FieldGap` (12px) between fields and
+    `SectionGap` (24px) around sections and buttons (the site dialog and the login page, measured).
+    `EveryForm_LeavesTheSpacingToTheStacks` refuses a margin class on any of their fields.
   - `ShowDialogAsync` completes when the dialog closes. In bUnit, start it from a statement lambda, or the
     test awaits a dialog that never closes.
 - **Overlay.** Without `FullScreen`, `FluentOverlay` centres its content on its parent, which inside a dialog

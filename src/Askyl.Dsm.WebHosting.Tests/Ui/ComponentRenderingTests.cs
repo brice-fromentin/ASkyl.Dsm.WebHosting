@@ -136,6 +136,17 @@ public class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EveryForm_LeavesTheSpacingToTheStacks()
+    {
+        // FluentUI's own field margin, added to the stack gap around fields only, spaced the rows unevenly. A margin
+        // class of any size is refused, so a renamed default cannot slip through
+        var fields = _ctx.Render<Login>().FindAll("fluent-field").Concat((await OpenWebsiteDialogAsync(ValidSite())).FindAll("fluent-field")).ToList();
+
+        Assert.NotEmpty(fields);
+        Assert.All(fields, field => Assert.DoesNotMatch(@"(^|\s)m[abelrstxy]-\d", field.ClassName ?? String.Empty));
+    }
+
+    [Fact]
     public void Login_RendersItsThreeCredentialFields()
     {
         var cut = _ctx.Render<Login>();
@@ -1243,17 +1254,6 @@ public class ComponentRenderingTests : IAsyncLifetime
         {
             Assert.Contains(_localizer[help], Decoded(cut), StringComparison.Ordinal);
         }
-    }
-
-    [Fact]
-    public async Task WebsiteDialog_EveryField_LeavesTheSpacingToTheStacks()
-    {
-        // FluentUI's own field margin, added to the stack gap around fields only, spaced the rows unevenly
-        var cut = await OpenWebsiteDialogAsync(ValidSite());
-        var fields = cut.FindAll("fluent-field");
-
-        Assert.NotEmpty(fields);
-        Assert.All(fields, field => Assert.Contains("my-0", field.ClassList));
     }
 
     #endregion

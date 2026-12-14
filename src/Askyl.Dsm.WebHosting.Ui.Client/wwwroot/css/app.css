@@ -50,9 +50,9 @@ body {
     min-height: var(--lineHeightBase300);
 }
 
-/* FluentUI's reboot.css puts 0.75rem under every heading; in a form section the stack's gap spaces the heading instead,
-   which left it closer to the divider above than to the fields it introduces */
-.section-heading > h3 {
+/* FluentUI's reboot.css puts 0.75rem under every heading; in a form the stack's gap spaces the heading instead, which
+   left a section heading closer to the divider above than to the fields it introduces */
+.form-heading > * {
     margin-bottom: 0;
 }
 

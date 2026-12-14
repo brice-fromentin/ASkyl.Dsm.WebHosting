@@ -20,6 +20,9 @@ public static class FluentUIServiceCollectionExtensions
             {
                 configuration.DefaultValues.For<FluentStack>().Set(stack => stack.HorizontalGap, LayoutConstants.StackGap);
                 configuration.DefaultValues.For<FluentStack>().Set(stack => stack.VerticalGap, LayoutConstants.StackGap);
+                // No 12px margin of a field's own: added to a stack's gap around fields only, it spaced a form unevenly.
+                // Every form's stacks do all its spacing (LayoutConstants.FieldGap and SectionGap)
+                configuration.DefaultStyles.FluentFieldClass = String.Empty;
                 configuration.Localizer = new FluentUILocalizer();
             });
     }
