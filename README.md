@@ -7,9 +7,13 @@
 
 A modern .NET web application hosting manager tailored for Synology DSM 7.2+.
 
+**User guide:** the [wiki](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki) covers installation, hosting a
+website, runtimes, logs and troubleshooting.
+
 ## 📦 Installation
 
-**Prerequisites:** Synology DSM 7.2+, `.spk` package file.
+**Prerequisites:** Synology DSM 7.2+, a `.spk` built as below, and TCP ports **64000 to 64099** free: the package
+reserves them, its interface on 64000 (on the NAS itself only) and each site on one of the others.
 
 ### Build the Package
 
@@ -28,7 +32,7 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 3. Select the `.spk` file from `dist/`
 4. Follow the installation wizard
 
-The application will be available from the **DSM Menu**.
+The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
 
 ---
 
@@ -40,12 +44,19 @@ The application will be available from the **DSM Menu**.
 
 * **Framework:** Powered by **.NET 10** (`net10.0`).
 * **UI Stack:** Built as a **Blazor Web App using the Interactive WebAssembly render mode**, utilizing Microsoft **FluentUI** components.
-* **Performance & Security:** Server-side authentication with Interactive WebAssembly ensures security and optimal cold start performance.
+* **Security:** the DSM session stays on the server; the browser only holds Strict, HttpOnly, Secure cookies, and only
+  DSM administrators can sign in.
+* **Light on the NAS:** the interface renders in the browser, and each site runs as a native process behind DSM's own
+  reverse proxy.
 * **Multi-Arch Support:** Actively tested on `x64` architectures; built and packaged to support `armv7` and `armv8` systems.
 
 ---
 
 > **Note:** This project also serves as an experimental sandbox for evaluating AI-driven coding assistants in professional .NET ecosystem developments.
+
+## 🤝 Contributing
+
+External contributions are limited to translations: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -54,7 +65,6 @@ The application will be available from the **DSM Menu**.
 ### 📦 Macro Features
 
 * [ ] **Certificate Management:** Automated and manual SSL/TLS certificate handling for reverse proxy configurations.
-* [ ] **Web Station Integration:** Native hook support with Synology Web Station.
 * [ ] **Advanced Logging:** Hosted application `stdout` and `stderr` are now captured into the application log, tagged with the process id. Still to do: per-site separation and real-time viewing.
 * [ ] **Deployment Pipelines:** Support direct application deployment from compressed packages (.zip/.tar.gz).
 * [ ] **Auto-Restart on Assembly Change:** Detect overwritten assemblies and automatically restart the affected website.
@@ -67,12 +77,17 @@ The application will be available from the **DSM Menu**.
 ### 🧪 Technical & Quality Assurance
 
 * [ ] **Integration Testing:** Implement comprehensive test suites for `DownloaderService`.
-* [ ] **UI Testing:** Add Blazor component unit tests leveraging `bUnit`.
 * [ ] **Exception Handling:** Refactor global error boundaries and implement specialized exceptions management.
 
 ### 🏗️ Improvements
 
 * [ ] **Site Editing in a Side Panel:** evaluate Fluent's drawer, the admin-console pattern, against the site dialog for adding and editing a site.
-* [ ] **Health Checks:** real website liveness — a site counts as running purely because its process exists, so one that has wedged still reports healthy. Plus `/health` and DSM connectivity.
+* [ ] **Health Checks:** real website liveness — a site counts as running purely because its process exists, so one
+  that has wedged still reports healthy. Plus a `/health` endpoint; DSM connectivity is already diagnosed on the login page.
 * [ ] **Configuration Migration:** Version `websites.json` schema, migration tool, backup/restore
 * [ ] **Multi-Language E2E Testing:** Validate localization across all supported cultures
+
+### 🚫 Out of Scope
+
+* **Web Station and Container Manager:** sites run as native processes behind DSM's reverse proxy, the lightest
+  option on a NAS.
