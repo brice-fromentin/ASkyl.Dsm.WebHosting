@@ -248,6 +248,25 @@ travel as far as `GetReleaseByVersionAsync`, match nothing, throw, and return "o
 naming what was wrong with the input. Nothing about that path touches the filesystem — the downloaded file
 name comes from the matched release object, never from the string the caller typed.
 
+### Uninstalling a preview runtime leaves its .NET runtime on disk
+
+`Ui/Services/FrameworkManagementService.cs`. `UninstallFrameworkAsync` deletes `host/fxr`,
+`shared/Microsoft.AspNetCore.App` and `shared/Microsoft.NETCore.App`, all three under the ASP.NET Core version it is
+given. Measured on 2026-12-15 against the official `releases.json` of channels 6.0 to 11.0: no stable release numbers
+its .NET runtime apart from its ASP.NET Core (132 releases), while every channel's previews do (3 to 9 each); 9.0.0-rc.2,
+for instance, ships runtime `9.0.0-rc.2.24473.5` with ASP.NET Core `9.0.0-rc.2.24474.3`. The version pattern and the
+releases dialog both accept previews, and `FileManagerService.DeleteDirectory` logs a missing path and goes on, so
+uninstalling a preview removes its ASP.NET Core and leaves its .NET runtime and its `hostfxr` behind. Reasoned, not
+measured: a left `hostfxr` that is the highest one stays the one the `dotnet` muxer picks for every application.
+
+**Fix chosen by the maintainer, postponed (2026-12-15):** read the runtime's version from
+`shared/Microsoft.AspNetCore.App/{version}/Microsoft.AspNetCore.App.runtimeconfig.json`
+(`runtimeOptions.framework.version`, exact on a stable 9.0.18 measured locally), then delete that runtime and its
+`host/fxr` unless another installed ASP.NET Core declares the same one; a test over a fake tree, proven by mutation.
+Check first that a preview's archive declares its own runtime there: that means downloading one from Microsoft, so ask
+first. Withdrawing previews from the installer was the other option, not taken. `dotnet-core-uninstall` is no way out:
+Windows and macOS only, and it removes only what an installer put down.
+
 ### Latent: initialization write-tests the wrong directory
 
 `Ui/Services/WebSitesConfigurationService.cs:20,54`. The configuration path honours the injected

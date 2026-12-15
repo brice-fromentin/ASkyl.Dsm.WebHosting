@@ -72,7 +72,8 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 
 ### 🐛 Micro & Edge Cases
 
-* [ ] **Lifecycle & Uninstallation:** Fix version mismatch bugs during uninstall routines when `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` run separate revisions.
+* [ ] **Uninstalling a preview runtime:** a preview numbers its .NET runtime apart from its ASP.NET Core (no stable
+  release does), and the uninstall looks for both under the ASP.NET Core number, so the .NET runtime stays on disk.
 
 ### 🧪 Technical & Quality Assurance
 
