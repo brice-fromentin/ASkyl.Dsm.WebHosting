@@ -92,7 +92,9 @@ The lifecycle scripts cannot remove the rules themselves: they run as the packag
 refuses to install a third-party package that declares root for any script (code `319`), `synowebapi` is root-only
 and no package resource manages these rules (`dsm-api-notes.md`, all measured on 2026-12-16).
 What is left: warn the administrator in an uninstall wizard, offer to remove every site from the application while
-signed in, and offer to delete the rules no site claims after a reinstall.
+signed in, and offer to delete the rules no site claims after a reinstall. Planned: "Prepare for Uninstall" in the
+README roadmap, which removes every site and rule from the interface and makes a real uninstall refuse while a site
+remains.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
