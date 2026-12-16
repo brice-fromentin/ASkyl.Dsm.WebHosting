@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -475,7 +476,7 @@ public class WebSiteHostingService(
                 }
             }
 
-            // Best effort: a refusal is logged and the removal goes on
+            // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
             var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, cancellationToken);
 
             if (!proxyDeleteResult.Success)
@@ -504,7 +505,10 @@ public class WebSiteHostingService(
             removedEntry?.LifecycleManager.Dispose();
 
             logger.InstanceRemoved(siteName);
-            return ApiResult.CreateSuccess();
+
+            return proxyDeleteResult.Success
+                ? ApiResult.CreateSuccess()
+                : ApiResult.CreateSuccess(localizer[LK.Home.ReverseProxyRuleLeft, RuleAddress(instance.Configuration)]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -516,6 +520,12 @@ public class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
+
+    /// <summary>
+    /// The address DSM lists a site's rule under, as the administrator finds it there.
+    /// </summary>
+    private static string RuleAddress(WebSiteConfiguration configuration)
+        => $"{(configuration.Protocol == ProtocolType.HTTP ? Uri.UriSchemeHttp : Uri.UriSchemeHttps)}{Uri.SchemeDelimiter}{configuration.HostName}:{configuration.PublicPort}";
 
     /// <summary>
     /// Copies the lifecycle manager's runtime state onto the instance.

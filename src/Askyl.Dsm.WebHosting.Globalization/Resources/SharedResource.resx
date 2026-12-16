@@ -250,6 +250,9 @@
   <data name="Home_ErrorDeleting" xml:space="preserve">
     <value>Error deleting website: {0}</value>
   </data>
+  <data name="Home_ReverseProxyRuleLeft" xml:space="preserve">
+    <value>The website was deleted, but DSM refused to delete its reverse proxy rule for {0}. Delete it in Control Panel &gt; Login Portal &gt; Advanced &gt; Reverse Proxy.</value>
+  </data>
   <data name="Home_ErrorStarting" xml:space="preserve">
     <value>Error starting website: {0}</value>
   </data>

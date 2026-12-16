@@ -159,24 +159,35 @@
             return;
         }
 
-        using var worker = this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]);
+        string? leftBehind;
 
-        try
+        using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
         {
-            var deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
-
-            if (!deleteResult.Success)
+            try
             {
-                await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
+                var deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
+
+                if (!deleteResult.Success)
+                {
+                    await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
+                    return;
+                }
+
+                // A success says something only when DSM kept the site's rule: the administrator must delete it there
+                leftBehind = deleteResult.Message;
+                Instances.RemoveAll(i => i.Id == selectedId);
+                SelectedInstance = null;
+            }
+            catch (Exception ex)
+            {
+                await ShowSafeErrorToast(localizer[LK.Home.ErrorDeleting, ex.Message]);
                 return;
             }
-
-            Instances.RemoveAll(i => i.Id == selectedId);
-            SelectedInstance = null;
         }
-        catch (Exception ex)
+
+        if (leftBehind is not null)
         {
-            await ShowSafeErrorToast(localizer[LK.Home.ErrorDeleting, ex.Message]);
+            await DialogService.ShowWarningTextAsync(leftBehind);
         }
     }
 

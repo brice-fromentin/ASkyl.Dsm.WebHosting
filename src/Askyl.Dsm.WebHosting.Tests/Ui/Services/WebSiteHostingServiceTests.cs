@@ -418,6 +418,43 @@ public class WebSiteHostingServiceTests : IDisposable
 
 
     [Fact]
+    public async Task RemoveWebsiteAsync_WhenDsmRefusesToDeleteTheRule_RemovesTheSiteAndNamesTheRuleLeftBehind()
+    {
+        // Arrange — failing the removal would make the site impossible to delete for as long as DSM refuses; staying
+        // silent left a rule nobody knew about. The removal succeeds and says which rule to delete by hand.
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("DSM refused the deletion"));
+        _localizer.Setup(l => l[LK.Home.ReverseProxyRuleLeft, It.IsAny<object>()])
+            .Returns((string _, object[] arguments) => $"rule left: {arguments[0]}");
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+
+        // Act
+        var result = await service.RemoveWebsiteAsync(id);
+
+        // Assert
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("rule left: https://test.local:443", result.Message);
+        Assert.Empty((await service.GetAllWebsitesAsync()).Value!);
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_WhenDsmDeletesTheRule_SaysNothingMore()
+    {
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService();
+        var result = await service.RemoveWebsiteAsync(await AddRunningSiteAsync(service));
+
+        Assert.True(result.Success);
+        Assert.Null(result.Message);
+    }
+
+    [Fact]
     public async Task RemoveWebsiteAsync_WhenTheRuleWasNeverDeleted_DoesNotRecreateIt()
     {
         // Arrange — deletion fails, so the rule presumably stays in DSM: when persistence fails too, recreating it would
