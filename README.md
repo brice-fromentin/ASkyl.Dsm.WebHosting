@@ -78,7 +78,6 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 ### 🧪 Technical & Quality Assurance
 
 * [ ] **Integration Testing:** Implement comprehensive test suites for `DownloaderService`.
-* [ ] **Exception Handling:** Refactor global error boundaries and implement specialized exceptions management.
 
 ### 🏗️ Improvements
 
