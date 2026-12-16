@@ -99,18 +99,25 @@ public static class LK
         public const string EditTitle = "WebsiteConfig_EditTitle";
         public const string AddTitle = "WebsiteConfig_AddTitle";
         public const string GrantAccessQuestion = "WebsiteConfig_GrantAccessQuestion";
+        public const string AllFieldsRequired = "WebsiteConfig_AllFieldsRequired";
         public const string NameLabel = "WebsiteConfig_NameLabel";
         public const string AppSettingsSection = "WebsiteConfig_AppSettingsSection";
         public const string AppPathLabel = "WebsiteConfig_AppPathLabel";
+        public const string BrowseButton = "WebsiteConfig_BrowseButton";
         public const string EnvironmentLabel = "WebsiteConfig_EnvironmentLabel";
-        public const string InternalPortLabel = "WebsiteConfig_InternalPortLabel";
+        public const string EnvironmentHelp = "WebsiteConfig_EnvironmentHelp";
+        public const string InternalPortInfo = "WebsiteConfig_InternalPortInfo";
         public const string ShutdownTimeoutLabel = "WebsiteConfig_ShutdownTimeoutLabel";
+        public const string ShutdownTimeoutHelp = "WebsiteConfig_ShutdownTimeoutHelp";
         public const string EnabledLabel = "WebsiteConfig_EnabledLabel";
         public const string AutoStartLabel = "WebsiteConfig_AutoStartLabel";
         public const string ReverseProxySection = "WebsiteConfig_ReverseProxySection";
         public const string HostnameLabel = "WebsiteConfig_HostnameLabel";
+        public const string HostnameHelp = "WebsiteConfig_HostnameHelp";
         public const string ProtocolLabel = "WebsiteConfig_ProtocolLabel";
         public const string PublicPortLabel = "WebsiteConfig_PublicPortLabel";
+        public const string PublicPortHelp = "WebsiteConfig_PublicPortHelp";
+        public const string PublicAddressInfo = "WebsiteConfig_PublicAddressInfo";
         public const string EnableHSTSLabel = "WebsiteConfig_EnableHSTSLabel";
         public const string UpdateButton = "WebsiteConfig_UpdateButton";
         public const string CreateButton = "WebsiteConfig_CreateButton";
@@ -237,6 +244,8 @@ public static class LK
         public const string FailedToCreateReverseProxy = "Error_FailedToCreateReverseProxy";
         public const string FailedToUpdateReverseProxy = "Error_FailedToUpdateReverseProxy";
         public const string ReverseProxyRuleShared = "Error_ReverseProxyRuleShared";
+        public const string NoFreeInternalPort = "Error_NoFreeInternalPort";
+        public const string SitesNotLoaded = "Error_SitesNotLoaded";
     }
 
     public static class Success
@@ -263,10 +272,9 @@ public static class LK
         public const string NameRequired = "WebSiteConfiguration_NameRequired";
         public const string NameLength = "WebSiteConfiguration_NameLength";
         public const string ApplicationPathRequired = "WebSiteConfiguration_ApplicationPathRequired";
-        public const string InternalPortRequired = "WebSiteConfiguration_InternalPortRequired";
         public const string PublicPortRequired = "WebSiteConfiguration_PublicPortRequired";
-        public const string InternalPortRange = "WebSiteConfiguration_InternalPortRange";
         public const string PublicPortRange = "WebSiteConfiguration_PublicPortRange";
+        public const string PublicPortReserved = "WebSiteConfiguration_PublicPortReserved";
         public const string EnvironmentRequired = "WebSiteConfiguration_EnvironmentRequired";
         public const string ProcessTimeoutRange = "WebSiteConfiguration_ProcessTimeoutRange";
         public const string HostNameRequired = "WebSiteConfiguration_HostNameRequired";

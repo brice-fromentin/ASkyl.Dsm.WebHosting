@@ -30,6 +30,10 @@ public partial class ReverseProxyManagerService(
         if (existingProxy is not null)
         {
             logger.ReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
+
+            // Left by an uninstall, or a removal DSM refused: it carries that site's name, HSTS and port, not this one's
+            await UpdateAsync(site, site, cancellationToken);
+
             return false;
         }
 
@@ -37,7 +41,7 @@ public partial class ReverseProxyManagerService(
         var proxy = new ReverseProxy
         {
             Description = description,
-            Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(site.EnableHSTS)),
+            Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(SendsHsts(site))),
             Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP)
         };
 
@@ -88,7 +92,7 @@ public partial class ReverseProxyManagerService(
                 Fqdn = config.HostName,
                 Port = config.PublicPort,
                 Protocol = (int)config.Protocol,
-                Https = (proxy.Frontend.Https ?? new()) with { Hsts = config.EnableHSTS }
+                Https = (proxy.Frontend.Https ?? new()) with { Hsts = SendsHsts(config) }
             },
             Backend = new(NetworkConstants.Localhost, config.InternalPort, (int)ProtocolType.HTTP)
         };
@@ -139,12 +143,23 @@ public partial class ReverseProxyManagerService(
         }
     }
 
+    /// <summary>
+    /// Every rule at another address, the package's or one made in DSM: a site given its port would answer its host name
+    /// too. Its own address is left out: a package rule there is taken over, any other makes DSM refuse the create (4154).
+    /// </summary>
+    public async Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
+    {
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required: true);
+
+        return allProxies.Where(p => !IsAtAddress(p, site)).Select(p => p.Backend.Port).ToHashSet();
+    }
+
     #endregion
 
     #region Helper Methods
 
     /// <summary>
-    /// Finds the site's rule by backend port and frontend: no UUID is stored.
+    /// Finds the site's rule by its address: no UUID is stored.
     /// </summary>
     private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
     {
@@ -155,19 +170,29 @@ public partial class ReverseProxyManagerService(
 
     /// <summary>
     /// Only among the package's own rules, told by their description: one made in DSM is never reused, moved or deleted.
+    /// The address alone finds it, DSM holding one rule per host name, public port and protocol (4154): the internal
+    /// port is the server's, and a rule an uninstall left points at an older one.
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
-        => proxies.FirstOrDefault(p =>
-            p.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true &&
-            p.Backend.Port == config.InternalPort &&
-            String.Equals(p.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase) &&
-            p.Frontend.Port == config.PublicPort &&
-            p.Frontend.Protocol == (int)config.Protocol);
+        => proxies.FirstOrDefault(p => IsPackageRule(p) && IsAtAddress(p, config));
+
+    /// <summary>
+    /// HSTS only over HTTPS: the dialog greys it out over HTTP, where a browser ignores it anyway.
+    /// </summary>
+    private static bool SendsHsts(WebSiteConfiguration config) => config.EnableHSTS && config.Protocol == ProtocolType.HTTPS;
+
+    private static bool IsPackageRule(ReverseProxy proxy)
+        => proxy.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true;
+
+    private static bool IsAtAddress(ReverseProxy proxy, WebSiteConfiguration config)
+        => String.Equals(proxy.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase)
+            && proxy.Frontend.Port == config.PublicPort
+            && proxy.Frontend.Protocol == (int)config.Protocol;
 
     /// <summary>
     /// Gets all reverse proxies from DSM.
     /// </summary>
-    private async Task<List<ReverseProxy>> GetAllReverseProxiesAsync(CancellationToken cancellationToken)
+    private async Task<List<ReverseProxy>> GetAllReverseProxiesAsync(CancellationToken cancellationToken, bool required = false)
     {
         var parameters = new ReverseProxyListParameters();
         var response = await dsmSession.ExecuteAsync<ReverseProxyListResponse>(parameters, cancellationToken);
@@ -176,6 +201,13 @@ public partial class ReverseProxyManagerService(
         if (response?.Success != true)
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
+
+            // A create or update that misses meets DSM's refusal next, and a delete is best effort; a set of ports to avoid
+            // has nothing behind it
+            if (required)
+            {
+                throw new InvalidOperationException("DSM refused to list its reverse proxy rules");
+            }
         }
 
         return response?.Data?.Entries ?? [];

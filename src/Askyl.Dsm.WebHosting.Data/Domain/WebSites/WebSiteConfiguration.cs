@@ -22,7 +22,10 @@ public sealed class WebSiteConfiguration
 
     public string ApplicationRealPath { get; set; } = "";
 
-    public int InternalPort { get; set; } = WebSiteConstants.MinWebApplicationPort;
+    /// <summary>
+    /// 0 until the server assigns one from the package's range, when the site is added; kept on every edit.
+    /// </summary>
+    public int InternalPort { get; set; }
 
     public string Environment { get; set; } = WebSiteConstants.DefaultEnvironment;
 

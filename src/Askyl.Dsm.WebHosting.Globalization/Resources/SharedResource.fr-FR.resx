@@ -108,13 +108,13 @@
     <value>Authentification (compte DSM)</value>
   </data>
   <data name="Login_LoginLabel" xml:space="preserve">
-    <value>Identifiant :</value>
+    <value>Identifiant</value>
   </data>
   <data name="Login_PasswordLabel" xml:space="preserve">
-    <value>Mot de passe :</value>
+    <value>Mot de passe</value>
   </data>
   <data name="Login_OTPLabel" xml:space="preserve">
-    <value>OTP :</value>
+    <value>OTP</value>
   </data>
   <data name="Login_Authenticating" xml:space="preserve">
     <value>Authentification...</value>
@@ -278,6 +278,9 @@
   <data name="WebsiteConfig_AddTitle" xml:space="preserve">
     <value>Ajouter un site</value>
   </data>
+  <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
+    <value>Tous les champs sont obligatoires.</value>
+  </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Nom</value>
   </data>
@@ -287,14 +290,23 @@
   <data name="WebsiteConfig_AppPathLabel" xml:space="preserve">
     <value>Chemin de l'application</value>
   </data>
+  <data name="WebsiteConfig_BrowseButton" xml:space="preserve">
+    <value>Parcourir…</value>
+  </data>
   <data name="WebsiteConfig_EnvironmentLabel" xml:space="preserve">
     <value>Environnement</value>
   </data>
-  <data name="WebsiteConfig_InternalPortLabel" xml:space="preserve">
-    <value>Port interne</value>
+  <data name="WebsiteConfig_EnvironmentHelp" xml:space="preserve">
+    <value>Transmis à l'application dans ASPNETCORE_ENVIRONMENT</value>
+  </data>
+  <data name="WebsiteConfig_InternalPortInfo" xml:space="preserve">
+    <value>Port interne : {0}</value>
   </data>
   <data name="WebsiteConfig_ShutdownTimeoutLabel" xml:space="preserve">
     <value>Délai d'arrêt (secondes)</value>
+  </data>
+  <data name="WebsiteConfig_ShutdownTimeoutHelp" xml:space="preserve">
+    <value>De 10 à 120 : le temps laissé au site pour finir ses requêtes quand il s'arrête</value>
   </data>
   <data name="WebsiteConfig_EnabledLabel" xml:space="preserve">
     <value>Activé</value>
@@ -308,11 +320,20 @@
   <data name="WebsiteConfig_HostnameLabel" xml:space="preserve">
     <value>Nom d'hôte</value>
   </data>
+  <data name="WebsiteConfig_HostnameHelp" xml:space="preserve">
+    <value>Doit désigner ce NAS ; en HTTPS, DSM doit avoir un certificat pour ce nom</value>
+  </data>
   <data name="WebsiteConfig_ProtocolLabel" xml:space="preserve">
     <value>Protocole</value>
   </data>
   <data name="WebsiteConfig_PublicPortLabel" xml:space="preserve">
     <value>Port public</value>
+  </data>
+  <data name="WebsiteConfig_PublicPortHelp" xml:space="preserve">
+    <value>80, 443, ou de 1024 à 65535, sauf 64000 à 64099</value>
+  </data>
+  <data name="WebsiteConfig_PublicAddressInfo" xml:space="preserve">
+    <value>Adresse publique : {0}</value>
   </data>
   <data name="WebsiteConfig_EnableHSTSLabel" xml:space="preserve">
     <value>Activer HSTS</value>
@@ -568,6 +589,12 @@
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
     <value>Le site '{0}' a les mêmes nom d'hôte, protocole et port public : chaque site a besoin des siens, pour sa propre règle de proxy inverse</value>
   </data>
+  <data name="Error_NoFreeInternalPort" xml:space="preserve">
+    <value>Tous les ports de 64001 à 64099 sont pris : supprimez un site, ou libérez un port, avant d'en ajouter un autre</value>
+  </data>
+  <data name="Error_SitesNotLoaded" xml:space="preserve">
+    <value>La liste des sites n'a pas pu être lue au démarrage du paquet : rendez websites.json lisible, puis redémarrez le paquet</value>
+  </data>
 
   <!-- Success -->
   <data name="Success_AuthenticationSuccessful" xml:space="preserve">
@@ -616,17 +643,14 @@
   <data name="WebSiteConfiguration_InvalidPath" xml:space="preserve">
     <value>Le chemin de l'application doit être un chemin absolu commençant par /</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRequired" xml:space="preserve">
-    <value>Le port interne est requis</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRequired" xml:space="preserve">
     <value>Le port public est requis</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRange" xml:space="preserve">
-    <value>Le port interne doit être compris entre 1024 et 65535</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRange" xml:space="preserve">
     <value>Le port public doit être 80, 443, ou compris entre 1024 et 65535</value>
+  </data>
+  <data name="WebSiteConfiguration_PublicPortReserved" xml:space="preserve">
+    <value>Les ports 64000 à 64099 sont réservés au paquet et à ses sites</value>
   </data>
   <data name="WebSiteConfiguration_EnvironmentRequired" xml:space="preserve">
     <value>L'environnement est requis</value>
@@ -717,6 +741,9 @@
   </data>
   <data name="FluentUI_MessageBox_Warning" xml:space="preserve">
     <value>Avertissement</value>
+  </data>
+  <data name="FluentUI_Toast_Dismiss" xml:space="preserve">
+    <value>Fermer</value>
   </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">

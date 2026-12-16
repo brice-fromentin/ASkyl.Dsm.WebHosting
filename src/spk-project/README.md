@@ -10,8 +10,8 @@ This directory contains the complete structure for creating a Synology package (
 
 Askyl DSM Web Hosting is a .NET web hosting management system designed to run on Synology NAS devices. This package provides:
 
-- .NET web application running on port 7120
-- HTTPS reverse proxy via nginx on port 7121
+- .NET web application listening on `127.0.0.1:64000` only, in the TCP range `64000`–`64099` the package reserves
+- Reached through DSM's own nginx at `/adwh`, on DSM's HTTP or HTTPS port, by the `adwh-alias.conf` alias
 - Automated service management and port configuration
 
 ## Package Structure
@@ -25,6 +25,8 @@ spk-project/
 │   ├── postinst                    # Post-installation script
 │   ├── preuninst                   # Pre-uninstallation script
 │   ├── postuninst                  # Post-uninstallation script
+│   ├── preupgrade                  # Pre-upgrade script: stop, configuration and runtimes backup
+│   ├── postupgrade                 # Post-upgrade script: restore, port registration refresh
 │   ├── start-stop-status           # Service control script
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
@@ -32,8 +34,12 @@ spk-project/
 │   └── resource                    # Resource allocation (ports, nginx)
 ├── package/                        # Application content (packaged to package.tgz)
 │   ├── etc/                        # Configuration files
-│   │   ├── adwh-reverse-proxy.conf # Nginx HTTPS proxy config
+│   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:64000
 │   │   └── adwh.sc                 # Port configuration file
+│   ├── ui/                         # DSM main menu entry (dsmuidir)
+│   │   ├── config                  # Menu entry: title, icon, URL
+│   │   └── images/icon.png         # Menu icon
+│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build)
 │   └── admin-ui/                   # Published .NET application files
 ├── PACKAGE_ICON.PNG                # 72x72 package icon
 ├── PACKAGE_ICON_256.PNG            # 256x256 high-res icon
@@ -44,30 +50,30 @@ spk-project/
 
 ### DSM Integration
 
-- **Admin Link**: Direct access via DSM menu using official `adminport`, `adminurl`, and `adminprotocol` fields
-- **Port Management**: Automatic port conflict checking with `checkport="7121,7120"`
+- **Admin Link**: DSM main menu entry from `ui/config`, opening `adwh` on DSM's own address
 - **Service Control**: Integrated start/stop/status management through DSM
 
 ### Network Configuration
 
-- **Port 7121**: HTTPS nginx reverse proxy (user-facing)
-- **Port 7120**: .NET application backend (internal)
-- **SSL/TLS**: Uses Synology's default certificates with modern TLS protocols
+- **Ports 64000–64099**: declared in `adwh.sc` with `port_forward="no"`, which `postupgrade` makes DSM reread; 64000
+  for the .NET application, loopback only, the others for the hosted sites. Installation and upgrade refuse while
+  another service holds 64000
+- **`/adwh`**: on DSM's own HTTP/HTTPS ports, through its nginx and certificate
 
 ### Security Features
 
-- HTTPS-only access with strict security headers
-- Modern TLS 1.2/1.3 protocols and secure cipher suites
-- HSTS, X-Frame-Options, and other security headers
-- WebSocket support for real-time features
+- TLS and its certificate are DSM's own: the package configures none
+- Signing in needs HTTPS, since the session cookies are Secure; opened over HTTP, the login page offers HTTPS
+- X-Frame-Options, X-Content-Type-Options, Referrer-Policy and a Content Security Policy on the application's
+  responses; HSTS when nginx reports HTTPS
 
 ## Building the Package
 
 Use the provided build script to create the SPK package:
 
 ```bash
-# From the project root directory
-./build-spk.sh
+# From the repository root
+./src/scripts/build-spk.sh
 ```
 
 The generated `.spk` file will be available in the `dist/` directory.
@@ -76,14 +82,14 @@ The generated `.spk` file will be available in the `dist/` directory.
 
 1. Upload the generated `.spk` file to your Synology NAS via Package Center
 2. Install the package through DSM's Package Center
-3. Access the application via the DSM menu item "Askyl DSM Web Hosting"
-4. The application will be available at `https://YOUR_NAS_IP:7121/`
+3. Access the application via the DSM menu item "ASkyl Web Hosting"
+4. The application is available at `/adwh` on DSM's own address, such as `https://YOUR_NAS_IP:5001/adwh`
 
 ## Technical Requirements
 
 - **DSM Version**: 7.2 or higher
-- **Architecture**: x86_64 (64-bit Intel/AMD processors only)
-- **Ports**: 7120 (internal), 7121 (HTTPS proxy)
+- **Architecture**: armv7, armv8 and x86_64 (`arch` in `INFO`)
+- **Ports**: 64000–64099, on the NAS itself only
 - **Services**: nginx reloaded when the package starts or stops (`startstop_restart_services`), so `/adwh` follows it
 
 ## Configuration Files
@@ -128,7 +134,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
 | `ASPNETCORE_ENVIRONMENT` | .NET environment mode | `Production` | Application configuration |
-| `ASPNETCORE_URLS` | .NET application binding | `http://0.0.0.0:7120` | Internal application port |
+| `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:$ADMIN_UI_PORT` (64000) | Loopback only, behind nginx's `/adwh` |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |
 | `PID_FILE` | Service process ID file | `$VAR_DIR/admin-ui.pid` | Process management |
@@ -173,9 +179,8 @@ When `beta="no"` (release mode):
 ## Development Notes
 
 - All service and configuration files are centralized in `package/etc/`
-- Scripts reference the unified `/var/packages/AskylWebHosting/target/etc/` path
 - The package uses official Synology APIs and follows DSM developer guidelines
-- No custom DSM UI components - uses native admin link integration
+- No custom DSM UI components: a DSM main menu entry from `ui/config`
 
 ## References
 

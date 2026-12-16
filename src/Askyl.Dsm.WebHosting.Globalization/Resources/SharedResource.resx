@@ -108,13 +108,13 @@
     <value>Authentication (DSM account)</value>
   </data>
   <data name="Login_LoginLabel" xml:space="preserve">
-    <value>Login:</value>
+    <value>Login</value>
   </data>
   <data name="Login_PasswordLabel" xml:space="preserve">
-    <value>Password:</value>
+    <value>Password</value>
   </data>
   <data name="Login_OTPLabel" xml:space="preserve">
-    <value>OTP:</value>
+    <value>OTP</value>
   </data>
   <data name="Login_Authenticating" xml:space="preserve">
     <value>Authenticating...</value>
@@ -273,46 +273,67 @@
 
   <!-- WebsiteConfig -->
   <data name="WebsiteConfig_EditTitle" xml:space="preserve">
-    <value>Edit Website</value>
+    <value>Edit website</value>
   </data>
   <data name="WebsiteConfig_AddTitle" xml:space="preserve">
-    <value>Add Website</value>
+    <value>Add website</value>
+  </data>
+  <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
+    <value>All fields are required.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
   </data>
   <data name="WebsiteConfig_AppSettingsSection" xml:space="preserve">
-    <value>Application Settings</value>
+    <value>Application settings</value>
   </data>
   <data name="WebsiteConfig_AppPathLabel" xml:space="preserve">
-    <value>Application Path</value>
+    <value>Application path</value>
+  </data>
+  <data name="WebsiteConfig_BrowseButton" xml:space="preserve">
+    <value>Browse…</value>
   </data>
   <data name="WebsiteConfig_EnvironmentLabel" xml:space="preserve">
     <value>Environment</value>
   </data>
-  <data name="WebsiteConfig_InternalPortLabel" xml:space="preserve">
-    <value>Internal Port</value>
+  <data name="WebsiteConfig_EnvironmentHelp" xml:space="preserve">
+    <value>Given to the application as ASPNETCORE_ENVIRONMENT</value>
+  </data>
+  <data name="WebsiteConfig_InternalPortInfo" xml:space="preserve">
+    <value>Internal port: {0}</value>
   </data>
   <data name="WebsiteConfig_ShutdownTimeoutLabel" xml:space="preserve">
-    <value>Shutdown Timeout (seconds)</value>
+    <value>Shutdown timeout (seconds)</value>
+  </data>
+  <data name="WebsiteConfig_ShutdownTimeoutHelp" xml:space="preserve">
+    <value>10 to 120: the time the site gets to finish its requests when it stops</value>
   </data>
   <data name="WebsiteConfig_EnabledLabel" xml:space="preserve">
     <value>Enabled</value>
   </data>
   <data name="WebsiteConfig_AutoStartLabel" xml:space="preserve">
-    <value>Auto Start</value>
+    <value>Auto start</value>
   </data>
   <data name="WebsiteConfig_ReverseProxySection" xml:space="preserve">
-    <value>Reverse Proxy</value>
+    <value>Reverse proxy</value>
   </data>
   <data name="WebsiteConfig_HostnameLabel" xml:space="preserve">
     <value>Hostname</value>
+  </data>
+  <data name="WebsiteConfig_HostnameHelp" xml:space="preserve">
+    <value>Must point at this NAS; over HTTPS, DSM needs a certificate for this name</value>
   </data>
   <data name="WebsiteConfig_ProtocolLabel" xml:space="preserve">
     <value>Protocol</value>
   </data>
   <data name="WebsiteConfig_PublicPortLabel" xml:space="preserve">
-    <value>Public Port</value>
+    <value>Public port</value>
+  </data>
+  <data name="WebsiteConfig_PublicPortHelp" xml:space="preserve">
+    <value>80, 443, or 1024 to 65535, except 64000 to 64099</value>
+  </data>
+  <data name="WebsiteConfig_PublicAddressInfo" xml:space="preserve">
+    <value>Public address: {0}</value>
   </data>
   <data name="WebsiteConfig_EnableHSTSLabel" xml:space="preserve">
     <value>Enable HSTS</value>
@@ -568,6 +589,12 @@
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
     <value>Site '{0}' has the same host name, protocol and public port: each site needs its own, for its own reverse proxy rule</value>
   </data>
+  <data name="Error_NoFreeInternalPort" xml:space="preserve">
+    <value>Every port from 64001 to 64099 is taken: remove a site, or free a port, before adding another</value>
+  </data>
+  <data name="Error_SitesNotLoaded" xml:space="preserve">
+    <value>The website list could not be read when the package started: make websites.json readable, then restart the package</value>
+  </data>
 
   <!-- Success -->
   <data name="Success_AuthenticationSuccessful" xml:space="preserve">
@@ -610,17 +637,14 @@
   <data name="WebSiteConfiguration_ApplicationPathRequired" xml:space="preserve">
     <value>Application path is required</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRequired" xml:space="preserve">
-    <value>Internal port is required</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRequired" xml:space="preserve">
     <value>Public port is required</value>
   </data>
-  <data name="WebSiteConfiguration_InternalPortRange" xml:space="preserve">
-    <value>Internal port must be between 1024 and 65535</value>
-  </data>
   <data name="WebSiteConfiguration_PublicPortRange" xml:space="preserve">
     <value>Public port must be 80, 443, or between 1024 and 65535</value>
+  </data>
+  <data name="WebSiteConfiguration_PublicPortReserved" xml:space="preserve">
+    <value>Ports 64000 to 64099 are reserved for the package and its sites</value>
   </data>
   <data name="WebSiteConfiguration_EnvironmentRequired" xml:space="preserve">
     <value>Environment is required</value>
@@ -717,6 +741,9 @@
   </data>
   <data name="FluentUI_MessageBox_Warning" xml:space="preserve">
     <value>Warning</value>
+  </data>
+  <data name="FluentUI_Toast_Dismiss" xml:space="preserve">
+    <value>Close</value>
   </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">

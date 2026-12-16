@@ -30,6 +30,11 @@ public enum ApiErrorCode
     ApplicationNotReadable = 1003,
 
     /// <summary>
+    /// Another site has the same host name, protocol and public port: DSM holds one rule per address.
+    /// </summary>
+    AddressInUse = 1004,
+
+    /// <summary>
     /// Authentication or authorization failed.
     /// </summary>
     Unauthorized = 401,

@@ -30,6 +30,13 @@
             // every Development launch — F5, dotnet run, or the raw dll. Do not duplicate it here.
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development"
+            },
+            // ADWH_DSM_URL (and ADWH_DSM_CERT_SHA256 for a self-signed DSM), from a gitignored file: without them the
+            // app looks for DSM on this machine's loopback and the login page shows the connection diagnostic.
+            // The file must exist, or F5 stops on ENOENT: one KEY=value line each, see AGENTS.md §13.
+            // blazorwasm has no envFile of its own; dotNetConfig is copied into the server's coreclr launch.
+            "dotNetConfig": {
+                "envFile": "${workspaceFolder}/.local/debug.env"
             }
         },
         {
@@ -46,7 +53,8 @@
             // loaded, and startup throws on /etc/synoinfo.conf.
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development"
-            }
+            },
+            "envFile": "${workspaceFolder}/.local/debug.env"
         }
     ],
     // Compound configurations - "Build + Blazor WASM" is the default for development

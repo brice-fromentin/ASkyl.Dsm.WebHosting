@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 
@@ -180,72 +181,6 @@ public class WebSiteConfigurationTests
 
         // Assert
         Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ApplicationPath));
-    }
-
-    #endregion
-
-    #region InternalPort
-
-    [Fact]
-    public void Validate_InternalPort_Below1024_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.InternalPort = PortMin - 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.InternalPort));
-    }
-
-    [Fact]
-    public void Validate_InternalPort_Above65535_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.InternalPort = PortMax + 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.InternalPort));
-    }
-
-    [Fact]
-    public void Validate_InternalPort_MinBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.InternalPort = PortMin;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.InternalPort));
-    }
-
-    [Fact]
-    public void Validate_InternalPort_MaxBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.InternalPort = PortMax;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.InternalPort));
     }
 
     #endregion
@@ -571,6 +506,22 @@ public class WebSiteConfigurationTests
 
         // Assert
         Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
+    }
+
+    [Theory]
+    [InlineData(WebSiteConstants.ReservedPortFirst, false)]
+    [InlineData(WebSiteConstants.ReservedPortLast, false)]
+    [InlineData(WebSiteConstants.ReservedPortFirst - 1, true)]
+    [InlineData(WebSiteConstants.ReservedPortLast + 1, true)]
+    public void Validate_PublicPort_IsRefusedOnlyInsideThePackagesRange(int port, bool accepted)
+    {
+        // DSM refuses a rule listening on the declared range, with a code the user cannot act on
+        var config = CreateValidConfig();
+        config.PublicPort = port;
+
+        var result = CreateValidator().Validate(config);
+
+        Assert.Equal(accepted, !result.Errors.Any(e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort)));
     }
 
     #endregion

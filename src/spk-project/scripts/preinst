@@ -21,6 +21,14 @@ log_debug "PREINST: SYNOPKG_PKGNAME=${SYNOPKG_PKGNAME}"
 log_debug "PREINST: SYNOPKG_PKGDEST=${SYNOPKG_PKGDEST}"
 log_debug "PREINST: SYNOPKG_DSM_ARCH=${SYNOPKG_DSM_ARCH}"
 
+# DSM checks nothing at install, Package Center included (measured on DSM 7.2.2): the package would install and report
+# running while its interface cannot bind. An upgrade is checked by preupgrade, once the old interface has stopped.
+if [ "$SYNOPKG_PKG_STATUS" != "UPGRADE" ] && { admin_port_listened || admin_port_declared; }; then
+    log_temp "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then install again."
+    log_debug "PREINST: port $ADMIN_UI_PORT already in use, installation refused"
+    exit 1
+fi
+
 update_progress 0.2 "Pre-installation checks completed"
 log_debug "PREINST: Completed successfully"
 exit 0

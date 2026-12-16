@@ -40,6 +40,11 @@ public static class WebSiteConstants
 
     public const int MaxProcessTimeoutSeconds = 120;
 
+    /// <summary>
+    /// Added to <see cref="MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
+    /// </summary>
+    public const int HostShutdownMarginSeconds = 5;
+
     public const int ProcessKillCleanupDelayMs = 500;
 
     public const int MillisecondsPerSecond = 1000;
@@ -49,6 +54,11 @@ public static class WebSiteConstants
     #region Port Configuration
 
     public const int DefaultPublicPort = 443;
+
+    /// <summary>
+    /// The public port proposed for HTTP, as <see cref="DefaultPublicPort"/> is for HTTPS.
+    /// </summary>
+    public const int DefaultHttpPublicPort = 80;
 
     /// <summary>
     /// Allowed as public ports although below <see cref="MinWebApplicationPort"/>.
@@ -61,6 +71,22 @@ public static class WebSiteConstants
     public const int MinWebApplicationPort = 1024;
 
     public const int MaxWebApplicationPort = 65535;
+
+    /// <summary>
+    /// The package's range, declared to DSM in <c>adwh.sc</c>: DSM's reverse proxy then refuses a rule listening on it
+    /// (measured on DSM 7.2.2). The SPK scripts and files repeat these values; <c>ServiceConfigurationTests</c> holds them
+    /// together.
+    /// </summary>
+    public const int ReservedPortFirst = 64000;
+
+    public const int ReservedPortLast = 64099;
+
+    public const int AdminUiPort = ReservedPortFirst;
+
+    /// <summary>
+    /// Sites get the first free port from here to <see cref="ReservedPortLast"/>, assigned by the server.
+    /// </summary>
+    public const int FirstSitePort = ReservedPortFirst + 1;
 
     #endregion
 

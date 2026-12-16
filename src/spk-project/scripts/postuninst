@@ -2,4 +2,17 @@
 
 # Script executed after package uninstallation
 
+source "$(dirname "$0")/common-functions.sh"
+
+start_log "postuninst"
+
+# Left there, the next upgrade after a reinstall would restore the sites and runtimes this uninstall removed. An upgrade
+# runs the old package's postuninst too, with UPGRADE: the backup is then the one postupgrade restores
+if [ "$SYNOPKG_PKG_STATUS" = "UNINSTALL" ]; then
+    rm -rf "$BACKUP_DIR"
+    log_info "Removed the upgrade backup"
+fi
+
+log_info "Finished postuninst script"
+
 exit 0

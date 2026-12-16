@@ -42,6 +42,16 @@ the host name, either port or the protocol kept the rule's UUID, and a host name
 another rule were refused with code `4154`, both rules left as they were. `create` refused such a rule with the same
 code on 2026-12-03, whatever its internal port.
 
+A port declared in a package's `.sc` file (`dst.ports`, a range included) is refused to `create` as a rule's frontend
+port, with code `4155`, and accepted as its backend port: measured on 2026-12-12 with `64000:64099/tcp` declared, a
+frontend on 64050 refused and one on 64150 accepted in the same run, and both accepted once the declaration removed.
+
+`servicetool --conf-port-conflict-check --tcp <port>` writes one line per service declaring the port, tab-separated
+fields with the `.sc` section name last and the line ending right after it (`od -c`): `IsConflict: true`, `Port: 64000`,
+`Protocol: tcp`, `ServiceName: adwh_http`;
+a free port gives one line with `IsConflict: false` and `ServiceName: (null)`. Measured on 2026-12-12 with two probe
+`.sc` files added beside this package's, and as the package user. It never reports a process merely listening.
+
 `frontend.acl` holds the UUID of a Login Portal access control profile, or `null`. An `update` whose frontend left it
 `null` removed the profile from the rule (measured on 2026-12-04): the application copies the frontend it listed.
 
@@ -115,6 +125,79 @@ Measured details:
   back with `set` converted the folder to an ACL that gave the `admin` account root's rights, and the files inside
   kept their Linux modes, so the dll stayed unreadable (measured 2026-11-05). The grant therefore reads every
   folder first and changes none when one of them is not under ACL.
+
+## `synowebapi` is root-only
+
+`/usr/syno/bin/synowebapi --exec api=<API> method=<method> version=<n> [key=value…]` runs a Web API locally, without
+an HTTP session (it reports `runner=SYSTEM_ADMIN`). On the Virtual DSM 7.2.2, on 2026-12-16, the binary was
+`-rwx------ root:root`: as root, `SYNO.Core.AppPortal.ReverseProxy` `list` answered; as the package user, the binary
+could not even be executed ("Permission denied", for `SYNO.API.Info` too). The lifecycle scripts, which run as the
+package user and cannot be declared root (next section), therefore cannot delete the sites' reverse-proxy rules
+through it. It stays useful over SSH, as root, as a test oracle.
+
+## A third-party package cannot be granted root
+
+Synology's privilege pages document `run-as` values `package` and `root` for `defaults`, per script (`ctrl-script`)
+and per `executable`, with no condition written. On the Virtual DSM 7.2.2, on 2026-12-16, a throwaway noarch package
+with an empty payload, each script writing its `id -u`, was installed with `synopkg install`:
+
+| `conf/privilege` | Result |
+|---|---|
+| `defaults` `package` (control, as this package) | Installed; every script ran as the package user; uninstalled |
+| `ctrl-script` `postinst` and `postuninst` `root` | Refused |
+| `defaults` `root` | Refused |
+| one `executable` `root` | Refused |
+| `ctrl-script` with `run-as` `package`, no root at all | Refused |
+| `defaults` `root`, and the `ctrl-script` root case, without `thirdparty="yes"` | Refused |
+
+Every refusal was code `319`, "invalid package privilege content", at `prepare_install`, before any script ran. So
+an unsigned third-party package can neither run a script as root nor declare `ctrl-script` at all, whatever its
+`INFO` says; whether a package signed by Synology may, as Container Manager's root daemon suggests, could not be
+tested.
+
+The same run showed that DSM keeps a package's user after its uninstall: the control's user (`AUTH_LOCAL`,
+`/sbin/nologin`) was still there, and was removed by hand with `synouser --del` and `synogroup --del`.
+
+## No package resource manages reverse-proxy rules
+
+`libsynopkg.so.1` holds the resource keys DSM knows: 26 on the Virtual DSM 7.2.2, on 2026-12-16 (extracted with
+`grep -ao`; all 11 keys used by the installed packages were among them). The web-related ones are `web-config`,
+`certificate-config` and `webapi-desc`, and `web-config` comes in two forms: `nginx-static-config`, this package's
+`/adwh` alias, and `app-portal`. None manages reverse-proxy rules.
+
+`app-portal`, used by File Station only on that instance, is a JSON (application name, app id, alias, one `fqdn`,
+`alternatePort` for HTTP and HTTPS, `https.hsts` and `http2`, root, index) and a nginx mustache of locations, which
+DSM copies to `/usr/syno/etc/www/app.d/` and removes with the package: the Login Portal application portal of a
+package's own interface, one host name rather than a list. Not tried for this package's interface.
+
+## Web Station will not create a proxy service for a third-party package
+
+Measured on 2026-12-16 with Web Station 4.3.1 and Container Manager 24.0.2 installed on the Virtual DSM by the
+maintainer for the purpose, then removed:
+
+- `SYNO.WebStation.WebService.Service` (`check`, `create`, `list`, `remove`, `update`) and
+  `SYNO.WebStation.WebService.Portal` (`create`, `list`, `remove`, `update`) exist, on `entry.cgi`, version 1, Json,
+  and are as unpublished as `SYNO.Core.AppPortal.ReverseProxy`.
+- Over HTTPS with an administrator's session, `check` of a static service built as Web Station's interface builds it
+  answered code `1022`, while every `reverse_proxy` service to a loopback port made the handler fail with an HTML
+  error page: with or without the optional proxy fields, with `category` set to this package, and as
+  `reverse_proxy_package`. As root, `synowebapi --exec` crashed (`std::out_of_range`) on `check` and `create` and
+  answered `list`.
+- Container Manager does create one `reverse_proxy` service per project, to `http://127.0.0.1:<port>`, named
+  `Docker-Project-<name>`, from its daemon `docker_event_watcherd`, which runs as root and calls
+  `/var/packages/WebStation/target/tools/synowebservice`. That tool is setuid root and world-executable, yet as the
+  package user `service register` and `service remove-by-service` answered "Permission denied" (exit 255), while as
+  root the same commands printed their usage.
+- Cost while installed: Web Station about 4.5 MB RSS (`multiwatch` and four `fcgiwrap`), Container Manager about
+  34 MB (`dockerd` and `containerd`).
+
+## Unpublished APIs are a ground for rejection from Package Center
+
+Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
+that is not included in the Synology Dev Center. Four of the APIs in use are unpublished:
+`SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
+`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16; a
+question to Synology is pending.
 
 ## Error codes
 

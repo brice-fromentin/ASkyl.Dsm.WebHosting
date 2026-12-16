@@ -39,6 +39,8 @@ log_info "Restoring runtimes installed from the application..."
 restore_runtimes
 log_info "Runtime restore step completed."
 
+update_port_config
+
 # -----------------------------------------------------------------------------
 # .NET Runtime Verification
 # -----------------------------------------------------------------------------

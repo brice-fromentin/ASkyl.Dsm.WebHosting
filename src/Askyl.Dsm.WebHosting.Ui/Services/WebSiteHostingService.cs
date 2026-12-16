@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -77,6 +78,13 @@ public class WebSiteHostingService(
         using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
 
         // Before the readability check, which may have the user grant folder access for nothing
+        var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
+
+        if (unloadedResult is not null)
+        {
+            return unloadedResult;
+        }
+
         var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
 
         if (sharedRuleResult is not null)
@@ -100,6 +108,15 @@ public class WebSiteHostingService(
 
         try
         {
+            // Assigned here, never taken from the client: the rule created next points at it
+            configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
+
+            if (configuration.InternalPort == 0)
+            {
+                logger.NoFreeInternalPort(configuration.Name);
+                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+            }
+
             var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
 
             if (!proxyResult.Success)
@@ -158,6 +175,9 @@ public class WebSiteHostingService(
 
         // What DSM's rule is found by, and restored to if saving fails
         var previousConfiguration = existingInstance.Configuration;
+
+        // Assigned when the site was added, and kept: the client has no say in it
+        configuration.InternalPort = previousConfiguration.InternalPort;
 
         // Before the readability check, which may have the user grant folder access for nothing
         var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
@@ -421,7 +441,6 @@ public class WebSiteHostingService(
     private static bool ConfigurationRequiresRestart(WebSiteConfiguration oldConfig, WebSiteConfiguration newConfig)
     {
         return oldConfig.ApplicationPath != newConfig.ApplicationPath
-            || oldConfig.InternalPort != newConfig.InternalPort
             || oldConfig.Environment != newConfig.Environment
             || oldConfig.AdditionalEnvironmentVariables.Count != newConfig.AdditionalEnvironmentVariables.Count
             || !oldConfig.AdditionalEnvironmentVariables.All(
@@ -644,21 +663,69 @@ public class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), or with the internal port
-    /// too, the two sites would silently share one.
+    /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), and the package finds its
+    /// rules by that address alone.
     /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
     private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
     {
         var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
-        return other is null ? null : WebSiteInstanceResult.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name]);
+        return other is null ? null : new(false, localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], null, ApiErrorCode.AddressInUse);
+    }
+
+    /// <summary>
+    /// Refuses an add while the configuration holds sites this process never loaded, being unreadable at startup or
+    /// repaired since: their addresses and ports are unknown here, so the add could take one of their rules over.
+    /// </summary>
+    private async Task<WebSiteInstanceResult?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    {
+        Exception? failure = null;
+
+        try
+        {
+            var saved = await configService.GetAllSitesAsync(cancellationToken);
+
+            if (saved.All(site => _sites.ContainsKey(site.Id)))
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failure = ex;
+        }
+
+        logger.SitesNotLoaded(failure, configuration.Name);
+        return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
     }
 
     private static bool HasSameAddress(WebSiteConfiguration first, WebSiteConfiguration second)
         => String.Equals(first.HostName, second.HostName, StringComparison.OrdinalIgnoreCase)
             && first.PublicPort == second.PublicPort
             && first.Protocol == second.Protocol;
+
+    /// <summary>
+    /// The first site port no site holds, nothing listens on and no other DSM rule forwards to, the package's or not, or 0
+    /// when the package's range is full; throws when DSM does not list its rules. A stopped site keeps its port.
+    /// </summary>
+    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
+        var forwarded = await reverseProxyManager.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
+
+        var held = _sites.Values.Select(entry => entry.Instance.Configuration.InternalPort)
+            .Concat(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port))
+            .Concat(forwarded)
+            .ToHashSet();
+
+        return FirstFreeSitePort(held);
+    }
+
+    internal static int FirstFreeSitePort(IReadOnlySet<int> held)
+        => Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1)
+            .FirstOrDefault(port => !held.Contains(port));
 
     /// <summary>
     /// Refuses an application this process cannot open: its sites run under the same account. Opening the file measures

@@ -6,12 +6,20 @@ source "$(dirname "$0")/common-functions.sh"
 
 # Environment variables
 export ASPNETCORE_ENVIRONMENT="Production"
-export ASPNETCORE_URLS="http://0.0.0.0:7120"
+# Loopback only: nginx's /adwh alias, where TLS ends, is the only way in
+export ASPNETCORE_URLS="http://127.0.0.1:$ADMIN_UI_PORT"
 
 # Application specific variables
 APP_DIR="$PACKAGE_DIR/admin-ui"
 APP_NAME="Askyl.Dsm.WebHosting.Ui"
 PID_FILE="$VAR_DIR/admin-ui.pid"
+
+# The host stops every site at once, each within its own timeout (WebSiteConstants.MaxProcessTimeoutSeconds, 120 s),
+# and gives up after that plus HostShutdownMarginSeconds: the wait covers both
+STOP_TIMEOUT_SECONDS=130
+
+# Rotated at start past this size, so it keeps what failed starts printed without growing for ever
+APP_LOG_MAX_BYTES=1048576
 SERVICE_LOG_FILE="$VAR_DIR/logs/service.log"
 APP_LOG_FILE="$VAR_DIR/logs/application.log"
 
@@ -60,8 +68,14 @@ start_app() {
     log_info "START: Changing to application directory: $APP_DIR"
     cd "$APP_DIR"
 
+    if [ -f "$APP_LOG_FILE" ] && [ "$(wc -c < "$APP_LOG_FILE")" -gt "$APP_LOG_MAX_BYTES" ]; then
+        mv -f "$APP_LOG_FILE" "$APP_LOG_FILE.1"
+    fi
+
     log_info "START: Starting .NET application"
-    nohup dotnet "$APP_NAME.dll" > "$APP_LOG_FILE" 2>&1 &
+    # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
+    echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"
+    nohup dotnet "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 
     if echo "$APP_PID" > "$PID_FILE" 2>/dev/null; then
@@ -84,12 +98,18 @@ stop_app() {
     if [ -f "$PID_FILE" ]; then
         PID=$(cat "$PID_FILE")
         if ps -p $PID > /dev/null 2>&1; then
-            log_info "STOP: Killing process with PID: $PID"
+            log_info "STOP: Signalling process with PID: $PID"
             kill $PID
 
-            sleep 2
+            # The host is stopping its sites, each within its own timeout: killed early, none would shut down gracefully
+            local waited=0
+            while ps -p $PID > /dev/null 2>&1 && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
+                sleep 1
+                waited=$((waited + 1))
+            done
+
             if ps -p $PID > /dev/null 2>&1; then
-                log_warning "STOP: Process still running, force killing"
+                log_warning "STOP: Process still running after ${STOP_TIMEOUT_SECONDS}s, force killing"
                 kill -9 $PID
             fi
 

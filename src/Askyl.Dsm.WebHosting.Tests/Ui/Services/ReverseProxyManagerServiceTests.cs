@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -107,29 +108,151 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_AlreadyExists_IsIdempotent()
+    public async Task CreateAsync_AlreadyExists_TakesTheRuleOverInsteadOfCreatingOne()
     {
-        // Arrange
+        // Same port as the leftover's, the usual case once sites are recreated in their old order: it still carries the
+        // old site's name and HSTS
         var service = CreateService();
-        var site = CreateSite();
+        var site = CreateSite("Recreated");
+        site.EnableHSTS = true;
         var existingProxy = CreateProxy(uuid: Guid.NewGuid());
+        ReverseProxyUpdateParameters? sent = null;
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
-        // Act
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
         var created = await service.CreateAsync(site);
 
-        // Assert - no create call should be made, and the caller is told the rule was not its own
+        // No create call, and the caller is told the rule was not its own
         Assert.False(created);
-        _dsmSession.Verify(
-            s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
-            Times.Once);
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        Assert.NotNull(sent);
+        Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
+        Assert.Equal($"{ReverseProxyConstants.DescriptionPrefix}Recreated", sent.Parameters.Description);
+        Assert.True(sent.Parameters.Frontend.Https!.Hsts);
+    }
 
-        _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()),
-            Times.Never);
+    [Fact]
+    public async Task GetBackendPortsOfOtherRulesAsync_ListsEveryRuleAtAnotherAddress()
+    {
+        // The site's own address is left out, its package rule being taken over; a rule made in DSM by hand counts
+        var site = CreateSite();
+        var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64001, (int)ProtocolType.HTTP) };
+        var elsewhere = CreateProxy() with
+        {
+            Frontend = new ReverseProxyFrontend("other.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)),
+            Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64002, (int)ProtocolType.HTTP)
+        };
+        var foreign = elsewhere with { Description = "made in DSM", Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 64003, (int)ProtocolType.HTTP) };
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [atTheSitesAddress, elsewhere, foreign] } });
+
+        var ports = await CreateService().GetBackendPortsOfOtherRulesAsync(site);
+
+        Assert.Equal(new HashSet<int> { 64002, 64003 }, ports);
+    }
+
+    [Fact]
+    public async Task GetBackendPortsOfOtherRulesAsync_WhenDsmRefusesTheList_Throws()
+    {
+        // Empty, the set would hand the site a port a rule still forwards to
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().GetBackendPortsOfOtherRulesAsync(CreateSite()));
+    }
+
+    [Fact]
+    public async Task CreateAsync_ReusesARuleAnUninstallLeftAtItsAddress_PointingItAtTheAssignedPort()
+    {
+        // The leftover forwards to the port its site had; DSM refuses a second rule there (4154) whatever its port
+        var service = CreateService();
+        var site = CreateSite();
+        site.InternalPort = WebSiteConstants.FirstSitePort;
+        var leftover = CreateProxy();
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [leftover] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        var created = await service.CreateAsync(site);
+
+        // Not this call's own: a failed save must not delete it
+        Assert.False(created);
+        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        Assert.NotNull(sent);
+        Assert.Equal(leftover.UUID, sent.Parameters.UUID);
+        Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
+    }
+
+    [Theory]
+    [InlineData(ProtocolType.HTTP, WebSiteConstants.DefaultHttpPublicPort, false)]
+    [InlineData(ProtocolType.HTTPS, WebSiteConstants.DefaultPublicPort, true)]
+    public async Task CreateAsync_SendsHsts_OnlyOverHttps(ProtocolType protocol, int publicPort, bool expected)
+    {
+        // The dialog greys HSTS out over HTTP, where a browser ignores it anyway: nothing asks DSM for it there
+        var site = CreateSite();
+        site.Protocol = protocol;
+        site.PublicPort = publicPort;
+        site.EnableHSTS = true;
+        var readBack = CreateProxy() with { Frontend = new ReverseProxyFrontend("test.local", publicPort, (int)protocol, new ReverseProxyHttps(expected)) };
+        ReverseProxyCreateParameters? sent = null;
+        var lists = 0;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(() =>
+            {
+                List<ReverseProxy> entries = Interlocked.Increment(ref lists) == 1 ? [] : [readBack];
+
+                return new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = entries } };
+            });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyCreateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        Assert.True(await CreateService().CreateAsync(site));
+        Assert.Equal(expected, sent!.Parameters.Frontend.Https.Hsts);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OverHttp_SendsNoHsts()
+    {
+        var site = CreateSite();
+        site.Protocol = ProtocolType.HTTP;
+        site.PublicPort = WebSiteConstants.DefaultHttpPublicPort;
+        site.EnableHSTS = true;
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy()] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), site);
+
+        Assert.False(sent!.Parameters.Frontend.Https!.Hsts);
     }
 
     [Fact]
