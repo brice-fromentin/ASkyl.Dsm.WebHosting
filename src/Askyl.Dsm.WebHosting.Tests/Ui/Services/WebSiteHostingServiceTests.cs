@@ -90,11 +90,11 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null)
+    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null, ILogger<ILogWebSiteHostingService>? logger = null)
     {
         var configService = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
         return new WebSiteHostingService(
-            _logger.Object,
+            logger ?? _logger.Object,
             _loggerFactory.Object,
             _processRunner.Object,
             configService,
@@ -834,6 +834,43 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal("Sites not loaded", result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartAsync_ASiteAutostartCannotStart_IsLoggedByName_NeverByItsLocalizedMessage()
+    {
+        // The browser's language, or the system's, would otherwise decide the language of the log
+        const string localized = "«texte localisé»";
+        _localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns(localized);
+        var site = CreateRunnableConfiguration();
+        site.ApplicationRealPath = Path.Combine(_tempDir, "Missing.dll");
+        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(site);
+        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+
+        var service = CreateService(logger: logger);
+        await service.StartAsync(CancellationToken.None);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(site.Name, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(localized, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenTheRuleCannotBeCreated_LogsNoLocalizedMessage()
+    {
+        const string localized = "«texte localisé»";
+        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns(localized);
+        _localizer.Setup(l => l[LK.Error.FailedToCreateReverseProxy, It.IsAny<object>()]).Returns(localized);
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("DSM refused"));
+        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+
+        var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration());
+
+        Assert.False(result.Success);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(localized, StringComparison.Ordinal));
     }
 
     [Fact]

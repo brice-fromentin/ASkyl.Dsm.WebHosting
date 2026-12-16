@@ -54,6 +54,7 @@ public sealed class SiteLifecycleManager(
 
         if (!_channel.Writer.TryWrite(new StartCommand(tcs)))
         {
+            logger.LifecycleCommandNotQueued(nameof(StartCommand), Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStart]);
         }
 
@@ -76,6 +77,7 @@ public sealed class SiteLifecycleManager(
 
         if (!_channel.Writer.TryWrite(new StopCommand(tcs, cancellationToken)))
         {
+            logger.LifecycleCommandNotQueued(nameof(StopCommand), Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStop]);
         }
 
