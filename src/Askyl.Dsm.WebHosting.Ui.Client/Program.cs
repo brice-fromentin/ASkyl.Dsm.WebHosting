@@ -22,26 +22,7 @@ builder.Logging.AddSerilog(dispose: true);
 
 builder.Services.AddGlobalization();
 
-builder.Services.AddScoped<ICultureManager, CultureManager>();
-
-// Scoped: it depends on ICultureManager
-builder.Services.AddScoped<AcceptLanguageHandler>();
-
-builder.Services.AddHttpClient(ApplicationConstants.HttpClientName, client =>
-{
-    // The page's /adwh/ base: the server strips that path base before routing /api/...
-    client.BaseAddress = new Uri(builder.HostEnvironment.BaseAddress);
-    client.Timeout = TimeSpan.FromSeconds(ApplicationConstants.HttpClientTimeoutSeconds);
-})
-.AddHttpMessageHandler<AcceptLanguageHandler>();
-
-// The same, with a wait that outlasts a site's longest shutdown: given up after 25 s, a stop still running read as failed
-builder.Services.AddHttpClient(ApplicationConstants.SiteOperationHttpClientName, client =>
-{
-    client.BaseAddress = new Uri(builder.HostEnvironment.BaseAddress);
-    client.Timeout = TimeSpan.FromSeconds(ApplicationConstants.SiteOperationTimeoutSeconds);
-})
-.AddHttpMessageHandler<AcceptLanguageHandler>();
+builder.Services.AddCultureAwareHttpClients(new Uri(builder.HostEnvironment.BaseAddress));
 
 builder.Services.AddFluentUIComponentsWithDefaults();
 
@@ -72,7 +53,6 @@ builder.Services.AddScoped<ITreeContentService, TreeContentService>();
 var host = builder.Build();
 
 // Resolve CultureManager now, so CurrentUICulture is set before any page renders
-using var scope = host.Services.CreateScope();
-scope.ServiceProvider.GetRequiredService<ICultureManager>();
+host.Services.GetRequiredService<ICultureManager>();
 
 await host.RunAsync();

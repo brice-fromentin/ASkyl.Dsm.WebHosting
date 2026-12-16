@@ -1,10 +1,16 @@
 using System.Globalization;
+using System.Net;
+using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Ui.Client.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Client.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Microsoft.JSInterop.Infrastructure;
 using Moq;
+using Moq.Protected;
 
 namespace Askyl.Dsm.WebHosting.Tests.Globalization;
 
@@ -44,6 +50,44 @@ public class CultureManagerTests
         // Assert — the culture still applied, and the failure was logged
         Assert.Equal("en-US", cultureManager.CurrentCulture.Name);
         Assert.Contains(recorder.Messages, m => m.Contains("html lang and dir", StringComparison.Ordinal));
+    }
+
+    #endregion
+
+    #region Wiring
+
+    [Theory]
+    [InlineData(ApplicationConstants.HttpClientName)]
+    [InlineData(ApplicationConstants.SiteOperationHttpClientName)]
+    public async Task TheCultureLoginApplied_SurvivesTheNextRequest_AndTravelsWithIt(string clientName)
+    {
+        // Seen in a browser: labels went back to the system language at the next click. IHttpClientFactory builds each
+        // handler in a scope of its own, so a scoped culture manager was a second one, built for the request: it
+        // reapplied the system culture to the process defaults, which later events run under, and sent it as
+        // Accept-Language. The account's own date format tells the login's culture apart whatever the system's is.
+        const string accountDateFormat = "yyyy-MM-dd";
+        string? acceptLanguage = null;
+        var primary = new Mock<HttpMessageHandler>();
+        primary.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Callback((HttpRequestMessage request, CancellationToken _) => acceptLanguage = request.Headers.AcceptLanguage.ToString())
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK));
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(CreateJsRuntimeMock().Object);
+        services.AddCultureAwareHttpClients(new Uri("https://localhost/adwh/"));
+        services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => primary.Object));
+
+        await using var provider = services.BuildServiceProvider();
+        // Blazor WebAssembly resolves the components' services from one scope for the application's lifetime
+        await using var application = provider.CreateAsyncScope();
+        application.ServiceProvider.GetRequiredService<ICultureManager>().InitializeFromLogin("en-US", accountDateFormat, null);
+
+        await application.ServiceProvider.GetRequiredService<IHttpClientFactory>().CreateClient(clientName).GetAsync("api/v1/anything");
+
+        Assert.Equal(accountDateFormat, CultureInfo.DefaultThreadCurrentCulture?.DateTimeFormat.ShortDatePattern);
+        Assert.Equal("en-US", acceptLanguage);
     }
 
     #endregion
