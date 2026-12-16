@@ -30,7 +30,7 @@ public static class RuntimeConstants
 
     public const string UnableToRetrieveReleasesErrorMessage = "Unable to retrieve releases";
 
-    public const string NoReleasesForProductErrorMessage = "No releases for product";
+    public const string ReleaseLookupTimedOutErrorMessage = "Microsoft's release index did not answer in time";
 
     public const string AspNetCoreRuntimeVersionNotFoundErrorMessage = "ASP.NET Core runtime version {0} not found.";
 

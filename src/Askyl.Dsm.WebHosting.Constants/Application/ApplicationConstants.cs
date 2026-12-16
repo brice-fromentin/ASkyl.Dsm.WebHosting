@@ -41,6 +41,12 @@ public static class ApplicationConstants
     /// </summary>
     public const int DsmLoginTimeoutSeconds = 10;
 
+    /// <summary>
+    /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
+    /// <see cref="HttpClientTimeoutSeconds"/>, so the browser hears why rather than giving up first.
+    /// </summary>
+    public const int ReleaseLookupTimeoutSeconds = 20;
+
     #endregion
 
     #region Runtime Path

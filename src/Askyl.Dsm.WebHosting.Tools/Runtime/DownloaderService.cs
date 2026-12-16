@@ -12,15 +12,19 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
-public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager) : IDownloaderService
+public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager, TimeProvider timeProvider) : IDownloaderService
 {
+    /// <summary>
+    /// The releases index, null for the library's default; a test points it at a server that never answers.
+    /// </summary>
+    internal Uri? ReleasesIndex { get; init; }
+
     /// <summary>
     /// Downloads a specific version of ASP.NET Core runtime.
     /// </summary>
     public async Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, bool skipDownloadIfExists = false, CancellationToken cancellationToken = default)
     {
-        var product = await GetProductAsync(channelVersion, false, cancellationToken).ConfigureAwait(false);
-        var release = await GetReleaseByVersionAsync(product, version, cancellationToken).ConfigureAwait(false);
+        var release = await LookupAsync(async token => await GetReleaseByVersionAsync(await GetProductAsync(channelVersion, false, token).ConfigureAwait(false), version, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var fileName = await DownloadReleaseToAsync(release, InfrastructureConstants.Downloads, skipDownloadIfExists, cancellationToken).ConfigureAwait(false);
 
         return fileName;
@@ -30,11 +34,12 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
     /// Returns ASP.NET Core runtime releases for a channel (explicit, configured, or latest fallback).
     /// </summary>
     public async Task<IReadOnlyList<AspNetCoreReleaseInfo>> GetAspNetCoreReleasesAsync(string? channelVersion = null, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+        => await LookupAsync(token => GetAspNetCoreReleasesWithinDeadlineAsync(channelVersion, token), cancellationToken).ConfigureAwait(false);
 
+    private async Task<IReadOnlyList<AspNetCoreReleaseInfo>> GetAspNetCoreReleasesWithinDeadlineAsync(string? channelVersion, CancellationToken cancellationToken)
+    {
         var product = await GetProductAsync(channelVersion, false, cancellationToken).ConfigureAwait(false);
-        var releases = await product.GetReleasesAsync().ConfigureAwait(false);
+        var releases = await product.GetReleasesAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         var isProductLts = product.ReleaseType == ReleaseType.LTS;
 
         return [.. releases.Where(r => r.AspNetCoreRuntime is not null)
@@ -53,30 +58,51 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
     /// </summary>
     public async Task<IReadOnlyList<AspNetCoreReleaseInfo>> GetAspNetCoreChannelsAsync(CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var products = await ProductCollection.GetAsync().ConfigureAwait(false) ?? throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveProductsErrorMessage);
-
-        if (products.Count == 0)
-        {
-            throw new InvalidOperationException(RuntimeConstants.NoProductsReturnedErrorMessage);
-        }
+        var products = await LookupAsync(GetProductsAsync, cancellationToken).ConfigureAwait(false);
 
         return [.. products.Select(p => (Product: p, Parsed: Version.TryParse(p.ProductVersion, out var v) ? v : new Version(0, 0)))
                            .OrderByDescending(t => t.Parsed)
                            .Select(t => AspNetCoreReleaseInfo.CreateChannel(t.Product.ProductVersion, t.Product.ReleaseType == ReleaseType.LTS, ConvertReleaseType(t.Product.ReleaseType)))];
     }
 
-    private async Task<Product> GetProductAsync(string? desiredChannelVersion, bool strictWhenConfigured, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs a release lookup within <see cref="ApplicationConstants.ReleaseLookupTimeoutSeconds"/>. The library takes no
+    /// token: past the deadline, or once the caller cancels, the wait ends here and the abandoned request runs out on the
+    /// library's own HttpClient. A deadline reads as the index being unreachable, which callers already name.
+    /// </summary>
+    private async Task<T> LookupAsync<T>(Func<CancellationToken, Task<T>> lookup, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var products = await ProductCollection.GetAsync().ConfigureAwait(false) ?? throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveProductsErrorMessage);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(ApplicationConstants.ReleaseLookupTimeoutSeconds), timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+
+        try
+        {
+            return await lookup(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new HttpRequestException(RuntimeConstants.ReleaseLookupTimedOutErrorMessage, new TimeoutException());
+        }
+    }
+
+    private async Task<ProductCollection> GetProductsAsync(CancellationToken cancellationToken)
+    {
+        var products = await (ReleasesIndex is null ? ProductCollection.GetAsync() : ProductCollection.GetAsync(ReleasesIndex)).WaitAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveProductsErrorMessage);
 
         if (products.Count == 0)
         {
             throw new InvalidOperationException(RuntimeConstants.NoProductsReturnedErrorMessage);
         }
+
+        return products;
+    }
+
+    private async Task<Product> GetProductAsync(string? desiredChannelVersion, bool strictWhenConfigured, CancellationToken cancellationToken)
+    {
+        var products = await GetProductsAsync(cancellationToken).ConfigureAwait(false);
 
         if (!String.IsNullOrWhiteSpace(desiredChannelVersion))
         {
@@ -101,27 +127,9 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
                        .First().Product;
     }
 
-    private async Task<ProductRelease> GetLatestReleaseAsync(Product product, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var releases = await product.GetReleasesAsync().ConfigureAwait(false) ?? throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveReleasesErrorMessage);
-
-        if (releases.Count == 0)
-        {
-            throw new InvalidOperationException(RuntimeConstants.NoReleasesForProductErrorMessage);
-        }
-
-        var latest = releases.FirstOrDefault(r => r.Version == product.LatestReleaseVersion) ?? releases.OrderByDescending(r => r.ReleaseDate).First();
-
-        return latest;
-    }
-
     private async Task<ProductRelease> GetReleaseByVersionAsync(Product product, string version, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var releases = await product.GetReleasesAsync().ConfigureAwait(false);
+        var releases = await product.GetReleasesAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
 
         if (releases is null || releases.Count == 0)
         {
