@@ -116,7 +116,7 @@ static class LogEventIds
 
     /// <summary>Program (startup).</summary>
     public const int ApplicationBase = 3000000;
-    public const int ApplicationLast = 3000001;
+    public const int ApplicationLast = 3000003;
 
     #endregion
 
