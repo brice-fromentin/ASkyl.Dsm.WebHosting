@@ -72,6 +72,23 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr")]
+    [InlineData("fr", "fr")]
+    [InlineData("de-CH", "de")]
+    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang)
+    {
+        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language
+        using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(factory.StateDirectory, "missing-synoinfo.conf") })));
+        var client = withoutSynoInfo.CreateClient();
+        client.DefaultRequestHeaders.Add(HeaderNames.AcceptLanguage, acceptLanguage);
+
+        var document = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(ApplicationConstants.ApplicationUrlSubPath));
+
+        Assert.Equal(expectedLang, document.DocumentElement.GetAttribute("lang"));
+    }
+
     [Fact]
     public void Application_IgnoresADevelopersDsmUrl_AndStaysOnLoopback()
     {

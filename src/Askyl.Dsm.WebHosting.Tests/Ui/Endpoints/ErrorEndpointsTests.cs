@@ -1,3 +1,5 @@
+using System.Net.Mime;
+using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -34,6 +36,25 @@ public class ErrorEndpointsTests
 
         var content = Assert.IsType<ContentHttpResult>(result);
         Assert.Equal(StatusCodes.Status404NotFound, content.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(StatusCodes.Status401Unauthorized, ApiErrorCode.Unauthorized, "Unauthorized")]
+    [InlineData(StatusCodes.Status403Forbidden, ApiErrorCode.Forbidden, "Forbidden")]
+    [InlineData(StatusCodes.Status404NotFound, ApiErrorCode.NotFound, "Not Found")]
+    [InlineData(StatusCodes.Status418ImATeapot, ApiErrorCode.Failure, "I'm a teapot")]
+    public void HandleStatusCode_Json_NamesTheStatusItAnswers(int status, ApiErrorCode expectedCode, string expectedReason)
+    {
+        var context = CreateContextWithReExecutedPath("/api/v1/somewhere");
+        context.Request.QueryString = new QueryString($"?status={status}");
+        context.Request.Headers.Accept = MediaTypeNames.Application.Json;
+
+        var result = ErrorEndpoints.HandleStatusCode(context);
+
+        var json = Assert.IsType<JsonHttpResult<ApiResult>>(result);
+        Assert.Equal(status, json.StatusCode);
+        Assert.Equal(expectedCode, json.Value!.ErrorCode);
+        Assert.StartsWith(expectedReason, json.Value.Message, StringComparison.Ordinal);
     }
 
     static DefaultHttpContext CreateContextWithReExecutedPath(string originalPath)

@@ -173,7 +173,6 @@ public static class LK
 
     public static class AutoDataGrid
     {
-        public const string Loading = "AutoDataGrid_Loading";
         public const string Empty = "AutoDataGrid_Empty";
         public const string ItemsCount = "AutoDataGrid_ItemsCount";
     }

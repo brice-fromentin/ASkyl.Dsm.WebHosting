@@ -405,9 +405,6 @@
   </data>
 
   <!-- AutoDataGrid -->
-  <data name="AutoDataGrid_Loading" xml:space="preserve">
-    <value>Chargement des éléments...</value>
-  </data>
   <data name="AutoDataGrid_Empty" xml:space="preserve">
     <value>Aucun élément trouvé.</value>
   </data>
