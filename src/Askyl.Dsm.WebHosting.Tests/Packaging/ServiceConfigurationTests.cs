@@ -51,7 +51,7 @@ public partial class ServiceConfigurationTests
         var functions = File.ReadAllText(Path.Combine(Package, "scripts", "common-functions.sh"));
 
         Assert.StartsWith("[adwh_http]", services, StringComparison.Ordinal);
-        Assert.Contains("grep -qv \"ServiceName: adwh_http$\"", functions, StringComparison.Ordinal);
+        Assert.Contains("grep -v \"ServiceName: adwh_http$\"", functions, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"^\s*proxy_read_timeout\s+(\d+)s;", RegexOptions.Multiline)]

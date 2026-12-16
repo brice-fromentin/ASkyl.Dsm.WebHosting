@@ -1,7 +1,9 @@
 #!/bin/bash
 
 # Common functions for SPK package scripts
-# Usage: source "$(dirname "$0")/common-functions.sh"
+# Usage: source "$(dirname "$0")/common-functions.sh", after `set -euo pipefail`: every script stops at a command that
+# fails unless it says otherwise, so DSM's optional variables are read with a default, and a pipeline that may stop
+# reading early (head, grep -q) is avoided, its writer's SIGPIPE failing it under pipefail
 
 #region Environment Variables
 
@@ -19,25 +21,27 @@ log_to() {
     local level="$1"
     local message="$2"
     local logfile="${3:-$LOG_FILE}"
-    echo "$(date '+%Y-%m-%d %H:%M:%S')	$level	$message" >> "$logfile"
+    # Best effort: preinst runs before anything created var/logs, and a log that cannot be written must not stop the
+    # script it reports on
+    { mkdir -p "$(dirname "$logfile")" && echo "$(date '+%Y-%m-%d %H:%M:%S')	$level	$message" >> "$logfile"; } 2>/dev/null || true
 }
 
 # Logging functions with standardized levels and optional destination
 # Usage: log_info <message> [destination_file]
 log_info() {
-    log_to "[INF]" "$1" "$2"
+    log_to "[INF]" "$1" "${2:-}"
 }
 
 log_warning() {
-    log_to "[WRN]" "$1" "$2"
+    log_to "[WRN]" "$1" "${2:-}"
 }
 
 log_error() {
-    log_to "[ERR]" "$1" "$2"
+    log_to "[ERR]" "$1" "${2:-}"
 }
 
 log_fatal() {
-    log_to "[FTL]" "$1" "$2"
+    log_to "[FTL]" "$1" "${2:-}"
 }
 
 #endregion
@@ -46,7 +50,7 @@ log_fatal() {
 
 # Initialize beta mode detection (static-like variable)
 _init_beta_mode() {
-    if [ -z "$_BETA_MODE_INITIALIZED" ]; then
+    if [ -z "${_BETA_MODE_INITIALIZED:-}" ]; then
         local info_file="$(dirname "$(dirname "$0")")/INFO"
         if [ -f "$info_file" ] && grep -q '^beta="yes"' "$info_file" 2>/dev/null;
         then
@@ -66,7 +70,7 @@ log_debug() {
 
     if [ "$_IS_BETA_MODE" = "true" ]; then
         # Beta mode: use separate debug log file
-        echo "$(date '+%Y-%m-%d %H:%M:%S')	[DBG]	$message" >> /tmp/adwh-debug.log
+        { echo "$(date '+%Y-%m-%d %H:%M:%S')	[DBG]	$message" >> /tmp/adwh-debug.log; } 2>/dev/null || true
     else
         # Release mode: use standard logging system
         log_to "[DBG]" "$message" "$LOG_FILE"
@@ -85,7 +89,7 @@ update_progress() {
     local progress="$1"
     local description="${2:-}"
 
-    if [ -n "$SYNOPKG_PKG_PROGRESS_PATH" ] && [ -n "$progress" ]; then
+    if [ -n "${SYNOPKG_PKG_PROGRESS_PATH:-}" ] && [ -n "$progress" ]; then
         if flock -x "$SYNOPKG_PKG_PROGRESS_PATH" -c "echo $progress > \"$SYNOPKG_PKG_PROGRESS_PATH\"" 2>/dev/null;
         then
             if [ -n "$description" ]; then
@@ -106,7 +110,7 @@ update_progress() {
 # Log to Synology Package Center temp file for user-facing messages
 log_temp() {
     local message="$1"
-    if [ -n "$SYNOPKG_TEMP_LOGFILE" ]; then
+    if [ -n "${SYNOPKG_TEMP_LOGFILE:-}" ]; then
         echo "$message" > "$SYNOPKG_TEMP_LOGFILE"
     fi
 }
@@ -194,10 +198,42 @@ runtime_archive_name() {
     esac
 }
 
-# Prints the ASP.NET Core version a runtime archive holds, nothing when it cannot be read.
+# Prints the ASP.NET Core version a runtime archive holds, nothing when it cannot be read. awk reads the whole listing:
+# a reader stopping at the first match would fail the pipeline with tar's SIGPIPE.
 # Usage: archive_runtime_version <archive>
 archive_runtime_version() {
-    tar -tzf "$1" 2>/dev/null | sed -n 's#^\./shared/Microsoft\.AspNetCore\.App/\([^/]*\)/.*#\1#p' | head -n 1
+    { tar -tzf "$1" 2>/dev/null || true; } | awk -F/ '$1 == "." && $2 == "shared" && $3 == "Microsoft.AspNetCore.App" && $4 != "" && version == "" { version = $4 } END { print version }'
+}
+
+# The bundled runtime's version, recorded when it is extracted: its archives are dropped once the package is installed.
+# Usage: bundled_version_file
+bundled_version_file() {
+    echo "$PACKAGE_DIR/runtimes/bundled-version"
+}
+
+# Prints the bundled runtime's version from its record, else, for a package that kept its archives (0.8.5 and older),
+# from the archive matching the OS; nothing when neither says.
+# Usage: bundled_runtime_version
+bundled_runtime_version() {
+    local record archive
+    record=$(bundled_version_file)
+
+    if [ -s "$record" ]; then
+        cat "$record"
+    elif archive="$PACKAGE_DIR/runtimes/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
+        archive_runtime_version "$archive"
+    fi
+}
+
+# Removes the three bundled runtime archives and the release metadata once the runtime is extracted: about 145 MB the
+# package kept for as long as it was installed. Only those names: the application downloads into the same folder.
+# Usage: drop_runtime_archives (end of a fresh postinst, end of postupgrade)
+drop_runtime_archives() {
+    local downloads="$PACKAGE_DIR/runtimes/downloads"
+
+    rm -f "$downloads/aspnetcore-runtime-linux-x64.tar.gz" "$downloads/aspnetcore-runtime-linux-arm64.tar.gz" \
+          "$downloads/aspnetcore-runtime-linux-arm.tar.gz" "$downloads"/releases-*.json
+    log_info "Removed the bundled runtime archives"
 }
 
 # Detects architecture and installs the .NET runtime by extracting the correct archive.
@@ -234,6 +270,8 @@ install_dotnet_runtime() {
     if tar -xzf "$SOURCE_ARCHIVE" -C "$RUNTIMES_DIR" --strip-components=1;
     then
         log_info ".NET runtime extracted successfully"
+        # Best effort, as before it was recorded: without it an upgrade keeps the old bundled runtime beside the new one
+        archive_runtime_version "$SOURCE_ARCHIVE" > "$(bundled_version_file)" || log_warning "Failed to record the bundled runtime's version"
     else
         log_fatal_with_temp "Failed to extract runtime archive with exit code $?" ".NET installation failed - could not extract archive."
         log_debug "Error: tar command failed for $SOURCE_ARCHIVE"
@@ -296,7 +334,7 @@ admin_port_listened() {
 admin_port_declared() {
     local tool="${ADWH_SERVICETOOL:-/usr/syno/bin/servicetool}"
     [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null \
-        | grep "IsConflict: true" | grep -qv "ServiceName: adwh_http$"
+        | grep "IsConflict: true" | grep -v "ServiceName: adwh_http$" > /dev/null
 }
 
 # DSM copies the port-config protocol file at install only when it has none, so an upgrade keeps the old one: this
@@ -321,7 +359,7 @@ update_port_config() {
 backup_runtimes() {
     local runtimes_dir="$PACKAGE_DIR/runtimes"
     local backup="$BACKUP_DIR/runtimes"
-    local archive dir error
+    local dir error version
 
     # A copy left by an interrupted upgrade must never come back, least of all after an uninstall
     rm -rf "$backup"
@@ -345,9 +383,8 @@ backup_runtimes() {
     done
 
     # Without it, postupgrade keeps the old package's own runtime too: one runtime too many, never one too few
-    if [ -d "$backup" ] && archive="$runtimes_dir/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
-        archive_runtime_version "$archive" > "$backup/bundled-version"
-        log_info "Previous bundled runtime: $(cat "$backup/bundled-version")"
+    if [ -d "$backup" ] && version=$(bundled_runtime_version) && [ -n "$version" ]; then
+        echo "$version" > "$backup/bundled-version" && log_info "Previous bundled runtime: $version"
     fi
 
     # The copy is complete: a log line or the best-effort version file failing to write must not refuse the upgrade
@@ -358,7 +395,7 @@ backup_runtimes() {
 restore_runtimes() {
     local runtimes_dir="$PACKAGE_DIR/runtimes"
     local backup="$BACKUP_DIR/runtimes"
-    local old_bundled="" new_bundled="" archive dir path version failed=0
+    local old_bundled="" new_bundled="" dir path version failed=0
 
     if [ ! -d "$backup" ]; then
         log_info "No runtimes to restore"
@@ -369,9 +406,7 @@ restore_runtimes() {
         old_bundled=$(cat "$backup/bundled-version")
     fi
 
-    if archive="$runtimes_dir/downloads/$(runtime_archive_name)"; then
-        new_bundled=$(archive_runtime_version "$archive")
-    fi
+    new_bundled=$(bundled_runtime_version)
 
     # The three folders an installation from the interface adds and its uninstallation deletes, each listed once, and
     # Microsoft.NETCore.App before the ASP.NET Core version that needs it, so the check below knows whether it came back
