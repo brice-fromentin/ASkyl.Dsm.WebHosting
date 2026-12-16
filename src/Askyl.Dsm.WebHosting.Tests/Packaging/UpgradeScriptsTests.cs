@@ -219,6 +219,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened: false, declared: true, OtherPackage, servicetoolExitCode: 1));
 
         Assert.True(exitCode != 0, output);
+        Assert.Contains($"Port {WebSiteConstants.AdminUiPort}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
     }
 
     [Fact]

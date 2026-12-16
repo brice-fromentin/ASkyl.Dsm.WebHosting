@@ -517,6 +517,17 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
+    public async Task UpdateAsync_WhenDsmRefusesTheList_SaysDsmRefused_NotThatTheRuleIsGone()
+    {
+        // Read as an empty list, the refusal became "not found, you may need to recreate it" in the log
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().UpdateAsync(CreateSite(), CreateSite()));
+    }
+
+    [Fact]
     public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSoAndFails()
     {
         // A refused list must not make the deletion a quiet no-op: the DSM client's own line leaves the severity to callers.

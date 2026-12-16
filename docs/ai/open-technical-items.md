@@ -65,6 +65,13 @@ signed in, and offer to delete the rules no site claims after a reinstall. Plann
 README roadmap, which removes every site and rule from the interface and makes a real uninstall refuse while a site
 remains.
 
+### A site whose save fails can leave the rule just created
+
+`AddWebsiteAsync` creates the site's reverse-proxy rule, then saves `websites.json`; when the save fails it deletes the
+rule and reports the failure, but discards the deletion's own result. If DSM refuses that deletion too, the rule stays
+in DSM, pointing at an unused port, and only the log says so (`FailedToDeleteReverseProxyRule`). It takes two failures
+in a row, and adding the site again at the same address takes the rule over. Found in review on 2026-12-16 (PR #90), not measured.
+
 ### A failed upgrade's runtime copy is lost at the next attempt
 
 The copy in `var/upgrade-backup/runtimes` outlives `target` in two cases, and is then the only one left of the runtimes

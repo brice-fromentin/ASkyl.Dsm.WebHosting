@@ -77,8 +77,8 @@ public partial class ReverseProxyManagerService(
         logger.UpdatingReverseProxy(config.Name);
 
         // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
-        // answer was lost, or a rule edited in DSM by hand
-        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        // answer was lost, or a rule edited in DSM by hand. Required: a refused list read as a rule gone
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required: true);
         var proxy = FindByCompositeKey(allProxies, previous)
             ?? FindByCompositeKey(allProxies, config)
             ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
@@ -203,7 +203,7 @@ public partial class ReverseProxyManagerService(
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
 
-            // A create or update that misses meets DSM's refusal next; a delete, or a set of ports to avoid, has nothing
+            // A create that misses meets DSM's refusal next; an update, a delete or a set of ports to avoid has nothing
             // behind it
             if (required)
             {
