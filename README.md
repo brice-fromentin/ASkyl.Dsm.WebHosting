@@ -69,6 +69,8 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 * [ ] **Deployment Pipelines:** Support direct application deployment from compressed packages (.zip/.tar.gz).
 * [ ] **Auto-Restart on Assembly Change:** Detect overwritten assemblies and automatically restart the affected website.
 * [ ] **Submit to Synology Package Center:** Get the package reviewed and listed in the official Synology repository.
+  Blocked as it stands: Synology's guideline rejects a package using an API outside its Dev Center, and publishing
+  sites, the administrator check and folder grants rely on unpublished `SYNO.Core` APIs. A question to Synology is pending.
 
 ### 🐛 Micro & Edge Cases
 

@@ -88,6 +88,11 @@ port, and deleting that site removes it. A new site never gets the port another 
 one made in DSM, and the add is refused when DSM does not list its rules: a leftover keeps answering 502 rather than
 serving the new site. A rule whose site is never recreated stays until it is removed in DSM by hand.
 
+The lifecycle scripts cannot remove the rules themselves: they run as the package user with no DSM session,
+`synowebapi` is root-only and no package resource manages these rules (`dsm-api-notes.md`, measured on 2026-12-16).
+What is left: warn the administrator in an uninstall wizard, offer to remove every site from the application while
+signed in, and offer to delete the rules no site claims after a reinstall.
+
 ### A failed upgrade's runtime copy is lost at the next attempt
 
 The copy in `var/upgrade-backup/runtimes` outlives `target` in two cases, and is then the only one left of the runtimes
