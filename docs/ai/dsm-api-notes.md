@@ -132,8 +132,31 @@ Measured details:
 an HTTP session (it reports `runner=SYSTEM_ADMIN`). On the Virtual DSM 7.2.2, on 2026-12-16, the binary was
 `-rwx------ root:root`: as root, `SYNO.Core.AppPortal.ReverseProxy` `list` answered; as the package user, the binary
 could not even be executed ("Permission denied", for `SYNO.API.Info` too). The lifecycle scripts, which run as the
-package user, therefore cannot delete the sites' reverse-proxy rules through it. It stays useful over SSH, as root,
-as a test oracle.
+package user and cannot be declared root (next section), therefore cannot delete the sites' reverse-proxy rules
+through it. It stays useful over SSH, as root, as a test oracle.
+
+## A third-party package cannot be granted root
+
+Synology's privilege pages document `run-as` values `package` and `root` for `defaults`, per script (`ctrl-script`)
+and per `executable`, with no condition written. On the Virtual DSM 7.2.2, on 2026-12-16, a throwaway noarch package
+with an empty payload, each script writing its `id -u`, was installed with `synopkg install`:
+
+| `conf/privilege` | Result |
+|---|---|
+| `defaults` `package` (control, as this package) | Installed; every script ran as the package user; uninstalled |
+| `ctrl-script` `postinst` and `postuninst` `root` | Refused |
+| `defaults` `root` | Refused |
+| one `executable` `root` | Refused |
+| `ctrl-script` with `run-as` `package`, no root at all | Refused |
+| `defaults` `root`, and the `ctrl-script` root case, without `thirdparty="yes"` | Refused |
+
+Every refusal was code `319`, "invalid package privilege content", at `prepare_install`, before any script ran. So
+an unsigned third-party package can neither run a script as root nor declare `ctrl-script` at all, whatever its
+`INFO` says; whether a package signed by Synology may, as Container Manager's root daemon suggests, could not be
+tested.
+
+The same run showed that DSM keeps a package's user after its uninstall: the control's user (`AUTH_LOCAL`,
+`/sbin/nologin`) was still there, and was removed by hand with `synouser --del` and `synogroup --del`.
 
 ## No package resource manages reverse-proxy rules
 
