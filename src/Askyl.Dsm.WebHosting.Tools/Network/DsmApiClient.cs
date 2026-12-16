@@ -35,7 +35,11 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
     #region HTTP Request calls
 
-    public async Task<R?> ExecuteAsync<R>(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="deviceToken">DSM's device token, sent as its did cookie: on a login, it presents a client DSM trusts.</param>
+    public async Task<R?> ExecuteAsync<R>(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default, string? deviceToken = null)
         where R : IApiResponse
     {
         await EnsureInitializedAsync(cancellationToken);
@@ -50,9 +54,9 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         var result = parameters.SerializationFormat switch
         {
             SerializationFormats.Form
-                => await ExecuteFormAsync<R>(sid, url, parameters, cancellationToken),
+                => await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToForm(), cancellationToken),
             SerializationFormats.Json
-                => await ExecuteJsonAsync<R>(sid, url, parameters, cancellationToken),
+                => await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToJson(), cancellationToken),
             _
                 => throw new NotSupportedException($"SerializationFormat : {parameters.SerializationFormat} not supported.")
         };
@@ -130,7 +134,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         var parameters = new InformationsQueryParameters();
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, ApiConstants.Handshake);
 
-        var result = await ExecuteFormAsync<ApiInformationResponse>(null, url, parameters, cancellationToken);
+        var result = await ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToForm(), cancellationToken);
 
         if (result?.Success != true || result.Data is null || result.Data.Count == 0)
         {
@@ -155,22 +159,16 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         }
     }
 
-    private async Task<R?> ExecuteFormAsync<R>(string? sid, string url, IApiParameters parameters, CancellationToken cancellationToken)
-        where R : IApiResponse
-        => await ExecutePostAsync<R>(sid, url, parameters.ToForm(), cancellationToken);
-
-    private async Task<R?> ExecuteJsonAsync<R>(string? sid, string url, IApiParameters parameters, CancellationToken cancellationToken)
-        where R : IApiResponse
-        => await ExecutePostAsync<R>(sid, url, parameters.ToJson(), cancellationToken);
-
-    private async Task<R?> ExecutePostAsync<R>(string? sid, string url, StringContent content, CancellationToken cancellationToken)
+    private async Task<R?> ExecutePostAsync<R>(string? sid, string? deviceToken, string url, StringContent content, CancellationToken cancellationToken)
         where R : IApiResponse
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
 
-        if (sid is { Length: > 0 })
+        string[] cookies = [.. new[] { sid is { Length: > 0 } ? NetworkConstants.SsidCookiePrefix + sid : null, deviceToken is { Length: > 0 } ? NetworkConstants.DeviceTokenCookiePrefix + deviceToken : null }.OfType<string>()];
+
+        if (cookies.Length != 0)
         {
-            request.Headers.Add(NetworkConstants.CookieHeader, NetworkConstants.SsidCookiePrefix + sid);
+            request.Headers.Add(NetworkConstants.CookieHeader, String.Join(NetworkConstants.CookieSeparator, cookies));
         }
 
         // Started before the request, as SendAsync buffers the whole body. It reports after the response is disposed, so it

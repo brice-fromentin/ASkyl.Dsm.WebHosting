@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
@@ -268,6 +269,56 @@ public class DsmSessionTests : IDisposable
 
         Assert.NotEmpty(sentBodies);
         Assert.DoesNotContain(sentBodies, body => body.Contains("s3cret", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("VGhpcy1pcy1hLWRldmljZS10b2tlbi1mcm9tLURTTQ", "did=VGhpcy1pcy1hLWRldmljZS10b2tlbi1mcm9tLURTTQ")]
+    [InlineData("forged; _SSID=stolen", null)]
+    [InlineData(null, null)]
+    public async Task ConnectAsync_PresentsTheBrowsersDeviceToken_AndOnlyAWellFormedOne(string? presented, string? expectedCookie)
+    {
+        // Arrange — DSM's Account Protection trusts a client by the did it gave it: without one, every browser is the same
+        // unknown client, which five wrong passwords lock out of the account (measured). Forwarded as written, a forged
+        // value would add cookies of its own to the request
+        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodeAuthenticationFailed}}}}}");
+
+        if (presented is not null)
+        {
+            _request.Request.Headers.Cookie = $"{ApplicationConstants.DeviceTokenCookieName}={Uri.EscapeDataString(presented)}";
+        }
+
+        // Act
+        await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
+
+        // Assert — the login request, the one carrying the password
+        var login = SentRequests().Single(request => request.Content is not null && !request.RequestUri!.AbsolutePath.Contains($"/{ApiConstants.Handshake}/", StringComparison.Ordinal));
+        var cookies = login.Headers.TryGetValues(NetworkConstants.CookieHeader, out var values) ? String.Join("; ", values) : null;
+
+        Assert.Equal(expectedCookie, cookies);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_KeepsTheDeviceTokenDsmGives_InTheBrowser()
+    {
+        // Arrange
+        SetupHttpResponses(
+            "{\"success\":true,\"data\":{\"sid\":\"test-sid\",\"did\":\"device-token-from-dsm\"}}",
+            "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
+            "{\"success\":true,\"data\":{\"personal\":{}}}");
+
+        // Act
+        Assert.True((await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null))).Success);
+
+        // Assert — it outlives the session: DSM keeps trusting the browser after a sign-out
+        var cookie = _request.Response.Headers.SetCookie
+            .Select(value => SetCookieHeaderValue.Parse(value))
+            .Single(cookie => cookie.Name.Equals(ApplicationConstants.DeviceTokenCookieName, StringComparison.Ordinal));
+
+        Assert.Equal("device-token-from-dsm", cookie.Value.ToString());
+        Assert.True(cookie.HttpOnly);
+        Assert.True(cookie.Secure);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Strict, cookie.SameSite);
+        Assert.True(cookie.Expires > DateTimeOffset.UtcNow.AddDays(30));
     }
 
     [Fact]
@@ -549,6 +600,12 @@ public class DsmSessionTests : IDisposable
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(HandshakeJson) });
     }
+
+    /// <summary>
+    /// The requests that reached DSM, in order.
+    /// </summary>
+    List<HttpRequestMessage> SentRequests()
+        => [.. _httpHandler.Invocations.Where(call => call.Method.Name == "SendAsync").Select(call => call.Arguments[0]).OfType<HttpRequestMessage>()];
 
     /// <summary>
     /// Asserts how many HTTP calls reached the handler, which is how cache hits are observed.

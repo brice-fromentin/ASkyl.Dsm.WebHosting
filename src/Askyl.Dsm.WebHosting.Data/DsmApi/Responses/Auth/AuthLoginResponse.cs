@@ -10,4 +10,10 @@ public class AuthLogin
 {
     [JsonPropertyName("sid")]
     public string Sid { get; set; } = String.Empty;
+
+    /// <summary>
+    /// The device token DSM gives the client at every login, present or not in the request.
+    /// </summary>
+    [JsonPropertyName("did")]
+    public string? Did { get; set; }
 }

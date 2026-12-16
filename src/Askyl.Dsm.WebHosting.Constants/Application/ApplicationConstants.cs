@@ -125,6 +125,17 @@ public static class ApplicationConstants
 
     public const int SessionBindingTokenBytes = 32;
 
+    /// <summary>
+    /// The device token DSM gave this browser at its last login, presented at the next: DSM's Account Protection then
+    /// counts it as a client it trusts, which stays able to sign in while wrong passwords lock the account for others.
+    /// </summary>
+    public const string DeviceTokenCookieName = "ADWH.Device";
+
+    /// <summary>
+    /// Kept across sign-outs, as DSM keeps trusting the browser; a token DSM has forgotten is replaced at the next login.
+    /// </summary>
+    public const int DeviceTokenCookieDays = 365;
+
     public const string RateLimitPolicyLogin = "login-throttle";
 
     /// <summary>
