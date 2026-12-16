@@ -8,10 +8,10 @@ public interface ILogAuthenticationService { }
 public static partial class AuthenticationLoggingExtensions
 {
     /// <summary>
-    /// Logs a login failure for the specified user.
+    /// Logs a login failure and the client that tried. Never what was typed as the account: it may be a password.
     /// </summary>
-    [LoggerMessage(EventId = 1000001, Level = LogLevel.Warning, Message = "Login failed for user: {Login}")]
-    public static partial void LoginFailed(this ILogger<ILogAuthenticationService> logger, string login);
+    [LoggerMessage(EventId = 1000001, Level = LogLevel.Warning, Message = "Login failed from {ClientAddress}")]
+    public static partial void LoginFailed(this ILogger<ILogAuthenticationService> logger, string? clientAddress);
 
     /// <summary>
     /// Logs a successful login event for the specified user.
@@ -44,10 +44,10 @@ public static partial class AuthenticationLoggingExtensions
     public static partial void SessionInvalidated(this ILogger<ILogAuthenticationService> logger);
 
     /// <summary>
-    /// Logs a login that failed before DSM answered.
+    /// Logs a login that failed before DSM answered, and the client that tried; never what was typed as the account.
     /// </summary>
-    [LoggerMessage(EventId = 1000007, Level = LogLevel.Warning, Message = "Login for user {Login} failed before DSM answered")]
-    public static partial void LoginTransportFailed(this ILogger<ILogAuthenticationService> logger, string login, Exception exception);
+    [LoggerMessage(EventId = 1000007, Level = LogLevel.Warning, Message = "Login from {ClientAddress} failed before DSM answered")]
+    public static partial void LoginTransportFailed(this ILogger<ILogAuthenticationService> logger, string? clientAddress, Exception exception);
 
     /// <summary>
     /// Logs a session validation that failed before DSM answered.
