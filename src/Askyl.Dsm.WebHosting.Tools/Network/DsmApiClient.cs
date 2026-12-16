@@ -36,7 +36,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     #region HTTP Request calls
 
     /// <summary>
-    /// 
+    /// Calls a DSM API with the caller's session, if any, sent as DSM's id cookie.
     /// </summary>
     /// <param name="deviceToken">DSM's device token, sent as its did cookie: on a login, it presents a client DSM trusts.</param>
     public async Task<R?> ExecuteAsync<R>(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default, string? deviceToken = null)
