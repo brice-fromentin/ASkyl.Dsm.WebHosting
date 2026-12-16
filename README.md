@@ -67,9 +67,10 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 * [ ] **Certificate Management:** Automated and manual SSL/TLS certificate handling for reverse proxy configurations.
 * [ ] **Advanced Logging:** Hosted application `stdout` and `stderr` are now captured into the application log, tagged with the process id. Still to do: per-site separation and real-time viewing.
 * [ ] **Prepare for Uninstall:** one action in the interface that, with the administrator's session, offers a file an
-  import can rebuild everything from, then removes every site with its reverse-proxy rule and revokes the folder access
-  granted to `http`. On a real uninstall (never an upgrade) the package refuses to go on while a site remains, pointing
-  to that action, with a way out when the interface cannot start.
+  import can rebuild everything from, then removes every site with its reverse-proxy rule. The folder access it granted
+  to `http` is kept unless the administrator picks some to revoke, since other uses may rely on it. On a real uninstall
+  (never an upgrade) the package refuses to go on while a site remains, pointing to that action, with a way out when
+  the interface cannot start.
 * [ ] **Deployment Pipelines:** Support direct application deployment from compressed packages (.zip/.tar.gz).
 * [ ] **Auto-Restart on Assembly Change:** Detect overwritten assemblies and automatically restart the affected website.
 * [ ] **Submit to Synology Package Center:** Get the package reviewed and listed in the official Synology repository.
