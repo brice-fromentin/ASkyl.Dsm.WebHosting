@@ -35,6 +35,14 @@ builder.Services.AddHttpClient(ApplicationConstants.HttpClientName, client =>
 })
 .AddHttpMessageHandler<AcceptLanguageHandler>();
 
+// The same, with a wait that outlasts a site's longest shutdown: given up after 25 s, a stop still running read as failed
+builder.Services.AddHttpClient(ApplicationConstants.SiteOperationHttpClientName, client =>
+{
+    client.BaseAddress = new Uri(builder.HostEnvironment.BaseAddress);
+    client.Timeout = TimeSpan.FromSeconds(ApplicationConstants.SiteOperationTimeoutSeconds);
+})
+.AddHttpMessageHandler<AcceptLanguageHandler>();
+
 builder.Services.AddFluentUIComponentsWithDefaults();
 
 builder.Services.AddValidatorsFromAssemblyContaining<SharedResource>();

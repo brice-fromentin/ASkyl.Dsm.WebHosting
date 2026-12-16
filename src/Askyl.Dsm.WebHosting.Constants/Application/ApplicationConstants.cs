@@ -20,6 +20,11 @@ public static class ApplicationConstants
     public const string HttpClientName = "UiClient";
 
     /// <summary>
+    /// The browser's client for what may wait for a site to stop: stopping, editing or removing it.
+    /// </summary>
+    public const string SiteOperationHttpClientName = "UiSiteOperation";
+
+    /// <summary>
     /// The only HTTP client with the loopback certificate policy.
     /// </summary>
     public const string DsmHttpClientName = "Dsm";
@@ -29,6 +34,13 @@ public static class ApplicationConstants
     /// up on a stop first, and a login's <see cref="DsmLoginTimeoutSeconds"/> plus a full diagnostic.
     /// </summary>
     public const int HttpClientTimeoutSeconds = 25;
+
+    /// <summary>
+    /// The browser's wait on <see cref="SiteOperationHttpClientName"/>: a stop may take a site's whole shutdown timeout,
+    /// up to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/>, and the rest of the operation keeps the ordinary
+    /// budget. nginx's proxy_read_timeout on /adwh must cover it.
+    /// </summary>
+    public const int SiteOperationTimeoutSeconds = WebSiteConstants.MaxProcessTimeoutSeconds + HttpClientTimeoutSeconds;
 
     /// <summary>
     /// Per network step of the DSM diagnostic; its three steps run in sequence and must fit in <see cref="HttpClientTimeoutSeconds"/>.
