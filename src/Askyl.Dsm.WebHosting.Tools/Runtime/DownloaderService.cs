@@ -24,7 +24,11 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
     /// </summary>
     public async Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, bool skipDownloadIfExists = false, CancellationToken cancellationToken = default)
     {
-        var release = await LookupAsync(async token => await GetReleaseByVersionAsync(await GetProductAsync(channelVersion, false, token).ConfigureAwait(false), version, token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        var release = await LookupAsync(async token =>
+        {
+            var product = await GetProductAsync(channelVersion, false, token).ConfigureAwait(false);
+            return await GetReleaseByVersionAsync(product, version, token).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
         var fileName = await DownloadReleaseToAsync(release, InfrastructureConstants.Downloads, skipDownloadIfExists, cancellationToken).ConfigureAwait(false);
 
         return fileName;

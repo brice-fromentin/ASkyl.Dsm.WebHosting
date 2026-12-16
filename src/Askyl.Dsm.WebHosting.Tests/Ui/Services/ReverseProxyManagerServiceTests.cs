@@ -517,15 +517,16 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSo()
+    public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSoAndFails()
     {
         // A refused list must not make the deletion a quiet no-op: the DSM client's own line leaves the severity to callers.
+        // Logged only, it still read as no rule to delete: the site went, its rule stayed, and the user was told nothing
         var recorder = new CapturingLogger<ILogReverseProxyManagerService>();
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = DsmConstants.ErrorCodePermissionDenied } });
 
-        await new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite()));
 
         Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{DsmConstants.ErrorCodePermissionDenied}", StringComparison.Ordinal));
     }

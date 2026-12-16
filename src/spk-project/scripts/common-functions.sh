@@ -205,21 +205,17 @@ archive_runtime_version() {
     { tar -tzf "$1" 2>/dev/null || true; } | awk -F/ '$1 == "." && $2 == "shared" && $3 == "Microsoft.AspNetCore.App" && $4 != "" && version == "" { version = $4 } END { print version }'
 }
 
-# The bundled runtime's version, recorded when it is extracted: its archives are dropped once the package is installed.
-# Usage: bundled_version_file
-bundled_version_file() {
-    echo "$PACKAGE_DIR/runtimes/bundled-version"
-}
+# The bundled runtime's version, recorded when it is extracted: its archives are dropped once the package is installed
+BUNDLED_VERSION_FILE="$PACKAGE_DIR/runtimes/bundled-version"
 
 # Prints the bundled runtime's version from its record, else, for a package that kept its archives (0.8.5 and older),
 # from the archive matching the OS; nothing when neither says.
 # Usage: bundled_runtime_version
 bundled_runtime_version() {
-    local record archive
-    record=$(bundled_version_file)
+    local archive
 
-    if [ -s "$record" ]; then
-        cat "$record"
+    if [ -s "$BUNDLED_VERSION_FILE" ]; then
+        cat "$BUNDLED_VERSION_FILE"
     elif archive="$PACKAGE_DIR/runtimes/downloads/$(runtime_archive_name)" && [ -f "$archive" ]; then
         archive_runtime_version "$archive"
     fi
@@ -271,7 +267,7 @@ install_dotnet_runtime() {
     then
         log_info ".NET runtime extracted successfully"
         # Best effort, as before it was recorded: without it an upgrade keeps the old bundled runtime beside the new one
-        archive_runtime_version "$SOURCE_ARCHIVE" > "$(bundled_version_file)" || log_warning "Failed to record the bundled runtime's version"
+        archive_runtime_version "$SOURCE_ARCHIVE" > "$BUNDLED_VERSION_FILE" || log_warning "Failed to record the bundled runtime's version"
     else
         log_fatal_with_temp "Failed to extract runtime archive with exit code $?" ".NET installation failed - could not extract archive."
         log_debug "Error: tar command failed for $SOURCE_ARCHIVE"
@@ -333,7 +329,8 @@ admin_port_listened() {
 # Usage: admin_port_declared
 admin_port_declared() {
     local tool="${ADWH_SERVICETOOL:-/usr/syno/bin/servicetool}"
-    [ -x "$tool" ] && "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null \
+    # Its answer, whatever its exit code: under pipefail a non-zero one would fail the match (0 on DSM 7.2.2, measured)
+    [ -x "$tool" ] && { "$tool" --conf-port-conflict-check --tcp "$ADMIN_UI_PORT" 2>/dev/null || true; } \
         | grep "IsConflict: true" | grep -v "ServiceName: adwh_http$" > /dev/null
 }
 

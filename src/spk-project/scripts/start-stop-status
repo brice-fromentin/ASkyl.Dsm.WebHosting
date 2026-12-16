@@ -89,10 +89,19 @@ start_app() {
     nohup dotnet "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 
+    # Recorded before the wait: a start ended during it would otherwise leave an interface status and stop cannot find
+    if ! echo "$APP_PID" > "$PID_FILE" 2>/dev/null; then
+        log_error "START: Failed to write PID file: $PID_FILE"
+        kill "$APP_PID" 2>/dev/null || true
+        log_debug "Error: Failed to write PID file"
+        return 1
+    fi
+
     # A process that dies before listening failed to start, whatever the cause: DSM must say so rather than report it running
     local waited=0
     while ! admin_port_listened && [ "$waited" -lt "$START_TIMEOUT_SECONDS" ]; do
         if ! kill -0 "$APP_PID" 2>/dev/null; then
+            rm -f "$PID_FILE"
             log_fatal_with_temp "START: the application exited before listening on port $ADMIN_UI_PORT; see $APP_LOG_FILE" \
                                "The package's interface stopped while starting. The reason is in the package's application.log."
             return 1
@@ -102,17 +111,9 @@ start_app() {
         waited=$((waited + 1))
     done
 
-    if echo "$APP_PID" > "$PID_FILE" 2>/dev/null; then
-        log_info "START: Application started with PID: $APP_PID"
-        log_debug "START: Successfully wrote PID file: $PID_FILE"
-        log_debug "Application started (PID: $APP_PID)"
-        return 0
-    else
-        log_error "START: Failed to write PID file: $PID_FILE"
-        kill "$APP_PID" 2>/dev/null || true
-        log_debug "Error: Failed to write PID file"
-        return 1
-    fi
+    log_info "START: Application started with PID: $APP_PID"
+    log_debug "Application started (PID: $APP_PID)"
+    return 0
 }
 
 # Stop application function

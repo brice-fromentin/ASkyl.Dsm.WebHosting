@@ -118,7 +118,8 @@ public partial class ReverseProxyManagerService(
     {
         ArgumentNullException.ThrowIfNull(site);
 
-        var proxy = await FindByCompositeKeyAsync(site, cancellationToken);
+        // Required: an empty list from a refusal would read as no rule to delete, and the rule would stay unannounced
+        var proxy = await FindByCompositeKeyAsync(site, cancellationToken, required: true);
 
         if (proxy?.UUID is not { } uuid)
         {
@@ -161,9 +162,9 @@ public partial class ReverseProxyManagerService(
     /// <summary>
     /// Finds the site's rule by its address: no UUID is stored.
     /// </summary>
-    private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
+    private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken, bool required = false)
     {
-        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required);
 
         return FindByCompositeKey(allProxies, config);
     }
@@ -202,8 +203,8 @@ public partial class ReverseProxyManagerService(
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
 
-            // A create or update that misses meets DSM's refusal next, and a delete is best effort; a set of ports to avoid
-            // has nothing behind it
+            // A create or update that misses meets DSM's refusal next; a delete, or a set of ports to avoid, has nothing
+            // behind it
             if (required)
             {
                 throw new InvalidOperationException("DSM refused to list its reverse proxy rules");

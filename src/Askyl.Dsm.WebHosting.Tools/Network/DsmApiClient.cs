@@ -159,14 +159,25 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         }
     }
 
-    private async Task<R?> ExecutePostAsync<R>(string? sid, string? deviceToken, string url, StringContent content, CancellationToken cancellationToken)
+    private async Task<R?> ExecutePostAsync<R>(
+        string? sid, string? deviceToken, string url, StringContent content, CancellationToken cancellationToken)
         where R : IApiResponse
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
 
-        string[] cookies = [.. new[] { sid is { Length: > 0 } ? NetworkConstants.SessionCookiePrefix + sid : null, deviceToken is { Length: > 0 } ? NetworkConstants.DeviceTokenCookiePrefix + deviceToken : null }.OfType<string>()];
+        List<string> cookies = [];
 
-        if (cookies.Length != 0)
+        if (sid is { Length: > 0 })
+        {
+            cookies.Add(NetworkConstants.SessionCookiePrefix + sid);
+        }
+
+        if (deviceToken is { Length: > 0 })
+        {
+            cookies.Add(NetworkConstants.DeviceTokenCookiePrefix + deviceToken);
+        }
+
+        if (cookies.Count != 0)
         {
             request.Headers.Add(NetworkConstants.CookieHeader, String.Join(NetworkConstants.CookieSeparator, cookies));
         }

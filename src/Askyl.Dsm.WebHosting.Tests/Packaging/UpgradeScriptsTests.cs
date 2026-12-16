@@ -213,6 +213,15 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task PreInst_ReadsServicetoolsAnswer_WhateverItsExitCode()
+    {
+        // Under pipefail a non-zero exit would fail the pipeline that matched: measured 0 on DSM 7.2.2, unknown elsewhere
+        var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened: false, declared: true, OtherPackage, servicetoolExitCode: 1));
+
+        Assert.True(exitCode != 0, output);
+    }
+
+    [Fact]
     public async Task PreInst_LeavesAnUpgradeToPreUpgrade()
     {
         // preupgrade checked once the old interface stopped: here the probes would see what the upgrade replaces
@@ -317,6 +326,19 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.NotEqual(0, exitCode);
         Assert.Contains("application.log", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(Var, "admin-ui.pid")), output);
+    }
+
+    [Fact]
+    public async Task Start_RecordsTheProcessBeforeWaitingForIt()
+    {
+        // Ended during the wait, a start without its PID file left an interface neither status nor stop could find
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        var seen = Path.Combine(_work, "pid-seen");
+        var (exitCode, output) = await StartWithFakeDotnetAsync($"sleep 1; [ -s \"{pidFile}\" ] && touch \"{seen}\"; exit 1");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.True(File.Exists(seen), output);
+        Assert.False(File.Exists(pidFile), output);
     }
 
     [Fact]
@@ -474,7 +496,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
     /// listening: only a listener on the admin UI's port counts.
     /// </summary>
-    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner)
+    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0)
     {
         var table = Path.Combine(_work, "proc-net-tcp");
         var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
@@ -486,7 +508,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         ]);
 
         var tool = Path.Combine(_work, "servicetool");
-        File.WriteAllText(tool, $"#!/bin/bash\nfor name in {owner}; do printf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: %s\\n' \"$3\" \"$name\"; done\n");
+        File.WriteAllText(tool, $"#!/bin/bash\nfor name in {owner}; do printf 'IsConflict: {(declared ? "true" : "false")}\\tPort: %s\\tProtocol: tcp\\tServiceName: %s\\n' \"$3\" \"$name\"; done\nexit {servicetoolExitCode}\n");
         File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         return new() { ["ADWH_PROC_NET_TCP"] = table, ["ADWH_SERVICETOOL"] = tool };

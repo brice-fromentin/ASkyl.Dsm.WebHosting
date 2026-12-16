@@ -29,5 +29,6 @@ public static partial class ProcessHardening
     }
 
     [LibraryImport("libc", EntryPoint = "prctl", SetLastError = true)]
-    private static partial int Prctl(int option, nuint arg2, nuint arg3, nuint arg4, nuint arg5);
+    private static partial int Prctl(
+        int option, nuint arg2, nuint arg3, nuint arg4, nuint arg5);
 }
