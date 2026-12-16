@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
@@ -92,13 +91,8 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     /// </summary>
     (WebApplicationFactory<App> Host, int Port) WithClosedLoopbackDsm()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
+        var port = ClosedLoopbackPort.Value;
 
-        listener.Start();
-
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-
-        listener.Stop();
         Directory.CreateDirectory(factory.StateDirectory);
 
         var webConfigPath = Path.Combine(factory.StateDirectory, $"DSM-{port}.json");
@@ -172,7 +166,9 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         Assert.NotEqual(SystemDefaults.DefaultHttpsPort, port);
         Assert.Contains(ApplicationConstants.DsmHttpsPortEnvironmentVariable, html, StringComparison.Ordinal);
-        Assert.Contains($"'{port}'", html, StringComparison.Ordinal);
+        // The argument right after the name, never the same digits found elsewhere in the page
+        var name = html.IndexOf($"'{ApplicationConstants.DsmHttpsPortEnvironmentVariable}'", StringComparison.Ordinal);
+        Assert.StartsWith($"'{port}'", html[name..].Split(',', 3)[1].TrimStart(), StringComparison.Ordinal);
     }
 
     [Fact]

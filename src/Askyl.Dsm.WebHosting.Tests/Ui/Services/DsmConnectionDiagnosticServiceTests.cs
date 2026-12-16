@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Logging;
@@ -21,13 +20,8 @@ public class DsmConnectionDiagnosticServiceTests
     public DsmConnectionDiagnosticServiceTests()
     {
         // A port nothing listens on: every run stops at the first check, quickly
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var closedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-
         _settings.SetupGet(s => s.Server).Returns(IPAddress.Loopback.ToString());
-        _settings.SetupGet(s => s.Port).Returns(closedPort);
+        _settings.SetupGet(s => s.Port).Returns(ClosedLoopbackPort.Value);
     }
 
     DsmConnectionDiagnosticService CreateService(bool rootListens = false, HttpMessageHandler? dsmApi = null)

@@ -26,13 +26,7 @@ public class DsmConnectionChecksTests
     [Fact]
     public async Task ConnectAsync_AClosedPort_ReportsPortRefused()
     {
-        // Reserve a port, then release it: nothing listens there any more
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-
-        Assert.Equal(DsmCheckFailure.PortRefused, await DsmConnectionChecks.ConnectAsync(LoopbackAddress, port, Timeout));
+        Assert.Equal(DsmCheckFailure.PortRefused, await DsmConnectionChecks.ConnectAsync(LoopbackAddress, ClosedLoopbackPort.Value, Timeout));
     }
 
     #endregion
