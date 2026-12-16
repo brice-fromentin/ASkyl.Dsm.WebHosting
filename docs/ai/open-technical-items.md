@@ -33,6 +33,18 @@ What 0.8.6 closed is the running admin UI's memory. Until then any process of th
 not dumpable at startup in production, and the same read is refused (measured before and after). The file replacement
 stays, under the wiki's Known Limitations.
 
+### Whether a browser's device token can skip 2-step verification is not measured
+
+Since 0.8.6 each browser presents the `did` DSM gave it at its last login, as a cookie, so that Account Protection
+trusts it (`dsm-api-notes.md`). DSM documents its own trusted devices for 2-step verification through other login
+parameters, `enable_device_token` and `device_id`, which the package never sends, so a `did` it presents should not
+spare the code; nothing measured that. On the Virtual DSM, on 2026-12-16, an account given a hand-written
+authenticator secret was asked for its code (`403`) but refused every computed one (`404`), and
+`SYNO.Core.TrustDevice` `get` refused every parameter tried (`114`). What settles it: an account enrolled through
+DSM's own 2-step verification wizard, signed in to the package once with its code, then again without one from the
+same browser. Even if it spared the code, the token is HttpOnly and Strict in the browser that passed it, and the
+password is still required.
+
 ## Reliability
 
 ### Uninstalling leaves the sites' reverse-proxy rules in DSM
