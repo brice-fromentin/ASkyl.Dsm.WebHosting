@@ -225,7 +225,7 @@ bundled_runtime_version() {
     fi
 }
 
-# Removes the three bundled runtime archives and the release metadata once the runtime is extracted: about 145 MB the
+# Removes the three bundled runtime archives and the release metadata once the runtime is extracted: 144 MB on 10.0.16 the
 # package kept for as long as it was installed. Only those names: the application downloads into the same folder.
 # Usage: drop_runtime_archives (end of a fresh postinst, end of postupgrade)
 drop_runtime_archives() {

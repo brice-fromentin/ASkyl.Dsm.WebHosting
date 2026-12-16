@@ -369,7 +369,9 @@ applies every rule either way.
   compile-time generic constraints, Form vs JSON serialization strategy.
 - **Diagnostics/** — `OperationTimer`: disposable scope timer (`struct`) that fires callback on Dispose (success or exception);  
   used only by `DsmApiClient`, to time each DSM request.
-- **Runtime/** — .NET runtime management: binary downloads with cancellation, version detection with smart caching (singleton), assembly runtime detection from `*.runtimeconfig.json`
+- **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
+  deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
+  request), version detection with smart caching (singleton), assembly runtime detection from `*.runtimeconfig.json`
 - **Threading/** — `SemaphoreLock`: semaphore-based async locking utility for thread-safe lazy initialization
 
 **Infrastructure Services:**
@@ -379,7 +381,7 @@ applies every rule either way.
 | **PlatformInfoService** | _(none)_ | Singleton | Platform detection, config loading | ILogger |
 | **FileManagerService** | `IFileManagerService` | Scoped | Directory management, configurable root | ILogger, string rootPath |
 | **ArchiveExtractorService** | `IArchiveExtractorService` | Scoped | tar.gz extraction | IFileManagerService |
-| **DownloaderService** | `IDownloaderService` | Scoped | .NET runtime downloads with cancellation | PlatformInfoService, IFileManagerService |
+| **DownloaderService** | `IDownloaderService` | Scoped | .NET runtime downloads with cancellation, bounded release lookups | PlatformInfoService, IFileManagerService, TimeProvider |
 | **VersionsDetectorService** | `IVersionsDetectorService` | Singleton | Smart caching for dotnet --info (implements `ISemaphoreOwner` for the cache lock) | ILogger |
 | **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
 | **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<ILogSystemProcessHandle> |
@@ -397,8 +399,9 @@ applies every rule either way.
 - `ProbeAsync` sends `SYNO.API.Info` for the connection diagnostic without touching the handshake cache
 - `ConfirmDsmAsync` re-runs the handshake whatever the cache holds; a login calls it before sending the password, so
   a listener that took DSM's port since the cached handshake and does not answer as DSM never receives it
-- Uses its own named client (`DsmHttpClientName`) whose handler (`DsmCertificatePolicy.CreateHandler`) never uses a proxy
-  and never follows redirects, and applies `DsmCertificatePolicy`: default validation everywhere except a loopback IP
+- Uses its own named client (`DsmHttpClientName`) whose handler (`DsmCertificatePolicy.CreateHandler`) never uses a proxy,
+  never follows redirects and keeps no cookie (one client serves every browser: until 0.8.6 its container sent the last
+  login's DSM cookies with everyone's calls, `dsm-api-notes.md`, Transport), and applies `DsmCertificatePolicy`: default validation everywhere except a loopback IP
   literal whose port a root-owned listener holds (`IRootListenerProbe`, reading `/proc/net/tcp`, IPv4 only); a name, even
   `localhost`, never gets the exception. For local debugging only, it also accepts the one certificate whose SHA-256
   fingerprint `ADWH_DSM_CERT_SHA256` names
@@ -494,7 +497,10 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
   message box's text as sanitized HTML and throws on an angle bracket, so the helpers encode it and every call goes
   through them (enforced by `UiSourceAuditTests`).
 - **Services/** — HTTP client wrappers that call server API endpoints: authentication, connection diagnostic, file system, framework management,  
-  runtime versions, website hosting. Plus `AcceptLanguageHandler` (DelegatingHandler attaches Accept-Language from ICultureManager),  
+  runtime versions, website hosting. Stopping, editing and removing a site go through a second named client,
+  `UiSiteOperation`, which waits 145 s (`SiteOperationTimeoutSeconds`: a stop may take a site's whole shutdown
+  timeout) where the ordinary one gives up after 25 s; nginx waits 150 s on `/adwh`. Both are registered by
+  `AddCultureAwareHttpClients()`, which the wiring tests call too. Plus `AcceptLanguageHandler` (DelegatingHandler attaches Accept-Language from ICultureManager),  
   `AuthenticationNavigationGuard` (Router OnNavigateAsync guard),
   `DsmHttpsEndpoint` (whether the page came over plain HTTP on a host that drops Secure cookies, and its HTTPS URL),  
   `CultureManager` (resolves culture at login, clones with date/time formats),
@@ -581,7 +587,8 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 3. **`BackgroundService` anchor:** `WebSiteHostingService` (Singleton) depends on services using `DsmApiClient`
 
 **Mitigation:** `DsmApiClient` keeps no SID at all. `ExecuteAsync` takes the SID as a parameter and `ExecutePostAsync`
-attaches it as a cookie header to each `HttpRequestMessage`. Session validation cache: 1-minute TTL.
+attaches it as DSM's `id` cookie to each `HttpRequestMessage`, with, on a login, the browser's device token as DSM's
+`did` cookie; the handler keeps no cookie of its own. Session validation cache: 1-minute TTL.
 
 Note: `DsmApiClient` is consumed by the Scoped `IDsmSession`, which manages per-request SID state. Controllers use neither directly: each calls one
 `Data/Contracts` service interface, and the server implementations that reach DSM (`AuthenticationService`,
@@ -715,7 +722,10 @@ response is disposed first.
    DsmSettings:ConfigPath (default /etc/synoinfo.conf), falling back to the default when the file is missing
 3. DsmApiClient.ConfirmDsmAsync() → SYNO.API.Info re-run before every login under SemaphoreLock (other calls use the
    lazy EnsureInitializedAsync())
-4. DsmSession.AuthenticateAsync() → auth.login API call
+4. DsmSession.AuthenticateAsync() → auth.login API call, presenting the browser's `ADWH.Device` cookie, once checked to
+   be base64 text, as DSM's `did` cookie: DSM's Account Protection trusts a client by it, so a browser that signed in
+   before keeps signing in while wrong passwords lock the account for unknown clients (measured, `dsm-api-notes.md`).
+   The `did` DSM answers replaces the cookie (HttpOnly, Secure, Strict, 365 days, kept across sign-outs)
 5. Response: SID stored per-request via HttpRequestMessage cookie header
 6. Session persisted in ASP.NET Core session (DsmSid + DsmUsername)
 7. Administrator check (see Session Validation) → non-administrators are refused, and the SID DSM just
@@ -949,7 +959,11 @@ compiles. What the move established, for whoever touches the UI or the next majo
 4. **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints only; no API controller validates an
    antiforgery token. The five `[AuthorizeSession]` controllers document their CSRF defence instead: the
    `SameSite=Strict` session cookie plus `[AuthorizeSession]` validation against DSM
-5. **HSTS Enforcement** — `UseHsts()` (30-day max-age, non-dev only). It depends on
+5. **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
+   (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
+   kernel has no Yama, so until 0.8.6 any of them read its memory, administrators' DSM session ids included
+   (measured). Its files stay theirs to replace: DSM gives every package file to the package user
+6. **HSTS Enforcement** — `UseHsts()` (30-day max-age, non-dev only). It depends on
    `ForwardedHeaders.XForwardedProto` being set: `HstsMiddleware` writes nothing when `Request.IsHttps`
    is false, which behind DSM's nginx is every request until the forwarded scheme is honoured. There is
    deliberately no `UseHttpsRedirection()` — nginx terminates TLS and owns the redirect, and nothing in
@@ -990,13 +1004,16 @@ Culture is **DSM-controlled** — resolved once at login, locked for the session
 6. **Login resolves culture** — Priority: login response `Culture` (if supported) → system culture (if supported) →
    browser culture matched to a supported culture → the unmatched browser culture itself (`en-US` only when the
    browser culture cannot be constructed)
-7. **WASM propagates to server** — `AcceptLanguageHandler` attaches `Accept-Language` header
+7. **WASM propagates to server** — `AcceptLanguageHandler` attaches `Accept-Language` header from the one culture
+   manager, a Singleton: IHttpClientFactory builds each handler in a DI scope of its own, where a scoped manager was a
+   second one, resetting the process's default culture to the system's and sending it (0.8.5 sent `fr-FR` for an
+   English account, measured)
 8. **Server reads header** — `RequestLocalization` middleware sets thread culture per request
 9. **Logout** — `CultureManager.ResetToSystem()` re-resolves the culture (system → browser), then the app navigates to
    the login page without a forced reload
 
-**html lang:** Set server-side in `App.razor` via `ResolveCulture()` (DSM system culture → first `Accept-Language` tag
-when it is a bare language code such as `fr` → `en-US`); the same resolved culture drives `dir` through
+**html lang:** Set server-side in `App.razor` via `ResolveCulture()` (DSM system culture → the language subtag of the
+first `Accept-Language` tag, `fr` for `fr-FR` → `en-US`); the same resolved culture drives `dir` through
 `GetTextDirection()`.
 
 ### Date/Time Format Flow
@@ -1109,9 +1126,11 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
 ### Runtime Selection Strategy
 
 The SPK is a fat package containing runtimes for all three architectures. At install time, `postinst` (through
-`install_dotnet_runtime` in `common-functions.sh`) detects the NAS architecture and extracts only the matching runtime
-into `runtimes/`. The three source archives remain installed under `runtimes/downloads/`, so the installed footprint
-still carries all of them.
+`install_dotnet_runtime` in `common-functions.sh`) detects the NAS architecture, extracts only the matching runtime
+into `runtimes/` and records its version in `runtimes/bundled-version`. Once the package is installed, at the end of a
+fresh `postinst` or of `postupgrade`, the three source archives and the release metadata are dropped: 144 MB
+(137.5 MiB) the package kept until 0.8.6, measured on 10.0.16. Only those names go: the application downloads into the
+same `runtimes/downloads/`.
 
 ### Nginx Reverse Proxy Integration
 
@@ -1151,7 +1170,8 @@ rolling files.
 
 The runtimes take the same path: `preupgrade` copies `runtimes/host` and `runtimes/shared` into
 `upgrade-backup/runtimes/`, first deleting any copy an interrupted upgrade left there, and records the version the old
-package bundled, read from its archive in `runtimes/downloads/`. An incomplete copy is deleted and refuses the upgrade,
+package bundled, read from `runtimes/bundled-version`, or from its archive in `runtimes/downloads/` for a package that
+kept it (0.8.5 and older). An incomplete copy is deleted and refuses the upgrade,
 with a message in Package Center: the old package is still in place, every runtime with it, whereas a partial copy
 would come back as a broken runtime. `cp`'s reason goes to `install.log`, where that message sends the user. The copy
 takes real space: DSM 7.2.2 ships GNU coreutils 8.30, whose `cp` shares no btrfs blocks by default (measured), so an
@@ -1161,7 +1181,7 @@ moves back every version directory of `host/fxr`, `Microsoft.NETCore.App` and `M
 package does not ship, `Microsoft.NETCore.App` before `Microsoft.AspNetCore.App`, except an ASP.NET Core version whose .NET runtime failed
 to come back (roll-forward would pick it and fail every start, the interface's own included) and the old bundled one
 when the new package bundles a patch of the same channel: from another channel it stays, since its sites still need
-it. Without the old archive the old bundled runtime is kept too, one runtime too many rather than one too few.
+it. Without either the old bundled runtime is kept too, one runtime too many rather than one too few.
 `UpgradeScriptsTests` runs the real scripts over a fake package.
 
 ### Port Configuration
@@ -1188,6 +1208,11 @@ the old package again), while a listener holds `64000` (`/proc/net/tcp`) or anot
 (`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
 `adminport`, which `INFO` does not set.
 
+A start checks too (0.8.6): `start-stop-status start` refuses while a listener holds `64000`, then waits up to 60 s for
+the interface to listen and fails if its process dies first. DSM then reports the failed start, code `272`, rather
+than a package running with nothing behind it (measured on DSM 7.2.2: port taken, assembly unreadable); a process
+still alive at the deadline counts as started, a slow NAS's.
+
 ### Lifecycle Scripts
 
 | Script | Purpose |
@@ -1198,8 +1223,12 @@ the old package again), while a listener holds `64000` (`/proc/net/tcp`) or anot
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |
-| `start-stop-status` | Service lifecycle management with PID tracking. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
-| `common-functions.sh` | Shared utilities: logging, runtime install/verify, runtime carry-over, port registration refresh, the admin UI's port and its checks |
+| `start-stop-status` | Service lifecycle management with PID tracking. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `common-functions.sh` | Shared utilities: logging, runtime install/verify and its version record, the archives' removal, runtime carry-over, port registration refresh, the admin UI's port and its checks |
+
+Every script runs under `set -euo pipefail` (0.8.6): a failing command stops it unless it says otherwise. Logging is
+best effort (`preinst` runs before anything created `var/logs`), DSM's optional variables are read with a default,
+and no pipeline stops reading early, since a writer's SIGPIPE fails it under `pipefail`.
 
 ### Version Management
 
