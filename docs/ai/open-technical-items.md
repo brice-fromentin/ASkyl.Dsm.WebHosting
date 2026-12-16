@@ -65,12 +65,24 @@ signed in, and offer to delete the rules no site claims after a reinstall. Plann
 README roadmap, which removes every site and rule from the interface and makes a real uninstall refuse while a site
 remains.
 
-### A site whose save fails can leave the rule just created
+### A cleanup or rollback DSM refuses is only logged
 
-`AddWebsiteAsync` creates the site's reverse-proxy rule, then saves `websites.json`; when the save fails it deletes the
-rule and reports the failure, but discards the deletion's own result. If DSM refuses that deletion too, the rule stays
-in DSM, pointing at an unused port, and only the log says so (`FailedToDeleteReverseProxyRule`). It takes two failures
-in a row, and adding the site again at the same address takes the rule over. Found in review on 2026-12-16 (PR #90), not measured.
+Four paths undo a reverse-proxy change after a failure and discard the undo's own result, so a refusal by DSM leaves
+the rules out of step with the sites, reported in the log alone (`FailedToCreateReverseProxyRule`,
+`FailedToUpdateReverseProxyRule`, `FailedToDeleteReverseProxyRule`):
+
+- **Adding a site whose save fails** deletes the rule just created (`AddWebsiteAsync`): refused, the rule stays,
+  pointing at a port no site uses.
+- **Adding a site whose new rule DSM accepted** but whose read-back list it refuses or misses fails as not verified,
+  before any cleanup (`CreateAsync`): the rule stays after a single refusal.
+- **Editing a site whose save fails** points the rule back at the previous address (`UpdateWebsiteAsync`): refused, the
+  rule keeps the new address while the site keeps the old one, and removing the site then finds no rule to delete and
+  says nothing.
+- **Removing a site whose save fails** recreates the rule it deleted (`RemoveInstanceAsync`): refused, the site stays
+  without a rule.
+
+Adding the site again at the same address takes a leftover rule over, and editing it to the address DSM holds heals the
+third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 

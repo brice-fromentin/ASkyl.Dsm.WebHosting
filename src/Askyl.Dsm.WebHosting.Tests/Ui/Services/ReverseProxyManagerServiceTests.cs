@@ -445,6 +445,17 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
     }
 
+    [Fact]
+    public async Task UpdateAsync_WhenDsmRefusesTheList_SaysDsmRefused_NotThatTheRuleIsGone()
+    {
+        // Read as an empty list, the refusal became "not found, you may need to recreate it" in the log
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().UpdateAsync(CreateSite(), CreateSite()));
+    }
+
     #endregion
 
     #region DeleteAsync
@@ -514,17 +525,6 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(
             s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()),
             Times.Never);
-    }
-
-    [Fact]
-    public async Task UpdateAsync_WhenDsmRefusesTheList_SaysDsmRefused_NotThatTheRuleIsGone()
-    {
-        // Read as an empty list, the refusal became "not found, you may need to recreate it" in the log
-        _dsmSession
-            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().UpdateAsync(CreateSite(), CreateSite()));
     }
 
     [Fact]
