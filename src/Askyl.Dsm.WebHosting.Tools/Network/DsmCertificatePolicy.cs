@@ -33,6 +33,9 @@ public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguratio
     {
         UseProxy = false,
         AllowAutoRedirect = false,
+        // Every call carries its own browser's cookies: a container would keep DSM's session and device cookies from the
+        // last login and send them with every other browser's calls, as it did until 0.8.6
+        UseCookies = false,
         ServerCertificateCustomValidationCallback = (request, certificate, _, errors) => Accepts(request.RequestUri, certificate, errors)
     };
 

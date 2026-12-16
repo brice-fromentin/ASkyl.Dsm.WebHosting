@@ -273,7 +273,7 @@ public class DsmSessionTests : IDisposable
 
     [Theory]
     [InlineData("VGhpcy1pcy1hLWRldmljZS10b2tlbi1mcm9tLURTTQ", "did=VGhpcy1pcy1hLWRldmljZS10b2tlbi1mcm9tLURTTQ")]
-    [InlineData("forged; _SSID=stolen", null)]
+    [InlineData("forged; id=stolen", null)]
     [InlineData(null, null)]
     public async Task ConnectAsync_PresentsTheBrowsersDeviceToken_AndOnlyAWellFormedOne(string? presented, string? expectedCookie)
     {

@@ -164,7 +164,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
 
-        string[] cookies = [.. new[] { sid is { Length: > 0 } ? NetworkConstants.SsidCookiePrefix + sid : null, deviceToken is { Length: > 0 } ? NetworkConstants.DeviceTokenCookiePrefix + deviceToken : null }.OfType<string>()];
+        string[] cookies = [.. new[] { sid is { Length: > 0 } ? NetworkConstants.SessionCookiePrefix + sid : null, deviceToken is { Length: > 0 } ? NetworkConstants.DeviceTokenCookiePrefix + deviceToken : null }.OfType<string>()];
 
         if (cookies.Length != 0)
         {
