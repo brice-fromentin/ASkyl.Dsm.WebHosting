@@ -26,6 +26,7 @@
 
     // The location the guard last allowed: a superseded navigation's render shows the next location before that one's
     // guard has run, so an answer counts only for the location it was given for
+    // (a navigation that waited behind a cancelled one is never cancelled itself, so its answer can arrive for an older location)
     private string? _allowedPath;
 
     private bool IsAllowed => String.Equals(_allowedPath, Navigation.ToBaseRelativePath(Navigation.Uri), StringComparison.Ordinal);

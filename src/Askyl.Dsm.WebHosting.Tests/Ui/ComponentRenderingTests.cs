@@ -572,6 +572,41 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Routes_RendersNoPage_ForANavigationQueuedBehindACancelledOne()
+    {
+        // Two navigations arriving while a third waits on its guard both wait for that third, and the router gives the
+        // second the first's place without cancelling it: the public page's answer then arrives while the home page is
+        // the current location. An answer remembered as a yes/no would let the home page render for it
+        var first = new TaskCompletionSource<ApiResultBool>();
+        var last = new TaskCompletionSource<ApiResultBool>();
+        _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .Returns(first.Task)
+            .Returns(last.Task);
+        var navigation = new BrowserNavigationManager();
+        await using var ctx = new BunitContext();
+        var cut = RenderRoutesOnTheLoginPage(ctx, navigation);
+
+        await cut.InvokeAsync(() =>
+        {
+            navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath);
+            navigation.BrowserNavigatesTo(ApplicationConstants.LoginPagePath);
+            navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath);
+        });
+        await cut.InvokeAsync(() => first.SetResult(ApiResultBool.CreateSuccess(false)));
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[name=username]")));
+        Assert.Empty(cut.FindComponents<Home>());
+        _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        await cut.InvokeAsync(() => last.SetResult(ApiResultBool.CreateSuccess(false)));
+        cut.Render();
+
+        Assert.Empty(cut.FindComponents<Home>());
+        _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // The real guard over a manager that navigates as the server's does, which a context of its own must replace
     IRenderedComponent<Routes> RenderRoutesOnTheLoginPage(BunitContext ctx, BrowserNavigationManager navigation)
     {
