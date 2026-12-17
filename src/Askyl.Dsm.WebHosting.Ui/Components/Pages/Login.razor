@@ -35,7 +35,7 @@
         {
             <DsmDiagnosticPanel Report="@Report" OnRecheck="Recheck" />
         }
-        else
+        else if (_checked)
         {
             <EditForm Model="@Model" OnValidSubmit="Authenticate">
                 <FluentValidator />
@@ -66,6 +66,9 @@
 
     // Set when the page was opened over plain HTTP: the browser would drop the session cookies, so nothing else can work
     private Uri? SecureUri;
+
+    // False until the initial check ends: a form shown earlier loses keystrokes to the overlay opening over it
+    private bool _checked;
 
     protected override async Task OnInitializedAsync()
     {
@@ -101,6 +104,10 @@
         {
             // The form shows, or the kept report when only its re-check failed
             await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
+        }
+        finally
+        {
+            _checked = true;
         }
     }
 

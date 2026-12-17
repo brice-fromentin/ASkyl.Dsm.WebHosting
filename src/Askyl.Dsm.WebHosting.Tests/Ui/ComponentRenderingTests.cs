@@ -185,6 +185,22 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Login_HidesTheForm_UntilItsInitialCheckEnds()
+    {
+        var pending = new TaskCompletionSource<DsmConnectionReportResult>();
+
+        _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).Returns(pending.Task);
+
+        var cut = _ctx.Render<Login>();
+
+        Assert.Empty(cut.FindAll("[name=username]"));
+
+        pending.SetResult(Report(isHealthy: true));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[name=username]")));
+    }
+
+    [Fact]
     public void Login_OverPlainHttp_OffersTheHttpsVersion_InsteadOfTheForm()
     {
         var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
