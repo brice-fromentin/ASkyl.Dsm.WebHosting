@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -8,6 +9,7 @@ using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -106,6 +108,27 @@ public class SiteLifecycleManagerTests : IDisposable
         // Assert
         Assert.True(result.Success);
         Assert.Single(_startedProcesses);
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task CommandLoop_KeepsTheFirstCallersCulture_ButNotItsSession()
+    {
+        var accessor = new SessionContextAccessor { Current = new SessionContext() };
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
+        SessionContext? seenSession = null;
+        string? seenCulture = null;
+        string? seenUiCulture = null;
+        _processRunner.OnStart = () => (seenSession, seenCulture, seenUiCulture) = (accessor.Current, CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name);
+        var manager = CreateManager();
+
+        await manager.StartAsync();
+
+        Assert.Null(seenSession);
+        Assert.Equal("de-DE", seenCulture);
+        Assert.Equal("it-IT", seenUiCulture);
 
         manager.Dispose();
     }
@@ -397,9 +420,12 @@ public class SiteLifecycleManagerTests : IDisposable
         public IProcessHandle? HandleToReturn;
         public bool ShouldThrow;
 
+        public Action? OnStart;
+
         public IProcessHandle Start(ProcessStartInfo startInfo)
         {
             StartedProcesses.Add(startInfo);
+            OnStart?.Invoke();
 
             if (ShouldThrow)
             {

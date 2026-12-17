@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -134,9 +135,22 @@ public sealed class SiteLifecycleManager(
             return;
         }
 
+        var culture = CultureInfo.CurrentCulture;
+        var uiCulture = CultureInfo.CurrentUICulture;
+
         lock (_commandLoopLock)
         {
-            _commandLoop ??= ProcessSiteCommandsAsync();
+            // The loop outlives the flow that started it and must not act with that browser's session (an AsyncLocal):
+            // nothing of that flow carries over but the culture, kept as before
+            using (ExecutionContext.SuppressFlow())
+            {
+                _commandLoop ??= Task.Run(() =>
+                {
+                    CultureInfo.CurrentCulture = culture;
+                    CultureInfo.CurrentUICulture = uiCulture;
+                    return ProcessSiteCommandsAsync();
+                });
+            }
         }
     }
 

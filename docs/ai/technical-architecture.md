@@ -1061,7 +1061,9 @@ Public pages: `/login` only (`PageAccess`). The not-found page redirects to the 
   request's or the circuit's `SessionContext`, set by the middleware and first thing in every inbound activity; the
   scoped registration returns it when present. `WebSiteHostingService` creates its own scopes to reach the reverse
   proxy: without it they resolved an uncaptured context and DSM answered 119 (no SID), as the `HttpContext` accessor
-  had silently covered before 0.8.7 (`SessionContextAccessorTests`)
+  had silently covered before 0.8.7 (`SessionContextAccessorTests`). A site's command loop outlives the flow that
+  starts it, so `SiteLifecycleManager` starts it with the flow suppressed and only the culture restored: no site acts
+  with the session of the administrator who sent its first command
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes
 - **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
