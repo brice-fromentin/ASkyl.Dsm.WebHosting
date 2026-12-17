@@ -115,12 +115,13 @@ Three checks, one source of truth: `CircuitSession` (entry present, SID confirme
    `CircuitHandler.CreateInboundActivityHandler`: on a non-public page, an invalid session is refused.
 
 Check 3 alone is not enough: it judges the **current** page, so a navigation from `/login` to the home page is
-still seen as `/login`. Check 2 closes that gap.
+still seen as `/login`. Check 2 closes that gap, provided the router renders nothing for a navigation it refuses:
+on the server its forced reload cancels nothing (found in the final review, fixed before merge).
 
 - **Refusal:** the activity is not run and the browser reloads the login page, instead of Blazor's raw error bar.
   If the redirection itself fails, the circuit is torn down: fail closed.
-- **Public pages:** `/login` only, in a constant. The not-found page redirects to the home page, so through the
-  checks.
+- **Public pages:** `/login` only, in a constant. The not-found page is not public, and its button to the home page
+  goes through the checks.
 - **At least as strict as today:** a protected service is reachable only through a component rendered on a
   protected page, Blazor rejects events for handlers it has not rendered, and every inbound activity passes check 3
   as every request passed `[AuthorizeSession]`.

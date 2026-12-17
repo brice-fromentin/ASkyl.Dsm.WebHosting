@@ -103,23 +103,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
     public ComponentRenderingTests()
     {
-        _ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        _ctx.Services.AddFluentUIComponentsWithDefaults();
-        _ctx.Services.AddGlobalization();
-        _ctx.Services.AddValidatorsFromAssemblyContaining<SharedResource>();
-        _ctx.Services.AddSingleton(_authService.Object);
-        _ctx.Services.AddSingleton(_hostingService.Object);
-        _ctx.Services.AddSingleton(_fileSystemService.Object);
-        _ctx.Services.AddSingleton(_licenseService.Object);
-        _ctx.Services.AddSingleton(_diagnosticService.Object);
-        _ctx.Services.AddSingleton(_navigationGuard.Object);
-        _ctx.Services.AddSingleton(_logDownloadService.Object);
-        _ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<ILogDsmConnectionDiagnosticService>>(), Mock.Of<ILocalizer>()));
-        // The framework dialog the site dialog opens
-        _ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
-        _ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
-        _ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
-        _ctx.Services.AddSingleton<TimeProvider>(_time);
+        AddServices(_ctx);
 
         _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new MemoryStream([1, 2, 3]));
         _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResultBool.CreateSuccess(false));
@@ -128,6 +112,28 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([new() { Configuration = new() { Name = SiteName } }]));
 
         _localizer = _ctx.Services.GetRequiredService<ILocalizer>();
+    }
+
+    // Every service the pages and dialogs use, so a test that must replace a framework service can build its own context
+    void AddServices(BunitContext ctx)
+    {
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddFluentUIComponentsWithDefaults();
+        ctx.Services.AddGlobalization();
+        ctx.Services.AddValidatorsFromAssemblyContaining<SharedResource>();
+        ctx.Services.AddSingleton(_authService.Object);
+        ctx.Services.AddSingleton(_hostingService.Object);
+        ctx.Services.AddSingleton(_fileSystemService.Object);
+        ctx.Services.AddSingleton(_licenseService.Object);
+        ctx.Services.AddSingleton(_diagnosticService.Object);
+        ctx.Services.AddSingleton(_navigationGuard.Object);
+        ctx.Services.AddSingleton(_logDownloadService.Object);
+        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<ILogDsmConnectionDiagnosticService>>(), Mock.Of<ILocalizer>()));
+        // The framework dialog the site dialog opens
+        ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
+        ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
+        ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
+        ctx.Services.AddSingleton<TimeProvider>(_time);
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -500,7 +506,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void Routes_CoversThePageUntilTheServerSaysWhoIsSignedIn()
     {
         // The guard asks the server before any page renders: the overlay must cover that wait
-        var check = new TaskCompletionSource();
+        var check = new TaskCompletionSource<bool>();
         _navigationGuard.Setup(guard => guard.OnNavigateAsync(It.IsAny<NavigationContext>())).Returns(check.Task);
         _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("notfound");
 
@@ -511,10 +517,71 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         Assert.True(cut.Instance.IsWorking);
         Assert.Contains(_localizer[LK.Loading.Page], WebUtility.HtmlDecode(cut.Find("fluent-overlay").TextContent), StringComparison.Ordinal);
 
-        check.SetResult();
+        check.SetResult(true);
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.NotFound.Content], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.Instance.IsWorking);
+    }
+
+    [Fact]
+    public async Task Routes_RendersNoPage_ForANavigationTheGuardRefused()
+    {
+        // A circuit opened on the login page asks for the home page in-circuit (Blazor.navigateTo, or any SignalR
+        // client). On the server the guard's forced reload only asks the browser, so nothing cancels the navigation, and a
+        // client that ignores the reload would get whatever the router renders. bUnit's own manager raises
+        // LocationChanged even for a forced load, which cancels the refused navigation and hides exactly that
+        var navigation = new BrowserNavigationManager();
+        await using var ctx = new BunitContext();
+        var cut = RenderRoutesOnTheLoginPage(ctx, navigation);
+
+        await cut.InvokeAsync(() => navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath));
+
+        // The login page leaves on the render that follows the guard's answer, whatever that render shows instead
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[name=username]")));
+        Assert.Contains((ApplicationConstants.LoginPagePath, true), navigation.Requests);
+        Assert.Empty(cut.FindComponents<Home>());
+        _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Routes_RendersNoPage_ForANavigationSupersededMidCheck()
+    {
+        // A newer navigation cancels the pending one, and the router then renders the new location before that one's
+        // guard has run: the login page's own answer must not count for it, nor the cancelled check's, however late
+        var first = new TaskCompletionSource<ApiResultBool>();
+        var second = new TaskCompletionSource<ApiResultBool>();
+        _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .Returns(first.Task)
+            .Returns(second.Task);
+        var navigation = new BrowserNavigationManager();
+        await using var ctx = new BunitContext();
+        var cut = RenderRoutesOnTheLoginPage(ctx, navigation);
+
+        await cut.InvokeAsync(() => navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath));
+        await cut.InvokeAsync(() => navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath));
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[name=username]")));
+        Assert.Empty(cut.FindComponents<Home>());
+
+        await cut.InvokeAsync(() => second.SetResult(ApiResultBool.CreateSuccess(false)));
+        await cut.InvokeAsync(() => first.SetResult(ApiResultBool.CreateSuccess(true)));
+        cut.Render();
+
+        Assert.Empty(cut.FindComponents<Home>());
+        _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // The real guard over a manager that navigates as the server's does, which a context of its own must replace
+    IRenderedComponent<Routes> RenderRoutesOnTheLoginPage(BunitContext ctx, BrowserNavigationManager navigation)
+    {
+        AddServices(ctx);
+        ctx.Services.AddSingleton<NavigationManager>(navigation);
+        ctx.Services.AddScoped<INavigationGuard, AuthenticationNavigationGuard>();
+
+        var cut = ctx.Render<Routes>();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[name=username]")));
+        return cut;
     }
 
     [Fact]
@@ -770,6 +837,28 @@ public partial class ComponentRenderingTests : IAsyncLifetime
                 return _inner[key, arguments];
             }
         }
+    }
+
+    /// <summary>
+    /// Navigates as the server's own manager does: a navigation only asks the browser, and the location changes when the
+    /// browser reports one, so a forced load raises nothing here.
+    /// </summary>
+    sealed class BrowserNavigationManager : NavigationManager
+    {
+        const string AppBaseUri = "https://nas.test/adwh/";
+
+        public BrowserNavigationManager() => Initialize(AppBaseUri, AppBaseUri + ApplicationConstants.LoginPagePath);
+
+        public List<(string Uri, bool ForceLoad)> Requests { get; } = [];
+
+        // What the circuit does when the browser reports an in-page navigation
+        public void BrowserNavigatesTo(string relativeUri)
+        {
+            Uri = ToAbsoluteUri(relativeUri).ToString();
+            NotifyLocationChanged(isInterceptedLink: false);
+        }
+
+        protected override void NavigateToCore(string uri, NavigationOptions options) => Requests.Add((uri, options.ForceLoad));
     }
 
     /// <summary>

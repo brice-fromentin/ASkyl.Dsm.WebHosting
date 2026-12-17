@@ -440,7 +440,8 @@ Interactive Server, the server-side session, and the services implementing the D
   login page only). See _Authentication & Session Management_.
 - **Components/** — `App.razor` (the statically rendered host page, which also runs the first access check),
   `Routes.razor`, and the folders below.
-- **Contracts/** — `INavigationGuard`: router navigation guard interface for async auth checks before component render.
+- **Contracts/** — `INavigationGuard`: router navigation guard interface; its async auth check, before component
+  render, answers whether the router may render the page.
 - **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` with JSON vs HTML content
   negotiation; `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
 - **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
@@ -1035,8 +1036,12 @@ guarded the Web API.
    (`AppRedirectTests`)
 2. **Router guard, on every internal navigation's destination** — `AuthenticationNavigationGuard`, through
    `<Router OnNavigateAsync>`, checks before the page renders, denies on any exception, and sends a refusal to the
-   login page with a forced reload. It closes the gap the gate leaves: the gate judges the current page, so a
-   navigation from `/login` to the home page is still seen as `/login`
+   login page with a forced reload. `Routes.razor` then renders nothing: on the server a forced reload only asks the
+   browser and cancels nothing, so the router would still render the refused page, and a client ignoring the reload
+   would receive it. A verdict counts only for the location it was given for, and a cancelled navigation's is
+   dropped, because the router renders the new location before that one's guard has run
+   (`Routes_RendersNoPage_*` in `ComponentRenderingTests`). It closes the gap the gate leaves: the gate judges the
+   current page, so a navigation from `/login` to the home page is still seen as `/login`
 3. **Circuit gate, on every inbound activity** — `CircuitActivityGate.CreateInboundActivityHandler` (first render,
    browser event, JS-to-.NET call, navigation): on a page `PageAccess` does not list as public, the activity runs only
    if `ValidateSessionAsync()` confirms the session within `DsmLoginTimeoutSeconds`. Any failure is a refusal: the
@@ -1045,7 +1050,8 @@ guarded the Web API.
    handlers it has not rendered, so a protected service is reachable only through a component rendered on a
    protected page, past this gate
 
-Public pages: `/login` only (`PageAccess`). The not-found page redirects to the home page, hence through the checks.
+Public pages: `/login` only (`PageAccess`). The not-found page is not public, and its button to the home page
+navigates through the checks.
 
 - **Server-side session storage** — `SessionStore`, a Singleton over `IMemoryCache`, maps an opaque 32-byte
   identifier to the session entry (SID, user name, DSM language, date and time formats), with a sliding expiry of

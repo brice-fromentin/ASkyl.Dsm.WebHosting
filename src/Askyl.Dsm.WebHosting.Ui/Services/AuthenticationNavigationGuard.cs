@@ -8,24 +8,23 @@ using Microsoft.AspNetCore.Components.Routing;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Checks authentication before any component renders, so protected content never flashes.
+/// Checks authentication before any component renders; the router renders nothing for a navigation it refuses.
 /// </summary>
 public class AuthenticationNavigationGuard(IAuthenticationService authService, NavigationManager navigation) : INavigationGuard
 {
     /// <summary>
-    /// Called by the Blazor Router before any component renders for the target URL.
+    /// Called by the Blazor Router before any component renders for the target URL; false once it has sent the
+    /// browser to the login page.
     /// </summary>
-    public async Task OnNavigateAsync(NavigationContext context)
+    public async Task<bool> OnNavigateAsync(NavigationContext context)
     {
-        if (PageAccess.IsPublic(context.Path))
+        if (PageAccess.IsPublic(context.Path) || await IsSignedInAsync())
         {
-            return;
+            return true;
         }
 
-        if (!await IsSignedInAsync())
-        {
-            navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
-        }
+        navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
+        return false;
     }
 
     // Denies on any failure: uncaught, it reads as a cancelled navigation and Blazor renders the page anyway
@@ -40,13 +39,5 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Synchronous navigation is not supported — authentication requires an async HTTP call.
-    /// </summary>
-    public void OnNavigate(NavigationContext _)
-    {
-        throw new NotSupportedException("Synchronous navigation cannot enforce authentication. Use OnNavigateAsync instead.");
     }
 }

@@ -37,22 +37,14 @@ public class AuthenticationNavigationGuardTests : IDisposable
         Assert.IsAssignableFrom<INavigationGuard>(_guard);
     }
 
-    [Fact]
-    public void OnNavigate_Sync_ThrowsNotSupportedException()
-    {
-        var context = CreateNavigationContext("test");
-        var exception = Assert.Throws<NotSupportedException>(() => _guard.OnNavigate(context));
-        Assert.Contains("async", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
     private void AssertForcedReload() => Assert.True(((BunitNavigationManager)_navigation).History.First().Options.ForceLoad);
 
     [Fact]
     public async Task OnNavigateAsync_AllowsLoginPageWithoutAuth()
     {
         var context = CreateNavigationContext("login");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.True(await _guard.OnNavigateAsync(context));
         _authService.Verify(a => a.IsAuthenticatedAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -63,8 +55,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
             .ReturnsAsync(new ApiResultBool(true, null, false));
 
         var context = CreateNavigationContext("");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.False(await _guard.OnNavigateAsync(context));
         Assert.EndsWith("/login", _navigation.Uri);
         AssertForcedReload();
     }
@@ -77,8 +69,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
 
         var initialUri = _navigation.Uri;
         var context = CreateNavigationContext("dashboard");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.True(await _guard.OnNavigateAsync(context));
         Assert.Equal(initialUri, _navigation.Uri);
     }
 
@@ -89,8 +81,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
             .ReturnsAsync(new ApiResultBool(false, "Session expired", false));
 
         var context = CreateNavigationContext("dashboard");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.False(await _guard.OnNavigateAsync(context));
         Assert.EndsWith("/login", _navigation.Uri);
         AssertForcedReload();
     }
@@ -104,8 +96,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
             .ThrowsAsync(new TaskCanceledException(null, new TimeoutException()));
 
         var context = CreateNavigationContext("");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.False(await _guard.OnNavigateAsync(context));
         Assert.EndsWith("/login", _navigation.Uri);
         AssertForcedReload();
     }
@@ -118,8 +110,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
             .ThrowsAsync(new HttpRequestException());
 
         var context = CreateNavigationContext("");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.False(await _guard.OnNavigateAsync(context));
         Assert.EndsWith("/login", _navigation.Uri);
         AssertForcedReload();
     }
@@ -128,8 +120,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
     public async Task OnNavigateAsync_LoginPathCaseInsensitive_AllowsWithoutAuth()
     {
         var context = CreateNavigationContext("LOGIN");
-        await _guard.OnNavigateAsync(context);
 
+        Assert.True(await _guard.OnNavigateAsync(context));
         _authService.Verify(a => a.IsAuthenticatedAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -148,8 +140,7 @@ public class AuthenticationNavigationGuardTests : IDisposable
         // On the server the check can fail in ways an HTTP client never saw; uncaught, Blazor would render the page
         _authService.Setup(a => a.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
 
-        await _guard.OnNavigateAsync(CreateNavigationContext(""));
-
+        Assert.False(await _guard.OnNavigateAsync(CreateNavigationContext("")));
         Assert.EndsWith("/login", _navigation.Uri);
         AssertForcedReload();
     }

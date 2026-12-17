@@ -7,8 +7,11 @@
 
 <Router AppAssembly="typeof(Routes).Assembly" NotFoundPage="typeof(NotFound)" OnNavigateAsync="OnNavigateAsync">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector=".toolbar fluent-button" />
+        @if (IsAllowed)
+        {
+            <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector=".toolbar fluent-button" />
+        }
     </Found>
 </Router>
 
@@ -19,10 +22,24 @@
 {
     [Inject] private INavigationGuard AuthGuard { get; set; } = default!;
 
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    // The location the guard last allowed: a superseded navigation's render shows the next location before that one's
+    // guard has run, so an answer counts only for the location it was given for
+    private string? _allowedPath;
+
+    private bool IsAllowed => String.Equals(_allowedPath, Navigation.ToBaseRelativePath(Navigation.Uri), StringComparison.Ordinal);
+
     // The guard asks the server who is signed in before any page renders; until then the previous page stays as it was
     private async Task OnNavigateAsync(NavigationContext context)
     {
         using var worker = this.CreateWorkingState(localizer[LK.Loading.Page]);
-        await AuthGuard.OnNavigateAsync(context);
+        var allowed = await AuthGuard.OnNavigateAsync(context);
+
+        // A navigation the router has cancelled since is not the one being rendered
+        if (!context.CancellationToken.IsCancellationRequested)
+        {
+            _allowedPath = allowed ? context.Path : null;
+        }
     }
 }

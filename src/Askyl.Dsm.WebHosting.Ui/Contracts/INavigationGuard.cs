@@ -8,12 +8,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Contracts;
 public interface INavigationGuard
 {
     /// <summary>
-    /// Called by the Blazor Router before any component renders for the target URL.
+    /// Called by the Blazor Router before any component renders for the target URL; false once it has sent the
+    /// browser to the login page, and the router must then render nothing: on the server a forced reload cancels
+    /// nothing, so the refused page would still render and reach a client that ignores the reload.
     /// </summary>
-    Task OnNavigateAsync(NavigationContext context);
-
-    /// <summary>
-    /// Synchronous navigation is not supported — authentication requires an async HTTP call.
-    /// </summary>
-    void OnNavigate(NavigationContext context);
+    Task<bool> OnNavigateAsync(NavigationContext context);
 }
