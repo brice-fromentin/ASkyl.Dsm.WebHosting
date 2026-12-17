@@ -1141,6 +1141,13 @@ The alias is the only access path, enabling sub-path access without port conflic
 DSM keeps its own copy of the file, under `/usr/local/etc/nginx/conf.d-available/`; an upgrade refreshes it,
 unlike the `port-config` copy (measured on DSM 7.2.2, moving `proxy_pass` from `7120` to `64000`).
 
+WebSockets go through both kinds of proxy (0.8.6). The alias sends `Connection $connection_upgrade`, DSM's own map in
+`nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
+request. A site's rule is created with DSM's WebSocket pair in `customize_headers` (`Upgrade: $http_upgrade`,
+`Connection: $connection_upgrade`), and an update adds it to an older rule, keeping the headers set in DSM
+(`ReverseProxyManagerService`). Measured end to end through DSM 7.2.2 with an echo site: `400` from the site without
+the pair, `101` and the echo with it (`dsm-api-notes.md`).
+
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
 as File Station does. Measured with `synopkg` on the Virtual DSM (7.2.2) on 2026-10-27: DSM reloads nginx rather

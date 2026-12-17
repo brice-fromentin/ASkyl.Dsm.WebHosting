@@ -207,6 +207,18 @@ On an upgrade from 0.8.5 to 0.8.6 on the Virtual DSM 7.2.2 (2026-12-16), the new
 `postupgrade` both ran, and the bundled archives, which `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
 were dropped once, by `postupgrade`.
 
+## A rule's WebSockets need DSM's pair in `customize_headers`
+
+DSM renders each rule through `/usr/syno/share/nginx/Portal.mustache`: every `customize_headers` entry becomes a
+`proxy_set_header` line in the rule's `location /`, and `/etc/nginx/nginx.conf` defines `map $http_upgrade
+$connection_upgrade` (`upgrade` by default, `close` when the request asks for no upgrade). Measured on the Virtual DSM
+7.2.2 on 2026-12-17, with a site answering a WebSocket echo on `/ws`, through DSM's HTTPS frontend:
+
+- A rule without headers, as the package created them until 0.8.6: the site answered `400`, the request having lost
+  its `Upgrade` header.
+- The same rule after an update that added `Upgrade: $http_upgrade` and `Connection: $connection_upgrade`, then a rule
+  created with them: `101 Switching Protocols`, and the echo came back. `proxy_http_version` was `1`, HTTP/1.1.
+
 ## nginx waits 60 s for the admin UI
 
 DSM includes the package's `/adwh` alias (`conf.d/alias.*.conf`) in its server blocks, which set a longer
