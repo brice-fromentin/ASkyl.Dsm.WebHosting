@@ -28,10 +28,4 @@ public static class GlobalizationConstants
     public const string TextDirectionRtl = "rtl";
 
     #endregion
-
-    #region HTTP Headers
-
-    public const string AcceptLanguageHeader = "Accept-Language";
-
-    #endregion
 }

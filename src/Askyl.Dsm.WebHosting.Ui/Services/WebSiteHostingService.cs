@@ -65,7 +65,9 @@ public class WebSiteHostingService(
         {
             var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
-            instances.Add(entry.Instance); // Serialized as base type — Process excluded
+            // The components get the live instance, not a copy: safe only while the UI never mutates it (the site dialog
+            // edits a clone of its configuration)
+            instances.Add(entry.Instance);
         }
 
         return WebSiteInstancesResult.CreateSuccess(instances);
