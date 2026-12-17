@@ -24,7 +24,12 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// Per-scope DSM session over DsmApiClient: the SID lives in the server-side SessionStore, found through the identifier
 /// the scope captured; TTL validation cache and the sign-in that issues the session's ticket.
 /// </summary>
-public sealed partial class DsmSession(DsmApiClient client, SessionContext context, SessionStore store, IMemoryCache validationCache, ILogger<ILogDsmSession> logger) : IDsmSession, IAsyncDisposable
+public sealed partial class DsmSession(
+    DsmApiClient client,
+    SessionContext context,
+    SessionStore store,
+    IMemoryCache validationCache,
+    ILogger<ILogDsmSession> logger) : IDsmSession, IAsyncDisposable
 {
     private readonly DsmApiClient _client = client;
     private readonly SemaphoreSlim _validationLock = new(1, 1);

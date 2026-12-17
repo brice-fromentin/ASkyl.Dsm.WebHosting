@@ -17,7 +17,7 @@ using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
-public class AuthenticationServiceTests
+public sealed class AuthenticationServiceTests : IDisposable
 {
     readonly Mock<IDsmSession> _dsmSession;
     readonly Mock<ILogger<ILogAuthenticationService>> _logger;
@@ -38,6 +38,9 @@ public class AuthenticationServiceTests
         _localizer.Setup(l => l[LK.Error.SessionExpired]).Returns("Session expired");
         _localizer.Setup(l => l[LK.Diagnostic.DsmUnreachable]).Returns("DSM cannot be reached");
     }
+
+    // A partitioned limiter keeps an idle-sweep timer until disposed
+    public void Dispose() => _loginLimiter.Dispose();
 
     AuthenticationService CreateService(ILogger<ILogAuthenticationService>? logger = null)
         => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? _logger.Object, _localizer.Object);

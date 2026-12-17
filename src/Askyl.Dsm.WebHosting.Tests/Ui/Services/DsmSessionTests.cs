@@ -191,19 +191,33 @@ public class DsmSessionTests : IDisposable
     public async Task ConnectAsync_NonAdministrator_ReturnsForbidden_AndIssuesNoTicket()
     {
         // Arrange — any DSM user can log in; a permission error from the admin-only SYNO.Core.User.get must reject it.
-        SetupHttpResponses(
+        // Read during the call: DsmApiClient disposes each request, its body with it, once DSM has answered
+        List<(string Body, string? Cookie)> sent = [];
+        Queue<string> answers = new([
             "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            $"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}");
+            $"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}",
+            "{\"success\":true}"]);
+
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) => sent.Add((
+                request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? String.Empty,
+                request.Headers.TryGetValues(NetworkConstants.CookieHeader, out var values) ? String.Join("; ", values) : null)))
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers.Dequeue()) });
+
+        AnswerTheHandshake();
 
         var session = CreateSession();
 
         // Act
         var result = await session.ConnectAsync(new LoginCredentials("guest", "password", null));
 
-        // Assert
+        // Assert — refused, and the SID DSM issued is revoked rather than left usable on the NAS
         Assert.False(result.Success);
         Assert.Equal(ApiErrorCode.Forbidden, result.ErrorCode);
         Assert.Null(result.Value);
+        Assert.Contains(sent, request => request.Body.Contains($"method={ApiConstants.MethodLogout}", StringComparison.Ordinal)
+            && request.Cookie == NetworkConstants.SessionCookiePrefix + "test-sid");
     }
 
     [Fact]
