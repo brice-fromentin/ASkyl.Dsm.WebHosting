@@ -207,7 +207,8 @@ diff before committing.
 
 ## Settled while planning
 
-The four points this design left open are settled in `blazor-server-migration-plan.md`: the WebSocket restriction
+The four points this design left open were settled in the task-by-task plan, executed on the migration's branch and
+then removed (git history keeps it): the WebSocket restriction
 (section 1 above); the cookie read once, when the circuit opens (section 2 above); a refusal sending
 `location.replace` without awaiting it, since `RemoteJSRuntime` needs no renderer dispatcher; and the circuit's
 culture in renders and timers, which a test and the two-browser acceptance check rather than assume.
