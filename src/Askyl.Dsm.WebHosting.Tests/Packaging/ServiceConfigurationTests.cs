@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -31,6 +32,23 @@ public partial class ServiceConfigurationTests
         Assert.Contains("proxy_set_header Upgrade $http_upgrade;", alias, StringComparison.Ordinal);
         Assert.Contains("proxy_http_version 1.1;", alias, StringComparison.Ordinal);
     }
+
+    // HubOptions.KeepAliveInterval is null until the hub starts, so the default is named here: 15 s, per Microsoft's SignalR configuration docs
+    private static readonly TimeSpan SignalRDefaultKeepAlive = TimeSpan.FromSeconds(15);
+
+    [Fact]
+    public void Nginx_KeepsAnIdleCircuitOpen_PastTheSignalRKeepAlive()
+    {
+        // Below the server's keep-alive, nginx closes a circuit nobody is touching
+        var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
+        var match = ProxyReadTimeoutPattern().Match(alias);
+
+        Assert.True(match.Success, "adwh-alias.conf sets no proxy_read_timeout");
+        Assert.True(TimeSpan.FromSeconds(Int32.Parse(match.Groups[1].Value)) > 2 * SignalRDefaultKeepAlive, match.Value);
+    }
+
+    [GeneratedRegex(@"^\s*proxy_read_timeout\s+(\d+)s;", RegexOptions.Multiline)]
+    private static partial Regex ProxyReadTimeoutPattern();
 
     [Fact]
     public void PortConfiguration_DeclaresTheWholeRange_WithoutForwarding()
