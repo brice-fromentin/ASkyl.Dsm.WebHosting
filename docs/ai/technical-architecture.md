@@ -1036,9 +1036,10 @@ guarded the Web API.
    login page with a forced reload. `Routes.razor` then renders nothing: on the server a forced reload only asks the
    browser and cancels nothing, so the router would still render the refused page, and a client ignoring the reload
    would receive it. A verdict counts only for the location it was given for, and a cancelled navigation's is
-   dropped, because the router renders the new location before that one's guard has run
-   (`Routes_RendersNoPage_*` in `ComponentRenderingTests`). It closes the gap the gate leaves: the gate judges the
-   current page, so a navigation from `/login` to the home page is still seen as `/login`
+   dropped, because the router renders the new location before that one's guard has run; and when two navigations
+   queue behind a cancelled one, the router never cancels the earlier, whose verdict then arrives while the later's
+   location is current (`Routes_RendersNoPage_*` in `ComponentRenderingTests`). It closes the gap the gate leaves:
+   the gate judges the current page, so a navigation from `/login` to the home page is still seen as `/login`
 3. **Circuit gate, on every inbound activity** — `CircuitActivityGate.CreateInboundActivityHandler` (first render,
    browser event, JS-to-.NET call, navigation): on a page `PageAccess` does not list as public, the activity runs only
    if `ValidateSessionAsync()` confirms the session within `DsmLoginTimeoutSeconds`. Any failure is a refusal: the

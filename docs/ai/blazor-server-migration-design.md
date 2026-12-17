@@ -1,9 +1,9 @@
 # Blazor Server Migration — Design
 
 Approved by the maintainer on 2026-12-17, section by section. It moves the admin UI from Interactive WebAssembly to
-Interactive Server and ships as one pull request, version 0.8.7. The implementation plan derived from this document, was
+Interactive Server and ships as one pull request, version 0.8.7. The implementation plan derived from this document was
 executed on the migration's branch and has since been removed (the migration pull request's commits keep it); where
-the code disagrees with it later, this document is the one to correct.
+the code later disagrees with this design, the design is the one to correct.
 
 ## Why
 
