@@ -111,7 +111,8 @@
             return;
         }
 
-        using var worker = this.CreateWorkingState(localizer[LK.Login.Authenticating]);
+        var worker = this.CreateWorkingState(localizer[LK.Login.Authenticating]);
+        var redirecting = false;
 
         try
         {
@@ -138,10 +139,19 @@
             // A circuit cannot set a cookie: the browser redeems the ticket over HTTP, which also reloads the page in the
             // user's language
             await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.SessionTicket);
+            redirecting = true;
         }
         catch (Exception exception) when (exception.IsNoAnswer)
         {
             await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
+        }
+        finally
+        {
+            // After a successful sign-in the overlay stays until the browser leaves the page: no second submit meanwhile
+            if (!redirecting)
+            {
+                worker.Dispose();
+            }
         }
     }
 

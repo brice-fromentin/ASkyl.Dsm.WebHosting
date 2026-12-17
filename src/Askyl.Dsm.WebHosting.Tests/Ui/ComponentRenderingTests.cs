@@ -233,6 +233,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SessionRotate && (string?)i.Arguments[2] == "ticket"));
+        Assert.True(cut.Instance.IsWorking);
     }
 
     [Fact]

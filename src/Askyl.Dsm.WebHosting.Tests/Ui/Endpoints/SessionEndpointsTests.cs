@@ -38,6 +38,8 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
         Assert.True(cookie.Secure);
         Assert.Equal(SameSiteMode.Strict, cookie.SameSite);
         Assert.Equal("/", cookie.Path.ToString());
+        Assert.Null(cookie.Expires);
+        Assert.Null(cookie.Domain.Value);
         Assert.NotEqual(ticket, cookie.Value.ToString());
         Assert.Equal("sid-1", Store.Find(cookie.Value.ToString())?.Sid);
     }
@@ -48,6 +50,9 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
         var ticket = Store.IssueTicket(new("sid-2", "admin", null, null, null), null);
         using var client = CreateClient();
         using var first = await client.PostAsync(RotateUrl, TicketForm(ticket));
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal($"{ApplicationConstants.ApplicationUrlSubPath}/", first.Headers.Location?.OriginalString);
+        Assert.NotNull(SessionCookie(first));
 
         using var replay = await client.PostAsync(RotateUrl, TicketForm(ticket));
 
@@ -67,6 +72,7 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
 
         using var response = await client.SendAsync(request);
 
+        Assert.NotNull(SessionCookie(response));
         Assert.NotEqual(planted, SessionCookie(response)?.Value.ToString());
         Assert.Null(Store.Find(planted));
     }
@@ -83,7 +89,9 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
             .Single(c => c.Name == ApplicationConstants.DeviceTokenCookieName);
         Assert.Equal("device-token", device.Value.ToString());
         Assert.True(device.HttpOnly);
-        Assert.True(device.Expires > DateTimeOffset.UtcNow.AddDays(30));
+        Assert.True(device.Secure);
+        Assert.Equal(SameSiteMode.Strict, device.SameSite);
+        Assert.True(device.Expires > DateTimeOffset.UtcNow.AddDays(ApplicationConstants.DeviceTokenCookieDays - 1));
     }
 
     [Fact]
@@ -94,6 +102,7 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
         using var response = await client.PostAsync(RotateUrl, null);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal($"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}", response.Headers.Location?.OriginalString);
         Assert.Null(SessionCookie(response));
     }
 }
