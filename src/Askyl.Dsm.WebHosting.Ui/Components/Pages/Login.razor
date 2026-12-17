@@ -16,6 +16,7 @@
 @inject NavigationManager navigation
 @inject IJSRuntime JSRuntime
 @inject IDsmConnectionDiagnosticService diagnosticService
+@inject DiagnosticRecheck diagnosticRecheck
 @inject ILocalizer localizer
 @inject DsmHttpsEndpoint httpsEndpoint
 
@@ -91,7 +92,7 @@
             Report = (await diagnosticService.GetReportAsync()).Value;
 
             // The server keeps its last report, maybe stale: re-check once; if throttled, the kept report stays
-            if (Report is { IsHealthy: false } && await diagnosticService.RecheckAsync() is { Success: true, Value: { } current })
+            if (Report is { IsHealthy: false } && await diagnosticRecheck.RecheckAsync() is { Success: true, Value: { } current })
             {
                 Report = current;
             }
@@ -165,7 +166,7 @@
 
         try
         {
-            var result = await diagnosticService.RecheckAsync();
+            var result = await diagnosticRecheck.RecheckAsync();
 
             if (!result.Success)
             {

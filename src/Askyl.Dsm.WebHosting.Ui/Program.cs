@@ -100,6 +100,7 @@ builder.Services.AddScoped<CircuitHandler, CircuitActivityGate>();
 
 // Singleton: caches the latest report for every visitor
 builder.Services.AddSingleton<IDsmConnectionDiagnosticService, DsmConnectionDiagnosticService>();
+builder.Services.AddScoped<DiagnosticRecheck>();
 
 builder.Services.AddSingleton<PlatformInfoService>();
 

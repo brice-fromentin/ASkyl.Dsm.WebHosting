@@ -14,6 +14,11 @@ public static class LogConstants
 
     public const string ZipFileExtension = ".zip";
 
+    /// <summary>
+    /// The log archive's file name, formatted with the local time of the download.
+    /// </summary>
+    public const string ArchiveFileNameFormat = "adwh-logs-{0:yyyy-MM-dd_HHmmss}" + ZipFileExtension;
+
     #endregion
 
     #region Archive Entry Paths

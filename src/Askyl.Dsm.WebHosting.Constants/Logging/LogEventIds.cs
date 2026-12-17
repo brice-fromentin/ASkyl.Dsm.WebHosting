@@ -123,7 +123,7 @@ static class LogEventIds
     #region DSM connection diagnostic — 3100000–3100999
 
     public const int DsmConnectionDiagnosticBase = 3100000;
-    public const int DsmConnectionDiagnosticLast = 3100005;
+    public const int DsmConnectionDiagnosticLast = 3100006;
 
     #endregion
 

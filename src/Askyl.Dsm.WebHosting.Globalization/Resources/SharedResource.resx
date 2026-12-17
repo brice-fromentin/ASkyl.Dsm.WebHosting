@@ -758,4 +758,31 @@
   <data name="Error_SiteFolderNotAcl" xml:space="preserve">
     <value>{0} is in a folder that uses Linux permissions instead of DSM's, as files copied over SSH do; this application does not convert them. Copy the application with File Station into a folder created there, then try again.</value>
   </data>
+  <data name="Reconnect_Rejoining" xml:space="preserve">
+    <value>Rejoining the server...</value>
+  </data>
+  <data name="Reconnect_RetryPrefix" xml:space="preserve">
+    <value>Rejoin failed... trying again in</value>
+  </data>
+  <data name="Reconnect_RetrySuffix" xml:space="preserve">
+    <value>seconds.</value>
+  </data>
+  <data name="Reconnect_Failed" xml:space="preserve">
+    <value>Failed to rejoin.</value>
+  </data>
+  <data name="Reconnect_RetryOrReload" xml:space="preserve">
+    <value>Please retry or reload the page.</value>
+  </data>
+  <data name="Reconnect_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Reconnect_Paused" xml:space="preserve">
+    <value>The session has been paused by the server.</value>
+  </data>
+  <data name="Reconnect_ResumeFailed" xml:space="preserve">
+    <value>Failed to resume the session.</value>
+  </data>
+  <data name="Reconnect_Resume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
 </root>

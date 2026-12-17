@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Constants.UI;
@@ -12,6 +13,7 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Extensions;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
+using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Components.Controls;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
@@ -19,14 +21,17 @@ using Askyl.Dsm.WebHosting.Ui.Components.Pages;
 using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState;
 using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Bunit;
 using Bunit.TestDoubles;
 using FluentValidation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 
@@ -90,6 +95,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly Mock<ILicenseService> _licenseService = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
     readonly Mock<INavigationGuard> _navigationGuard = new();
+    readonly Mock<ILogDownloadService> _logDownloadService = new();
+    readonly PartitionedRateLimiter<string> _recheckLimiter = LoginRateLimitPolicy.CreateLimiter();
     readonly ManualTimeProvider _time = new();
     readonly ILocalizer _localizer;
 
@@ -105,12 +112,15 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         _ctx.Services.AddSingleton(_licenseService.Object);
         _ctx.Services.AddSingleton(_diagnosticService.Object);
         _ctx.Services.AddSingleton(_navigationGuard.Object);
+        _ctx.Services.AddSingleton(_logDownloadService.Object);
+        _ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<ILogDsmConnectionDiagnosticService>>(), Mock.Of<ILocalizer>()));
         // The framework dialog the site dialog opens
         _ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
         _ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
         _ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         _ctx.Services.AddSingleton<TimeProvider>(_time);
 
+        _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new MemoryStream([1, 2, 3]));
         _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResultBool.CreateSuccess(false));
         _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: true));
         _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
@@ -122,7 +132,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public Task InitializeAsync() => Task.CompletedTask;
 
     // FluentUI registers services that only implement IAsyncDisposable
-    public async Task DisposeAsync() => await _ctx.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        await _ctx.DisposeAsync();
+        _recheckLimiter.Dispose();
+    }
 
     [Fact]
     public void Stacks_KeepTheGapFluentUi4AppliedByDefault()
@@ -402,6 +416,17 @@ public partial class ComponentRenderingTests : IAsyncLifetime
                 new(DsmConnectionCheck.PortAnswers, DsmCheckStatus.Failed, DsmCheckFailure.PortRefused),
                 .. Enum.GetValues<DsmConnectionCheck>().Skip(1).Select(check => new DsmConnectionCheckResult(check, DsmCheckStatus.Skipped))
             ]));
+
+    [Fact]
+    public void Home_DownloadLogs_SendsTheArchiveToTheBrowser()
+    {
+        var cut = _ctx.Render<Home>();
+        cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Markup, StringComparison.Ordinal));
+
+        cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream && ((string)i.Arguments[0]!).StartsWith("adwh-logs-", StringComparison.Ordinal)));
+    }
 
     [Fact]
     public void Home_ListsTheWebsitesAndNamesItsIconOnlyButtons()

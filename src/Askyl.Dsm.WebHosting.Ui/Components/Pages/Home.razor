@@ -3,6 +3,7 @@
 @inherits WorkingStateBase
 
 @using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
+@using System.Globalization
 @using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Constants.UI
 @using Askyl.Dsm.WebHosting.Constants.WebApi
@@ -17,6 +18,8 @@
 @inject NavigationManager navigation
 @inject INotificationService ToastService
 @inject ILocalizer localizer
+@inject ILogDownloadService LogDownloadService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>@localizer[LK.Home.PageTitle]</PageTitle>
 
@@ -275,10 +278,18 @@
 
     private async Task ShowLicensesDialog() => await ShowDialogAsync<LicensesDialog>(DialogConstants.WidthLicenses);
 
-    private void DownloadLogs()
+    private async Task DownloadLogs()
     {
-        // A browser request, so the session cookie authenticates it
-        navigation.NavigateTo(LogDownloadRoutes.LogsFullRoute, forceLoad: true);
+        try
+        {
+            // Through the circuit, past the same session check as every other action
+            using var archive = new DotNetStreamReference(await LogDownloadService.CreateLogZipStreamAsync());
+            await JSRuntime.InvokeVoidAsync(JsFunctions.SaveStream, String.Format(CultureInfo.InvariantCulture, LogConstants.ArchiveFileNameFormat, DateTime.Now), archive);
+        }
+        catch (Exception ex)
+        {
+            await ShowSafeErrorToast(ex.Message);
+        }
     }
 
     private async Task Logout()

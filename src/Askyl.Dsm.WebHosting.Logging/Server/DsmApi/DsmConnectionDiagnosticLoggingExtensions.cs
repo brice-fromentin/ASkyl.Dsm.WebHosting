@@ -37,4 +37,10 @@ public static partial class DsmConnectionDiagnosticLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 3100005, Level = LogLevel.Debug, Message = "DSM connection check {Check} failed on")]
     public static partial void DsmConnectionCheckCause(this ILogger<ILogDsmConnectionDiagnosticService> logger, string check, Exception exception);
+
+    /// <summary>
+    /// Logs a login-page re-check refused because its client address re-checked too often.
+    /// </summary>
+    [LoggerMessage(EventId = 3100006, Level = LogLevel.Warning, Message = "DSM re-check throttled for client {ClientAddress}")]
+    public static partial void DiagnosticRecheckThrottled(this ILogger<ILogDsmConnectionDiagnosticService> logger, string clientAddress);
 }

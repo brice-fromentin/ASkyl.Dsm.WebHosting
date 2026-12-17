@@ -1,0 +1,37 @@
+using System.Threading.RateLimiting;
+using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
+
+namespace Askyl.Dsm.WebHosting.Ui.Services;
+
+/// <summary>
+/// The login page's DSM re-check, throttled per client address in its own bucket, as its route was: anyone can reach
+/// the login page, and each re-check opens connections to DSM.
+/// </summary>
+public sealed class DiagnosticRecheck(
+    IDsmConnectionDiagnosticService diagnosticService,
+    SessionContext sessionContext,
+    [FromKeyedServices(ApplicationConstants.RateLimitPolicyDiagnostic)] PartitionedRateLimiter<string> limiter,
+    ILogger<ILogDsmConnectionDiagnosticService> logger,
+    ILocalizer localizer)
+{
+    /// <summary>
+    /// Re-checks the connection, unless this client address re-checked too often; a refusal keeps any earlier report.
+    /// </summary>
+    public async Task<DsmConnectionReportResult> RecheckAsync(CancellationToken cancellationToken = default)
+    {
+        using var lease = limiter.AttemptAcquire(sessionContext.ClientAddress);
+
+        if (!lease.IsAcquired)
+        {
+            logger.DiagnosticRecheckThrottled(sessionContext.ClientAddress);
+            return DsmConnectionReportResult.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
+        }
+
+        return await diagnosticService.RecheckAsync(cancellationToken);
+    }
+}

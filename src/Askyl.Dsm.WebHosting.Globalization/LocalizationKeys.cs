@@ -288,4 +288,18 @@ public static class LK
         public const string LoginRequired = "LoginCredentials_LoginRequired";
         public const string PasswordRequired = "LoginCredentials_PasswordRequired";
     }
+
+    /// <summary>The reconnection modal.</summary>
+    public static class Reconnect
+    {
+        public const string Rejoining = "Reconnect_Rejoining";
+        public const string RetryPrefix = "Reconnect_RetryPrefix";
+        public const string RetrySuffix = "Reconnect_RetrySuffix";
+        public const string Failed = "Reconnect_Failed";
+        public const string RetryOrReload = "Reconnect_RetryOrReload";
+        public const string Retry = "Reconnect_Retry";
+        public const string Paused = "Reconnect_Paused";
+        public const string ResumeFailed = "Reconnect_ResumeFailed";
+        public const string Resume = "Reconnect_Resume";
+    }
 }

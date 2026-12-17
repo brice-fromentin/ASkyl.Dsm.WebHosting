@@ -11,6 +11,11 @@ public static class JsFunctions
     public const string SessionRotate = "adwhSession.rotate";
 
     /// <summary>
+    /// Saves a streamed file under a name (files.js).
+    /// </summary>
+    public const string SaveStream = "adwhFiles.save";
+
+    /// <summary>
     /// Leaves for another page without a history entry.
     /// </summary>
     public const string LocationReplace = "location.replace";
