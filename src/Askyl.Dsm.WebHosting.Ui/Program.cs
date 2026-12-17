@@ -16,6 +16,7 @@ using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Middleware;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -34,6 +35,9 @@ builder.Services.AddDistributedMemoryCache();
 
 // DSM session validation cache: shared, since a Scoped IDsmSession's fields reset every request
 builder.Services.AddMemoryCache();
+
+// Server-side sessions behind the opaque cookie, and the sign-in tickets that open them
+builder.Services.AddSingleton<SessionStore>();
 builder.Services.AddSession(options =>
 {
     options.Cookie.Name = "ADWH.Session";

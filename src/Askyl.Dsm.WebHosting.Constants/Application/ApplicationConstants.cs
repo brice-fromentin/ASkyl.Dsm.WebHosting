@@ -129,6 +129,26 @@ public static class ApplicationConstants
     public const string SessionValidationCacheKeyPrefix = "dsm-session-valid:";
 
     /// <summary>
+    /// Random bytes in a session identifier and in a sign-in ticket, written as hexadecimal.
+    /// </summary>
+    public const int SessionTokenBytes = 32;
+
+    /// <summary>
+    /// Seconds a signed-in circuit's ticket stays redeemable: the browser posts it at once.
+    /// </summary>
+    public const int SessionTicketLifetimeSeconds = 30;
+
+    /// <summary>
+    /// Cache key prefix of a pending sign-in ticket.
+    /// </summary>
+    public const string SessionTicketCacheKeyPrefix = "adwh-session-ticket:";
+
+    /// <summary>
+    /// Cache key prefix of a session, keyed by the identifier the session cookie carries.
+    /// </summary>
+    public const string SessionCacheKeyPrefix = "adwh-session:";
+
+    /// <summary>
     /// ASP.NET Core cannot rotate the session key, so this token ties a session to the browser that signed in.
     /// </summary>
     public const string SessionBindingKey = "SessionBinding";
