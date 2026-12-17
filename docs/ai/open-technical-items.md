@@ -130,11 +130,10 @@ package declares in the range, and not later: a site whose port was taken since 
 **Start** reports. Sites saved by an earlier build keep the port they were saved with: one on 64000 would meet the interface. The wiki lists the 99-site
 ceiling and the interface's case under Known Limitations.
 
-Not measured on DSM 7.4, which the production NAS runs (the Virtual DSM runs 7.2.2): spksrc issue #7895 reports DSM
-7.4.1 refusing a package update, before its scripts ran, over that package's own declared port ("package port
-conflicts with others", 283). Its cause was not established, and the reporter had edited the package's metadata.
-This package's `.sc` has declared its port since before 0.8.4, which the production NAS took as an upgrade; the first
-upgrade from a build that declares the range to another is the check.
+On DSM 7.4, which the production NAS runs, the upgrade from 0.8.5 to 0.8.6, both declaring the range, went through on
+2026-12-17 (reported by the maintainer, not measured here). spksrc issue #7895 reports DSM 7.4.1 refusing a package
+update, before its scripts ran, over that package's own declared port ("package port conflicts with others", 283),
+its cause not established and the reporter having edited the package's metadata: not met here.
 
 ### The website lifecycle path still drops the cancellation token
 
