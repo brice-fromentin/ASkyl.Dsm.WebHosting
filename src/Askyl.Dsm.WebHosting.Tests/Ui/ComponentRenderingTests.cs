@@ -33,6 +33,7 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
@@ -425,7 +426,23 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
 
-        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream && ((string)i.Arguments[0]!).StartsWith("adwh-logs-", StringComparison.Ordinal)));
+        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream
+            && Regex.IsMatch((string)i.Arguments[0]!, @"^adwh-logs-\d{4}-\d{2}-\d{2}_\d{6}\.zip$")
+            && i.Arguments[1] is DotNetStreamReference));
+    }
+
+    [Fact]
+    public void Home_DownloadLogs_WhenTheArchiveFails_SaysSo()
+    {
+        var toasts = CaptureToasts();
+        _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("disk"));
+        var cut = _ctx.Render<Home>();
+        cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Markup, StringComparison.Ordinal));
+
+        cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("disk", WebUtility.HtmlDecode(toasts.Markup), StringComparison.Ordinal));
+        Assert.DoesNotContain(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream);
     }
 
     [Fact]
