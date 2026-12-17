@@ -18,14 +18,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// reads the machine's <c>/etc/synoinfo.conf</c> nor writes a <c>websites.json</c> next to the test binaries.
 /// </summary>
 /// <remarks>
-/// Typed on <see cref="App"/>: the host and the WebAssembly client both declare a top-level <c>Program</c>, ambiguous here.
+/// Typed on <see cref="App"/>, the host's own component, rather than its top-level <c>Program</c>.
 /// </remarks>
 public sealed class ApplicationHostFactory : WebApplicationFactory<App>
 {
     #region Constants
 
     /// <summary>
-    /// Not Development: that branch calls UseWebAssemblyDebugging, which starts a debug proxy inside the test process.
+    /// Not Development: that branch skips the exception handler the tests exercise.
     /// </summary>
     const string TestingEnvironmentName = "Testing";
 

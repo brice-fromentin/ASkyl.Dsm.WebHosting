@@ -1,4 +1,5 @@
 ﻿@using System.Globalization
+@using Microsoft.AspNetCore.Http.Connections
 @using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Constants.Globalization
 @using Askyl.Dsm.WebHosting.Data.Contracts
@@ -6,7 +7,6 @@
 
 @inject IHttpContextAccessor HttpContextAccessor
 @inject IGlobalizationSettings GlobalizationSettings
-@inject IDsmSettingsService DsmSettings
 
 <!DOCTYPE html>
 <html lang="@(ResolvedCulture.Name)" dir="@(ResolvedCulture.GetTextDirection())">
@@ -26,35 +26,22 @@
     <link rel="icon" type="image/svg+xml" href="images/adwh-logo.svg" sizes="any">
     <link rel="icon" type="image/png" href="images/favicon.png" sizes="any" />
 
-    <HeadOutlet @rendermode="InteractiveWebAssembly" />
+    <HeadOutlet @rendermode="@ServerRenderMode" />
 </head>
 
 <body>
     @* v5 has no theme component: its JS initializer applies the stored theme and otherwise follows the system *@
     <div class="full-size">
-        <Routes @rendermode="@wasm" />
+        <Routes @rendermode="@ServerRenderMode" />
     </div>
     
     <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
     <script>
         Blazor.start({
-            webAssembly: {
-                configureRuntime: dotnet => {
-                    dotnet.withEnvironmentVariable(
-                        '@GlobalizationConstants.SupportedCulturesEnvironmentVariable',
-                        '@((MarkupString)GlobalizationSettings.SupportedCultureNamesJson)'
-                    );
-                    dotnet.withEnvironmentVariable(
-                        '@GlobalizationConstants.SystemCultureEnvironmentVariable',
-                        '@(GlobalizationSettings.SystemCulture ?? "")'
-                    );
-                    dotnet.withEnvironmentVariable(
-                        '@ApplicationConstants.DsmHttpsPortEnvironmentVariable',
-                        '@DsmSettings.Port'
-                    );
-                }
-            },
-            loadAllGlobalizationData: true
+            circuit: {
+                // WebSockets only, as the server enforces; without negotiation there is no other transport to fall back to
+                configureSignalR: builder => builder.withUrl('@ApplicationConstants.BlazorHubRelativePath', { transport: @((int)HttpTransportType.WebSockets), skipNegotiation: true })
+            }
         });
     </script>
 </body>
@@ -63,7 +50,8 @@
 
 @code
 {
-    IComponentRenderMode wasm = new InteractiveWebAssemblyRenderMode(false);
+    // No prerendering, as before: no page runs twice
+    private static readonly IComponentRenderMode ServerRenderMode = new InteractiveServerRenderMode(prerender: false);
 
     private static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
 

@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Ui.Client.Extensions;
-using Askyl.Dsm.WebHosting.Ui.Client.Services;
+using Askyl.Dsm.WebHosting.Ui.Components;
+using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Blazilla;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -22,7 +22,7 @@ public partial class UiSourceAuditTests
 
     const string BindPrefix = "@bind-";
 
-    static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui", "Askyl.Dsm.WebHosting.Ui.Client"];
+    static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui"];
 
     /// <summary>
     /// Assemblies whose components the sources use. A tag that resolves to none of them is plain HTML, a
@@ -32,7 +32,7 @@ public partial class UiSourceAuditTests
     [
         typeof(FluentButton).Assembly,
         typeof(FluentValidator).Assembly,
-        typeof(CultureManager).Assembly,
+        typeof(Routes).Assembly,
         typeof(EditForm).Assembly,
         typeof(RouteView).Assembly,
     ];

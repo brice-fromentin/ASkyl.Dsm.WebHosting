@@ -11,6 +11,11 @@
     <NoWarn>$(NoWarn);NU1608</NoWarn>
   </PropertyGroup>
 
+  <!-- Direct, so restore prunes the framework's packages FluentUI pulls at an older patch (the WebAssembly package pinned them) -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -42,7 +47,6 @@
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Globalization\Askyl.Dsm.WebHosting.Globalization.csproj" />
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Tools\Askyl.Dsm.WebHosting.Tools.csproj" />
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Ui\Askyl.Dsm.WebHosting.Ui.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Ui.Client\Askyl.Dsm.WebHosting.Ui.Client.csproj" />
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Analyzers\Askyl.Dsm.WebHosting.Analyzers.csproj" />
   </ItemGroup>
 

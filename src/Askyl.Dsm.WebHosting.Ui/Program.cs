@@ -8,14 +8,16 @@ using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
-using Askyl.Dsm.WebHosting.Ui.Client.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Components;
+using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Middleware;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using FluentValidation;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 
@@ -61,7 +63,7 @@ builder.Services.AddControllers();
 builder.Services.AddValidatorsFromAssemblyContaining<SharedResource>(lifetime: ServiceLifetime.Singleton);
 
 builder.Services.AddRazorComponents()
-                .AddInteractiveWebAssemblyComponents();
+                .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<IFileReader, SystemFileReader>();
 
@@ -73,6 +75,15 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DsmApiClient>();
 builder.Services.AddScoped<IDsmSession, DsmSession>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+
+// The components run here: the UI-level services the WebAssembly client registered, one set per circuit
+builder.Services.AddScoped<ICultureManager, CircuitCultureManager>();
+builder.Services.AddScoped<INavigationGuard, AuthenticationNavigationGuard>();
+builder.Services.AddScoped<ITreeContentService, TreeContentService>();
+builder.Services.AddSingleton<ILicenseService, LicenseFileService>();
+
+// Per circuit, so a moved DSM port is followed by the next page
+builder.Services.AddScoped(provider => new DsmHttpsEndpoint(provider.GetRequiredService<IDsmSettingsService>().Port));
 
 // Singleton: caches the latest report for every visitor
 builder.Services.AddSingleton<IDsmConnectionDiagnosticService, DsmConnectionDiagnosticService>();
@@ -159,11 +170,7 @@ app.UseGlobalizationRequestLocalization();
 // Early, so the request ID covers the whole pipeline
 app.UseMiddleware<RequestTrackingMiddleware>();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseWebAssemblyDebugging();
-}
-else
+if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
@@ -190,6 +197,24 @@ app.Use((context, next) =>
 // Before antiforgery and controllers
 app.UseSession();
 
+// Sets the WebSocket feature for the check below; the hub's own pipeline finds it already set
+app.UseWebSockets();
+
+// WebSockets only: long polling would be a second, unmeasured transport carrying the circuit. Only the hub's own path
+// is refused: negotiate, disconnect and the initializers live below it and stay reachable
+app.Use((context, next) =>
+{
+    if (context.Request.Path.Equals(ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !context.WebSockets.IsWebSocketRequest)
+    {
+        // Not re-executed to the not-found page: a POST would reach it as a 405
+        context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return Task.CompletedTask;
+    }
+
+    return next();
+});
+
 app.UseRouting();
 
 app.MapControllers();
@@ -198,8 +223,7 @@ app.MapErrorEndpoints();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapRazorComponents<App>().AddInteractiveWebAssemblyRenderMode()
-                             .AddAdditionalAssemblies(typeof(Askyl.Dsm.WebHosting.Ui.Client._Imports).Assembly);
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 // Stopped, not Stopping: the sites stop in between, for up to 125 s, and their stop must reach the log
 app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => Log.CloseAndFlush());

@@ -1,7 +1,7 @@
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Ui.Client.Contracts;
-using Askyl.Dsm.WebHosting.Ui.Client.Services;
+using Askyl.Dsm.WebHosting.Ui.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;

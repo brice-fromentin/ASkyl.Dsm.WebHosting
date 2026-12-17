@@ -172,23 +172,6 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Application_HostPage_PassesDsmHttpsPortToTheClient()
-    {
-        // A port DSM.json names, never the default: the page must pass the one DSM really uses
-        var (host, port) = WithClosedLoopbackDsm();
-
-        using var loopback = host;
-
-        var html = await loopback.CreateClient().GetStringAsync(ApplicationConstants.ApplicationUrlSubPath);
-
-        Assert.NotEqual(SystemDefaults.DefaultHttpsPort, port);
-        Assert.Contains(ApplicationConstants.DsmHttpsPortEnvironmentVariable, html, StringComparison.Ordinal);
-        // The argument right after the name, never the same digits found elsewhere in the page
-        var name = html.IndexOf($"'{ApplicationConstants.DsmHttpsPortEnvironmentVariable}'", StringComparison.Ordinal);
-        Assert.StartsWith($"'{port}'", html[name..].Split(',', 3)[1].TrimStart(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Application_ServesTheRealHostPage_NotJustSomeHtml()
     {
         // A 200 with text/html also fits an error page or an empty shell; these two markers cannot appear by accident.

@@ -8,6 +8,5 @@
   <Project Path="Askyl.Dsm.WebHosting.Logging/Askyl.Dsm.WebHosting.Logging.csproj" />
   <Project Path="Askyl.Dsm.WebHosting.Tools/Askyl.Dsm.WebHosting.Tools.csproj" />
   <Project Path="Askyl.Dsm.WebHosting.Ui/Askyl.Dsm.WebHosting.Ui.csproj" />
-  <Project Path="Askyl.Dsm.WebHosting.Ui.Client/Askyl.Dsm.WebHosting.Ui.Client.csproj" />
 
 </Solution>

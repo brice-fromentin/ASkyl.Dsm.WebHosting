@@ -87,6 +87,21 @@ public static class ApplicationConstants
 
     public const string NotFoundPageStatusParameter = "status";
 
+    /// <summary>
+    /// The Blazor hub's path below the path base; the circuit's WebSocket connects here.
+    /// </summary>
+    public const string BlazorHubPath = "/" + BlazorHubRelativePath;
+
+    /// <summary>
+    /// The hub's path as the browser resolves it against the page's base href.
+    /// </summary>
+    public const string BlazorHubRelativePath = "_blazor";
+
+    /// <summary>
+    /// The folder of wwwroot holding the license texts the licenses dialog shows.
+    /// </summary>
+    public const string LicensesFolder = "licenses";
+
     #endregion
 
     #region Session & Authentication
