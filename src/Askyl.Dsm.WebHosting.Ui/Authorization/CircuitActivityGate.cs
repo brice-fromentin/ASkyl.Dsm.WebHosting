@@ -21,6 +21,7 @@ public sealed class CircuitActivityGate(
     NavigationManager navigation,
     IJSRuntime jsRuntime,
     IHttpContextAccessor httpContextAccessor,
+    TimeProvider timeProvider,
     ILogger<ILogDsmSession> logger) : CircuitHandler
 {
     /// <inheritdoc/>
@@ -39,11 +40,28 @@ public sealed class CircuitActivityGate(
         return Task.CompletedTask;
     }
 
+    // Bounded like the sign-in, and fail closed: a DSM that never answers or a transport error is a refusal, not an error bar
+    private async Task<bool> IsSessionValidAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds), timeProvider);
+
+            return await dsmSession.ValidateSessionAsync(timeout.Token);
+        }
+        catch (Exception exception)
+        {
+            logger.CircuitSessionCheckFailed(exception);
+
+            return false;
+        }
+    }
+
     /// <inheritdoc/>
     public override Func<CircuitInboundActivityContext, Task> CreateInboundActivityHandler(Func<CircuitInboundActivityContext, Task> next)
         => async activity =>
         {
-            if (PageAccess.IsPublic(navigation) || await dsmSession.ValidateSessionAsync())
+            if (PageAccess.IsPublic(navigation) || await IsSessionValidAsync())
             {
                 await next(activity);
                 return;

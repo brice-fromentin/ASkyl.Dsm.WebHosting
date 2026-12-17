@@ -62,7 +62,14 @@
     // The first check, in HTTP before any circuit: where the session check can still remove a dead session
     protected override async Task OnInitializedAsync()
     {
-        if (!PageAccess.IsPublic(Navigation) && (await AuthService.IsAuthenticatedAsync()).Value != true)
+        if (PageAccess.IsPublic(Navigation))
+        {
+            return;
+        }
+
+        var result = await AuthService.IsAuthenticatedAsync();
+
+        if (!(result.Success && result.Value == true))
         {
             Navigation.NavigateTo(ApplicationConstants.LoginPagePath);
         }

@@ -20,10 +20,11 @@ public class CircuitActivityGateTests
     readonly Mock<IDsmSession> _dsmSession = new();
     readonly Mock<IJSRuntime> _jsRuntime = new();
     readonly Mock<IHttpContextAccessor> _httpContextAccessor = new();
+    readonly RecordingLogger _logger = new();
     readonly SessionContext _sessionContext = new();
 
     CircuitActivityGate CreateGate(string page)
-        => new(_sessionContext, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, Mock.Of<ILogger<ILogDsmSession>>());
+        => new(_sessionContext, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
 
     static async Task<bool> RunAsync(CircuitActivityGate gate)
     {
@@ -43,6 +44,19 @@ public class CircuitActivityGateTests
 
         Assert.False(ran);
         _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.Is<object?[]>(a => (string?)a[0] == BaseUri + ApplicationConstants.LoginPagePath)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ProtectedPage_WhenTheSessionCheckThrows_RefusesAndSendsTheBrowserToLogin()
+    {
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
+        var ran = false;
+        var handler = CreateGate(ApplicationConstants.HomePagePath).CreateInboundActivityHandler(_ => { ran = true; return Task.CompletedTask; });
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler(null!));
+
+        Assert.False(ran);
+        _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.IsAny<object?[]>()), Times.Once);
     }
 
     [Fact]
@@ -81,6 +95,18 @@ public class CircuitActivityGateTests
         await CreateGate(ApplicationConstants.HomePagePath).OnCircuitOpenedAsync(null!, CancellationToken.None);
 
         Assert.Null(_sessionContext.SessionId);
+        Assert.Contains(2900013, _logger.EventIds);
+    }
+
+    sealed class RecordingLogger : ILogger<ILogDsmSession>
+    {
+        public List<int> EventIds { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => EventIds.Add(eventId.Id);
     }
 
     sealed class FixedNavigationManager : NavigationManager

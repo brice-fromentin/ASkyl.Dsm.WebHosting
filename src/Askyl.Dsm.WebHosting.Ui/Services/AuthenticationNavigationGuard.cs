@@ -24,7 +24,7 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
 
         if (!await IsSignedInAsync())
         {
-            navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: false);
+            navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
         }
     }
 

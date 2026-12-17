@@ -78,4 +78,10 @@ public static partial class DsmSessionLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 2900013, Level = LogLevel.Warning, Message = "Circuit opened without its connection's HttpContext; it has no session")]
     public static partial void CircuitOpenedWithoutHttpContext(this ILogger<ILogDsmSession> logger);
+
+    /// <summary>
+    /// A circuit's session check failed instead of answering: the activity is refused, as for an invalid session.
+    /// </summary>
+    [LoggerMessage(EventId = 2900014, Level = LogLevel.Warning, Message = "Circuit session check failed; the activity is refused")]
+    public static partial void CircuitSessionCheckFailed(this ILogger<ILogDsmSession> logger, Exception exception);
 }

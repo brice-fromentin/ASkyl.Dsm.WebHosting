@@ -1,6 +1,8 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +47,7 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
         using var response = await GetAsync(Home, "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", response.Headers.Location?.OriginalString);
     }
 
     [Fact]
@@ -65,5 +68,13 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
         using var response = await GetAsync(Login, null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheCircuitGate_IsRegisteredForEveryCircuit()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+
+        Assert.Contains(scope.ServiceProvider.GetServices<CircuitHandler>(), h => h is CircuitActivityGate);
     }
 }

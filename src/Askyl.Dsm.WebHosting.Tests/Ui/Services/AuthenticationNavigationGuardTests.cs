@@ -3,6 +3,7 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Bunit;
+using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,6 +45,8 @@ public class AuthenticationNavigationGuardTests : IDisposable
         Assert.Contains("async", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    private void AssertForcedReload() => Assert.True(((BunitNavigationManager)_navigation).History.First().Options.ForceLoad);
+
     [Fact]
     public async Task OnNavigateAsync_AllowsLoginPageWithoutAuth()
     {
@@ -63,6 +66,7 @@ public class AuthenticationNavigationGuardTests : IDisposable
         await _guard.OnNavigateAsync(context);
 
         Assert.EndsWith("/login", _navigation.Uri);
+        AssertForcedReload();
     }
 
     [Fact]
@@ -88,6 +92,7 @@ public class AuthenticationNavigationGuardTests : IDisposable
         await _guard.OnNavigateAsync(context);
 
         Assert.EndsWith("/login", _navigation.Uri);
+        AssertForcedReload();
     }
 
     [Fact]
@@ -102,6 +107,7 @@ public class AuthenticationNavigationGuardTests : IDisposable
         await _guard.OnNavigateAsync(context);
 
         Assert.EndsWith("/login", _navigation.Uri);
+        AssertForcedReload();
     }
 
     [Fact]
@@ -115,6 +121,7 @@ public class AuthenticationNavigationGuardTests : IDisposable
         await _guard.OnNavigateAsync(context);
 
         Assert.EndsWith("/login", _navigation.Uri);
+        AssertForcedReload();
     }
 
     [Fact]
@@ -144,5 +151,6 @@ public class AuthenticationNavigationGuardTests : IDisposable
         await _guard.OnNavigateAsync(CreateNavigationContext(""));
 
         Assert.EndsWith("/login", _navigation.Uri);
+        AssertForcedReload();
     }
 }
