@@ -16,25 +16,10 @@ public interface IDsmSession
     bool HasSession { get; }
 
     /// <summary>
-    /// User's language in DSM format (e.g. "enu", "fra").
-    /// </summary>
-    string? UserLanguage { get; }
-
-    /// <summary>
-    /// User's date format in PHP-style format string.
-    /// </summary>
-    string? UserDateFormat { get; }
-
-    /// <summary>
-    /// User's time format in PHP-style format string.
-    /// </summary>
-    string? UserTimeFormat { get; }
-
-    /// <summary>
-    /// Signs in, stores the SID in the session and fetches the user's preferences; rejects non-administrators.
+    /// Signs in to DSM, rejects non-administrators, and returns the one-shot ticket that opens the session.
     /// </summary>
     /// <returns>On failure <see cref="ApiErrorCode.Unauthorized"/> or <see cref="ApiErrorCode.Forbidden"/>, without a message: the caller localizes it.</returns>
-    Task<ApiResult> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default);
+    Task<SessionTicketResult> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Validates whether the current DSM session is still active on the server.

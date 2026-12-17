@@ -9,7 +9,7 @@ static class LogEventIds
     #region Authentication — 1000000–1000999
 
     public const int AuthenticationBase = 1000000;
-    public const int AuthenticationLast = 1000008;
+    public const int AuthenticationLast = 1000009;
 
     #endregion
 
@@ -108,7 +108,7 @@ static class LogEventIds
     public const int DsmSettingsLast = 2800008;
 
     public const int DsmSessionBase = 2900000;
-    public const int DsmSessionLast = 2900009;
+    public const int DsmSessionLast = 2900008;
 
     #endregion
 

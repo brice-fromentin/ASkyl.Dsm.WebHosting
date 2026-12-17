@@ -54,4 +54,10 @@ public static partial class AuthenticationLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 1000008, Level = LogLevel.Warning, Message = "Session validation failed before DSM answered")]
     public static partial void SessionValidationTransportFailed(this ILogger<ILogAuthenticationService> logger, Exception exception);
+
+    /// <summary>
+    /// A sign-in refused before reaching DSM: the client address used up its attempts for the window.
+    /// </summary>
+    [LoggerMessage(EventId = 1000009, Level = LogLevel.Warning, Message = "Sign-in throttled for client {ClientAddress}")]
+    public static partial void LoginThrottled(this ILogger<ILogAuthenticationService> logger, string clientAddress);
 }

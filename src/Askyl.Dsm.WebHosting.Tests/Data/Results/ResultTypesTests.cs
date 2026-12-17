@@ -94,12 +94,12 @@ public class ResultTypesTests
     public void AuthenticationResult_CreateAuthenticated_SetsSuccess()
     {
         // Act
-        var result = AuthenticationResult.CreateAuthenticated("Welcome", "en-US");
+        var result = AuthenticationResult.CreateAuthenticated("ticket");
 
         // Assert
         Assert.True(result.Success);
         Assert.True(result.IsAuthenticated);
-        Assert.Equal("Welcome", result.Message);
+        Assert.Equal("ticket", result.SessionTicket);
         Assert.Equal(ApiErrorCode.None, result.ErrorCode);
     }
 

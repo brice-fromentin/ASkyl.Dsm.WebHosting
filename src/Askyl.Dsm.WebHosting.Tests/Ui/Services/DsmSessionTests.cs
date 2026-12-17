@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -15,10 +14,10 @@ using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using Microsoft.Net.Http.Headers;
 using Moq;
 using Moq.Protected;
 
@@ -30,11 +29,10 @@ public class DsmSessionTests : IDisposable
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
     readonly Mock<ILogger<ILogDsmApiClient>> _clientLogger;
-    readonly FakeSession _session;
-    readonly Mock<IHttpContextAccessor> _httpContextAccessor;
     readonly Mock<ILogger<ILogDsmSession>> _logger;
-    readonly MemoryCache _validationCache;
-    DefaultHttpContext _request;
+    readonly MemoryCache _cache;            // sessions, tickets and validations in one cache, as Program.cs registers it
+    readonly SessionStore _store;
+    SessionContext _context = new();
 
     public DsmSessionTests()
     {
@@ -42,15 +40,12 @@ public class DsmSessionTests : IDisposable
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
         _clientLogger = new Mock<ILogger<ILogDsmApiClient>>();
-        _session = new FakeSession();
-        _request = new DefaultHttpContext { Session = _session };
-        _httpContextAccessor = new Mock<IHttpContextAccessor>();
-        _httpContextAccessor.Setup(h => h.HttpContext).Returns(() => _request);
         _logger = new Mock<ILogger<ILogDsmSession>>();
 
         // One cache shared by every session the fixture builds, mirroring the Singleton registration:
         // a per-instance cache would hide the very defect these tests cover.
-        _validationCache = new MemoryCache(new MemoryCacheOptions());
+        _cache = new MemoryCache(new MemoryCacheOptions());
+        _store = new SessionStore(_cache, TimeProvider.System);
     }
 
     DsmApiClient CreateClient()
@@ -76,16 +71,13 @@ public class DsmSessionTests : IDisposable
     // What DSM answers to SYNO.API.Info, listing the same APIs as the cache the client starts with
     static readonly string HandshakeJson = JsonSerializer.Serialize(new { success = true, data = KnownApis });
 
-    DsmSession CreateSession()
-    {
-        return new DsmSession(CreateClient(), _httpContextAccessor.Object, _validationCache, _logger.Object);
-    }
+    DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, _logger.Object);
 
     public void Dispose()
     {
         _httpClient.Dispose();
         _httpHandler.Object.Dispose();
-        _validationCache.Dispose();
+        _cache.Dispose();
     }
 
     #region ValidateSessionAsync
@@ -94,20 +86,6 @@ public class DsmSessionTests : IDisposable
     public async Task ValidateSessionAsync_NoSid_ReturnsFalse()
     {
         // Arrange
-        var session = CreateSession();
-
-        // Act
-        var result = await session.ValidateSessionAsync();
-
-        // Assert
-        Assert.False(result);
-    }
-
-    [Fact]
-    public async Task ValidateSessionAsync_NoUsername_ReturnsFalse()
-    {
-        // Arrange
-        _session.Set(ApplicationConstants.DsmSessionKey, "test-sid");
         var session = CreateSession();
 
         // Act
@@ -205,37 +183,12 @@ public class DsmSessionTests : IDisposable
         VerifyHttpCallCount(Times.Exactly(2));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("forged-binding")]
-    public async Task ValidateSessionAsync_RejectsAFixatedSession_EvenWhileItsSidIsCached(string? attackerBinding)
-    {
-        // Arrange — the victim signs in on a session key the attacker planted, so both browsers present the
-        // same session cookie and only the binding cookie tells them apart. The login primes the cache.
-        SetupHttpResponses(
-            "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
-            "{\"success\":true,\"data\":{\"personal\":{}}}");
-
-        Assert.True((await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null))).Success);
-
-        StartRequest(IssuedBindingCookie()?.Value.ToString());
-        Assert.True(await CreateSession().ValidateSessionAsync());
-
-        // Act — the attacker's next request, on the very same session.
-        StartRequest(attackerBinding);
-        var result = await CreateSession().ValidateSessionAsync();
-
-        // Assert
-        Assert.False(result);
-    }
-
     #endregion
 
     #region ConnectAsync
 
     [Fact]
-    public async Task ConnectAsync_NonAdministrator_ReturnsForbiddenAndClearsSession()
+    public async Task ConnectAsync_NonAdministrator_ReturnsForbidden_AndIssuesNoTicket()
     {
         // Arrange — any DSM user can log in; a permission error from the admin-only SYNO.Core.User.get must reject it.
         SetupHttpResponses(
@@ -250,9 +203,7 @@ public class DsmSessionTests : IDisposable
         // Assert
         Assert.False(result.Success);
         Assert.Equal(ApiErrorCode.Forbidden, result.ErrorCode);
-        Assert.Null(_session.Get(ApplicationConstants.DsmSessionKey));
-        Assert.Null(_session.Get(ApplicationConstants.DsmUsernameKey));
-        Assert.Null(_session.Get(ApplicationConstants.SessionBindingKey));
+        Assert.Null(result.Value);
     }
 
     [Fact]
@@ -282,10 +233,7 @@ public class DsmSessionTests : IDisposable
         // value would add cookies of its own to the request
         SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodeAuthenticationFailed}}}}}");
 
-        if (presented is not null)
-        {
-            _request.Request.Headers.Cookie = $"{ApplicationConstants.DeviceTokenCookieName}={Uri.EscapeDataString(presented)}";
-        }
+        _context = ContextFor(null, presented);
 
         // Act
         await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
@@ -298,7 +246,7 @@ public class DsmSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task ConnectAsync_KeepsTheDeviceTokenDsmGives_InTheBrowser()
+    public async Task ConnectAsync_ReturnsTheDeviceTokenDsmGives_WithTheTicket()
     {
         // Arrange
         SetupHttpResponses(
@@ -307,18 +255,11 @@ public class DsmSessionTests : IDisposable
             "{\"success\":true,\"data\":{\"personal\":{}}}");
 
         // Act
-        Assert.True((await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null))).Success);
+        var result = await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
 
-        // Assert — it outlives the session: DSM keeps trusting the browser after a sign-out
-        var cookie = _request.Response.Headers.SetCookie
-            .Select(value => SetCookieHeaderValue.Parse(value))
-            .Single(cookie => cookie.Name.Equals(ApplicationConstants.DeviceTokenCookieName, StringComparison.Ordinal));
-
-        Assert.Equal("device-token-from-dsm", cookie.Value.ToString());
-        Assert.True(cookie.HttpOnly);
-        Assert.True(cookie.Secure);
-        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Strict, cookie.SameSite);
-        Assert.True(cookie.Expires > DateTimeOffset.UtcNow.AddDays(30));
+        // Assert — the endpoint that redeems the ticket sets it as a cookie
+        Assert.True(result.Success);
+        Assert.Equal("device-token-from-dsm", _store.Redeem(result.Value)!.DeviceToken);
     }
 
     [Fact]
@@ -338,7 +279,7 @@ public class DsmSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task ConnectAsync_Administrator_ReturnsSuccessAndPersistsSession()
+    public async Task ConnectAsync_Administrator_IssuesATicketThatOpensTheSession()
     {
         // Arrange
         SetupHttpResponses(
@@ -353,49 +294,8 @@ public class DsmSessionTests : IDisposable
 
         // Assert
         Assert.True(result.Success);
-        Assert.Equal("test-sid", _session.Get(ApplicationConstants.DsmSessionKey));
-        Assert.Equal("admin", _session.Get(ApplicationConstants.DsmUsernameKey));
-    }
-
-    [Fact]
-    public async Task ConnectAsync_Administrator_IssuesABindingCookieMatchingTheSession()
-    {
-        // Arrange
-        SetupHttpResponses(
-            "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
-            "{\"success\":true,\"data\":{\"personal\":{}}}");
-
-        // Act
-        await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
-
-        // Assert — same attributes as the session cookie: script, plain HTTP and cross-site requests never see it.
-        var cookie = IssuedBindingCookie();
-
-        Assert.NotNull(cookie);
-        Assert.Equal(_session.Get(ApplicationConstants.SessionBindingKey), cookie.Value.ToString());
-        Assert.True(cookie.HttpOnly);
-        Assert.True(cookie.Secure);
-        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Strict, cookie.SameSite);
-    }
-
-    [Fact]
-    public async Task ConnectAsync_ReplacesTheBinding_OnEveryLogin()
-    {
-        // Arrange — rotation is the defence: a binding surviving from an earlier login is known to whoever
-        // held the browser at the time.
-        _session.Set(ApplicationConstants.SessionBindingKey, "earlier-binding");
-
-        SetupHttpResponses(
-            "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
-            "{\"success\":true,\"data\":{\"personal\":{}}}");
-
-        // Act
-        await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
-
-        // Assert
-        Assert.NotEqual("earlier-binding", _session.Get(ApplicationConstants.SessionBindingKey));
+        var sessionId = _store.Redeem(result.Value)!.SessionId;
+        Assert.Equal(("test-sid", "admin"), (_store.Find(sessionId)!.Sid, _store.Find(sessionId)!.Username));
     }
 
     #endregion
@@ -406,8 +306,7 @@ public class DsmSessionTests : IDisposable
     public async Task DisconnectAsync_CallsDsmLogout_AndClearsSessionState()
     {
         // Arrange
-        _session.Set(ApplicationConstants.DsmSessionKey, "test-sid");
-        _session.Set(ApplicationConstants.DsmUsernameKey, "admin");
+        SeedAuthenticatedSession("admin");
 
         var requestBody = CaptureRequestBody("{\"success\":true}");
         var session = CreateSession();
@@ -419,16 +318,14 @@ public class DsmSessionTests : IDisposable
         Assert.NotNull(requestBody.Value);
         Assert.Contains($"method={ApiConstants.MethodLogout}", requestBody.Value);
         Assert.Contains($"api={ApiConstants.Auth}", requestBody.Value);
-        Assert.Null(_session.Get(ApplicationConstants.DsmSessionKey));
-        Assert.Null(_session.Get(ApplicationConstants.DsmUsernameKey));
+        Assert.False(CreateSession().HasSession);
     }
 
     [Fact]
     public async Task DisconnectAsync_StillClearsSessionState_WhenDsmRefusesTheLogout()
     {
         // Arrange — an unreachable or unhappy NAS must never leave the user stuck signed in.
-        _session.Set(ApplicationConstants.DsmSessionKey, "test-sid");
-        _session.Set(ApplicationConstants.DsmUsernameKey, "admin");
+        SeedAuthenticatedSession("admin");
 
         SetupHttpResponse(String.Empty, HttpStatusCode.InternalServerError);
 
@@ -438,8 +335,7 @@ public class DsmSessionTests : IDisposable
         await session.DisconnectAsync();
 
         // Assert
-        Assert.Null(_session.Get(ApplicationConstants.DsmSessionKey));
-        Assert.Null(_session.Get(ApplicationConstants.DsmUsernameKey));
+        Assert.False(CreateSession().HasSession);
     }
 
     [Fact]
@@ -464,8 +360,7 @@ public class DsmSessionTests : IDisposable
     public void Disconnect_ClearsSessionState()
     {
         // Arrange
-        _session.Set(ApplicationConstants.DsmSessionKey, "test-sid");
-        _session.Set(ApplicationConstants.DsmUsernameKey, "admin");
+        SeedAuthenticatedSession("admin");
 
         var session = CreateSession();
 
@@ -473,25 +368,19 @@ public class DsmSessionTests : IDisposable
         session.Disconnect();
 
         // Assert
-        Assert.Null(_session.Get(ApplicationConstants.DsmSessionKey));
-        Assert.Null(_session.Get(ApplicationConstants.DsmUsernameKey));
+        Assert.False(CreateSession().HasSession);
     }
 
     [Fact]
-    public void Disconnect_ClearsTheBinding_AndExpiresItsCookie()
+    public async Task Disconnect_EndsTheSession_ForEveryTabHoldingIt()
     {
-        // Arrange
         SeedAuthenticatedSession("admin");
+        var otherTab = ContextFor(_context.SessionId, null);
 
-        // Act
         CreateSession().Disconnect();
 
-        // Assert
-        var cookie = IssuedBindingCookie();
-
-        Assert.Null(_session.Get(ApplicationConstants.SessionBindingKey));
-        Assert.NotNull(cookie);
-        Assert.True(cookie.Expires < DateTimeOffset.UtcNow);
+        Assert.False(new DsmSession(CreateClient(), otherTab, _store, _cache, _logger.Object).HasSession);
+        Assert.False(await new DsmSession(CreateClient(), otherTab, _store, _cache, _logger.Object).ValidateSessionAsync());
     }
 
     #endregion
@@ -502,8 +391,7 @@ public class DsmSessionTests : IDisposable
     public async Task ExecuteAsync_DelegatesToClientWithSid()
     {
         // Arrange
-        var sid = "test-session-id";
-        _session.Set(ApplicationConstants.DsmSessionKey, sid);
+        SeedAuthenticatedSession("admin");
 
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>(
@@ -535,41 +423,38 @@ public class DsmSessionTests : IDisposable
     }
 
     /// <summary>
-    /// Starts the next request on the same session, as a browser holding the same session cookie would.
-    /// </summary>
-    /// <param name="bindingCookie">Binding cookie the browser presents, or null for none.</param>
-    void StartRequest(string? bindingCookie)
-    {
-        _request = new DefaultHttpContext { Session = _session };
-
-        if (bindingCookie is not null)
-        {
-            _request.Request.Headers.Cookie = $"{ApplicationConstants.SessionBindingCookieName}={bindingCookie}";
-        }
-    }
-
-    /// <summary>
-    /// Leaves the session as a completed login does, with the current request presenting its binding.
+    /// Leaves the store as a completed login does, with this scope presenting the session's identifier.
     /// </summary>
     /// <param name="username">DSM user the session belongs to.</param>
     void SeedAuthenticatedSession(string username)
-    {
-        _session.Set(ApplicationConstants.DsmSessionKey, "test-sid");
-        _session.Set(ApplicationConstants.DsmUsernameKey, username);
-        _session.Set(ApplicationConstants.SessionBindingKey, "test-binding");
-
-        StartRequest("test-binding");
-    }
+        => _context = ContextFor(_store.Redeem(_store.IssueTicket(new("test-sid", username, null, null, null), null))!.SessionId, null);
 
     /// <summary>
-    /// Reads the binding cookie the current response sets.
+    /// A scope captured from a browser presenting these cookies, or none.
     /// </summary>
-    /// <returns>The cookie, or null when the response sets none.</returns>
-    SetCookieHeaderValue? IssuedBindingCookie()
+    static SessionContext ContextFor(string? sessionId, string? deviceToken)
     {
-        return _request.Response.Headers.SetCookie
-            .Select(value => SetCookieHeaderValue.Parse(value))
-            .SingleOrDefault(cookie => cookie.Name.Equals(ApplicationConstants.SessionBindingCookieName, StringComparison.Ordinal));
+        var http = new DefaultHttpContext();
+        List<string> cookies = [];
+
+        if (sessionId is not null)
+        {
+            cookies.Add($"{ApplicationConstants.SessionCookieName}={sessionId}");
+        }
+
+        if (deviceToken is not null)
+        {
+            cookies.Add($"{ApplicationConstants.DeviceTokenCookieName}={Uri.EscapeDataString(deviceToken)}");
+        }
+
+        if (cookies.Count > 0)
+        {
+            http.Request.Headers.Cookie = String.Join("; ", cookies);
+        }
+
+        var context = new SessionContext();
+        context.Capture(http);
+        return context;
     }
 
     void SetupHttpResponse(string json, HttpStatusCode statusCode = HttpStatusCode.OK)
@@ -689,33 +574,5 @@ public class DsmSessionTests : IDisposable
         public ApiError? Error => null;
     }
 
-    /// <summary>
-    /// Fake ISession implementation that doesn't require mocking extension methods.
-    /// </summary>
-    sealed class FakeSession : ISession
-    {
-#pragma warning disable IDE0028 // Collection initialization can be simplified
-        readonly Dictionary<string, byte[]> _data = new();
-#pragma warning restore IDE0028
-        readonly byte[] _emptyArray = [];
-
-        public string Id { get; } = "test-session-id";
-        public bool IsAvailable => true;
-
-        public Task CommitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task LoadAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public void Clear() => _data.Clear();
-
-        public IEnumerable<string> Keys => _data.Keys;
-
-        public bool TryGetValue(string key, [MaybeNullWhen(false)] out byte[] value) => _data.TryGetValue(key, out value);
-        public void Set(string key, byte[] value) => _data[key] = value;
-        public void Remove(string key) => _data.Remove(key);
-
-        // Public helpers for test setup
-        public void Set(string key, string value) => _data[key] = System.Text.Encoding.UTF8.GetBytes(value);
-        public string? Get(string key) => _data.TryGetValue(key, out var bytes) ? System.Text.Encoding.UTF8.GetString(bytes) : null;
-    }
     #endregion
 }

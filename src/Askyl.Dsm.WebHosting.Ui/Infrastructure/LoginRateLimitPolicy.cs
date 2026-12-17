@@ -12,13 +12,22 @@ public static class LoginRateLimitPolicy
     /// Builds the fixed window partition for a request, keyed on the client address.
     /// </summary>
     public static RateLimitPartition<string> Partition(HttpContext context)
+        => RateLimitPartition.GetFixedWindowLimiter(ResolvePartitionKey(context), _ => WindowOptions());
+
+    /// <summary>
+    /// The window both throttles share: five attempts a minute per client address.
+    /// </summary>
+    static FixedWindowRateLimiterOptions WindowOptions() => new()
     {
-        return RateLimitPartition.GetFixedWindowLimiter(ResolvePartitionKey(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = ApplicationConstants.LoginRateLimitPermitLimit,
-            Window = TimeSpan.FromMinutes(ApplicationConstants.LoginRateLimitWindowMinutes)
-        });
-    }
+        PermitLimit = ApplicationConstants.LoginRateLimitPermitLimit,
+        Window = TimeSpan.FromMinutes(ApplicationConstants.LoginRateLimitWindowMinutes)
+    };
+
+    /// <summary>
+    /// A limiter per client address with the same window, for checks made inside a circuit, which no middleware sees.
+    /// </summary>
+    public static PartitionedRateLimiter<string> CreateLimiter()
+        => PartitionedRateLimiter.Create<string, string>(clientAddress => RateLimitPartition.GetFixedWindowLimiter(clientAddress, _ => WindowOptions()));
 
     /// <summary>
     /// The client address: UseForwardedHeaders must run first, or every request proxied by nginx shares loopback's

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
@@ -7,7 +8,9 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -20,7 +23,8 @@ public class AuthenticationServiceTests
     readonly Mock<ILogger<ILogAuthenticationService>> _logger;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
-    readonly HttpContextAccessor _http = new() { HttpContext = new DefaultHttpContext() };
+    readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
+    SessionContext _sessionContext = new();
     TimeProvider _time = TimeProvider.System;
 
     public AuthenticationServiceTests()
@@ -36,7 +40,7 @@ public class AuthenticationServiceTests
     }
 
     AuthenticationService CreateService(ILogger<ILogAuthenticationService>? logger = null)
-        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _http, _time, logger ?? _logger.Object, _localizer.Object);
+        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? _logger.Object, _localizer.Object);
 
     #region LoginAsync — DSM Unreachable
 
@@ -87,7 +91,7 @@ public class AuthenticationServiceTests
             .Returns(() =>
             {
                 cancellation.Cancel();
-                return Task.FromException<ApiResult>(new OperationCanceledException(cancellation.Token));
+                return Task.FromException<SessionTicketResult>(new OperationCanceledException(cancellation.Token));
             });
 
         // Act & Assert
@@ -104,7 +108,7 @@ public class AuthenticationServiceTests
             .Returns(async (LoginCredentials _, CancellationToken token) =>
             {
                 await Task.Delay(Timeout.Infinite, token);
-                return ApiResult.CreateSuccess();
+                return SessionTicketResult.CreateSuccess("ticket");
             });
         DiagnosticReports(isHealthy: false);
 
@@ -182,10 +186,7 @@ public class AuthenticationServiceTests
     {
         // Arrange
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult.CreateSuccess());
-        _dsmSession.SetupGet(s => s.UserLanguage).Returns("enu");
-        _dsmSession.SetupGet(s => s.UserDateFormat).Returns(null as string);
-        _dsmSession.SetupGet(s => s.UserTimeFormat).Returns(null as string);
+            .ReturnsAsync(SessionTicketResult.CreateSuccess("ticket"));
 
         var service = CreateService();
 
@@ -195,6 +196,7 @@ public class AuthenticationServiceTests
         // Assert
         Assert.True(result.Success);
         Assert.True(result.IsAuthenticated);
+        Assert.Equal("ticket", result.SessionTicket);
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -218,7 +220,7 @@ public class AuthenticationServiceTests
     {
         // Arrange
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiResult(false, null, ApiErrorCode.Unauthorized));
+            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
 
         var service = CreateService();
 
@@ -236,7 +238,7 @@ public class AuthenticationServiceTests
     {
         // Arrange — valid credentials without administrator rights get a distinct message, not the generic failure.
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiResult(false, null, ApiErrorCode.Forbidden));
+            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Forbidden));
 
         var service = CreateService();
 
@@ -258,9 +260,8 @@ public class AuthenticationServiceTests
             .Returns((LoginCredentials credentials, CancellationToken ct) =>
             {
                 capturedCredentials = credentials;
-                return Task.FromResult(ApiResult.CreateSuccess());
+                return Task.FromResult(SessionTicketResult.CreateSuccess("ticket"));
             });
-        _dsmSession.SetupGet(s => s.UserLanguage).Returns(null as string);
 
         var service = CreateService();
 
@@ -272,6 +273,24 @@ public class AuthenticationServiceTests
         Assert.Equal("admin", capturedCredentials!.Login);
         Assert.Equal("password", capturedCredentials.Password);
         Assert.Equal("123456", capturedCredentials.OtpCode);
+    }
+
+    [Fact]
+    public async Task LoginAsync_RefusesTheSixthAttemptFromOneAddress_WithoutContactingDsm()
+    {
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
+        var service = CreateService();
+
+        for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
+        {
+            await service.LoginAsync("admin", "wrong", null);
+        }
+
+        var result = await service.LoginAsync("admin", "wrong", null);
+
+        Assert.False(result.Success);
+        _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(ApplicationConstants.LoginRateLimitPermitLimit));
     }
 
     #endregion
@@ -288,12 +307,14 @@ public class AuthenticationServiceTests
         const string typed = "pa55word-typed-as-account";
         const string clientAddress = "203.0.113.7";
         var logger = new CapturingLogger<ILogAuthenticationService>();
-        _http.HttpContext!.Connection.RemoteIpAddress = IPAddress.Parse(clientAddress);
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Parse(clientAddress);
+        _sessionContext.Capture(http);
 
         if (failure == "refused")
         {
             _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new ApiResult(false, null, ApiErrorCode.Unauthorized));
+                .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
         }
         else if (failure == "transport")
         {

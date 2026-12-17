@@ -462,10 +462,6 @@ public class FileSystemServiceTests
     /// </summary>
     sealed class FakeDsmSession : IDsmSession
     {
-        public string? UserLanguage { get; set; }
-        public string? UserDateFormat { get; set; }
-        public string? UserTimeFormat { get; set; }
-
 #pragma warning disable IDE0028 // Collection initialization can be simplified
         readonly Dictionary<string, object?> _responses = new();
         readonly Dictionary<string, Queue<object?>> _sequences = new();
@@ -483,7 +479,7 @@ public class FileSystemServiceTests
             _sequences[typeof(T).Name] = new Queue<object?>(responses.Cast<object?>());
         }
 
-        public Task<ApiResult> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(ApiResult.CreateSuccess());
+        public Task<SessionTicketResult> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(SessionTicketResult.CreateFailure(ApiErrorCode.Failure));
         public Task<bool> ValidateSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
         public bool HasSession => true;
         public void Disconnect() { }

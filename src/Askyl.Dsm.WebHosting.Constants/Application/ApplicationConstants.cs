@@ -149,6 +149,12 @@ public static class ApplicationConstants
     public const string SessionCacheKeyPrefix = "adwh-session:";
 
     /// <summary>
+    /// The session cookie: an opaque identifier only, the session itself stays on the server. <c>__Host-</c> forbids a
+    /// Domain attribute, so no subdomain can set it.
+    /// </summary>
+    public const string SessionCookieName = "__Host-ADWH.Session";
+
+    /// <summary>
     /// ASP.NET Core cannot rotate the session key, so this token ties a session to the browser that signed in.
     /// </summary>
     public const string SessionBindingKey = "SessionBinding";

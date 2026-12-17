@@ -60,16 +60,18 @@ public class ResultSerializationTests
     public void AuthenticationResult_RoundTrip_DeserializesCorrectly()
     {
         // Arrange
-        var result = AuthenticationResult.CreateAuthenticated("Welcome", "en-US");
+        var result = AuthenticationResult.CreateAuthenticated("ticket");
         var json = JsonSerializer.Serialize(result, JsonOptions);
 
         // Act
         var deserialized = JsonSerializer.Deserialize<AuthenticationResult>(json, JsonOptions);
 
-        // Assert
+        // Assert — the ticket is never serialized
         Assert.NotNull(deserialized);
         Assert.True(deserialized.Success);
         Assert.True(deserialized.IsAuthenticated);
+        Assert.Equal(result.Message, deserialized.Message);
+        Assert.Null(deserialized.SessionTicket);
     }
 
     #endregion

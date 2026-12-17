@@ -38,6 +38,12 @@ builder.Services.AddMemoryCache();
 
 // Server-side sessions behind the opaque cookie, and the sign-in tickets that open them
 builder.Services.AddSingleton<SessionStore>();
+builder.Services.AddScoped<SessionContext>();
+
+// The login and the DSM re-check are throttled where they now run, in the circuit: one limiter each, per client address
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (_, _) => LoginRateLimitPolicy.CreateLimiter());
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (_, _) => LoginRateLimitPolicy.CreateLimiter());
+
 builder.Services.AddSession(options =>
 {
     options.Cookie.Name = "ADWH.Session";
@@ -167,6 +173,14 @@ app.UsePathBase(ApplicationConstants.ApplicationUrlSubPath);
 
 // Must precede any middleware reading the client address — notably the login rate limiter
 app.UseForwardedHeaders();
+
+// Every request reads the browser's session cookies once, after the forwarded headers fixed its address; a circuit's
+// scope does the same when the circuit opens (CircuitActivityGate)
+app.Use((context, next) =>
+{
+    context.RequestServices.GetRequiredService<SessionContext>().Capture(context);
+    return next();
+});
 
 // After path base, before routing
 app.UseGlobalizationRequestLocalization();

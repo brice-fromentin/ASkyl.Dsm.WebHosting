@@ -134,8 +134,6 @@
                 return;
             }
 
-            cultureManager.InitializeFromLogin(result.Culture, result.DateFormat, result.TimeFormat);
-
             await ToastService.ShowSuccessToastAsync(localizer[LK.Success.AuthenticationSuccessful]);
             navigation.NavigateTo(ApplicationConstants.HomePagePath);
         }

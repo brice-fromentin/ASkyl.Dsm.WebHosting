@@ -51,4 +51,18 @@ public class LoginRateLimitPolicyTests
 
         Assert.Equal("192.0.2.10", key);
     }
+
+    [Fact]
+    public void CreateLimiter_RefusesTheSixthAttempt_AndKeepsAnotherAddressAllowed()
+    {
+        using var limiter = LoginRateLimitPolicy.CreateLimiter();
+
+        for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
+        {
+            Assert.True(limiter.AttemptAcquire("192.0.2.1").IsAcquired);
+        }
+
+        Assert.False(limiter.AttemptAcquire("192.0.2.1").IsAcquired);
+        Assert.True(limiter.AttemptAcquire("192.0.2.2").IsAcquired);
+    }
 }

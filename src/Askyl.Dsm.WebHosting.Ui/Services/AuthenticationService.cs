@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
@@ -5,7 +6,7 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Logging;
-using Askyl.Dsm.WebHosting.Tools.Converters;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
 using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -19,7 +20,8 @@ public class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
     IValidator<LoginCredentials> credentialsValidator,
-    IHttpContextAccessor httpContextAccessor,
+    SessionContext sessionContext,
+    [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
     TimeProvider timeProvider,
     ILogger<ILogAuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
@@ -31,11 +33,20 @@ public class AuthenticationService(
     {
         var model = new LoginCredentials(login, password, otpCode);
 
+        // Failures log who tried, never what was typed as the account: a password lands there by mistake
+        var clientAddress = sessionContext.ClientAddress;
+
+        // Five attempts a minute per client address, as the login route had: the form now signs in from its circuit
+        using var lease = loginLimiter.AttemptAcquire(clientAddress);
+
+        if (!lease.IsAcquired)
+        {
+            logger.LoginThrottled(clientAddress);
+            return AuthenticationResult.CreateNotAuthenticated(localizer[LK.Error.RateLimitExceeded]);
+        }
+
         // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
         var validation = await credentialsValidator.ValidateAsync(model, cancellationToken);
-
-        // Failures log who tried, never what was typed as the account: a password lands there by mistake
-        var clientAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
 
         if (!validation.IsValid)
         {
@@ -43,7 +54,7 @@ public class AuthenticationService(
             return AuthenticationResult.CreateNotAuthenticated(validation.ToMessage());
         }
 
-        ApiResult connection;
+        SessionTicketResult connection;
 
         try
         {
@@ -76,12 +87,8 @@ public class AuthenticationService(
             return AuthenticationResult.CreateNotAuthenticated(localizer[reason]);
         }
 
-        var culture = DsmLanguageToCultureConverter.Convert(dsmSession.UserLanguage);
-        var dateFormat = PhpFormatToDotNetConverter.Convert(dsmSession.UserDateFormat);
-        var timeFormat = PhpFormatToDotNetConverter.Convert(dsmSession.UserTimeFormat);
-
         logger.LoginSuccessful(login);
-        return AuthenticationResult.CreateAuthenticated(null, culture, dateFormat, timeFormat);
+        return AuthenticationResult.CreateAuthenticated(connection.Value!);
     }
 
     /// <inheritdoc/>
