@@ -87,8 +87,8 @@ public partial class ReverseProxyManagerService(
         var updatedProxy = proxy with
         {
             Description = GetDescription(config.Name),
-            // Completes the rules created before 0.8.6, leaving the headers set in DSM as they are
-            CustomizeHeaders = WithWebSocketHeaders(proxy.CustomizeHeaders),
+            // Completes the rules created before 0.8.6, leaving the headers set in DSM as they are; null if DSM lists one so
+            CustomizeHeaders = WithWebSocketHeaders(proxy.CustomizeHeaders ?? []),
             // Copied, not rebuilt: a rebuilt frontend dropped the access control profile set on the rule in DSM (measured)
             Frontend = proxy.Frontend with
             {

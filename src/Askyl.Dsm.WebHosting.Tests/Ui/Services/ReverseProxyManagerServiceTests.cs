@@ -235,7 +235,7 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task UpdateAsync_AddsTheWebSocketPairALaterRuleLacks_KeepingTheHeadersSetInDsm()
+    public async Task UpdateAsync_AddsTheWebSocketPairAnOlderRuleLacks_KeepingTheHeadersSetInDsm()
     {
         // Rules created before 0.8.6 had none: an edit completes them, leaving a header the administrator added alone
         var custom = new ReverseProxyCustomHeader { Name = "X-Custom", Value = "kept" };
@@ -255,6 +255,26 @@ public class ReverseProxyManagerServiceTests
 
         Assert.Equal(["X-Custom", "upgrade", "Connection"], sent!.Parameters.CustomizeHeaders.Select(h => h.Name));
         Assert.Equal("$connection_upgrade", sent.Parameters.CustomizeHeaders[2].Value);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ARuleDsmListsWithNullHeaders_GetsThePair()
+    {
+        // The serializer leaves an explicit null in place of the empty list: copied before, read since the pair
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = null! }] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), CreateSite());
+
+        Assert.Equal(["Upgrade", "Connection"], sent!.Parameters.CustomizeHeaders.Select(h => h.Name));
     }
 
     [Fact]

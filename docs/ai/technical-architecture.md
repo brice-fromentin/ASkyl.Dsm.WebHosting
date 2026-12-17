@@ -1145,7 +1145,9 @@ WebSockets go through both kinds of proxy (0.8.6). The alias sends `Connection $
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
 request. A site's rule is created with DSM's WebSocket pair in `customize_headers` (`Upgrade: $http_upgrade`,
 `Connection: $connection_upgrade`), and an update adds it to an older rule, keeping the headers set in DSM
-(`ReverseProxyManagerService`). Measured end to end through DSM 7.2.2 with an echo site: `400` from the site without
+(`ReverseProxyManagerService`). An older rule is completed only when its site is saved: DSM's API needs an
+administrator's session, which startup has not. A pair removed in DSM by hand comes back at the next save, while a
+header of the same name set in DSM with another value is kept. Measured end to end through DSM 7.2.2 with an echo site: `400` from the site without
 the pair, `101` and the echo with it (`dsm-api-notes.md`).
 
 The worker links the configuration when the package starts and unlinks it when it stops, but never reloads nginx

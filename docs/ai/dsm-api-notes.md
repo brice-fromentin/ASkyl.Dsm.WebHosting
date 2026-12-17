@@ -218,6 +218,10 @@ $connection_upgrade` (`upgrade` by default, `close` when the request asks for no
   its `Upgrade` header.
 - The same rule after an update that added `Upgrade: $http_upgrade` and `Connection: $connection_upgrade`, then a rule
   created with them: `101 Switching Protocols`, and the echo came back. `proxy_http_version` was `1`, HTTP/1.1.
+- The site received the same headers either way: the public host name, `X-Forwarded-For`, `X-Forwarded-Proto` and
+  `X-Real-IP`, and `Connection: close` on an ordinary request. The rule's `location /` sets them itself: no
+  `proxy_set_header` is inherited from the `http` or `server` level, which a location's own would cancel
+  (`/etc/nginx/proxy.conf`, which sets such headers, is included only in DSM's own locations).
 
 ## nginx waits 60 s for the admin UI
 
