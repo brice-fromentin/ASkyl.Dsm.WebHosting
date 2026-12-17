@@ -12,13 +12,16 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
 {
     static readonly string HubPath = ApplicationConstants.ApplicationUrlSubPath + ApplicationConstants.BlazorHubPath;
 
+    // Routing matches the hub's path with a trailing slash as well
     [Theory]
-    [InlineData("GET")]
-    [InlineData("POST")]
-    public async Task Hub_RefusesLongPolling(string method)
+    [InlineData("GET", "")]
+    [InlineData("POST", "")]
+    [InlineData("GET", "/")]
+    [InlineData("POST", "/")]
+    public async Task Hub_RefusesLongPolling(string method, string trailingSlash)
     {
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(new HttpMethod(method), $"{HubPath}?id=probe");
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"{HubPath}{trailingSlash}?id=probe");
 
         using var response = await client.SendAsync(request);
 

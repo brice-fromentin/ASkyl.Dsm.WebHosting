@@ -198,10 +198,11 @@ app.Use((context, next) =>
 app.UseWebSockets();
 
 // WebSockets only: long polling would be a second, unmeasured transport carrying the circuit. Only the hub's own path
-// is refused: negotiate, disconnect and the initializers live below it and stay reachable
+// is refused, trailing slash included since routing matches it too: negotiate, disconnect and the initializers live
+// below it and stay reachable
 app.Use((context, next) =>
 {
-    if (context.Request.Path.Equals(ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !context.WebSockets.IsWebSocketRequest)
+    if (String.Equals(context.Request.Path.Value?.TrimEnd('/'), ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !context.WebSockets.IsWebSocketRequest)
     {
         // Not re-executed to the not-found page: a POST would reach it as a 405
         context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
