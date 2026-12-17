@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -77,6 +78,29 @@ public partial class UiSourceAuditTests
     /// </summary>
     [GeneratedRegex(@"var\(\s*--(neutral|accent|type-ramp|design-unit|body-font)[a-z0-9-]*|fluent-(toolbar|text-field|number-field|dialog-header|dialog-footer)\b")]
     private static partial Regex FluentUi4OnlyReference();
+
+    /// <summary>
+    /// The value of a CSS declaration on its line; a selector such as <c>button:hover {</c> yields no colour.
+    /// </summary>
+    [GeneratedRegex(@"^\s*[a-z-]+\s*:\s*(?<value>[^;{}]+)")]
+    private static partial Regex Declaration();
+
+    /// <summary>
+    /// A colour written as a value: hexadecimal, or a colour function. Named colours are matched word by word.
+    /// </summary>
+    [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", RegexOptions.IgnoreCase)]
+    private static partial Regex LiteralColour();
+
+    [GeneratedRegex("[A-Za-z]+")]
+    private static partial Regex Word();
+
+    /// <summary>
+    /// The CSS named colours, from the same list .NET knows them by; system colours and <c>transparent</c> follow no
+    /// palette, so a theme has nothing to switch.
+    /// </summary>
+    static readonly HashSet<string> NamedColours = new(Enum.GetValues<KnownColor>()
+        .Where(known => known != KnownColor.Transparent && !System.Drawing.Color.FromKnownColor(known).IsSystemColor)
+        .Select(known => known.ToString()), StringComparer.OrdinalIgnoreCase);
 
     internal static string SourceRoot()
     {
@@ -284,6 +308,22 @@ public partial class UiSourceAuditTests
             .SelectMany(entry => FluentUi4OnlyReference().Matches(entry.Line).Select(match => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number} {match.Value}"))];
 
         AssertNone(stale);
+    }
+
+    [Fact]
+    public void Stylesheets_SetNoColourTheThemeCannotSwitch()
+    {
+        // FluentUI switches its tokens between the light and dark themes and nothing else: the reconnection dialog's
+        // template colours kept it white on the dark theme
+        var root = SourceRoot();
+
+        string[] literal = [.. SourceFiles("*.css")
+            .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
+            .Where(entry => Declaration().Match(entry.Line).Groups["value"].Value is var value
+                && (LiteralColour().IsMatch(value) || Word().Matches(value).Any(word => NamedColours.Contains(word.Value))))
+            .Select(entry => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number} {entry.Line.Trim()}")];
+
+        AssertNone(literal);
     }
 
     static bool IsGridColumn(Type component)

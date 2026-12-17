@@ -142,6 +142,7 @@ tests mock the same interfaces. Two UI test classes cover what the build cannot 
   - a CDN-backed component;
   - a message box shown without the plain-text helpers;
   - a FluentUI 4 token or element;
+  - a colour written as a value in a stylesheet, which FluentUI's light and dark themes cannot switch;
   - a grid column without a `ColumnId`.
 
 ### Build Configuration
@@ -484,7 +485,8 @@ Interactive Server, the server-side session, and the services implementing the D
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, the
   global providers (Toast, Dialog, Tooltip), and `ReconnectModal`, the .NET 10 template's reconnection dialog with
-  its texts taken from the application's resources (`ReconnectModal.razor.js` drives it).
+  its texts taken from the application's resources and its colours from FluentUI's dialog tokens, so it follows the
+  dark theme (`ReconnectModal.razor.js` drives it).
 - **Components/Pages/** — Home (dashboard with website grid), Login (authentication form), NotFound (404 handler).
 - **Components/Patterns/WorkingState/** — 3-class system: `WorkingStateBase` (abstract base),  
   `WorkingState` (disposable wrapper for start/stop transitions),  
