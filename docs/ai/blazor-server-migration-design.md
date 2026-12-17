@@ -44,8 +44,9 @@ below).
   services under `Ui/Services`, one `wwwroot`. The client project leaves the solution.
 - **Render mode.** `Routes` and `HeadOutlet` use `new InteractiveServerRenderMode(prerender: false)`: no
   prerendering today either, and no page runs twice.
-- **Transport: WebSockets only.** The client sets `{ transport: WebSockets, skipNegotiation: true }` in
-  `configureSignalR`; the server, whose hub mapping offers no transport option, refuses any non-WebSocket request on
+- **Transport: WebSockets only.** The client sets `{ transport: WebSockets }` in
+  `configureSignalR`, negotiation kept (skipping it made every reconnection attempt against a restarting server show
+  Blazor's error bar, which only a failed negotiation avoids); the server, whose hub mapping offers no transport option, refuses any non-WebSocket request on
   the hub's exact path in a middleware after `UseWebSockets`. A proxy that blocks WebSockets gets a clear failure
   rather than a second, unmeasured transport.
 - **What stays HTTP:** the host page (`App.razor`, statically rendered), the minimal endpoint `session/rotate`

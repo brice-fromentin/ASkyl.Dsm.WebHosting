@@ -42,8 +42,8 @@
     <script>
         Blazor.start({
             circuit: {
-                // WebSockets only, as the server enforces; without negotiation there is no other transport to fall back to
-                configureSignalR: builder => builder.withUrl('@ApplicationConstants.BlazorHubRelativePath', { transport: @((int)HttpTransportType.WebSockets), skipNegotiation: true })
+                // WebSockets only, as the server enforces; negotiation is kept because Blazor's reconnection tells a restarting server from an error by a failed negotiation
+                configureSignalR: builder => builder.withUrl('@ApplicationConstants.BlazorHubRelativePath', { transport: @((int)HttpTransportType.WebSockets) })
             }
         });
     </script>

@@ -909,7 +909,8 @@ requests against 3,991 KiB in 107. Repeat visits could not be compared: with the
 Chrome caches nothing. The final branch is measured again in its acceptance.
 
 **Transport: WebSockets only.** The host page starts Blazor with `configureSignalR` set to
-`{ transport: WebSockets, skipNegotiation: true }`, and a middleware after `UseWebSockets` answers 400 to any
+`{ transport: WebSockets }`, negotiation kept (skipped, every reconnection attempt against a restarting server
+showed Blazor's error bar, which only a failed negotiation avoids), and a middleware after `UseWebSockets` answers 400 to any
 non-WebSocket request on the hub's exact path (`/_blazor`); the negotiation and the other paths below it stay
 reachable (`BlazorHubTransportTests`). A proxy that blocks WebSockets gets a clear failure rather than long polling, a
 second transport nobody measured. DSM's nginx passes the upgrade (`Connection $connection_upgrade`, see _Nginx

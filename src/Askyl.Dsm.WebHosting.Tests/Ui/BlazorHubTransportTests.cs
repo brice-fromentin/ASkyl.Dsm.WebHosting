@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.WebSockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Microsoft.AspNetCore.Http.Connections;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -32,6 +33,17 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginPage_StartsBlazorOverWebSockets_KeepingTheNegotiation()
+    {
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync($"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}");
+
+        Assert.Contains($"transport: {(int)HttpTransportType.WebSockets}", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("skipNegotiation", html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

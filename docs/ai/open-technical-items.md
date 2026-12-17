@@ -253,8 +253,8 @@ not measured:
 
 ### Long polling is refused, by design
 
-Since 0.8.7 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with `skipNegotiation` and
-the WebSockets transport, and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
+Since 0.8.7 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
+transport (negotiation kept), and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
 `BlazorHubTransportTests`). A proxy, firewall or network that blocks WebSockets between the browser and DSM therefore
 leaves the interface unusable, with no fallback; what the browser shows then is not measured. Long polling is left
 out on purpose: it would be a second transport carrying every circuit, never measured on the NAS
