@@ -45,7 +45,7 @@ public class ErrorEndpointsTests
     [InlineData(StatusCodes.Status418ImATeapot, ApiErrorCode.Failure, "I'm a teapot")]
     public void HandleStatusCode_Json_NamesTheStatusItAnswers(int status, ApiErrorCode expectedCode, string expectedReason)
     {
-        var context = CreateContextWithReExecutedPath("/api/v1/somewhere");
+        var context = CreateContextWithReExecutedPath("/somewhere");
         context.Request.QueryString = new QueryString($"?status={status}");
         context.Request.Headers.Accept = MediaTypeNames.Application.Json;
 

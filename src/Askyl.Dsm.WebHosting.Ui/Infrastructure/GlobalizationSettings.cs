@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
@@ -12,20 +11,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 /// </summary>
 public class GlobalizationSettings(ILogger<ILogGlobalizationSettings> logger) : IGlobalizationSettings
 {
-    private readonly (CultureInfo[] Cultures, string Json) _data = DiscoverSupportedCulturesWithJson(logger);
-
-    public CultureInfo[] SupportedCultures => _data.Cultures;
-
-    public string SupportedCultureNamesJson => _data.Json;
+    public CultureInfo[] SupportedCultures { get; } = DiscoverSupportedCultures(logger);
 
     public string? SystemCulture { get; set; }
-
-    private static (CultureInfo[] Cultures, string Json) DiscoverSupportedCulturesWithJson(ILogger<ILogGlobalizationSettings> log)
-    {
-        var cultures = DiscoverSupportedCultures(log);
-        var json = JsonSerializer.Serialize(cultures.Select(c => c.Name).ToArray());
-        return (cultures, json);
-    }
 
     private static CultureInfo[] DiscoverSupportedCultures(ILogger<ILogGlobalizationSettings> log)
     {

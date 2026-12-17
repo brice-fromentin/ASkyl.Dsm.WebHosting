@@ -9,12 +9,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 public static class LoginRateLimitPolicy
 {
     /// <summary>
-    /// Builds the fixed window partition for a request, keyed on the client address.
-    /// </summary>
-    public static RateLimitPartition<string> Partition(HttpContext context)
-        => RateLimitPartition.GetFixedWindowLimiter(ResolvePartitionKey(context), _ => WindowOptions());
-
-    /// <summary>
     /// The window both throttles share: five attempts a minute per client address.
     /// </summary>
     static FixedWindowRateLimiterOptions WindowOptions() => new()

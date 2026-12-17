@@ -23,10 +23,8 @@ public class GlobalizationSettingsTests
         // Arrange
         var settings = CreateSettings();
 
-        // Assert — both collection and JSON contain the culture
+        // Assert
         Assert.Contains(settings.SupportedCultures, c => c.Name == cultureName);
-        var jsonNames = System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson)!;
-        Assert.Contains(cultureName, jsonNames);
     }
 
     [Fact]
@@ -38,35 +36,6 @@ public class GlobalizationSettingsTests
 
         // Assert
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-    }
-
-    #endregion
-
-    #region JSON Serialization
-
-    [Fact]
-    public void SupportedCultureNamesJson_IsValidJson()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act & Assert
-        var exception = Record.Exception(() => System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson));
-
-        Assert.Null(exception);
-    }
-
-    [Fact]
-    public void SupportedCultureNamesJson_MatchesSupportedCultures()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act
-        var names = System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson)!;
-
-        // Assert
-        Assert.Equal(settings.SupportedCultures.Select(c => c.Name).OrderBy(n => n), names.OrderBy(n => n));
     }
 
     #endregion

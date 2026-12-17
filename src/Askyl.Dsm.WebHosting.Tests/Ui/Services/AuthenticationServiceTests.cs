@@ -163,14 +163,6 @@ public sealed class AuthenticationServiceTests : IDisposable
         _diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public void LoginBudget_AndAFullDiagnostic_FitInsideTheBrowsersWait()
-    {
-        var diagnostic = Enum.GetValues<DsmConnectionCheck>().Length * ApplicationConstants.DsmDiagnosticStepTimeoutSeconds;
-
-        Assert.True(ApplicationConstants.DsmLoginTimeoutSeconds + diagnostic < ApplicationConstants.HttpClientTimeoutSeconds);
-    }
-
     /// <summary>
     /// Starts every timer already due: the login's DSM budget is spent before the call begins.
     /// </summary>

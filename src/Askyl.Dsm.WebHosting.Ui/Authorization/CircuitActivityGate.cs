@@ -14,7 +14,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Authorization;
 /// <summary>
 /// A circuit's entry point. When it opens, copies the browser's session cookies from the connection, which is valid
 /// then and only then; on every inbound activity (first render, browser event, JS call, navigation), refuses any page
-/// but the public ones without a session DSM still confirms, as [AuthorizeSession] refused every request. A refusal
+/// but the public ones without a session DSM still confirms, as the session filter of the former Web API refused every request. A refusal
 /// tears the circuit down: fail closed.
 /// </summary>
 public sealed class CircuitActivityGate(

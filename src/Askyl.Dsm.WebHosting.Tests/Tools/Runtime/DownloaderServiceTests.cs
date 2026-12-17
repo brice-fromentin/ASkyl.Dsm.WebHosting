@@ -61,10 +61,6 @@ public sealed class DownloaderServiceTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lookup.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
-    [Fact]
-    public void TheLookupDeadline_EndsBeforeTheBrowserStopsWaiting()
-        => Assert.True(ApplicationConstants.ReleaseLookupTimeoutSeconds < ApplicationConstants.HttpClientTimeoutSeconds);
-
     /// <summary>
     /// Starts every timer already due: the lookup's deadline has passed before the index is asked.
     /// </summary>

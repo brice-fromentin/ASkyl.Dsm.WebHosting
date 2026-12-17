@@ -127,13 +127,13 @@ static class LogEventIds
 
     #endregion
 
-    #region Client-side (WASM) — 7000000–7900000
+    #region UI — 7000000–7900000
 
-    /// <summary>LicenseService (client).</summary>
+    /// <summary>LicenseService.</summary>
     public const int ClientBase = 7000000;
     public const int ClientLast = 7000001;
 
-    /// <summary>CultureManager (client).</summary>
+    /// <summary>CultureManager.</summary>
     public const int CultureManagerBase = 7600000;
     public const int CultureManagerLast = 7600006;
 

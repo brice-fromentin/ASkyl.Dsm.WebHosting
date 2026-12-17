@@ -17,45 +17,25 @@ public static class ApplicationConstants
 
     #region HTTP Client
 
-    public const string HttpClientName = "UiClient";
-
-    /// <summary>
-    /// The browser's client for what may wait for a site to stop: stopping, editing or removing it.
-    /// </summary>
-    public const string SiteOperationHttpClientName = "UiSiteOperation";
-
     /// <summary>
     /// The only HTTP client with the loopback certificate policy.
     /// </summary>
     public const string DsmHttpClientName = "Dsm";
 
     /// <summary>
-    /// The browser's: must exceed a site's shutdown timeout (<see cref="WebSiteConstants.DefaultProcessTimeoutSeconds"/>), or it gives
-    /// up on a stop first, and a login's <see cref="DsmLoginTimeoutSeconds"/> plus a full diagnostic.
-    /// </summary>
-    public const int HttpClientTimeoutSeconds = 25;
-
-    /// <summary>
-    /// The browser's wait on <see cref="SiteOperationHttpClientName"/>: a stop may take a site's whole shutdown timeout,
-    /// up to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/>, and the rest of the operation keeps the ordinary
-    /// budget. nginx's proxy_read_timeout on /adwh must cover it.
-    /// </summary>
-    public const int SiteOperationTimeoutSeconds = WebSiteConstants.MaxProcessTimeoutSeconds + HttpClientTimeoutSeconds;
-
-    /// <summary>
-    /// Per network step of the DSM diagnostic; its three steps run in sequence and must fit in <see cref="HttpClientTimeoutSeconds"/>.
+    /// Per network step of the DSM diagnostic; its three steps run in sequence and must fit in a login's budget, <see cref="DsmLoginTimeoutSeconds"/>.
     /// </summary>
     public const int DsmDiagnosticStepTimeoutSeconds = 3;
 
     /// <summary>
     /// Measured on a Virtual DSM: a login takes under a second, refusing a wrong password 4.5 to 6.6 s. With the
-    /// diagnostic that follows a timeout, it must fit in <see cref="HttpClientTimeoutSeconds"/>.
+    /// diagnostic that follows a timeout, it must fit in a login's budget, <see cref="DsmLoginTimeoutSeconds"/>.
     /// </summary>
     public const int DsmLoginTimeoutSeconds = 10;
 
     /// <summary>
     /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
-    /// <see cref="HttpClientTimeoutSeconds"/>, so the browser hears why rather than giving up first.
+    /// the page's own wait, so the user hears why rather than watching a spinner.
     /// </summary>
     public const int ReleaseLookupTimeoutSeconds = 20;
 
@@ -105,13 +85,6 @@ public static class ApplicationConstants
     #endregion
 
     #region Session & Authentication
-
-    public const string DsmSessionKey = "DsmSid";
-
-    /// <summary>
-    /// Session validation fetches this user through SYNO.Core.User.get.
-    /// </summary>
-    public const string DsmUsernameKey = "DsmUsername";
 
     /// <summary>
     /// Idle timeout.
@@ -163,18 +136,6 @@ public static class ApplicationConstants
     /// The form field carrying the ticket.
     /// </summary>
     public const string SessionTicketFormField = "t";
-
-    /// <summary>
-    /// ASP.NET Core cannot rotate the session key, so this token ties a session to the browser that signed in.
-    /// </summary>
-    public const string SessionBindingKey = "SessionBinding";
-
-    /// <summary>
-    /// Issued afresh at every login, so a planted session cookie never carries it.
-    /// </summary>
-    public const string SessionBindingCookieName = "ADWH.Binding";
-
-    public const int SessionBindingTokenBytes = 32;
 
     /// <summary>
     /// The device token DSM gave this browser at its last login, presented at the next: DSM's Account Protection then
@@ -253,11 +214,6 @@ public static class ApplicationConstants
     /// The argument is the full commit hash.
     /// </summary>
     public const string RepositoryCommitUrlFormat = "https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/commit/{0}";
-
-    /// <summary>
-    /// Passed from the server to the WASM client through <c>Blazor.start()</c>.
-    /// </summary>
-    public const string DsmHttpsPortEnvironmentVariable = "ADWH_DSM_HTTPS_PORT";
 
     /// <summary>
     /// DSM's URL for local debugging; unset on the NAS, which reaches DSM over loopback.

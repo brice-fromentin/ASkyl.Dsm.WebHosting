@@ -1,15 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Constants.JSON;
-using Askyl.Dsm.WebHosting.Constants.WebApi;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -42,14 +37,6 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     /// A reserved name that never resolves, so even a broken gate reaches nothing.
     /// </summary>
     const string DevelopersNasUrl = "https://nas.invalid:5001";
-
-    static readonly string ProtectedRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, FileManagementRoutes.SharedFoldersFullRoute);
-
-    static readonly string DiagnosticReportRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, DsmDiagnosticRoutes.ReportFullRoute);
-
-    static readonly string DiagnosticRecheckRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, DsmDiagnosticRoutes.RecheckFullRoute);
-
-    static readonly string LoginRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, AuthenticationRoutes.LoginFullRoute);
 
     [Fact]
     public void Host_GivesTheSitesTheirFullShutdownTimeout()
@@ -121,13 +108,13 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task DsmDiagnostic_AnswersAnonymously_ReachingDsmOverLoopback()
+    public async Task DsmDiagnostic_ReachesDsmOverLoopback()
     {
         var (host, port) = WithClosedLoopbackDsm();
 
         using var loopback = host;
 
-        var result = await loopback.CreateClient().GetFromJsonAsync<DsmConnectionReportResult>(DiagnosticReportRoute, JsonOptionsCache.Options);
+        var result = await loopback.Services.GetRequiredService<IDsmConnectionDiagnosticService>().GetReportAsync();
 
         Assert.NotNull(result?.Value);
         Assert.False(result.Value.IsHealthy);
@@ -136,26 +123,6 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         Assert.Equal(port, result.Value.Port);
         Assert.Equal(new DsmConnectionCheckResult(DsmConnectionCheck.PortAnswers, DsmCheckStatus.Failed, DsmCheckFailure.PortRefused), result.Value.Checks[0]);
         Assert.All(result.Value.Checks.Skip(1), check => Assert.Equal(DsmCheckStatus.Skipped, check.Status));
-    }
-
-    [Fact]
-    public async Task DsmDiagnosticRecheck_IsThrottled_WithoutSpendingLoginAttempts()
-    {
-        using var loopback = WithClosedLoopbackDsm().Host;
-        var client = loopback.CreateClient();
-
-        for (var attempt = 0; attempt < ApplicationConstants.LoginRateLimitPermitLimit; attempt++)
-        {
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(DiagnosticRecheckRoute, null)).StatusCode);
-        }
-
-        var throttled = await client.PostAsync(DiagnosticRecheckRoute, null);
-
-        // Empty credentials fail validation before any DSM call, so only the throttle can refuse them
-        var login = await client.PostAsJsonAsync(LoginRoute, new LoginCredentials(String.Empty, String.Empty, null));
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
-        Assert.NotEqual(HttpStatusCode.TooManyRequests, login.StatusCode);
     }
 
     [Fact]
@@ -248,17 +215,5 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         // The negative half matters as much: a header sent unconditionally would pass the assertion
         // above while telling a plain-HTTP client to never speak plain HTTP again.
         Assert.False(overHttp.Headers.Contains(HeaderNames.StrictTransportSecurity));
-    }
-
-    [Fact]
-    public async Task ProtectedApi_WithoutSession_DoesNotSucceed()
-    {
-        var client = factory.CreateClient();
-
-        var response = await client.GetAsync(ProtectedRoute);
-
-        // Unauthorized rather than 500: ForbidResult wants an authentication scheme the application never registers.
-        Assert.False(response.IsSuccessStatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

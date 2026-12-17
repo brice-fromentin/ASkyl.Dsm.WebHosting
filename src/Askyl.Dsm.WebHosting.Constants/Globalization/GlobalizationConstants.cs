@@ -29,20 +29,6 @@ public static class GlobalizationConstants
 
     #endregion
 
-    #region Environment Variables
-
-    /// <summary>
-    /// Passed from the server to the WASM client through <c>Blazor.start()</c>.
-    /// </summary>
-    public const string SupportedCulturesEnvironmentVariable = "ADWH_SUPPORTED_CULTURES";
-
-    /// <summary>
-    /// DSM's system culture, passed from the server to the WASM client through <c>Blazor.start()</c>.
-    /// </summary>
-    public const string SystemCultureEnvironmentVariable = "ADWH_SYSTEM_CULTURE";
-
-    #endregion
-
     #region HTTP Headers
 
     public const string AcceptLanguageHeader = "Accept-Language";

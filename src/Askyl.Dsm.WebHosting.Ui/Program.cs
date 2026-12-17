@@ -32,9 +32,6 @@ builder.Host.UseSerilog();
 // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
 builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds));
 
-// Session store
-builder.Services.AddDistributedMemoryCache();
-
 // DSM session validation cache: shared, since a Scoped IDsmSession's fields reset every request
 builder.Services.AddMemoryCache();
 
@@ -45,15 +42,6 @@ builder.Services.AddScoped<SessionContext>();
 // The login and the DSM re-check are throttled where they now run, in the circuit: one limiter each, per client address
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (_, _) => LoginRateLimitPolicy.CreateLimiter());
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (_, _) => LoginRateLimitPolicy.CreateLimiter());
-
-builder.Services.AddSession(options =>
-{
-    options.Cookie.Name = "ADWH.Session";
-    options.Cookie.HttpOnly = true;
-    options.Cookie.SameSite = SameSiteMode.Strict;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-    options.IdleTimeout = TimeSpan.FromMinutes(ApplicationConstants.SessionTimeoutMinutes);
-});
 
 builder.Services.AddHttpClient();
 
@@ -67,8 +55,6 @@ builder.Services.AddGlobalization();
 builder.Services.AddSingleton<IGlobalizationSettings, GlobalizationSettings>();
 
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
-
-builder.Services.AddControllers();
 
 // Singleton: the validators are stateless and the Singleton WebSiteHostingService injects one. Called explicitly,
 // not through the deprecated FluentValidation.AspNetCore, so failures stay in the Result pattern.
@@ -130,7 +116,7 @@ builder.Services.AddSingleton<IWebSiteHostingService, WebSiteHostingService>();
 builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSiteHostingService>());
 
 // DSM's nginx proxies over loopback and appends the client last to X-Forwarded-For: the default ForwardLimit of 1
-// reads only that entry, so the login throttle sees the real, unspoofable address. nginx also terminates TLS:
+// reads only that entry, so the login throttle, keyed by client address, sees the real, unspoofable address. nginx also terminates TLS:
 // without XForwardedProto, Request.IsHttps is always false and UseHsts writes nothing. Only the loopback proxies below
 // may set either header, so a client cannot spoof them.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -138,17 +124,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownProxies.Add(IPAddress.Loopback);
     options.KnownProxies.Add(IPAddress.IPv6Loopback);
-});
-
-// Rate limiting for the login and diagnostic re-check throttles (brute-force protection), partitioned per client address
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.AddPolicy(ApplicationConstants.RateLimitPolicyLogin, LoginRateLimitPolicy.Partition);
-
-    // Its own bucket, so re-checking the DSM connection never spends a login attempt
-    options.AddPolicy(ApplicationConstants.RateLimitPolicyDiagnostic, LoginRateLimitPolicy.Partition);
 });
 
 var app = builder.Build();
@@ -175,7 +150,7 @@ app.ApplyDsmSystemCulture();
 // First: every later middleware sees the path without the prefix
 app.UsePathBase(ApplicationConstants.ApplicationUrlSubPath);
 
-// Must precede any middleware reading the client address — notably the login rate limiter
+// Must precede any middleware reading the client address — notably the login throttle
 app.UseForwardedHeaders();
 
 // Every request reads the browser's session cookies once, after the forwarded headers fixed its address; a circuit's
@@ -198,9 +173,6 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// Before status code pages, so a 429 is not re-executed to /not-found
-app.UseRateLimiter();
-
 app.UseStatusCodePagesWithReExecute(ApplicationConstants.NotFoundPagePath, ApplicationConstants.NotFoundPageQueryFormat, createScopeForStatusCodePages: true);
 
 // No UseHttpsRedirection: no HTTPS port binds in this process, and DSM's nginx does not redirect /adwh either
@@ -215,9 +187,6 @@ app.Use((context, next) =>
     context.Response.Headers.Append(SecurityHeaders.XXssProtectionName, SecurityHeaders.XXssProtection);
     return next();
 });
-
-// Before antiforgery and controllers
-app.UseSession();
 
 // Sets the WebSocket feature for the check below; the hub's own pipeline finds it already set
 app.UseWebSockets();
@@ -239,7 +208,6 @@ app.Use((context, next) =>
 
 app.UseRouting();
 
-app.MapControllers();
 app.MapErrorEndpoints();
 app.MapSessionEndpoints();
 

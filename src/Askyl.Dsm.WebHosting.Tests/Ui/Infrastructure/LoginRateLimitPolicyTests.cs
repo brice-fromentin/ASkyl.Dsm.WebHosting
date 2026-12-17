@@ -16,26 +16,6 @@ public class LoginRateLimitPolicyTests
     }
 
     [Fact]
-    public void Partition_SeparatesDistinctClients()
-    {
-        // A non-partitioned window gave every caller one bucket: one anonymous client could exhaust everyone's logins.
-        var first = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.10"));
-        var second = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.11"));
-
-        Assert.NotEqual(first.PartitionKey, second.PartitionKey);
-    }
-
-    [Fact]
-    public void Partition_ReusesTheSameKeyForOneClient()
-    {
-        // Repeat attempts from one caller must share a bucket, or the limit never triggers.
-        var first = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.10"));
-        var second = LoginRateLimitPolicy.Partition(CreateContext("192.0.2.10"));
-
-        Assert.Equal(first.PartitionKey, second.PartitionKey);
-    }
-
-    [Fact]
     public void ResolvePartitionKey_FallsBackToASharedKey_WhenAddressIsUnknown()
     {
         // Throttled together rather than left unlimited.
