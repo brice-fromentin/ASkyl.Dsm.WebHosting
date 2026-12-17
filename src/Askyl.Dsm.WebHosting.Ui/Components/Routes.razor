@@ -25,8 +25,8 @@
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     // The location the guard last allowed: a superseded navigation's render shows the next location before that one's
-    // guard has run, so an answer counts only for the location it was given for
-    // (a navigation that waited behind a cancelled one is never cancelled itself, so its answer can arrive for an older location)
+    // guard has run, so an answer counts only for the location it was given for. And when two navigations wait behind
+    // a cancelled one, the later never cancels the earlier, whose answer can then arrive while a newer location is current
     private string? _allowedPath;
 
     private bool IsAllowed => String.Equals(_allowedPath, Navigation.ToBaseRelativePath(Navigation.Uri), StringComparison.Ordinal);

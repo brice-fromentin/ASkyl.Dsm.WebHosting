@@ -2,8 +2,8 @@
 
 Approved by the maintainer on 2026-12-17, section by section. It moves the admin UI from Interactive WebAssembly to
 Interactive Server and ships as one pull request, version 0.8.7. The implementation plan derived from this document, was
-executed on the migration's branch and has since been removed (git history keeps it); where the code disagrees with it
-later, this document is the one to correct.
+executed on the migration's branch and has since been removed (the migration pull request's commits keep it); where
+the code disagrees with it later, this document is the one to correct.
 
 ## Why
 
@@ -209,7 +209,7 @@ diff before committing.
 ## Settled while planning
 
 The four points this design left open were settled in the task-by-task plan, executed on the migration's branch and
-then removed (git history keeps it): the WebSocket restriction
+then removed (the migration pull request's commits keep it): the WebSocket restriction
 (section 1 above); the cookie read once, when the circuit opens (section 2 above); a refusal sending
 `location.replace` without awaiting it, since `RemoteJSRuntime` needs no renderer dispatcher; and the circuit's
 culture in renders and timers, which a test and the two-browser acceptance check rather than assume.
