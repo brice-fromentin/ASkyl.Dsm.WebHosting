@@ -4,9 +4,12 @@
 @using Askyl.Dsm.WebHosting.Constants.Globalization
 @using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization.Extensions
+@using Askyl.Dsm.WebHosting.Ui.Authorization
 
 @inject IHttpContextAccessor HttpContextAccessor
 @inject IGlobalizationSettings GlobalizationSettings
+@inject IAuthenticationService AuthService
+@inject NavigationManager Navigation
 
 <!DOCTYPE html>
 <html lang="@(ResolvedCulture.Name)" dir="@(ResolvedCulture.GetTextDirection())">
@@ -55,6 +58,15 @@
     private static readonly IComponentRenderMode ServerRenderMode = new InteractiveServerRenderMode(prerender: false);
 
     private static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
+
+    // The first check, in HTTP before any circuit: where the session check can still remove a dead session
+    protected override async Task OnInitializedAsync()
+    {
+        if (!PageAccess.IsPublic(Navigation) && (await AuthService.IsAuthenticatedAsync()).Value != true)
+        {
+            Navigation.NavigateTo(ApplicationConstants.LoginPagePath);
+        }
+    }
 
     private CultureInfo? _resolvedCulture;
 

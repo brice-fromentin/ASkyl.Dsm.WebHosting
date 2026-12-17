@@ -8,6 +8,7 @@ using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
@@ -18,6 +19,7 @@ using Askyl.Dsm.WebHosting.Ui.Middleware;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using FluentValidation;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
@@ -94,6 +96,7 @@ builder.Services.AddSingleton<ILicenseService, LicenseFileService>();
 
 // Per circuit, so a moved DSM port is followed by the next page
 builder.Services.AddScoped(provider => new DsmHttpsEndpoint(provider.GetRequiredService<IDsmSettingsService>().Port));
+builder.Services.AddScoped<CircuitHandler, CircuitActivityGate>();
 
 // Singleton: caches the latest report for every visitor
 builder.Services.AddSingleton<IDsmConnectionDiagnosticService, DsmConnectionDiagnosticService>();

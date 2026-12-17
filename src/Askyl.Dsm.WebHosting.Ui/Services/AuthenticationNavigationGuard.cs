@@ -1,7 +1,7 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Contracts;
-using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 
@@ -17,9 +17,7 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
     /// </summary>
     public async Task OnNavigateAsync(NavigationContext context)
     {
-        var path = context.Path.TrimStart('/');
-
-        if (String.Equals(path, ApplicationConstants.LoginPagePath, StringComparison.OrdinalIgnoreCase))
+        if (PageAccess.IsPublic(context.Path))
         {
             return;
         }
@@ -30,7 +28,7 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
         }
     }
 
-    // Denies on no answer: uncaught, the timeout reads as a cancelled navigation and Blazor renders the page anyway
+    // Denies on any failure: uncaught, it reads as a cancelled navigation and Blazor renders the page anyway
     private async Task<bool> IsSignedInAsync()
     {
         try
@@ -38,7 +36,7 @@ public class AuthenticationNavigationGuard(IAuthenticationService authService, N
             var result = await authService.IsAuthenticatedAsync();
             return result.Success && result.Value == true;
         }
-        catch (Exception exception) when (exception.IsNoAnswer)
+        catch (Exception)
         {
             return false;
         }

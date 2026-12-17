@@ -9,4 +9,9 @@ public static class JsFunctions
     /// Posts a sign-in ticket to the rotation endpoint (session.js).
     /// </summary>
     public const string SessionRotate = "adwhSession.rotate";
+
+    /// <summary>
+    /// Leaves for another page without a history entry.
+    /// </summary>
+    public const string LocationReplace = "location.replace";
 }

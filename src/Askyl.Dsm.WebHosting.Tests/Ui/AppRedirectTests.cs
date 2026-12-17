@@ -1,0 +1,69 @@
+using System.Net;
+using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Sessions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
+
+namespace Askyl.Dsm.WebHosting.Tests.Ui;
+
+/// <summary>
+/// The first access check, in HTTP before any circuit: a protected page without a valid session sends the browser to
+/// the login page. DSM's validation itself is tested in DsmSessionTests; here a valid SID is pre-cached.
+/// </summary>
+public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
+{
+    static readonly string Home = $"{ApplicationConstants.ApplicationUrlSubPath}/";
+    static readonly string Login = $"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}";
+
+    async Task<HttpResponseMessage> GetAsync(string url, string? sessionId)
+    {
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+        if (sessionId is not null)
+        {
+            request.Headers.Add(HeaderNames.Cookie, $"{ApplicationConstants.SessionCookieName}={sessionId}");
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task ProtectedPage_WithoutCookie_RedirectsToLogin()
+    {
+        using var response = await GetAsync(Home, null);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task ProtectedPage_WithAnUnknownIdentifier_RedirectsToLogin()
+    {
+        using var response = await GetAsync(Home, "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedPage_WithAValidSession_IsServed()
+    {
+        var store = factory.Services.GetRequiredService<SessionStore>();
+        var sessionId = store.Redeem(store.IssueTicket(new("sid-app", "admin", null, null, null), null))!.SessionId;
+        factory.Services.GetRequiredService<IMemoryCache>().Set(ApplicationConstants.SessionValidationCacheKeyPrefix + "sid-app", true);
+
+        using var response = await GetAsync(Home, sessionId);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginPage_WithoutCookie_IsServed()
+    {
+        using var response = await GetAsync(Login, null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+}

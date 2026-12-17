@@ -66,4 +66,16 @@ public static partial class DsmSessionLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 2900011, Level = LogLevel.Warning, Message = "Sign-in ticket refused for client {ClientAddress}")]
     public static partial void SessionTicketRefused(this ILogger<ILogDsmSession> logger, string clientAddress);
+
+    /// <summary>
+    /// A circuit's activity refused: no session DSM still confirms, outside the public pages.
+    /// </summary>
+    [LoggerMessage(EventId = 2900012, Level = LogLevel.Warning, Message = "Circuit activity refused for client {ClientAddress}: no valid session")]
+    public static partial void CircuitActivityRefused(this ILogger<ILogDsmSession> logger, string clientAddress);
+
+    /// <summary>
+    /// A circuit opened without the connection's HttpContext: it carries no session, so every protected page refuses it.
+    /// </summary>
+    [LoggerMessage(EventId = 2900013, Level = LogLevel.Warning, Message = "Circuit opened without its connection's HttpContext; it has no session")]
+    public static partial void CircuitOpenedWithoutHttpContext(this ILogger<ILogDsmSession> logger);
 }

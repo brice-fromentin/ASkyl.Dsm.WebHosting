@@ -134,4 +134,15 @@ public class AuthenticationNavigationGuardTests : IDisposable
             [typeof(string), typeof(CancellationToken)])!;
         return (NavigationContext)ctor.Invoke([normalizedPath, CancellationToken.None])!;
     }
+
+    [Fact]
+    public async Task OnNavigateAsync_AnyException_SendsToLogin()
+    {
+        // On the server the check can fail in ways an HTTP client never saw; uncaught, Blazor would render the page
+        _authService.Setup(a => a.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
+
+        await _guard.OnNavigateAsync(CreateNavigationContext(""));
+
+        Assert.EndsWith("/login", _navigation.Uri);
+    }
 }
