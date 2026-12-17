@@ -33,8 +33,9 @@ Key structural facts that span multiple projects:
   design: it is what a visitor sees when signing in is impossible).
 - **DSM communication chain**: Client service → Controller → `Ui/Services` → `IDsmSession` (Scoped; SID/username in ASP.NET session, TTL-cached
   validation serialized by a `SemaphoreSlim`; validation calls the admin-only `SYNO.Core.User.get` and **fails closed**, which is also the app's
-  only administrator check — do not relax it) → `DsmApiClient` (Singleton in `Tools/Network/`; stateless — SID passed per call; lazy
-  `SYNO.API.Info` handshake guarded by `SemaphoreLock`, re-run before every login so a listener that took DSM's port never
+  only administrator check — do not relax it) → `DsmApiClient` (Singleton in `Tools/Network/`; stateless — SID passed per call as
+  DSM's `id` cookie, and its HTTP client keeps no cookie: one client serves every browser, and a kept cookie once sent the last
+  login's session with everyone's calls; lazy `SYNO.API.Info` handshake guarded by `SemaphoreLock`, re-run before every login so a listener that took DSM's port never
   receives a password). URL building and serialization format (Form vs Json) are driven by the `IApiParameters`
   implementation. Facts established about the undocumented DSM APIs are recorded in `docs/ai/dsm-api-notes.md`.
 - **Website hosting subsystem**: `WebSiteHostingService` (Singleton + BackgroundService) owns a `ConcurrentDictionary` of sites; each site's
@@ -104,7 +105,8 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in ~5s and exits 0. If the test host ever hangs or aborts, that is a deadlock in the
+**Test command:** a healthy run completes in about 25 s and exits 0 (894 tests on 2026-12-16; the lifecycle script
+tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
 
@@ -115,13 +117,16 @@ Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the t
 - Version bump: `./src/scripts/update-version.sh [x.y.z]` (syncs `src/Directory.Build.props` and
   `src/spk-project/INFO`; with the argument it runs unattended)
 - Deployment log review: `./src/scripts/compare-logs.sh` (see §13, and the `📊 Logs` task in VS Code)
-- NuGet update: `sh ./src/scripts/update-nuget.sh` (no execute bit). It raises every major: put a new
-  FluentUI major back and treat it as a migration of its own (4 → 5 rewrote every UI file, see
-  `technical-architecture.md`, *FluentUI 5 Notes*), and keep the analyzer's Roslyn at or below the
-  compiler of the SDK CI installs (comment in `Askyl.Dsm.WebHosting.Analyzers.csproj`; above it, CS9057
-  silently disables every ADWH rule)
+- NuGet update: `sh ./src/scripts/update-nuget.sh` (no execute bit). It stays within each package's current
+  major and leaves the analyzer's Roslyn and `System.Composition` alone (reasons in the script). A new major is
+  a migration of its own, taken by hand: a FluentUI one above all (4 → 5 rewrote every UI file, see
+  `technical-architecture.md`, *FluentUI 5 Notes*), and the analyzer's Roslyn stays at or below the compiler
+  of the SDK CI installs (comment in `Askyl.Dsm.WebHosting.Analyzers.csproj`; above it, CS9057 silently
+  disables every ADWH rule)
 
 The CI lint gate is `dotnet format --verify-no-changes` — a formatting slip fails the build, not just the review.
+Run it before every push: the format step can answer a rule with a fix the build accepts and the gate refuses, as an
+empty `<summary>` for Roslynator's RCS1138 once was.
 
 ### Mandatory Sequence: Format → Build → Test → Verify
 
@@ -613,12 +618,12 @@ page the same way, drop both in the gitignored `logs-review/`, and run the `📊
 ./src/scripts/compare-logs.sh
 ```
 
-No arguments takes the two most recent archives; two paths compare anything else, each a `.zip`, a
-directory or a `.txt`. It reports new event ids, count changes, warnings and errors by owning service, a
-startup-sequence diff and the slowest timed lines. **Measured on production-format archives, it is much
-weaker than that list reads:** its startup section never finds the application's boot in production, its
-timings are DSM calls rather than requests, and of the five defects found by reading logs by hand it
-surfaces none as a defect. `open-technical-items.md` records why and what to read by hand meanwhile.
+No arguments takes the two most recent sets, ordered by the time their name carries; two paths compare
+anything else, each a `.zip`, a directory or a `.txt`. It reads every log of a set, the package scripts'
+included, and reports new and vanished event ids, count changes, warnings and errors by owning service, the
+application's startup sequence with each archive's build, and the slowest DSM calls by API. Until 0.8.6 it
+surfaced none of the five defects found by reading logs by hand; since then every section reports on real
+archives. **It lists, it does not explain:** `open-technical-items.md` records what to read by hand.
 
 **The script surfaces, it does not decide.** A new event id is a lead, not a verdict.
 
