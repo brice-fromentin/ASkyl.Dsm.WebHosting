@@ -89,7 +89,7 @@ builder.Services.AddScoped<IDsmSession, DsmSession>();
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 
 // The components run here: the UI-level services the WebAssembly client registered, one set per circuit
-builder.Services.AddScoped<ICultureManager, CircuitCultureManager>();
+builder.Services.AddScoped<CircuitCulture>();
 builder.Services.AddScoped<INavigationGuard, AuthenticationNavigationGuard>();
 builder.Services.AddScoped<ITreeContentService, TreeContentService>();
 builder.Services.AddSingleton<ILicenseService, LicenseFileService>();

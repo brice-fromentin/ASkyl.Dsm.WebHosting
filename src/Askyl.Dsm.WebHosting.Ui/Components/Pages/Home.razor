@@ -17,7 +17,6 @@
 @inject NavigationManager navigation
 @inject INotificationService ToastService
 @inject ILocalizer localizer
-@inject ICultureManager CultureManager
 
 <PageTitle>@localizer[LK.Home.PageTitle]</PageTitle>
 
@@ -297,7 +296,6 @@
                 return;
             }
 
-            CultureManager.ResetToSystem();
             // A reload: the ended session leaves this circuit nothing to show, and the login page opens a fresh one
             navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
         }

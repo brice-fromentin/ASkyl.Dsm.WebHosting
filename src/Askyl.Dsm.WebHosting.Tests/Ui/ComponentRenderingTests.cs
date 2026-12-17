@@ -108,7 +108,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // The framework dialog the site dialog opens
         _ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
         _ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
-        _ctx.Services.AddSingleton(Mock.Of<ICultureManager>());
         _ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         _ctx.Services.AddSingleton<TimeProvider>(_time);
 

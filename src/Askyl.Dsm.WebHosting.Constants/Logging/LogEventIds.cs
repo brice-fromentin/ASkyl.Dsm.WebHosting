@@ -135,7 +135,7 @@ static class LogEventIds
 
     /// <summary>CultureManager (client).</summary>
     public const int CultureManagerBase = 7600000;
-    public const int CultureManagerLast = 7600007;
+    public const int CultureManagerLast = 7600006;
 
     /// <summary>Client utilities (JS interop).</summary>
     public const int ClientUtilitiesBase = 7100000;

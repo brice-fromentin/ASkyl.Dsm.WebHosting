@@ -1,18 +1,16 @@
-﻿@using System.Globalization
-@using Microsoft.AspNetCore.Http.Connections
+﻿@using Microsoft.AspNetCore.Http.Connections
 @using Askyl.Dsm.WebHosting.Constants.Application
-@using Askyl.Dsm.WebHosting.Constants.Globalization
 @using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization.Extensions
 @using Askyl.Dsm.WebHosting.Ui.Authorization
+@using Askyl.Dsm.WebHosting.Ui.Services
 
-@inject IHttpContextAccessor HttpContextAccessor
-@inject IGlobalizationSettings GlobalizationSettings
+@inject CircuitCulture Culture
 @inject IAuthenticationService AuthService
 @inject NavigationManager Navigation
 
 <!DOCTYPE html>
-<html lang="@(ResolvedCulture.Name)" dir="@(ResolvedCulture.GetTextDirection())">
+<html lang="@Culture.Current.Name" dir="@Culture.Current.GetTextDirection()">
 
 <head>
     <meta charset="utf-8" />
@@ -57,8 +55,6 @@
     // No prerendering, as before: no page runs twice
     private static readonly IComponentRenderMode ServerRenderMode = new InteractiveServerRenderMode(prerender: false);
 
-    private static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
-
     // The first check, in HTTP before any circuit: where the session check can still remove a dead session
     protected override async Task OnInitializedAsync()
     {
@@ -73,48 +69,5 @@
         {
             Navigation.NavigateTo(ApplicationConstants.LoginPagePath);
         }
-    }
-
-    private CultureInfo? _resolvedCulture;
-
-    private CultureInfo ResolvedCulture => _resolvedCulture ??= ResolveCulture();
-
-    private CultureInfo ResolveCulture()
-    {
-        // DSM's own language first
-        if (!String.IsNullOrWhiteSpace(GlobalizationSettings.SystemCulture))
-        {
-            try
-            {
-                return new CultureInfo(GlobalizationSettings.SystemCulture);
-            }
-            catch (CultureNotFoundException)
-            {
-                // Fall through to Accept-Language parsing
-            }
-        }
-
-        // Then the browser's: IRequestCultureFeature does not match a neutral language such as "fr", so the header is read here
-        var acceptLanguage = HttpContextAccessor?.HttpContext?.Request.Headers[GlobalizationConstants.AcceptLanguageHeader].ToString();
-
-        if (!String.IsNullOrWhiteSpace(acceptLanguage))
-        {
-            // The first tag's language subtag: "fr-FR" is French, like "fr"
-            var language = acceptLanguage.Split(',')[0].Split(';')[0].Split('-')[0].Trim();
-
-            // The neutral tag of a supported culture, such as "fr"
-            if (GlobalizationSettings.SupportedCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
-            {
-                return new CultureInfo(language);
-            }
-
-            // Any other neutral tag .NET knows
-            if (language.Length >= 2 && NeutralCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
-            {
-                return new CultureInfo(language);
-            }
-        }
-
-        return GlobalizationConstants.DefaultCultureInfo;
     }
 }

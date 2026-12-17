@@ -73,12 +73,12 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Theory]
-    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr")]
-    [InlineData("fr", "fr")]
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR")]
+    [InlineData("fr", "fr-FR")]
     [InlineData("de-CH", "de")]
     public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang)
     {
-        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language
+        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language, matched to a supported culture when there is one
         using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
             new Dictionary<string, string?> { [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(factory.StateDirectory, "missing-synoinfo.conf") })));
         var client = withoutSynoInfo.CreateClient();

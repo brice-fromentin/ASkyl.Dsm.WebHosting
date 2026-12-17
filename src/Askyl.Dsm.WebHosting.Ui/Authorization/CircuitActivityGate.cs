@@ -1,7 +1,9 @@
+using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server.Circuits;
@@ -17,6 +19,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Authorization;
 /// </summary>
 public sealed class CircuitActivityGate(
     SessionContext sessionContext,
+    CircuitCulture circuitCulture,
     IDsmSession dsmSession,
     NavigationManager navigation,
     IJSRuntime jsRuntime,
@@ -61,6 +64,11 @@ public sealed class CircuitActivityGate(
     public override Func<CircuitInboundActivityContext, Task> CreateInboundActivityHandler(Func<CircuitInboundActivityContext, Task> next)
         => async activity =>
         {
+            // The circuit's own culture for everything this activity runs, renders and starts (timers included, through
+            // the execution context); never the process default, which every administrator shares
+            CultureInfo.CurrentCulture = circuitCulture.Current;
+            CultureInfo.CurrentUICulture = circuitCulture.Current;
+
             if (PageAccess.IsPublic(navigation) || await IsSessionValidAsync())
             {
                 await next(activity);

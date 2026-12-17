@@ -1,11 +1,14 @@
+using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Microsoft.JSInterop.Infrastructure;
@@ -23,8 +26,14 @@ public class CircuitActivityGateTests
     readonly RecordingLogger _logger = new();
     readonly SessionContext _sessionContext = new();
 
-    CircuitActivityGate CreateGate(string page)
-        => new(_sessionContext, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
+    CircuitActivityGate CreateGate(string page, string? culture = null)
+    {
+        var settings = Mock.Of<IGlobalizationSettings>(s => s.SupportedCultures == new[] { CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("fr-FR") } && s.SystemCulture == culture);
+        var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System);
+        var circuitCulture = new CircuitCulture(_sessionContext, store, settings, Mock.Of<ILogger<ILogCultureManager>>());
+
+        return new(_sessionContext, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
+    }
 
     static async Task<bool> RunAsync(CircuitActivityGate gate)
     {
@@ -57,6 +66,20 @@ public class CircuitActivityGateTests
 
         Assert.False(ran);
         _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.IsAny<object?[]>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task EveryActivity_RunsInTheCircuitsCulture_WithoutTouchingTheProcessDefault()
+    {
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var processDefault = CultureInfo.DefaultThreadCurrentUICulture;
+        string? seen = null;
+        var gate = CreateGate(ApplicationConstants.HomePagePath, culture: "fr-FR");
+
+        await gate.CreateInboundActivityHandler(_ => { seen = CultureInfo.CurrentUICulture.Name; return Task.CompletedTask; })(null!);
+
+        Assert.Equal("fr-FR", seen);
+        Assert.Equal(processDefault, CultureInfo.DefaultThreadCurrentUICulture);
     }
 
     [Fact]
