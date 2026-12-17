@@ -155,6 +155,16 @@ public static class ApplicationConstants
     public const string SessionCookieName = "__Host-ADWH.Session";
 
     /// <summary>
+    /// The minimal endpoint the browser posts a sign-in ticket to, below the path base.
+    /// </summary>
+    public const string SessionRotateRoute = "session/rotate";
+
+    /// <summary>
+    /// The form field carrying the ticket.
+    /// </summary>
+    public const string SessionTicketFormField = "t";
+
+    /// <summary>
     /// ASP.NET Core cannot rotate the session key, so this token ties a session to the browser that signed in.
     /// </summary>
     public const string SessionBindingKey = "SessionBinding";

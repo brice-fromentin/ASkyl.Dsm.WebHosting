@@ -108,7 +108,7 @@ static class LogEventIds
     public const int DsmSettingsLast = 2800008;
 
     public const int DsmSessionBase = 2900000;
-    public const int DsmSessionLast = 2900008;
+    public const int DsmSessionLast = 2900011;
 
     #endregion
 

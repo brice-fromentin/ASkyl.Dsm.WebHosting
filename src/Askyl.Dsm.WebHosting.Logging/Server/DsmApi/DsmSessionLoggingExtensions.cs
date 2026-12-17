@@ -54,4 +54,16 @@ public static partial class DsmSessionLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 2900008, Level = LogLevel.Debug, Message = "DSM session validated against SYNO.Core.User and cached for {TtlMinutes} minutes")]
     public static partial void SessionValidatedAgainstDsm(this ILogger<ILogDsmSession> logger, int ttlMinutes);
+
+    /// <summary>
+    /// A sign-in ticket redeemed: the browser now holds a fresh session identifier.
+    /// </summary>
+    [LoggerMessage(EventId = 2900010, Level = LogLevel.Information, Message = "Session opened for client {ClientAddress}")]
+    public static partial void SessionOpened(this ILogger<ILogDsmSession> logger, string clientAddress);
+
+    /// <summary>
+    /// A ticket presented to the rotation endpoint was unknown, replayed or expired.
+    /// </summary>
+    [LoggerMessage(EventId = 2900011, Level = LogLevel.Warning, Message = "Sign-in ticket refused for client {ClientAddress}")]
+    public static partial void SessionTicketRefused(this ILogger<ILogDsmSession> logger, string clientAddress);
 }

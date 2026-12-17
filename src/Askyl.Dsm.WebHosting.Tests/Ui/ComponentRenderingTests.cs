@@ -22,6 +22,7 @@ using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Bunit;
+using Bunit.TestDoubles;
 using FluentValidation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
@@ -217,6 +218,21 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.Diagnostic.FailurePortRefused, DsmPort], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("[name=username]"));
         _authService.Verify(service => service.LoginAsync("admin", "password123", It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void Login_AfterASuccessfulSignIn_PostsTheTicketToTheRotationEndpoint()
+    {
+        _authService.Setup(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AuthenticationResult.CreateAuthenticated("ticket"));
+
+        var cut = _ctx.Render<Login>();
+
+        cut.Find("[name=username]").Input("admin");
+        cut.Find("[name=password]").Input("password123");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SessionRotate && (string?)i.Arguments[2] == "ticket"));
     }
 
     [Fact]
@@ -417,6 +433,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         logout.SetResult(ApiResult.CreateSuccess());
 
         cut.WaitForAssertion(() => Assert.False(cut.Instance.IsWorking));
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", navigation.Uri, StringComparison.Ordinal);
+        Assert.True(((BunitNavigationManager)navigation).History.First().Options.ForceLoad);
     }
 
     [Fact]

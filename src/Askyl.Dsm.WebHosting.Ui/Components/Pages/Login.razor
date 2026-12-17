@@ -14,6 +14,7 @@
 @inject IAuthenticationService authService
 @inject INotificationService ToastService
 @inject NavigationManager navigation
+@inject IJSRuntime JSRuntime
 @inject IDsmConnectionDiagnosticService diagnosticService
 @inject ILocalizer localizer
 @inject ICultureManager cultureManager
@@ -134,8 +135,9 @@
                 return;
             }
 
-            await ToastService.ShowSuccessToastAsync(localizer[LK.Success.AuthenticationSuccessful]);
-            navigation.NavigateTo(ApplicationConstants.HomePagePath);
+            // A circuit cannot set a cookie: the browser redeems the ticket over HTTP, which also reloads the page in the
+            // user's language
+            await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.SessionTicket);
         }
         catch (Exception exception) when (exception.IsNoAnswer)
         {

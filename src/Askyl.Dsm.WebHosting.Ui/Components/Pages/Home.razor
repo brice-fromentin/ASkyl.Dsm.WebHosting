@@ -298,7 +298,8 @@
             }
 
             CultureManager.ResetToSystem();
-            navigation.NavigateTo(ApplicationConstants.LoginPagePath);
+            // A reload: the ended session leaves this circuit nothing to show, and the login page opens a fresh one
+            navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
         }
         catch (Exception ex)
         {

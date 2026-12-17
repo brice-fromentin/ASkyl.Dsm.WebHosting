@@ -237,6 +237,7 @@ app.UseRouting();
 
 app.MapControllers();
 app.MapErrorEndpoints();
+app.MapSessionEndpoints();
 
 app.UseAntiforgery();
 
