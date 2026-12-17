@@ -80,27 +80,65 @@ public partial class UiSourceAuditTests
     private static partial Regex FluentUi4OnlyReference();
 
     /// <summary>
-    /// The value of a CSS declaration on its line; a selector such as <c>button:hover {</c> yields no colour.
+    /// What holds no colour value: comments, strings and <c>url(...)</c>.
     /// </summary>
-    [GeneratedRegex(@"^\s*[a-z-]+\s*:\s*(?<value>[^;{}]+)")]
+    [GeneratedRegex(@"/\*.*?\*/|""[^""]*""|'[^']*'|url\([^)]*\)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    private static partial Regex CssNoise();
+
+    /// <summary>
+    /// A declaration and its value, wherever it starts (a line, after <c>;</c> or <c>{</c>), custom properties and
+    /// values over several lines included; a selector such as <c>button:not(.red) {</c> ends with <c>{</c> instead.
+    /// </summary>
+    [GeneratedRegex(@"(?:^|[;{])\s*(?:--)?[A-Za-z][\w-]*\s*:(?<value>[^;{}]+)(?=[;}])", RegexOptions.Multiline)]
     private static partial Regex Declaration();
 
     /// <summary>
-    /// A colour written as a value: hexadecimal, or a colour function. Named colours are matched word by word.
+    /// A colour written as a value: hexadecimal, or a colour function.
     /// </summary>
     [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", RegexOptions.IgnoreCase)]
     private static partial Regex LiteralColour();
 
-    [GeneratedRegex("[A-Za-z]+")]
-    private static partial Regex Word();
+    /// <summary>
+    /// A whole CSS identifier, so <c>blink-red</c> is not <c>red</c> and <c>var(--colorX)</c> holds none.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w-])[A-Za-z][\w-]*")]
+    private static partial Regex Identifier();
 
     /// <summary>
-    /// The CSS named colours, from the same list .NET knows them by; system colours and <c>transparent</c> follow no
-    /// palette, so a theme has nothing to switch.
+    /// CSS Color 4's system colours follow <c>color-scheme</c>, which FluentUI 5 never sets: on its dark theme they stay
+    /// light, as the native dialogs' default text once did.
+    /// </summary>
+    static readonly string[] CssSystemColours =
+    [
+        "AccentColor", "AccentColorText", "ActiveText", "ButtonBorder", "ButtonFace", "ButtonText", "Canvas", "CanvasText",
+        "Field", "FieldText", "GrayText", "Highlight", "HighlightText", "LinkText", "Mark", "MarkText", "SelectedItem",
+        "SelectedItemText", "VisitedText",
+    ];
+
+    /// <summary>
+    /// CSS's named colours as .NET knows them, with the <c>grey</c> spellings .NET lacks, and the system colours;
+    /// <c>transparent</c> has no colour for a theme to switch. Declared after <see cref="CssSystemColours"/>, which it reads.
     /// </summary>
     static readonly HashSet<string> NamedColours = new(Enum.GetValues<KnownColor>()
         .Where(known => known != KnownColor.Transparent && !System.Drawing.Color.FromKnownColor(known).IsSystemColor)
-        .Select(known => known.ToString()), StringComparer.OrdinalIgnoreCase);
+        .Select(known => known.ToString())
+        .SelectMany(name => new[] { name, name.Replace("Gray", "Grey", StringComparison.Ordinal) })
+        .Concat(CssSystemColours), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Each declaration of a stylesheet whose value writes a colour, with its line. Comments, strings and URLs are blanked
+    /// first, their line breaks kept so positions still give lines.
+    /// </summary>
+    static IEnumerable<(int Line, string Declaration)> LiteralColours(string css)
+    {
+        var code = CssNoise().Replace(css, noise => new string([.. noise.Value.Select(character => character == '\n' ? character : ' ')]));
+
+        return Declaration().Matches(code)
+            .Where(declaration => declaration.Groups["value"].Value is var value
+                && (LiteralColour().IsMatch(value) || Identifier().Matches(value).Any(identifier => NamedColours.Contains(identifier.Value))))
+            .Select(declaration => (code.AsSpan(0, declaration.Groups["value"].Index).Count('\n') + 1,
+                declaration.Value.TrimStart(';', '{').ReplaceLineEndings(" ").Trim()));
+    }
 
     internal static string SourceRoot()
     {
@@ -318,13 +356,33 @@ public partial class UiSourceAuditTests
         var root = SourceRoot();
 
         string[] literal = [.. SourceFiles("*.css")
-            .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
-            .Where(entry => Declaration().Match(entry.Line).Groups["value"].Value is var value
-                && (LiteralColour().IsMatch(value) || Word().Matches(value).Any(word => NamedColours.Contains(word.Value))))
-            .Select(entry => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number} {entry.Line.Trim()}")];
+            .SelectMany(path => LiteralColours(File.ReadAllText(path)).Select(found => $"{Path.GetRelativePath(root, path)}:{found.Line} {found.Declaration}"))];
 
         AssertNone(literal);
     }
+
+    // The ways a stylesheet can write a colour, the token override first: FluentUI's tokens are camelCase
+    [Theory]
+    [InlineData(":root {\n    --colorNeutralBackground1: #fff;\n}")]
+    [InlineData(".x { color: red; }")]
+    [InlineData("a {\n    padding: 0; color: red;\n}")]
+    [InlineData("a {\n    Color: White;\n}")]
+    [InlineData("a {\n    border-color: lightgrey;\n}")]
+    [InlineData("a {\n    color: CanvasText;\n}")]
+    [InlineData("a {\n    box-shadow: 0 0 2px\n        rgba(0, 0, 0, 0.3);\n}")]
+    [InlineData("a {\n    color: var(--colorNeutralForeground1, #000);\n}")]
+    public void TheColourAudit_RejectsAColourWrittenAnyWay(string css) => Assert.Single(LiteralColours(css));
+
+    [Theory]
+    [InlineData("button:not(.red) {\n    color: var(--colorNeutralForeground1);\n}")]
+    [InlineData("a {\n    animation: blink-red 1s;\n}")]
+    [InlineData("a {\n    background-image: url(\"red.png\");\n}")]
+    [InlineData("a {\n    /* color: red; */\n    color: inherit;\n}")]
+    [InlineData("a::after {\n    content: \"white\";\n}")]
+    [InlineData("a {\n    transition: background 0.2s, color 0.2s;\n}")]
+    [InlineData("a {\n    background-color: transparent;\n}")]
+    [InlineData("#add-button {\n    border: 3px solid var(--colorBrandStroke1);\n}")]
+    public void TheColourAudit_AcceptsWhatWritesNoColour(string css) => Assert.Empty(LiteralColours(css));
 
     static bool IsGridColumn(Type component)
     {
