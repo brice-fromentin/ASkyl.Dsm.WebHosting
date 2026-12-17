@@ -89,6 +89,10 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 ### 🏗️ Improvements
 
 * [ ] **Site Editing in a Side Panel:** evaluate Fluent's drawer, the admin-console pattern, against the site dialog for adding and editing a site.
+* [ ] **Blazor Server instead of WebAssembly:** evaluate moving the admin UI from Interactive WebAssembly to
+  Interactive Server: no .NET runtime for the browser to download and one set of services instead of the client's
+  HTTP proxies, against a SignalR circuit held open per browser and its memory on the NAS, to measure against the
+  least-overhead goal.
 * [ ] **Health Checks:** real website liveness — a site counts as running purely because its process exists, so one
   that has wedged still reports healthy. Plus a `/health` endpoint; DSM connectivity is already diagnosed on the login page.
 * [ ] **Configuration Migration:** Version `websites.json` schema, migration tool, backup/restore

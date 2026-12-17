@@ -20,6 +20,11 @@ public static class ApplicationConstants
     public const string HttpClientName = "UiClient";
 
     /// <summary>
+    /// The browser's client for what may wait for a site to stop: stopping, editing or removing it.
+    /// </summary>
+    public const string SiteOperationHttpClientName = "UiSiteOperation";
+
+    /// <summary>
     /// The only HTTP client with the loopback certificate policy.
     /// </summary>
     public const string DsmHttpClientName = "Dsm";
@@ -31,6 +36,13 @@ public static class ApplicationConstants
     public const int HttpClientTimeoutSeconds = 25;
 
     /// <summary>
+    /// The browser's wait on <see cref="SiteOperationHttpClientName"/>: a stop may take a site's whole shutdown timeout,
+    /// up to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/>, and the rest of the operation keeps the ordinary
+    /// budget. nginx's proxy_read_timeout on /adwh must cover it.
+    /// </summary>
+    public const int SiteOperationTimeoutSeconds = WebSiteConstants.MaxProcessTimeoutSeconds + HttpClientTimeoutSeconds;
+
+    /// <summary>
     /// Per network step of the DSM diagnostic; its three steps run in sequence and must fit in <see cref="HttpClientTimeoutSeconds"/>.
     /// </summary>
     public const int DsmDiagnosticStepTimeoutSeconds = 3;
@@ -40,6 +52,12 @@ public static class ApplicationConstants
     /// diagnostic that follows a timeout, it must fit in <see cref="HttpClientTimeoutSeconds"/>.
     /// </summary>
     public const int DsmLoginTimeoutSeconds = 10;
+
+    /// <summary>
+    /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
+    /// <see cref="HttpClientTimeoutSeconds"/>, so the browser hears why rather than giving up first.
+    /// </summary>
+    public const int ReleaseLookupTimeoutSeconds = 20;
 
     #endregion
 
@@ -106,6 +124,17 @@ public static class ApplicationConstants
     public const string SessionBindingCookieName = "ADWH.Binding";
 
     public const int SessionBindingTokenBytes = 32;
+
+    /// <summary>
+    /// The device token DSM gave this browser at its last login, presented at the next: DSM's Account Protection then
+    /// counts it as a client it trusts, which stays able to sign in while wrong passwords lock the account for others.
+    /// </summary>
+    public const string DeviceTokenCookieName = "ADWH.Device";
+
+    /// <summary>
+    /// Kept across sign-outs, as DSM keeps trusting the browser; a token DSM has forgotten is replaced at the next login.
+    /// </summary>
+    public const int DeviceTokenCookieDays = 365;
 
     public const string RateLimitPolicyLogin = "login-throttle";
 

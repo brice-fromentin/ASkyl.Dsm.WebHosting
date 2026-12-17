@@ -17,6 +17,11 @@ fi
 
 echo "Updating NuGet packages for Askyl.Dsm.WebHosting.slnx..."
 cd "$PROJECT_ROOT"
-dotnet outdated ./Askyl.Dsm.WebHosting.slnx -u
+# Never a major: a FluentUI major is a migration of its own, and an 11.x Microsoft package pulls the next .NET line.
+# Never Roslyn: the analyzer's must stay at or below the compiler of the SDK CI installs (comment in its csproj; above
+# it, CS9057 disables every ADWH rule), and its testing packages can pull a newer one. Never System.Composition: it
+# stays at the version dotnet format itself ships.
+dotnet outdated ./Askyl.Dsm.WebHosting.slnx -u --version-lock Major --exclude Microsoft.CodeAnalysis --exclude System.Composition
+echo "Held back on purpose: every major, Microsoft.CodeAnalysis.*, System.Composition.* (reasons in this script)."
 
 echo "NuGet package update process finished."

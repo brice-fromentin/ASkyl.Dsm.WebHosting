@@ -19,6 +19,7 @@ public class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
     IValidator<LoginCredentials> credentialsValidator,
+    IHttpContextAccessor httpContextAccessor,
     TimeProvider timeProvider,
     ILogger<ILogAuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
@@ -33,9 +34,12 @@ public class AuthenticationService(
         // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
         var validation = await credentialsValidator.ValidateAsync(model, cancellationToken);
 
+        // Failures log who tried, never what was typed as the account: a password lands there by mistake
+        var clientAddress = httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
         if (!validation.IsValid)
         {
-            logger.LoginFailed(login);
+            logger.LoginFailed(clientAddress);
             return AuthenticationResult.CreateNotAuthenticated(validation.ToMessage());
         }
 
@@ -52,7 +56,7 @@ public class AuthenticationService(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Whatever broke on the way to DSM, the diagnostic decides whether DSM itself is the problem
-            logger.LoginTransportFailed(login, ex);
+            logger.LoginTransportFailed(clientAddress, ex);
 
             var report = await diagnosticService.RecheckAsync(CancellationToken.None);
 
@@ -63,7 +67,7 @@ public class AuthenticationService(
 
         if (!connection.Success)
         {
-            logger.LoginFailed(login);
+            logger.LoginFailed(clientAddress);
 
             var reason = connection.ErrorCode == ApiErrorCode.Forbidden
                 ? LK.Error.AdministratorRequired

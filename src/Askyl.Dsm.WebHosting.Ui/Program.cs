@@ -128,7 +128,22 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-app.Services.GetRequiredService<ILogger<ILogApplication>>().ApplicationStarting(ApplicationVersion.Current);
+var applicationLogger = app.Services.GetRequiredService<ILogger<ILogApplication>>();
+applicationLogger.ApplicationStarting(ApplicationVersion.Current);
+
+// Hosted sites run as this same user. Production only: a debugger must still attach to a local run, and the tests'
+// host must stay inspectable
+if (OperatingSystem.IsLinux() && app.Environment.IsProduction())
+{
+    if (ProcessHardening.TryForbidSameUserInspection(out var prctlError))
+    {
+        applicationLogger.ProcessMemoryClosed();
+    }
+    else
+    {
+        applicationLogger.ProcessMemoryNotClosed(prctlError);
+    }
+}
 
 app.ApplyDsmSystemCulture();
 

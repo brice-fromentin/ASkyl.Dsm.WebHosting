@@ -42,7 +42,8 @@ public partial class ReverseProxyManagerService(
         {
             Description = description,
             Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(SendsHsts(site))),
-            Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP)
+            Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP),
+            CustomizeHeaders = WithWebSocketHeaders([])
         };
 
         var createParams = new ReverseProxyCreateParameters(proxy);
@@ -77,8 +78,8 @@ public partial class ReverseProxyManagerService(
         logger.UpdatingReverseProxy(config.Name);
 
         // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
-        // answer was lost, or a rule edited in DSM by hand
-        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        // answer was lost, or a rule edited in DSM by hand. Required: a refused list read as a rule gone
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required: true);
         var proxy = FindByCompositeKey(allProxies, previous)
             ?? FindByCompositeKey(allProxies, config)
             ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
@@ -86,6 +87,8 @@ public partial class ReverseProxyManagerService(
         var updatedProxy = proxy with
         {
             Description = GetDescription(config.Name),
+            // Completes the rules created before 0.8.6, leaving the headers set in DSM as they are; null if DSM lists one so
+            CustomizeHeaders = WithWebSocketHeaders(proxy.CustomizeHeaders ?? []),
             // Copied, not rebuilt: a rebuilt frontend dropped the access control profile set on the rule in DSM (measured)
             Frontend = proxy.Frontend with
             {
@@ -118,7 +121,8 @@ public partial class ReverseProxyManagerService(
     {
         ArgumentNullException.ThrowIfNull(site);
 
-        var proxy = await FindByCompositeKeyAsync(site, cancellationToken);
+        // Required: an empty list from a refusal would read as no rule to delete, and the rule would stay unannounced
+        var proxy = await FindByCompositeKeyAsync(site, cancellationToken, required: true);
 
         if (proxy?.UUID is not { } uuid)
         {
@@ -161,9 +165,9 @@ public partial class ReverseProxyManagerService(
     /// <summary>
     /// Finds the site's rule by its address: no UUID is stored.
     /// </summary>
-    private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken)
+    private async Task<ReverseProxy?> FindByCompositeKeyAsync(WebSiteConfiguration config, CancellationToken cancellationToken, bool required = false)
     {
-        var allProxies = await GetAllReverseProxiesAsync(cancellationToken);
+        var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required);
 
         return FindByCompositeKey(allProxies, config);
     }
@@ -175,6 +179,19 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
         => proxies.FirstOrDefault(p => IsPackageRule(p) && IsAtAddress(p, config));
+
+    /// <summary>
+    /// The headers with DSM's WebSocket pair added where missing: without it, a site's WebSocket never gets through the rule.
+    /// A header of the same name set in DSM is kept as it is.
+    /// </summary>
+    private static List<ReverseProxyCustomHeader> WithWebSocketHeaders(List<ReverseProxyCustomHeader> headers)
+        => [.. headers, .. WebSocketHeaders.Where(pair => !headers.Any(header => String.Equals(header.Name, pair.Name, StringComparison.OrdinalIgnoreCase)))];
+
+    private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
+    [
+        new() { Name = ReverseProxyConstants.UpgradeHeaderName, Value = ReverseProxyConstants.UpgradeHeaderValue },
+        new() { Name = ReverseProxyConstants.ConnectionHeaderName, Value = ReverseProxyConstants.ConnectionHeaderValue }
+    ];
 
     /// <summary>
     /// HSTS only over HTTPS: the dialog greys it out over HTTP, where a browser ignores it anyway.
@@ -202,8 +219,8 @@ public partial class ReverseProxyManagerService(
         {
             logger.FailedToListReverseProxies(response?.Error?.Code);
 
-            // A create or update that misses meets DSM's refusal next, and a delete is best effort; a set of ports to avoid
-            // has nothing behind it
+            // A create that misses meets DSM's refusal next; an update, a delete or a set of ports to avoid has nothing
+            // behind it
             if (required)
             {
                 throw new InvalidOperationException("DSM refused to list its reverse proxy rules");

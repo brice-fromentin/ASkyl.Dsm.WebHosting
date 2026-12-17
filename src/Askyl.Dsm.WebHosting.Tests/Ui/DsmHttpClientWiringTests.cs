@@ -97,7 +97,7 @@ public class DsmHttpClientWiringTests(ApplicationHostFactory factory) : IClassFi
     }
 
     [Fact]
-    public void DsmClient_RegisteredHandler_UsesNoProxyAndFollowsNoRedirect()
+    public void DsmClient_RegisteredHandler_UsesNoProxyFollowsNoRedirectAndKeepsNoCookie()
     {
         var handler = factory.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(ApplicationConstants.DsmHttpClientName);
 
@@ -110,5 +110,7 @@ public class DsmHttpClientWiringTests(ApplicationHostFactory factory) : IClassFi
 
         Assert.False(primary.UseProxy);
         Assert.False(primary.AllowAutoRedirect);
+        // One client serves every browser: kept, DSM's cookies from one login went with everyone's calls
+        Assert.False(primary.UseCookies);
     }
 }

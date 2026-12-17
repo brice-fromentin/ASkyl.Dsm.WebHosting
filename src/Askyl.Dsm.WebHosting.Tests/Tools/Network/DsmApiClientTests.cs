@@ -80,7 +80,8 @@ public class DsmApiClientTests : IDisposable
         // Assert
         Assert.NotNull(receivedRequest);
         Assert.True(receivedRequest.Headers.TryGetValues(NetworkConstants.CookieHeader, out var cookies));
-        Assert.Contains(cookies, c => c == NetworkConstants.SsidCookiePrefix + "test-session-id");
+        // Written out, not through the constant: the cookie DSM reads, measured; a _SSID cookie alone is refused with 119
+        Assert.Contains(cookies, c => c == "id=test-session-id");
     }
 
     [Fact]

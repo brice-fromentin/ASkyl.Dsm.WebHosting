@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 
@@ -46,10 +47,14 @@ public static class ErrorEndpoints
     {
         var statusCode = Int32.TryParse(context.Request.Query[ApplicationConstants.NotFoundPageStatusParameter], out var code) ? code : StatusCodes.Status404NotFound;
         var originalPath = context.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalPath ?? context.Request.Path;
+        var reason = ReasonPhrases.GetReasonPhrase(statusCode);
 
         if (RequestAcceptsJson(context))
         {
-            return TypedResults.Json(new ApiResult(false, $"Resource not found: {originalPath}"), statusCode: statusCode);
+            // The statuses ApiErrorCode carries at their HTTP value keep it; any other is a plain failure
+            var errorCode = Enum.IsDefined((ApiErrorCode)statusCode) ? (ApiErrorCode)statusCode : ApiErrorCode.Failure;
+
+            return TypedResults.Json(new ApiResult(false, $"{reason}: {originalPath}", errorCode), statusCode: statusCode);
         }
 
         // Caller-controlled and URL-decoded: encoded before it reaches the HTML body
@@ -58,8 +63,8 @@ public static class ErrorEndpoints
         var html = $"""
             <!DOCTYPE html>
             <html>
-            <head><meta charset="utf-8"/><title>{statusCode} Not Found</title></head>
-            <body><h1>{statusCode}</h1><p>The requested resource was not found: {encodedPath}</p></body>
+            <head><meta charset="utf-8"/><title>{statusCode} {reason}</title></head>
+            <body><h1>{statusCode}</h1><p>{reason}: {encodedPath}</p></body>
             </html>
             """;
 

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
@@ -23,7 +24,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <summary>
 /// Per-user DSM session over DsmApiClient: SID in ISession, TTL validation cache and user preferences.
 /// </summary>
-public sealed class DsmSession(DsmApiClient client, IHttpContextAccessor httpContextAccessor, IMemoryCache validationCache, ILogger<ILogDsmSession> logger) : IDsmSession, IAsyncDisposable
+public sealed partial class DsmSession(DsmApiClient client, IHttpContextAccessor httpContextAccessor, IMemoryCache validationCache, ILogger<ILogDsmSession> logger) : IDsmSession, IAsyncDisposable
 {
     private readonly HttpContext _httpContext = httpContextAccessor.HttpContext!;
     private readonly ISession _session = httpContextAccessor.HttpContext!.Session;
@@ -294,7 +295,7 @@ public sealed class DsmSession(DsmApiClient client, IHttpContextAccessor httpCon
 
         var login = new AuthenticateLogin(model.Login, model.Password, model.OtpCode);
         var parameters = new AuthLoginParameters(login);
-        var response = await _client.ExecuteAsync<AuthLoginResponse>(null, parameters, cancellationToken);
+        var response = await _client.ExecuteAsync<AuthLoginResponse>(null, parameters, cancellationToken, PresentedDeviceToken());
 
         if (response?.Success != true || response.Data is null)
         {
@@ -304,8 +305,40 @@ public sealed class DsmSession(DsmApiClient client, IHttpContextAccessor httpCon
         }
 
         logger.AuthenticationSuccess(model.Login);
+        KeepDeviceToken(response.Data.Did);
+
         return response.Data.Sid;
     }
+
+    /// <summary>
+    /// The device token this browser holds, if well formed: it ends up in a Cookie header sent to DSM, where a forged value
+    /// would add cookies of its own.
+    /// </summary>
+    private string? PresentedDeviceToken()
+        => _httpContext.Request.Cookies[ApplicationConstants.DeviceTokenCookieName] is { } token && DeviceTokenPattern().IsMatch(token) ? token : null;
+
+    /// <summary>
+    /// Keeps the device token DSM gave at this login for the next one; DSM gives one at every login.
+    /// </summary>
+    private void KeepDeviceToken(string? token)
+    {
+        if (token is null || !DeviceTokenPattern().IsMatch(token))
+        {
+            return;
+        }
+
+        _httpContext.Response.Cookies.Append(ApplicationConstants.DeviceTokenCookieName, token, new()
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Expires = DateTimeOffset.UtcNow.AddDays(ApplicationConstants.DeviceTokenCookieDays)
+        });
+    }
+
+    // DSM's did is base64 text; nothing else may reach the header, a semicolon or a line break least of all
+    [GeneratedRegex(@"\A[A-Za-z0-9+/=_.~-]{1,256}\z")]
+    private static partial Regex DeviceTokenPattern();
 
     private async Task FetchUserPreferencesAsync(string sid, CancellationToken cancellationToken)
     {

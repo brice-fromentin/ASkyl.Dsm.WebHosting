@@ -10,10 +10,10 @@ public static partial class WebsiteLoggingExtensions
     #region Add website
 
     /// <summary>
-    /// Logs reverse proxy creation failure during website addition.
+    /// Logs reverse proxy creation failure during website addition; the cause is logged where it happened.
     /// </summary>
-    [LoggerMessage(EventId = 1800002, Level = LogLevel.Error, Message = "Reverse proxy creation failed for '{SiteName}': {ErrorMessage}")]
-    public static partial void ReverseProxyCreationFailedAdd(this ILogger<ILogWebSiteHostingService> logger, string siteName, string? errorMessage);
+    [LoggerMessage(EventId = 1800002, Level = LogLevel.Error, Message = "Reverse proxy creation failed for '{SiteName}'")]
+    public static partial void ReverseProxyCreationFailedAdd(this ILogger<ILogWebSiteHostingService> logger, string siteName);
 
     /// <summary>
     /// Logs error during website addition.
@@ -32,10 +32,10 @@ public static partial class WebsiteLoggingExtensions
     public static partial void InstanceNotFoundUpdate(this ILogger<ILogWebSiteHostingService> logger, string siteName);
 
     /// <summary>
-    /// Logs reverse proxy update failure during website update.
+    /// Logs reverse proxy update failure during website update; the cause is logged where it happened.
     /// </summary>
-    [LoggerMessage(EventId = 1800006, Level = LogLevel.Error, Message = "Reverse proxy update failed for '{SiteName}': {ErrorMessage}")]
-    public static partial void ReverseProxyUpdateFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName, string? errorMessage);
+    [LoggerMessage(EventId = 1800006, Level = LogLevel.Error, Message = "Reverse proxy update failed for '{SiteName}'")]
+    public static partial void ReverseProxyUpdateFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName);
 
     /// <summary>
     /// Logs error during website update.
@@ -92,10 +92,10 @@ public static partial class WebsiteLoggingExtensions
     public static partial void AllInstancesInitialized(this ILogger<ILogWebSiteHostingService> logger, int count);
 
     /// <summary>
-    /// Logs sites that failed to start.
+    /// Logs the sites autostart could not start, by name; each cause is logged by its lifecycle manager.
     /// </summary>
-    [LoggerMessage(EventId = 1800014, Level = LogLevel.Warning, Message = "{Count} site(s) failed to start: {Failures}")]
-    public static partial void SitesFailedToStart(this ILogger<ILogWebSiteHostingService> logger, int count, string failures);
+    [LoggerMessage(EventId = 1800014, Level = LogLevel.Warning, Message = "{Count} site(s) failed to start: {SiteNames}")]
+    public static partial void SitesFailedToStart(this ILogger<ILogWebSiteHostingService> logger, int count, string siteNames);
 
     /// <summary>
     /// Logs instance addition for a site.
@@ -126,16 +126,16 @@ public static partial class WebsiteLoggingExtensions
     public static partial void CannotRemoveInstanceNotFound(this ILogger<ILogWebSiteHostingService> logger, Guid instanceId);
 
     /// <summary>
-    /// Logs failure to stop site before deletion.
+    /// Logs failure to stop a site before its deletion; the cause is logged by its lifecycle manager.
     /// </summary>
-    [LoggerMessage(EventId = 1800019, Level = LogLevel.Warning, Message = "Failed to stop site before deletion: {ErrorMessage}")]
-    public static partial void FailedToStopBeforeDeletion(this ILogger<ILogWebSiteHostingService> logger, string? errorMessage);
+    [LoggerMessage(EventId = 1800019, Level = LogLevel.Warning, Message = "Failed to stop site '{SiteName}' before deletion")]
+    public static partial void FailedToStopBeforeDeletion(this ILogger<ILogWebSiteHostingService> logger, string siteName);
 
     /// <summary>
-    /// Logs reverse proxy deletion failure (non-blocking).
+    /// Logs reverse proxy deletion failure (non-blocking); the cause is logged where it happened.
     /// </summary>
-    [LoggerMessage(EventId = 1800020, Level = LogLevel.Warning, Message = "Reverse proxy deletion failed for '{SiteName}' (site will be removed anyway): {ErrorMessage}")]
-    public static partial void ReverseProxyDeletionFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName, string? errorMessage);
+    [LoggerMessage(EventId = 1800020, Level = LogLevel.Warning, Message = "Reverse proxy deletion failed for '{SiteName}' (site will be removed anyway)")]
+    public static partial void ReverseProxyDeletionFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName);
 
     /// <summary>
     /// Logs instance removal for a site.

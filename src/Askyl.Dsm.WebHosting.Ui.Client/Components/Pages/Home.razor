@@ -8,6 +8,7 @@
 @using Askyl.Dsm.WebHosting.Constants.WebApi
 @using Askyl.Dsm.WebHosting.Data.Domain.WebSites
 @using Askyl.Dsm.WebHosting.Data.Contracts
+@using Askyl.Dsm.WebHosting.Data.Results
 @using Askyl.Dsm.WebHosting.Globalization
 
 @inject IDialogService DialogService
@@ -159,11 +160,15 @@
             return;
         }
 
-        using var worker = this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]);
-
         try
         {
-            var deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
+            ApiResult deleteResult;
+
+            // Ends before the message box, which the overlay would cover once its counter shows
+            using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
+            {
+                deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
+            }
 
             if (!deleteResult.Success)
             {
@@ -173,6 +178,12 @@
 
             Instances.RemoveAll(i => i.Id == selectedId);
             SelectedInstance = null;
+
+            // A success says something only when DSM kept the site's rule: the administrator must delete it there
+            if (deleteResult.Message is not null)
+            {
+                await DialogService.ShowWarningTextAsync(deleteResult.Message);
+            }
         }
         catch (Exception ex)
         {

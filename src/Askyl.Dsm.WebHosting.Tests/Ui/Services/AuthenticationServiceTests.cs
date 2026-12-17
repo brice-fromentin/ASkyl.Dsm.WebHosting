@@ -1,3 +1,4 @@
+using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
@@ -7,6 +8,7 @@ using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -18,6 +20,7 @@ public class AuthenticationServiceTests
     readonly Mock<ILogger<ILogAuthenticationService>> _logger;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
+    readonly HttpContextAccessor _http = new() { HttpContext = new DefaultHttpContext() };
     TimeProvider _time = TimeProvider.System;
 
     public AuthenticationServiceTests()
@@ -32,10 +35,8 @@ public class AuthenticationServiceTests
         _localizer.Setup(l => l[LK.Diagnostic.DsmUnreachable]).Returns("DSM cannot be reached");
     }
 
-    AuthenticationService CreateService()
-    {
-        return new AuthenticationService(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _time, _logger.Object, _localizer.Object);
-    }
+    AuthenticationService CreateService(ILogger<ILogAuthenticationService>? logger = null)
+        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _http, _time, logger ?? _logger.Object, _localizer.Object);
 
     #region LoginAsync — DSM Unreachable
 
@@ -271,6 +272,43 @@ public class AuthenticationServiceTests
         Assert.Equal("admin", capturedCredentials!.Login);
         Assert.Equal("password", capturedCredentials.Password);
         Assert.Equal("123456", capturedCredentials.OtpCode);
+    }
+
+    #endregion
+
+    #region LoginAsync — What the Log Keeps
+
+    [Theory]
+    [InlineData("validation")]
+    [InlineData("refused")]
+    [InlineData("transport")]
+    public async Task LoginAsync_AFailedLogin_LogsTheClientAddress_NeverWhatWasTypedAsTheAccount(string failure)
+    {
+        // Arrange — a password typed into the account field must not reach a log archive that may be shared
+        const string typed = "pa55word-typed-as-account";
+        const string clientAddress = "203.0.113.7";
+        var logger = new CapturingLogger<ILogAuthenticationService>();
+        _http.HttpContext!.Connection.RemoteIpAddress = IPAddress.Parse(clientAddress);
+
+        if (failure == "refused")
+        {
+            _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ApiResult(false, null, ApiErrorCode.Unauthorized));
+        }
+        else if (failure == "transport")
+        {
+            _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new HttpRequestException("reset"));
+            DiagnosticReports(isHealthy: true);
+        }
+
+        // Act
+        var result = await CreateService(logger).LoginAsync(typed, failure == "validation" ? String.Empty : "password123", null);
+
+        // Assert
+        Assert.False(result.Success);
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(typed, StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(clientAddress, StringComparison.Ordinal));
     }
 
     #endregion

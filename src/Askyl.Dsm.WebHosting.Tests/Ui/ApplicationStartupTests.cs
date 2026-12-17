@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
@@ -73,6 +72,23 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr")]
+    [InlineData("fr", "fr")]
+    [InlineData("de-CH", "de")]
+    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang)
+    {
+        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language
+        using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(factory.StateDirectory, "missing-synoinfo.conf") })));
+        var client = withoutSynoInfo.CreateClient();
+        client.DefaultRequestHeaders.Add(HeaderNames.AcceptLanguage, acceptLanguage);
+
+        var document = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(ApplicationConstants.ApplicationUrlSubPath));
+
+        Assert.Equal(expectedLang, document.DocumentElement.GetAttribute("lang"));
+    }
+
     [Fact]
     public void Application_IgnoresADevelopersDsmUrl_AndStaysOnLoopback()
     {
@@ -92,13 +108,8 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     /// </summary>
     (WebApplicationFactory<App> Host, int Port) WithClosedLoopbackDsm()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
+        var port = ClosedLoopbackPort.Value;
 
-        listener.Start();
-
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-
-        listener.Stop();
         Directory.CreateDirectory(factory.StateDirectory);
 
         var webConfigPath = Path.Combine(factory.StateDirectory, $"DSM-{port}.json");
@@ -172,7 +183,9 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         Assert.NotEqual(SystemDefaults.DefaultHttpsPort, port);
         Assert.Contains(ApplicationConstants.DsmHttpsPortEnvironmentVariable, html, StringComparison.Ordinal);
-        Assert.Contains($"'{port}'", html, StringComparison.Ordinal);
+        // The argument right after the name, never the same digits found elsewhere in the page
+        var name = html.IndexOf($"'{ApplicationConstants.DsmHttpsPortEnvironmentVariable}'", StringComparison.Ordinal);
+        Assert.StartsWith($"'{port}'", html[name..].Split(',', 3)[1].TrimStart(), StringComparison.Ordinal);
     }
 
     [Fact]

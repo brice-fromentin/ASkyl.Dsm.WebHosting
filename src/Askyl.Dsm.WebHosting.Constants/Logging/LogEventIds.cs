@@ -41,7 +41,7 @@ static class LogEventIds
 
     /// <summary>SiteLifecycleManager.</summary>
     public const int ProcessLifecycleBase = 1600000;
-    public const int ProcessLifecycleLast = 1600021;
+    public const int ProcessLifecycleLast = 1600022;
 
     #endregion
 
@@ -116,7 +116,7 @@ static class LogEventIds
 
     /// <summary>Program (startup).</summary>
     public const int ApplicationBase = 3000000;
-    public const int ApplicationLast = 3000001;
+    public const int ApplicationLast = 3000003;
 
     #endregion
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -121,7 +122,7 @@ public class WebSiteHostingService(
 
             if (!proxyResult.Success)
             {
-                logger.ReverseProxyCreationFailedAdd(configuration.Name, proxyResult.Message);
+                logger.ReverseProxyCreationFailedAdd(configuration.Name);
                 return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
             }
 
@@ -207,7 +208,7 @@ public class WebSiteHostingService(
 
             if (!proxyResult.Success)
             {
-                logger.ReverseProxyUpdateFailed(configuration.Name, proxyResult.Message);
+                logger.ReverseProxyUpdateFailed(configuration.Name);
                 return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
             }
 
@@ -368,16 +369,15 @@ public class WebSiteHostingService(
 
     private async Task StartEligibleSitesAsync()
     {
-        var results = await Task.WhenAll(
-            _sites.Values
-                .Where(e => e.Instance.Configuration.IsEnabled && e.Instance.Configuration.AutoStart)
-                .Select(e => StartWebsiteAsync(e.Instance.Id)));
+        var eligible = _sites.Values.Where(e => e.Instance.Configuration.IsEnabled && e.Instance.Configuration.AutoStart).ToList();
+        var results = await Task.WhenAll(eligible.Select(e => StartWebsiteAsync(e.Instance.Id)));
 
-        var failures = results.Where(r => !r.Success).ToList();
+        // Names, not the results' messages: those are localized for a browser, and each cause is logged already
+        List<string> failed = [.. eligible.Where((_, index) => !results[index].Success).Select(e => e.Instance.Configuration.Name)];
 
-        if (failures.Count != 0)
+        if (failed.Count != 0)
         {
-            logger.SitesFailedToStart(failures.Count, String.Join(", ", failures.Select(f => f.Message)));
+            logger.SitesFailedToStart(failed.Count, String.Join(", ", failed));
         }
     }
 
@@ -471,17 +471,17 @@ public class WebSiteHostingService(
 
                 if (!stopResult.Success && stopResult.ErrorCode != ApiErrorCode.NotFound)
                 {
-                    logger.FailedToStopBeforeDeletion(stopResult.Message);
+                    logger.FailedToStopBeforeDeletion(siteName);
                     // Continue with cleanup anyway
                 }
             }
 
-            // Best effort: a refusal is logged and the removal goes on
+            // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
             var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, cancellationToken);
 
             if (!proxyDeleteResult.Success)
             {
-                logger.ReverseProxyDeletionFailed(siteName, proxyDeleteResult.Message);
+                logger.ReverseProxyDeletionFailed(siteName);
             }
 
             // Must succeed before the site leaves memory
@@ -505,7 +505,10 @@ public class WebSiteHostingService(
             removedEntry?.LifecycleManager.Dispose();
 
             logger.InstanceRemoved(siteName);
-            return ApiResult.CreateSuccess();
+
+            return proxyDeleteResult.Success
+                ? ApiResult.CreateSuccess()
+                : ApiResult.CreateSuccess(localizer[LK.Home.ReverseProxyRuleLeft, RuleAddress(instance.Configuration)]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -517,6 +520,12 @@ public class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
+
+    /// <summary>
+    /// The address DSM lists a site's rule under, as the administrator finds it there.
+    /// </summary>
+    private static string RuleAddress(WebSiteConfiguration configuration)
+        => $"{(configuration.Protocol == ProtocolType.HTTP ? Uri.UriSchemeHttp : Uri.UriSchemeHttps)}{Uri.SchemeDelimiter}{configuration.HostName}:{configuration.PublicPort}";
 
     /// <summary>
     /// Copies the lifecycle manager's runtime state onto the instance.

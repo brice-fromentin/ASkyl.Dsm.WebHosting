@@ -82,6 +82,7 @@ public static class LK
         public const string LoadingWebsites = "Home_LoadingWebsites";
         public const string DeleteConfirmation = "Home_DeleteConfirmation";
         public const string ErrorDeleting = "Home_ErrorDeleting";
+        public const string ReverseProxyRuleLeft = "Home_ReverseProxyRuleLeft";
         public const string ErrorStarting = "Home_ErrorStarting";
         public const string ErrorStopping = "Home_ErrorStopping";
         public const string ErrorLoggingOut = "Home_ErrorLoggingOut";
@@ -173,7 +174,6 @@ public static class LK
 
     public static class AutoDataGrid
     {
-        public const string Loading = "AutoDataGrid_Loading";
         public const string Empty = "AutoDataGrid_Empty";
         public const string ItemsCount = "AutoDataGrid_ItemsCount";
     }

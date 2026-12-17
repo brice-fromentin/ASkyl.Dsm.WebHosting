@@ -11,72 +11,41 @@ Nothing here is inherited on trust: each entry names the file, and a line where 
 Entries are written when the defect is found and rewritten when it changes, so they do not share one
 verification date. What is shared is a sweep — every remaining entry was re-checked against `main` on
 **2026-10-23**, which is what the line references below reflect: one had drifted, by the eight lines PR #67
-added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them.
+added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. The entries 0.8.6 rewrote
+were checked on 2026-12-16, against its branch and on the Virtual DSM.
 
 ## Security
 
-### A hosted site runs as the package user, which owns the admin UI's files
+### A hosted site can replace the admin UI's files
 
 `SiteLifecycleManager.CreateProcessStartInfo` sets no `UserName`, so every hosted site runs as the package user
 (`conf/privilege`, `run-as` `package`), like the admin UI. Measured on the Virtual DSM (7.2.2): the admin UI's
-directory and assembly belong to that user (`755` and `644`), and the kernel has no Yama `ptrace_scope`. A hosted
-site that gets compromised — the part of the package exposed to the internet by design — can therefore replace the
-admin UI's assembly, which then runs at the next start and receives the administrator's DSM password at the next
-sign-in. Without Yama it can presumably also attach to the running admin UI (inferred, not tried).
+directory and assembly belong to that user, so a hosted site that gets compromised — the part of the package exposed
+to the internet by design — can replace the admin UI's assembly, which then runs at the next start and receives the
+administrator's DSM password at the next sign-in.
 
-This bounds the loopback certificate rule: its root-listener check keeps another user's process, or a hosted site
-that happens to listen on DSM's former port, from receiving a login; it cannot stop a hostile hosted site. Separating
-the two needs either a second user for the hosted sites or admin UI files the package user cannot write. Whether
-DSM 7 offers either to a package running as `package` is not checked.
+DSM 7.2.2 leaves no way to separate the two, measured on 2026-12-16 (`dsm-api-notes.md`): a third-party package cannot
+be granted root (code `319`), DSM gives every file of the package to the package user whatever owner its archive
+records, and the kernel has no user namespaces, so no sandbox can run a site under another identity.
 
-### Every sign-in through the package is one DSM client
+What 0.8.6 closed is the running admin UI's memory. Until then any process of the package user read its
+`/proc/<pid>/mem`, administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself
+not dumpable at startup in production, and the same read is refused (measured before and after). The file replacement
+stays, under the wiki's Known Limitations.
 
-DSM sees every login the package makes come from `127.0.0.1` with no user agent, so its two defences against
-password guessing cannot tell one browser from another. Measured on the Virtual DSM (7.2.2) on 2026-10-31, with
-DSM's Auto Block on at its defaults (10 attempts in 5 minutes, never expiring) and Account Protection switched on at
-its defaults:
+### Whether a browser's device token can skip 2-step verification is not measured
 
-- **Auto Block exempts loopback.** 100 failed logins through the package in 35 s, from 20 simulated client
-  addresses, left DSM's deny list empty. The same attempts from a non-loopback address of the NAS were refused with
-  `407` (blocked address) from the 10th on. DSM never sees a guesser's own address, so only the package's limit,
-  5 logins a minute per client address, slows one down.
-- **Account Protection locks the package out.** After one successful sign-in through the package, DSM trusts that
-  single client; 10 failed logins on an account within a minute jail it for 30 minutes (table `tjail` of
-  `/var/lib/synosmartblock/db.sqlite`). Every sign-in to that account through the package then failed with `401`,
-  the right password included, while the same account still signed in to DSM directly from another address. Two
-  client addresses at the package's rate limit are enough to keep an administrator out of the package.
-- Not introduced by loopback mode: before it, DSM saw every login come from the NAS's own address, one client all
-  the same (inferred, not measured).
-
-Fix candidates, none tried: return the `did` (device id) that every successful `SYNO.API.Auth` login answers with,
-and the package ignores, once per browser, if DSM keys its trusted clients on it; or forward the browser's address,
-if DSM honours one from a proxy it trusts. A lockout of the package's own would only move the denial of service.
-
-### Low: a failed login logs the submitted username verbatim
-
-`Ui/Services/AuthenticationService.cs:36,44` call `LoginFailed(login)`, EventId 1000001 at Warning:
-`"Login failed for user: {Login}"`. Warning passes every production filter, so the raw string a user typed
-is persisted in the log archive — including a password typed into the username field by mistake. Logging
-the attempted account is common practice for auditing, which is why this is low; masking or truncating it
-would be the change if the trade is judged otherwise.
+Since 0.8.6 each browser presents the `did` DSM gave it at its last login, as a cookie, so that Account Protection
+trusts it (`dsm-api-notes.md`). DSM documents its own trusted devices for 2-step verification through other login
+parameters, `enable_device_token` and `device_id`, which the package never sends, so a `did` it presents should not
+spare the code; nothing measured that. On the Virtual DSM, on 2026-12-16, an account given a hand-written
+authenticator secret was asked for its code (`403`) but refused every computed one (`404`), and
+`SYNO.Core.TrustDevice` `get` refused every parameter tried (`114`). What settles it: an account enrolled through
+DSM's own 2-step verification wizard, signed in to the package once with its code, then again without one from the
+same browser. Even if it spared the code, the token is HttpOnly and Strict in the browser that passed it, and the
+password is still required.
 
 ## Reliability
-
-### No lifecycle script uses `set -e`, `-u` or `pipefail`
-
-All eight scripts under `spk-project/scripts/` run on the user's NAS as the package user, and every one of them
-continues past a failed command. `build-spk.sh` gets this right at line 3 — the packaging scripts simply
-never adopted it.
-
-The disposable DSM this entry waited for now exists (AGENTS.md §13); it was not measured on it, since no failing
-command was provoked.
-
-### The browser gives up on a stop that takes longer than 25 s
-
-The client's `HttpClient` times out after `ApplicationConstants.HttpClientTimeoutSeconds`, 25 s (`Ui.Client/Program.cs`),
-while a site's shutdown timeout may be set up to `WebSiteConstants.MaxProcessTimeoutSeconds`, 120 s, and a stop waits
-for it before killing the process. A site that ignores SIGTERM with a timeout above about 25 s therefore shows a
-failure in the browser while the server goes on and stops it. Traced in the source, not run.
 
 ### Uninstalling leaves the sites' reverse-proxy rules in DSM
 
@@ -95,6 +64,25 @@ What is left: warn the administrator in an uninstall wizard, offer to remove eve
 signed in, and offer to delete the rules no site claims after a reinstall. Planned: "Prepare for Uninstall" in the
 README roadmap, which removes every site and rule from the interface and makes a real uninstall refuse while a site
 remains.
+
+### A cleanup or rollback DSM refuses is only logged
+
+Four paths undo a reverse-proxy change after a failure and discard the undo's own result, so a refusal by DSM leaves
+the rules out of step with the sites, reported in the log alone (`FailedToCreateReverseProxyRule`,
+`FailedToUpdateReverseProxyRule`, `FailedToDeleteReverseProxyRule`):
+
+- **Adding a site whose save fails** deletes the rule just created (`AddWebsiteAsync`): refused, the rule stays,
+  pointing at a port no site uses.
+- **Adding a site whose new rule DSM accepted** but whose read-back list it refuses or misses fails as not verified,
+  before any cleanup (`CreateAsync`): the rule stays after a single refusal.
+- **Editing a site whose save fails** points the rule back at the previous address (`UpdateWebsiteAsync`): refused, the
+  rule keeps the new address while the site keeps the old one, and removing the site then finds no rule to delete and
+  says nothing.
+- **Removing a site whose save fails** recreates the rule it deleted (`RemoveInstanceAsync`): refused, the site stays
+  without a rule.
+
+Adding the site again at the same address takes a leftover rule over, and editing it to the address DSM holds heals the
+third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
 
 ### A failed upgrade's runtime copy is lost at the next attempt
 
@@ -130,24 +118,22 @@ Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 an
 from a failed upgrade's (above). Only installations from before the first release are concerned; removing
 `/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
 
-### A port of the package's range taken after the fact goes unnoticed
+### A port of the package's range taken after the fact
 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
-Configuration*). A program that takes it while the package is stopped still leaves the interface down at the next
-start: Package Center shows the package running, and only `application.log` says why, out of reach without SSH since
-the interface that serves the logs is the process that died. Fix, not tried: `start-stop-status start` checking that
-the process is still alive a few seconds later, so that DSM reports a failed start whatever its cause.
+Configuration*), and since 0.8.6 a start does too, and fails when the interface dies before listening: Package Center
+reports the failure rather than a package running with nothing behind it (measured on DSM 7.2.2, code `272` both
+ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the interface is down.
 
 A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
 package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
 **Start** reports. Sites saved by an earlier build keep the port they were saved with: one on 64000 would meet the interface. The wiki lists the 99-site
 ceiling and the interface's case under Known Limitations.
 
-Not measured on DSM 7.4, which the production NAS runs (the Virtual DSM runs 7.2.2): spksrc issue #7895 reports DSM
-7.4.1 refusing a package update, before its scripts ran, over that package's own declared port ("package port
-conflicts with others", 283). Its cause was not established, and the reporter had edited the package's metadata.
-This package's `.sc` has declared its port since before 0.8.4, which the production NAS took as an upgrade; the first
-upgrade from a build that declares the range to another is the check.
+On DSM 7.4, which the production NAS runs, the upgrade from 0.8.5 to 0.8.6, both declaring the range, went through on
+2026-12-17 (reported by the maintainer, not measured here). spksrc issue #7895 reports DSM 7.4.1 refusing a package
+update, before its scripts ran, over that package's own declared port ("package port conflicts with others", 283),
+its cause not established and the reporter having edited the package's metadata: not met here.
 
 ### The website lifecycle path still drops the cancellation token
 
@@ -163,68 +149,12 @@ This is not a parameter that was forgotten. Those paths end in `SiteLifecycleMan
 cancelling a queued lifecycle command does to the command already running, which is a change to that
 protocol rather than an argument to pass along.
 
-### A failed rule deletion still orphans the rule on removal
-
-`Ui/Services/WebSiteHostingService.cs`. `RemoveInstanceAsync` now restores the reverse-proxy rule when the
-configuration removal fails, so a failed removal no longer strands a running site with nothing routing to
-it. One hole is left open, on the other branch: deleting the rule is **best effort**, so if DSM refuses the
-deletion the removal continues, the configuration is removed, and the rule stays behind — orphaned and
-invisible to this application, which is the state the compensation elsewhere exists to prevent.
-
-That is a deliberate trade rather than an oversight: failing the removal instead would make a site
-impossible to delete for as long as DSM refuses, which is worse for the user in front of it. Closing it
-properly means somewhere to record "this rule is known to be stale", which does not exist today. The
-`ReverseProxyDeletionFailed` log line is the only trace.
-
-Worth re-reading against a real deployment now that PR #57 landed: the scope disposal defect made
-`DeleteReverseProxyRuleAsync` report failure for deletions that had in fact succeeded, so this branch was
-being taken constantly and for the wrong reason. How often it fires for a *real* DSM refusal is unknown.
-
-Also unverified, and it decides how the restore behaves at the edge: whether `SYNO.Core.ReverseProxy`
-accepts a create for a rule that already exists. The restore is guarded on the deletion having succeeded
-precisely so it never has to find out.
-
-### The .NET release lookup cannot be cancelled, and owns its own HttpClient
-
-`Tools/Runtime/DownloaderService.cs`. `ProductCollection.GetAsync()`, from
-`Microsoft.Deployment.DotNet.Releases` 1.0.2, has three overloads — `()`, `(String)` and `(Uri)` — and
-**none takes a `CancellationToken`**. It also builds its own `HttpClient` rather than taking one, so it sits
-outside `IHttpClientFactory` and outside any policy configured there. The solution configures none anyway:
-no resilience handler, no retry, nothing.
-
-The consequence is not the failure that revealed this. A deployment on 2026-09-21 showed the call refused
-in 50 ms — the process's first outbound connection, an `EAGAIN` on connect — and the caller reported it
-cleanly. **A refusal is the harmless shape.** A hang is the one that hurts: the token checked before the
-call is the only cancellation point, so a stalled connection holds the dialog open and closing it stops
-nothing.
-
-Closing this means either wrapping the call so a timeout can be imposed from outside, or replacing the
-library call with a direct fetch of the release index through the application's own client, where a timeout
-and a policy would apply. The second is more code and takes on a format the library currently owns.
-
-**Left undecided, deliberately:** whether to retry that call at all. The same deployment succeeded on the
-next attempt eight seconds later, so a single retry would have made the incident invisible — which is an
-argument for it and against it. Hiding a transient network condition is a product decision, not a
-correctness one.
-
 ### Validation stampede on a cold cache
 
 `Ui/Services/DsmSession.cs`. `_validationLock` is per-instance while `IDsmSession` is Scoped, so on a cache
 miss several concurrent requests for one user can each call `SYNO.Core.User`. Bounded and infrequent since
 PR #39 introduced the shared cache; per-SID locking would need a semaphore dictionary with lifetime
 management. Noted in the code.
-
-### Cosmetic: the status code page reports `errorCode: 500` whatever the status
-
-`Ui/Endpoints/ErrorEndpoints.cs`. `HandleStatusCode` builds `new ApiResult(false, …)` without an error
-code, so the JSON branch always serialises `ApiErrorCode.Failure`, including on a 404. `ApiErrorCode`
-already carries `NotFound`, `Unauthorized`, `BadRequest` and `Forbidden` at their HTTP values, so the
-status could simply be mapped.
-
-Pre-existing but unreachable until the re-execution was fixed, and still harmless: every client path in
-`HttpClientExtensions` and `Ui.Client/Services/AuthenticationService.cs` short-circuits on
-`IsSuccessStatusCode` before reading the body, so nothing consumes the field. The message wording is wrong
-for the same reason — "Resource not found" on a 403 — and both are the same one-line fix.
 
 ### The version format check on uninstall is a path guard, not a message
 
@@ -282,16 +212,6 @@ Windows and macOS only, and it removes only what an installer put down.
 regardless. Currently harmless — `Program.cs:111` registers the service without a directory, so both
 resolve to the same place — and it only diverges under tests, which do supply one.
 
-### The installed package keeps all three runtime archives
-
-`src/scripts/build-spk.sh` downloads the three architectures into `package/runtimes/downloads` and tars the
-whole `package/` directory. `install_dotnet_runtime` (`common-functions.sh`) extracts the one matching
-`uname -m` and removes nothing, so the NAS keeps all three archives — 46.6 to 49.4 MB each in the last
-local build — plus the release metadata, for as long as the package is installed.
-
-Removing them must keep the one matching `uname -m`, or record its version elsewhere: `backup_runtimes` reads from it
-which runtime the old package bundled, and without it an upgrade keeps that runtime beside the new one.
-
 ### Signing in over plain HTTP succeeds on the server but the user stays on the login page
 
 Measured on the Virtual DSM on 2026-10-26: opened as `http://<nas>:5000/adwh/login`, a sign-in succeeds server-side,
@@ -307,15 +227,6 @@ shows a card with a button to the HTTPS version on DSM's port, which the host pa
 loaded over HTTP. And its button keeps the host the browser used but takes DSM's local HTTPS port, so behind a
 router or a reverse proxy that publishes DSM's HTTPS on another port the link misses (`DsmHttpsEndpoint`; found in
 review, reasoned from the code, not measured).
-
-### Cosmetic: a region-qualified browser language falls through to `en-US` in `App.razor`
-
-`Ui/Components/App.razor`, `ResolveCulture()`. When DSM's language is `def` — follow the browser, which
-`SystemDefaults.DefaultLanguage` names as the default — or a code the converter does not map, there is no system
-culture, and the first `Accept-Language` tag is compared as a whole against two-letter language names: `fr` matches,
-`fr-FR` does not, and the page falls back to `en-US`. The comment there says it takes "the first 2 chars"; the code
-does not. It only decides the server-rendered `lang`/`dir` until the client sets its own
-(`Ui.Client/Services/CultureManager.cs`). How often real installs run with `def` has not been measured.
 
 ### Cosmetic: a server that never answers reads differently on each screen
 
@@ -335,35 +246,19 @@ not read the same everywhere. Read from code, not measured:
   before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
   back and forward buttons can start a second navigation.
 
-### The UI language changes between the login and the next click
+### The UI language reverting after login is not reproduced
 
-Seen in a browser on 2026-10-23, with the FluentUI 5 branch, though none of the culture code differs from
-`main`:
+Seen in a browser on 2026-10-23, with the FluentUI 5 branch: the UI in the DSM account's language right after login,
+back in the system language at the next click.
 
-- **Right after login**, the UI renders in the DSM account's language. The console logs "Culture resolved
-  from login response: en-US".
-- **At the next click**, the labels switch back to the system language (fr-FR) without a reload.
-- **Meanwhile**, `<html lang>` stays `en-US`.
+The mechanism 0.8.6 found and closed: IHttpClientFactory builds each message handler in a DI scope of its own, so the
+Accept-Language handler got a second, scoped culture manager, whose construction reapplied the system culture to the
+process defaults and which sent the system culture to the server. Measured on DSM 7.2.2 with an account set to English
+and the system following a French browser: 0.8.5 sent `Accept-Language: fr-FR` on every request after login, 0.8.6
+sends `en-US`. One culture manager now serves the application (`CultureManagerTests` reproduces the reset).
 
-Suspected, not verified: `CultureManager.InitializeFromLogin` sets the culture inside the login handler's
-async flow, while Blazor runs each later event under its own captured context. Whether 4.x behaved the same
-was not measured. Under FluentUI 5, the switch also reordered the home grid's columns until every column got
-a `ColumnId` (`UiSourceAuditTests` now requires one).
-
-### A localized string still reaches a logger
-
-`Ui/Services/WebSiteHostingService.cs`. PR #60 moved the one call it found off a localized string and said the
-class was closed; two kinds of call were missed, both logging a message the `localizer` built:
-
-- **Autostart**, line 368: `StartEligibleSitesAsync` logs `SitesFailedToStart` (EventId 1800014, Warning) with
-  `String.Join(", ", failures.Select(f => f.Message))` — `LK.Error.SiteNotFound`, `LK.Error.OperationFailed` and
-  the lifecycle manager's own. Measured on the Virtual DSM on 2026-11-03, DSM's system language left at its
-  default: written in English. Not measured with a French system language.
-- **Creating, updating and removing a site**, lines 95, 104, 185, 194 and 472: the permission and reverse-proxy
-  failures log the `ApiResult.Message` their helpers built, in the language of the browser that asked. Measured
-  the same day: `ReverseProxyUpdateFailed` (1800006, Error) written in French for a French browser.
-
-A log line's language then depends on who triggered it, which defeats searching the archive for a message.
+The labels themselves did not revert on 0.8.5 in that setup, even 130 s after login, past the handlers' two-minute
+lifetime. Whether the 2026-10-23 sighting had another cause is open.
 
 ### Resolved by loopback mode: the package needed a DSM hostname and a matching certificate
 
@@ -463,62 +358,18 @@ Known behaviour of the diagnostic:
 
 ## Tooling and dependencies
 
-### `compare-logs.sh` cannot see most of what reading a log by hand found
+### `compare-logs.sh` surfaces, reading decides
 
-`src/scripts/compare-logs.sh` has still not run on a real archive. It was measured on 2026-09-27 against
-synthetic archives in the production format — `appsettings.json`'s template and filters, the
-`LogDownloadService` layout — each result reproduced by a second agent trying to refute it:
+Until 0.8.6 the script had never run on a real archive, and measured on synthetic ones in the production format it
+surfaced none of the five defects found by reading logs by hand (#57, #60 §1 to §3, #68). 0.8.6 rebuilt what made it
+blind: the startup section brackets the application's boot (3000001, or 2800004 before 0.7.0, to 1800010) and the
+header names each archive's build; the timing section times DSM calls, by API; ids that appeared or vanished lead the
+count changes, which say what they leave out; warnings and errors come from the level field, with those without an
+id, hosted sites' `fail:` and `warn:` lines and the package scripts' own logs, which it now reads. Run on real
+archives on 2026-12-16, every section reported.
 
-| Hand-found defect | What the script shows |
-|---|---|
-| #57 update failing on a sync scope disposal | lead only: section 3 lists the ERR id, never the exception |
-| #60 §1 ACL success line naming the wrong path | invisible, unless the ids happen to be new |
-| #60 §2 cache hit indistinguishable from a DSM call | invisible, unless the ids happen to be new |
-| #60 §3 warning in French | lead only: section 3 lists the WRN id, never the text |
-| #68 release lookup refused 50 ms after its first connection | lead only: no timestamp or exception text |
-| #38 logout call shape | surfaced: a new id in section 1 |
-| #39 validation cache resetting every request | invisible in its real condition, defect on both sides |
-
-The mechanics behind that, each checked against the script:
-
-- **Section 4 never finds the application's boot in production.** It brackets on the literal
-  `Application started`, which `Microsoft.Hosting.Lifetime` writes at Information and `Microsoft: Warning`
-  filters out. The only such text left is a hosted site's own stdout relayed as 2500002, so the section
-  brackets site boots. The application's boot runs from 2800004 `ResolvingConfigPath` to 1800010
-  `HostingServiceStarted`. Since 0.7.0 (#76) it opens one line earlier, with 3000001 `ApplicationStarting`.
-  That line also names the build (`x.y.z+<sha>`), which is the bracket section 4 needs and the way to tell two
-  archives apart. Its position comes from reading `Program.cs`: no real archive has shown it yet.
-- **Section 5 times DSM calls, not requests.** Production logs no request duration. The `Nms` pattern
-  catches 2000001 `ApiRequest`, the 1600019 timeout setting and relayed site output, and `cut -c1-150` cuts
-  each line before the API name and the duration. The comment saying PR #39 "looked exactly like this" is
-  false.
-- **Section 2 drops rows silently** past `head -12`, ranked by absolute delta, so a 0 → 1 error sinks under
-  high-volume noise. An id that disappeared prints with no name: `name_of_id` reads only the new log.
-- **Section 3 drops** WRN/ERR/FTL lines with no numeric id, and matches the level text anywhere in the
-  line, so a hosted site relaying `[ERR]` is counted under 2500002, while that site's own errors arrive as
-  2500002 at Information and are never counted.
-- **`collect()` reads only `*.txt`**: `install.log`, `service.log`, `application.log` and the debug log are
-  never read. Paths with spaces break its `xargs`.
-- **The no-argument mode orders by modification time**, which a plain `cp` resets, and ignores the timestamp
-  the archive name carries; it skips directories although its comment says "whatever their form".
-
-Until those are fixed, a real review needs by hand: the 2800004 → 1800010 block of each archive (3000001 →
-1800010 from 0.7.0, its first line naming the build); each
-section-3 id opened with its exception and the lines before it; WRN/ERR lines without an id; 2500002 lines
-carrying `fail:` or `warn:`; the arguments of log lines checked against reality; and `package-logs/`.
-
-### `update-nuget.sh` raises every major, and the analyzer's compiler with them
-
-`src/scripts/update-nuget.sh` runs `dotnet outdated -u` with no version lock. Run on 2026-10-23, it took
-FluentUI to 5.x — an API rewrite the client did not then compile against — and `Microsoft.CodeAnalysis` in
-the analyzer project to the newest Roslyn, which must stay at or below the compiler of the SDK CI installs:
-above it, the analyzer is refused with CS9057 and no ADWH rule applies (comment in
-`Askyl.Dsm.WebHosting.Analyzers.csproj`). Both were put back by hand in PR #72. FluentUI has since moved to
-5 on purpose, but the script will take the next major the same way. CS9057 was a warning that let the build
-pass with every ADWH rule disabled; with warnings now fatal it should stop the build instead (inferred, not
-yet observed). `--version-lock Major` and an
-exclusion for the analyzer's Roslyn packages would make the script safe to run unattended. The file also has
-no execute bit, so it runs as `sh ./src/scripts/update-nuget.sh`.
+It still lists and never explains. A real review opens each section-3 id with its exception and the lines before it,
+checks the arguments of log lines against reality, and reads `package-logs/` around any script error it counts.
 
 ### FluentUI 5: what the tests cannot see
 
@@ -538,11 +389,6 @@ The UI moved from 4.14.5 to 5.0.1 in 0.8.0. What the move taught is in `technica
   `EveryFluentUIStringTheScreensAskFor_HasAFrenchTranslation` requires a French entry for every key the
   rendered screens ask for. A string only a screen without a rendering test asks for, such as the grid's
   column menu, can still show in English.
-- **The data grid's loading spinner never shows.** `AutoDataGrid` gives `FluentDataGrid` its rows through
-  `Items` and sets neither `Loading` nor an `ItemsProvider`, and FluentUI renders `LoadingContent` only for one of
-  those. Observed on the Virtual DSM on 2026-11-02: across a sign-in, the home page load and the framework
-  installation dialog (opening, installing, uninstalling), no spinner appeared in a grid; every wait showed the
-  loading overlay's. Either wire `Loading` or delete the template.
 
 ### No release has ever been published
 
@@ -552,12 +398,6 @@ returned nothing. The job has therefore never produced a release, and the clean-
 untested end to end. Versions are now bumped in every pull request that ships (AGENTS.md §12), and each build
 names its commit (#76). That makes builds traceable, but not published. Tagging is the maintainer's call,
 when a version is to be released.
-
-### Low: `update-version.sh` accepts a version that does not go up
-
-`src/scripts/update-version.sh` checks the `x.y.z` format only. A typo that repeats or lowers the current
-version passes silently. Under the bump-per-pull-request rule, that is a pull request that looks bumped but
-is not. Comparing against the current `<Version>`, which the script already prints, would close it.
 
 ### The .NET 11 migration is postponed
 
@@ -580,8 +420,8 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessHandle`, `ProcessTerminator`, `DownloaderService`, `RequestTrackingMiddleware` and the six
-controllers have no tests. `AuthorizeSessionAttribute` gained them alongside its status code fix — the
+`ProcessHandle`, `ProcessTerminator`, `RequestTrackingMiddleware` and the six controllers have no tests, and
+`DownloaderService` only for its lookup deadline. `AuthorizeSessionAttribute` gained them alongside its status code fix — the
 pass-through, both refusal paths and the cancellation token it forwards. The two FluentValidation validators are exercised indirectly through service tests but not
 directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login, Home, NotFound, the website and
@@ -590,16 +430,6 @@ any test.
 
 `ResourceCompletenessTests` hardcodes `fr-FR`, so a newly added culture would be silently untested for key
 parity — which undercuts the "drop in a `.resx`, zero code changes" story.
-
-`OperationTimerTests.UsingScope_WithEarlyReturn_CallbackInvoked` asserts that a 5 ms sleep measures at most
-100 ms. It measured 106 ms once on a loaded machine on 2026-10-26, and passed on the next two runs: an upper
-bound on wall-clock time is a flake waiting for a busy CI runner.
-
-`DsmConnectionChecksTests.ConnectAsync_AClosedPort_ReportsPortRefused` and the constructor of
-`DsmConnectionDiagnosticServiceTests` reserve an ephemeral loopback port, release it, and expect nothing to listen
-there when the check runs. Anything that asks for port 0 in between, another test included, can be handed that
-port, and the check then reports something other than a refusal. Not seen to fail yet. The fix a review proposed,
-keeping the socket bound without listening, was measured on macOS to time out instead of refusing, so it is not one.
 
 ## Prerequisite for a roadmap feature
 

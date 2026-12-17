@@ -90,11 +90,11 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null)
+    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null, ILogger<ILogWebSiteHostingService>? logger = null)
     {
         var configService = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
         return new WebSiteHostingService(
-            _logger.Object,
+            logger ?? _logger.Object,
             _loggerFactory.Object,
             _processRunner.Object,
             configService,
@@ -416,6 +416,43 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_WhenDsmRefusesToDeleteTheRule_RemovesTheSiteAndNamesTheRuleLeftBehind()
+    {
+        // Arrange — failing the removal would make the site impossible to delete for as long as DSM refuses; staying
+        // silent left a rule nobody knew about. The removal succeeds and says which rule to delete by hand.
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("DSM refused the deletion"));
+        _localizer.Setup(l => l[LK.Home.ReverseProxyRuleLeft, It.IsAny<object>()])
+            .Returns((string _, object[] arguments) => $"rule left: {arguments[0]}");
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+
+        // Act
+        var result = await service.RemoveWebsiteAsync(id);
+
+        // Assert
+        Assert.True(result.Success, result.Message);
+        Assert.Equal("rule left: https://test.local:443", result.Message);
+        Assert.Empty((await service.GetAllWebsitesAsync()).Value!);
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_WhenDsmDeletesTheRule_SaysNothingMore()
+    {
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService();
+        var result = await service.RemoveWebsiteAsync(await AddRunningSiteAsync(service));
+
+        Assert.True(result.Success);
+        Assert.Null(result.Message);
+    }
 
     [Fact]
     public async Task RemoveWebsiteAsync_WhenTheRuleWasNeverDeleted_DoesNotRecreateIt()
@@ -834,6 +871,43 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal("Sites not loaded", result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartAsync_ASiteAutostartCannotStart_IsLoggedByName_NeverByItsLocalizedMessage()
+    {
+        // The browser's language, or the system's, would otherwise decide the language of the log
+        const string localized = "«texte localisé»";
+        _localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns(localized);
+        var site = CreateRunnableConfiguration();
+        site.ApplicationRealPath = Path.Combine(_tempDir, "Missing.dll");
+        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(site);
+        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+
+        var service = CreateService(logger: logger);
+        await service.StartAsync(CancellationToken.None);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(site.Name, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(localized, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenTheRuleCannotBeCreated_LogsNoLocalizedMessage()
+    {
+        const string localized = "«texte localisé»";
+        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns(localized);
+        _localizer.Setup(l => l[LK.Error.FailedToCreateReverseProxy, It.IsAny<object>()]).Returns(localized);
+        SetupRunningProcess();
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("DSM refused"));
+        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+
+        var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration());
+
+        Assert.False(result.Success);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.DoesNotContain(logger.Messages, message => message.Contains(localized, StringComparison.Ordinal));
     }
 
     [Fact]

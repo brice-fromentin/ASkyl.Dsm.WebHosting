@@ -10,7 +10,8 @@
 #   ./src/scripts/compare-logs.sh                  compares the two most recent sets in logs-review/
 #   ./src/scripts/compare-logs.sh OLD NEW          each argument is a .zip, a directory, or a .txt
 #
-# The application produces the .zip itself, through the log download endpoint.
+# The application produces the .zip itself, through the log download endpoint: its name carries the
+# time it was taken, which orders the sets; a copy keeps it, unlike a modification time.
 #
 # OUTPUT IS LOCAL INFRASTRUCTURE DATA. It carries hostnames, ports and deployment paths, exactly what
 # AGENTS.md section 3 forbids transcribing. Read it, act on it, never paste it into a document, a commit
@@ -27,25 +28,34 @@ REVIEW_DIR="${LOG_REVIEW_DIR:-logs-review}"
 EVENT_ID_REGISTRY="src/Askyl.Dsm.WebHosting.Constants/Logging/LogEventIds.cs"
 SLOWEST_COUNT=10
 BOOT_DIFF_LIMIT=40
+DELTA_ROWS=12
 WORK_DIR="$(mktemp -d)"
 
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 # --- input resolution ---------------------------------------------------------------------------
 
-# Turns a .zip, a directory or a single file into one flat text stream.
+# Turns a .zip, a directory or a single file into one flat text stream: the application's *.txt and the
+# package's own *.log (install, service, application output, debug), read one by one so a path with spaces
+# survives.
 collect() {
-    local source="$1" target="$2"
+    local source="$1" target="$2" root=""
 
     if [ -d "$source" ]; then
-        find "$source" -name '*.txt' -type f | sort | xargs cat > "$target" 2>/dev/null || true
+        root="$source"
     elif [ "${source##*.}" = "zip" ]; then
-        local extracted="$WORK_DIR/$(basename "$source" .zip)-x"
-        mkdir -p "$extracted"
-        unzip -qo "$source" -d "$extracted"
-        find "$extracted" -name '*.txt' -type f | sort | xargs cat > "$target" 2>/dev/null || true
+        root="$WORK_DIR/$(basename "$source" .zip)-x"
+        mkdir -p "$root"
+        unzip -qo "$source" -d "$root"
     else
         cat "$source" > "$target"
+    fi
+
+    if [ -n "$root" ]; then
+        : > "$target"
+        find "$root" -type f \( -name '*.txt' -o -name '*.log' \) | sort | while IFS= read -r file; do
+            cat "$file" >> "$target"
+        done
     fi
 
     if [ ! -s "$target" ]; then
@@ -63,11 +73,11 @@ elif [ "$#" -eq 0 ]; then
         exit 1
     fi
 
-    # Newest two entries, whatever their form. Ordering is by modification time, so downloading in
-    # deployment order is all that is required of the operator.
+    # Newest two sets, archives, logs or folders: ordered by the time their name carries, as the
+    # application names its archives, else by modification time, which a plain copy resets.
     #
-    # Deliberately no `mapfile` and no `stat -f`: macOS ships bash 3.2, where mapfile does not exist,
-    # and `stat -f` is BSD syntax that fails on Linux. `ls -t` sorts by mtime on both.
+    # Deliberately no `mapfile` and no `stat`: macOS ships bash 3.2, where mapfile does not exist, and
+    # stat's options differ between BSD and GNU. `date -r FILE` reads a modification time on both.
     NEW_SOURCE=""
     OLD_SOURCE=""
 
@@ -80,7 +90,17 @@ elif [ "$#" -eq 0 ]; then
             OLD_SOURCE="$entry"
         fi
     done <<EOF
-$(find "$REVIEW_DIR" -maxdepth 1 \( -name '*.zip' -o -name '*.txt' \) -type f -exec ls -t {} + 2>/dev/null | head -2)
+$(for entry in "$REVIEW_DIR"/*; do
+    # No case here: bash 3.2 misparses its patterns inside a command substitution
+    if [ -f "$entry" ]; then
+        [ "${entry%.zip}" != "$entry" ] || [ "${entry%.txt}" != "$entry" ] || continue
+    elif [ ! -d "$entry" ]; then
+        continue
+    fi
+    key=$(basename "$entry" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}' | tail -1 || true)
+    [ -n "$key" ] || key=$(date -r "$entry" '+%Y-%m-%d_%H%M%S')
+    printf '%s\t%s\n' "$key" "$entry"
+done | sort -r | head -2 | cut -f2-)
 EOF
 
     if [ -z "$OLD_SOURCE" ]; then
@@ -95,9 +115,14 @@ fi
 collect "$OLD_SOURCE" "$WORK_DIR/old.txt"
 collect "$NEW_SOURCE" "$WORK_DIR/new.txt"
 
+# The build the last boot of a set names: two archives of one build compare nothing new
+build_of() {
+    grep -oE 'Application starting, version [^ ]+' "$1" | tail -1 | awk '{ print $NF }'
+}
+
 printf '\n══ Deployment log review ══\n'
-printf '  previous : %s\n' "$OLD_SOURCE"
-printf '  current  : %s\n\n' "$NEW_SOURCE"
+printf '  previous : %s  (%s)\n' "$OLD_SOURCE" "$(build_of "$WORK_DIR/old.txt")"
+printf '  current  : %s  (%s)\n\n' "$NEW_SOURCE" "$(build_of "$WORK_DIR/new.txt")"
 
 # --- service attribution ------------------------------------------------------------------------
 
@@ -117,8 +142,9 @@ owner_of() {
 
 ids_of() { grep -oE 'Id: [0-9]+' "$1" | awk '{print $2}'; }
 
+# From either set: an id that disappeared is named only in the previous one
 name_of_id() {
-    grep -oE "Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
+    grep -hoE "Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" "$WORK_DIR/old.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
 }
 
 # --- 1. event ids that never appeared before ------------------------------------------------------
@@ -141,14 +167,29 @@ printf '\n── 2. Count changes, largest first ──────────�
 ids_of "$WORK_DIR/old.txt" | sort | uniq -c | awk '{print $2, $1}' | sort > "$WORK_DIR/old-counts.txt"
 ids_of "$WORK_DIR/new.txt" | sort | uniq -c | awk '{print $2, $1}' | sort > "$WORK_DIR/new-counts.txt"
 
+# Ids that appeared or vanished first, whatever their volume: ranked by size alone, a 0 -> 1 error sank
+# under high-volume noise. The rest by size, and what the list leaves out is said, never dropped silently.
 join -a1 -a2 -e 0 -o 0,1.2,2.2 "$WORK_DIR/old-counts.txt" "$WORK_DIR/new-counts.txt" \
-    | awk '{ delta = $3 - $2; if (delta != 0) printf "%d %d %d %d\n", (delta < 0 ? -delta : delta), $1, $2, $3 }' \
-    | sort -rn | head -12 > "$WORK_DIR/deltas.txt"
+    | awk '{ delta = $3 - $2; if (delta != 0) printf "%d %d %d %d %d\n", ($2 == 0 || $3 == 0), (delta < 0 ? -delta : delta), $1, $2, $3 }' \
+    | sort -k1,1rn -k2,2rn > "$WORK_DIR/deltas.txt"
 
 if [ -s "$WORK_DIR/deltas.txt" ]; then
-    while read -r _ id before after; do
+    shown=0
+
+    while read -r edge _ id before after; do
+        if [ "$edge" -eq 0 ] && [ "$shown" -ge "$DELTA_ROWS" ]; then
+            continue
+        fi
+
         printf '  %-9s %-22s %6s -> %-6s %s\n' "$id" "$(owner_of "$id")" "$before" "$after" "$(name_of_id "$id")"
+        shown=$((shown + 1))
     done < "$WORK_DIR/deltas.txt"
+
+    total=$(wc -l < "$WORK_DIR/deltas.txt" | tr -d ' ')
+
+    if [ "$shown" -lt "$total" ]; then
+        printf '  ... and %s smaller changes not shown\n' "$((total - shown))"
+    fi
 else
     printf '  no change\n'
 fi
@@ -156,14 +197,30 @@ fi
 # --- 3. warnings and errors -----------------------------------------------------------------------
 
 printf '\n── 3. Warnings and errors in the current log ────────────────\n'
-grep -E '\[(WRN|ERR|FTL)\]' "$WORK_DIR/new.txt" | grep -oE 'Id: [0-9]+' | awk '{print $2}' \
-    | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt"
+
+# The level field, never "[ERR]" anywhere in the line: a hosted site relaying its own output carries
+# that text, while its errors arrive as 2500002 at Information with ASP.NET's "fail:" prefix.
+APP_PROBLEM='^[0-9-]+ [0-9:.]+ [+-][0-9:]+ \[(WRN|ERR|FTL)\]'
+SCRIPT_PROBLEM="^[0-9-]+ [0-9:]+$(printf '\t')\\[(WRN|ERR|FTL)\\]"
+
+grep -E "$APP_PROBLEM" "$WORK_DIR/new.txt" > "$WORK_DIR/app-problems.txt" || true
+grep -oE 'Id: [0-9]+' "$WORK_DIR/app-problems.txt" | awk '{print $2}' | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt" || true
+
+without_id=$(grep -vc 'Id: [0-9]' "$WORK_DIR/app-problems.txt" || true)
+site_problems=$(grep 'Id: 2500002,' "$WORK_DIR/new.txt" | grep -cE '(fail|warn|crit): ' || true)
+script_problems=$(grep -cE "$SCRIPT_PROBLEM" "$WORK_DIR/new.txt" || true)
 
 if [ -s "$WORK_DIR/problems.txt" ]; then
     while read -r count id; do
         printf '  %5sx  %-9s %-22s %s\n' "$count" "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
     done < "$WORK_DIR/problems.txt"
-else
+fi
+
+[ "$without_id" -gt 0 ] && printf '  %5sx  %-9s %s\n' "$without_id" "-" "warning or error without an event id: framework or Serilog itself"
+[ "$site_problems" -gt 0 ] && printf '  %5sx  %-9s %s\n' "$site_problems" "2500002" "hosted site output carrying fail:, warn: or crit:"
+[ "$script_problems" -gt 0 ] && printf '  %5sx  %-9s %s\n' "$script_problems" "-" "package script lines at WRN, ERR or FTL"
+
+if [ ! -s "$WORK_DIR/problems.txt" ] && [ "$without_id" -eq 0 ] && [ "$site_problems" -eq 0 ] && [ "$script_problems" -eq 0 ]; then
     printf '  none\n'
 fi
 
@@ -171,19 +228,21 @@ fi
 
 # The last boot in each file. A registration that moved, a middleware that vanished or a configuration
 # that resolved elsewhere all show up as a difference in this sequence.
+#
+# The application's boot runs from 3000001 ApplicationStarting (0.7.0 and later; 2800004
+# ResolvingConfigPath before) to 1800010 HostingServiceStarted. "Application started" is no marker:
+# Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
+# text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 
 last_boot() {
-    local file="$1" end
-    end=$(grep -n 'Application started' "$file" | tail -1 | cut -d: -f1)
-
-    if [ -z "$end" ]; then
-        return 0
-    fi
-
-    local start
-    start=$(head -n "$((end - 1))" "$file" | grep -n 'Application started' | tail -1 | cut -d: -f1)
-    sed -n "${start:-1},${end}p" "$file" | grep -oE 'Name: "[A-Za-z]+"' | sed -E 's/Name: "([A-Za-z]+)"/\1/'
+    awk '
+        /Id: 3000001,/ { block = ""; inside = 1 }
+        /Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
+        inside && match($0, /Name: "[A-Za-z]+"/) { block = block substr($0, RSTART + 7, RLENGTH - 8) "\n" }
+        /Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
+        END { printf "%s", (inside ? block : last) }
+    ' "$1"
 }
 
 last_boot "$WORK_DIR/old.txt" > "$WORK_DIR/old-boot.txt"
@@ -211,19 +270,23 @@ else
     fi
 fi
 
-# --- 5. slowest requests --------------------------------------------------------------------------
+# --- 5. slowest DSM calls -------------------------------------------------------------------------
 
-# The PR #39 defect looked exactly like this: every authenticated request paying a DSM round trip that
-# a working cache would have spared it.
-printf '\n── 5. Slowest requests ──────────────────────────────────────\n'
+# Production logs no request duration: what it times is each call to DSM, 2000001 ApiRequest. Named by
+# API, never by URL, which carries the NAS's address. A validation cache that misses shows here as
+# SYNO.Core.User calls multiplying from one set to the next.
+printf '\n── 5. Slowest DSM calls ─────────────────────────────────────\n'
 
-durations_of() { grep -oE '[0-9]+(\.[0-9]+)?ms' "$1" | sed 's/ms$//' | sort -rn; }
+# milliseconds, API, status, method: one line per call
+dsm_calls() {
+    grep 'Id: 2000001,' "$1" | sed -nE 's#.*DSM API request: ([A-Z]+) [^ ]*/([^/ ]+) - Status ([0-9]+) \(([0-9.]+)ms\).*#\4 \2 \3 \1#p' | sort -rn
+}
 
 summarise() {
-    durations_of "$1" | awk -v label="$2" '
+    dsm_calls "$1" | awk -v label="$2" '
         { v[NR] = $1 }
         END {
-            if (NR == 0) { printf "  %-10s no timed request\n", label; exit }
+            if (NR == 0) { printf "  %-10s no DSM call\n", label; exit }
             printf "  %-10s max %8.1fms   median %8.1fms   count %d\n", label, v[1], v[int(NR/2) + 1], NR
         }'
 }
@@ -232,8 +295,6 @@ summarise "$WORK_DIR/old.txt" "previous"
 summarise "$WORK_DIR/new.txt" "current"
 
 printf '\n  top %s in the current log:\n' "$SLOWEST_COUNT"
-grep -E '[0-9]+(\.[0-9]+)?ms' "$WORK_DIR/new.txt" \
-    | awk '{ match($0, /[0-9]+(\.[0-9]+)?ms/); printf "%s\t%s\n", substr($0, RSTART, RLENGTH - 2), $0 }' \
-    | sort -rn | head -"$SLOWEST_COUNT" | cut -f2- | cut -c1-150 | sed 's/^/    /'
+dsm_calls "$WORK_DIR/new.txt" | head -"$SLOWEST_COUNT" | awk '{ printf "    %8.1fms  %-40s %s %s\n", $1, $2, $4, $3 }'
 
 printf '\nRemember: this output is local infrastructure data. Do not transcribe it anywhere.\n\n'

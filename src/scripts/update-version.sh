@@ -31,7 +31,29 @@ validate_version() {
         print_error "Invalid version format. Expected format: x.x.x (e.g., 1.2.3)"
         return 1
     fi
+
+    # A repeated or lower number looks bumped and is not: two builds would install under one version
+    if ! version_greater "$version" "$CURRENT_VERSION"; then
+        print_error "Version $version does not go up from the current $CURRENT_VERSION"
+        return 1
+    fi
     return 0
+}
+
+# Succeeds when the first x.y.z version is greater than the second, field by field as numbers (0.10.0 > 0.8.5)
+version_greater() {
+    local IFS=.
+    local -a new=($1) current=($2)
+    local i
+
+    for i in 0 1 2; do
+        if (( 10#${new[i]} != 10#${current[i]:-0} )); then
+            (( 10#${new[i]} > 10#${current[i]:-0} ))
+            return
+        fi
+    done
+
+    return 1
 }
 
 # Get script directory (where this script is located)

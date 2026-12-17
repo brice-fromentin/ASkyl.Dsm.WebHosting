@@ -230,6 +230,51 @@ public class ReverseProxyManagerServiceTests
 
         Assert.True(await CreateService().CreateAsync(site));
         Assert.Equal(expected, sent!.Parameters.Frontend.Https.Hsts);
+        // DSM's own WebSocket pair, as its rule editor adds it: without it a site's WebSocket never gets through
+        Assert.Equal([("Upgrade", "$http_upgrade"), ("Connection", "$connection_upgrade")], sent.Parameters.CustomizeHeaders.Select(h => (h.Name, h.Value)));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_AddsTheWebSocketPairAnOlderRuleLacks_KeepingTheHeadersSetInDsm()
+    {
+        // Rules created before 0.8.6 had none: an edit completes them, leaving a header the administrator added alone
+        var custom = new ReverseProxyCustomHeader { Name = "X-Custom", Value = "kept" };
+        var upgrade = new ReverseProxyCustomHeader { Name = "upgrade", Value = "$http_upgrade" };
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = [custom, upgrade] }] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), CreateSite());
+
+        Assert.Equal(["X-Custom", "upgrade", "Connection"], sent!.Parameters.CustomizeHeaders.Select(h => h.Name));
+        Assert.Equal("$connection_upgrade", sent.Parameters.CustomizeHeaders[2].Value);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ARuleDsmListsWithNullHeaders_GetsThePair()
+    {
+        // The serializer leaves an explicit null in place of the empty list: copied before, read since the pair
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = null! }] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), CreateSite());
+
+        Assert.Equal(["Upgrade", "Connection"], sent!.Parameters.CustomizeHeaders.Select(h => h.Name));
     }
 
     [Fact]
@@ -445,6 +490,17 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
     }
 
+    [Fact]
+    public async Task UpdateAsync_WhenDsmRefusesTheList_SaysDsmRefused_NotThatTheRuleIsGone()
+    {
+        // Read as an empty list, the refusal became "not found, you may need to recreate it" in the log
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().UpdateAsync(CreateSite(), CreateSite()));
+    }
+
     #endregion
 
     #region DeleteAsync
@@ -517,15 +573,16 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Fact]
-    public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSo()
+    public async Task DeleteAsync_WhenDsmRefusesTheList_SaysSoAndFails()
     {
         // A refused list must not make the deletion a quiet no-op: the DSM client's own line leaves the severity to callers.
+        // Logged only, it still read as no rule to delete: the site went, its rule stayed, and the user was told nothing
         var recorder = new CapturingLogger<ILogReverseProxyManagerService>();
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = DsmConstants.ErrorCodePermissionDenied } });
 
-        await new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite()));
 
         Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{DsmConstants.ErrorCodePermissionDenied}", StringComparison.Ordinal));
     }

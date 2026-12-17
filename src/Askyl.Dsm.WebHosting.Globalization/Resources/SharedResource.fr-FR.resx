@@ -250,6 +250,9 @@
   <data name="Home_ErrorDeleting" xml:space="preserve">
     <value>Erreur lors de la suppression du site web : {0}</value>
   </data>
+  <data name="Home_ReverseProxyRuleLeft" xml:space="preserve">
+    <value>Le site a été supprimé, mais DSM a refusé de supprimer sa règle de proxy inversé pour {0}. Supprimez-la dans Panneau de configuration &gt; Portail de connexion &gt; Avancé &gt; Proxy inversé.</value>
+  </data>
   <data name="Home_ErrorStarting" xml:space="preserve">
     <value>Erreur lors du démarrage du site web : {0}</value>
   </data>
@@ -405,9 +408,6 @@
   </data>
 
   <!-- AutoDataGrid -->
-  <data name="AutoDataGrid_Loading" xml:space="preserve">
-    <value>Chargement des éléments...</value>
-  </data>
   <data name="AutoDataGrid_Empty" xml:space="preserve">
     <value>Aucun élément trouvé.</value>
   </data>

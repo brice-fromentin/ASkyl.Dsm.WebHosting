@@ -132,4 +132,10 @@ public static partial class ProcessLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
     public static partial void ApplicationNotReadable(this ILogger<ILogSiteLifecycleManager> logger, string siteName, string applicationPath);
+
+    /// <summary>
+    /// Logs a lifecycle command the site's bounded queue refused.
+    /// </summary>
+    [LoggerMessage(EventId = 1600022, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' could not be queued for site '{SiteName}'")]
+    public static partial void LifecycleCommandNotQueued(this ILogger<ILogSiteLifecycleManager> logger, string commandName, string siteName);
 }

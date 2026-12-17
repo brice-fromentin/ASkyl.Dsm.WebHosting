@@ -13,6 +13,13 @@ handshake, except for `SYNO.API.Info` itself which is hardcoded to `query.cgi`. 
 `Cookie: id=<sid>` header, never as a query parameter — the client is stateless and the SID is passed per
 call.
 
+`id` is the cookie DSM reads. Measured on the Virtual DSM 7.2.2 on 2026-12-16, with `SYNO.Core.UserSettings` `get`: a
+live SID as `id` answered; the same SID as `_SSID`, the cookie the code sent from 2024 until 0.8.6 while this section
+already said `id`, was refused with `119`, alone or beside a dead `id`. The calls worked all along only because the
+HTTP client kept cookies: DSM's login sets `id` and `did`, and the one container of the client serving every browser
+sent the last login's to everyone's calls. The client keeps none since 0.8.6 (`UseCookies = false` in
+`DsmCertificatePolicy`). Whether that mixed two administrators' sessions in practice was not measured.
+
 Each `IApiParameters` implementation picks its own body encoding, `Form` or `Json`. The choice is not
 cosmetic: DSM rejects the wrong one. Established by working code, per API below.
 
@@ -158,6 +165,77 @@ tested.
 The same run showed that DSM keeps a package's user after its uninstall: the control's user (`AUTH_LOCAL`,
 `/sbin/nologin`) was still there, and was removed by hand with `synouser --del` and `synogroup --del`.
 
+## Nothing separates a hosted site from the admin UI
+
+Measured on the Virtual DSM 7.2.2 (kernel 4.4.302+) on 2026-12-16, with the same throwaway package:
+
+- **Every file is the package user's.** A payload whose folder and file were owned by `root:root` in `package.tgz`
+  was installed owned by the package user, who could create, append to and rename them (control: the same payload
+  owned by an ordinary user, same result).
+- **No user namespaces.** `/proc/self/ns/user` does not exist, and neither `unshare`, `setpriv` nor `bwrap` is
+  installed, so no unprivileged sandbox can run a site under another identity.
+- **No Yama.** A process of the package user read the admin UI's `/proc/<pid>/environ` and `/proc/<pid>/mem`;
+  `nobody` could not. Once the admin UI marks itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`, 0.8.6), its `/proc`
+  entries belong to root and both reads are refused.
+
+## Account Protection trusts a client by the `did` cookie
+
+DSM's Account Protection keeps its state in `/var/lib/synosmartblock/db.sqlite`: `token` (a nonce per client, with
+its address and user agent), `trust` (the tokens an account trusts), `tfail` and `tjail` (failures and jail of a
+trusted token), `ufail` and `ujail` (failures and jail of an account for untrusted clients). Measured on the Virtual
+DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
+
+- Every successful `SYNO.API.Auth` `login` answers a `did`, asked for or not, and, presented nothing, creates a token
+  and its trust: the test account had collected 256, one per sign-in through the package.
+- Presented back as a `did` cookie, or as the `device_id` parameter, the `did` creates no new token.
+- Five wrong passwords from a client presenting no `did` jail the account for untrusted clients (`ujail`, the sixth
+  attempt refused with `401`); the right password is then refused to any client presenting none.
+- A client presenting its `did` as a cookie still signed in, after 9, 10 or 11 such failures. Through the package
+  (0.8.6), the same: the browser that had signed in before signed in again, one that had not was refused.
+
+Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
+exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
+list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute per client address, slows one
+down. That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
+30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
+HTTP client kept from the last login (Transport, above), so DSM counted them against the trusted client itself.
+
+## The new package's `postinst` runs with `UPGRADE`
+
+On an upgrade from 0.8.5 to 0.8.6 on the Virtual DSM 7.2.2 (2026-12-16), the new package's `postinst` and
+`postupgrade` both ran, and the bundled archives, which `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
+were dropped once, by `postupgrade`.
+
+## A rule's WebSockets need DSM's pair in `customize_headers`
+
+DSM renders each rule through `/usr/syno/share/nginx/Portal.mustache`: every `customize_headers` entry becomes a
+`proxy_set_header` line in the rule's `location /`, and `/etc/nginx/nginx.conf` defines `map $http_upgrade
+$connection_upgrade` (`upgrade` by default, `close` when the request asks for no upgrade). Measured on the Virtual DSM
+7.2.2 on 2026-12-17, with a site answering a WebSocket echo on `/ws`, through DSM's HTTPS frontend:
+
+- A rule without headers, as the package created them until 0.8.6: the site answered `400`, the request having lost
+  its `Upgrade` header.
+- The same rule after an update that added `Upgrade: $http_upgrade` and `Connection: $connection_upgrade`, then a rule
+  created with them: `101 Switching Protocols`, and the echo came back. `proxy_http_version` was `1`, HTTP/1.1.
+- The site received the same headers either way: the public host name, `X-Forwarded-For`, `X-Forwarded-Proto` and
+  `X-Real-IP`, and `Connection: close` on an ordinary request. The rule's `location /` sets them itself: no
+  `proxy_set_header` is inherited from the `http` or `server` level, which a location's own would cancel
+  (`/etc/nginx/proxy.conf`, which sets such headers, is included only in DSM's own locations).
+
+## nginx waits 60 s for the admin UI
+
+DSM includes the package's `/adwh` alias (`conf.d/alias.*.conf`) in its server blocks, which set a longer
+`proxy_read_timeout` only in DSM's own locations (`3600s`, socket.io; measured in `/etc/nginx/nginx.conf` on the
+Virtual DSM 7.2.2, 2026-12-16): the alias got nginx's 60 s default until it set its own.
+
+## DSM logs the account of a failed loopback login
+
+A wrong password sent to `SYNO.API.Auth` from `127.0.0.1` is written to DSM's connection log
+(`/var/log/synolog/.SYNOCONNDB`) with the account: "User [<account>] from [127.0.0.1] failed to sign in to [DSM] via
+[password] due to authorization failure" (Virtual DSM 7.2.2, 2026-12-16). The package's own log therefore needs not
+repeat it.
+
 ## No package resource manages reverse-proxy rules
 
 `libsynopkg.so.1` holds the resource keys DSM knows: 26 on the Virtual DSM 7.2.2, on 2026-12-16 (extracted with
@@ -205,6 +283,7 @@ Shared codes live in `Constants/DSM/API/DsmConstants.cs`:
 
 - `-4` — authentication failed (invalid or expired SID). Any API can return it.
 - `105` — insufficient privilege. Returned by administrator-only APIs such as `SYNO.Core.User`.
+- `119` — no session: the request presents no SID DSM reads (measured with a `_SSID` cookie, above).
 
 ## Open questions
 
