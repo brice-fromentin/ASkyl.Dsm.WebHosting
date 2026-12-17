@@ -8,6 +8,7 @@
 @using Askyl.Dsm.WebHosting.Constants.WebApi
 @using Askyl.Dsm.WebHosting.Data.Domain.WebSites
 @using Askyl.Dsm.WebHosting.Data.Contracts
+@using Askyl.Dsm.WebHosting.Data.Results
 @using Askyl.Dsm.WebHosting.Globalization
 
 @inject IDialogService DialogService
@@ -159,35 +160,34 @@
             return;
         }
 
-        string? leftBehind;
-
-        using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
+        try
         {
-            try
+            ApiResult deleteResult;
+
+            // Ends before the message box, which the overlay would cover once its counter shows
+            using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
             {
-                var deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
-
-                if (!deleteResult.Success)
-                {
-                    await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
-                    return;
-                }
-
-                // A success says something only when DSM kept the site's rule: the administrator must delete it there
-                leftBehind = deleteResult.Message;
-                Instances.RemoveAll(i => i.Id == selectedId);
-                SelectedInstance = null;
+                deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
             }
-            catch (Exception ex)
+
+            if (!deleteResult.Success)
             {
-                await ShowSafeErrorToast(localizer[LK.Home.ErrorDeleting, ex.Message]);
+                await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
                 return;
             }
-        }
 
-        if (leftBehind is not null)
+            Instances.RemoveAll(i => i.Id == selectedId);
+            SelectedInstance = null;
+
+            // A success says something only when DSM kept the site's rule: the administrator must delete it there
+            if (deleteResult.Message is not null)
+            {
+                await DialogService.ShowWarningTextAsync(deleteResult.Message);
+            }
+        }
+        catch (Exception ex)
         {
-            await DialogService.ShowWarningTextAsync(leftBehind);
+            await ShowSafeErrorToast(localizer[LK.Home.ErrorDeleting, ex.Message]);
         }
     }
 
