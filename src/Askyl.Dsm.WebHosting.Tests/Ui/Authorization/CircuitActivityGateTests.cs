@@ -25,6 +25,7 @@ public class CircuitActivityGateTests
     readonly Mock<IHttpContextAccessor> _httpContextAccessor = new();
     readonly RecordingLogger _logger = new();
     readonly SessionContext _sessionContext = new();
+    readonly SessionContextAccessor _sessionContextAccessor = new();
 
     CircuitActivityGate CreateGate(string page, string? culture = null)
     {
@@ -32,7 +33,7 @@ public class CircuitActivityGateTests
         var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System);
         var circuitCulture = new CircuitCulture(_sessionContext, store, settings, Mock.Of<ILogger<ILogCultureManager>>());
 
-        return new(_sessionContext, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
+        return new(_sessionContext, _sessionContextAccessor, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
     }
 
     static async Task<bool> RunAsync(CircuitActivityGate gate)
@@ -80,6 +81,19 @@ public class CircuitActivityGateTests
 
         Assert.Equal("fr-FR", seen);
         Assert.Equal(processDefault, CultureInfo.DefaultThreadCurrentUICulture);
+    }
+
+    [Theory]
+    [InlineData(ApplicationConstants.HomePagePath)]
+    [InlineData(ApplicationConstants.LoginPagePath)]
+    public async Task EveryActivity_RunsWithTheCircuitsSessionAmbient(string page)
+    {
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        SessionContext? seen = null;
+
+        await CreateGate(page).CreateInboundActivityHandler(_ => { seen = _sessionContextAccessor.Current; return Task.CompletedTask; })(null!);
+
+        Assert.Same(_sessionContext, seen);
     }
 
     [Fact]

@@ -452,7 +452,8 @@ Interactive Server, the server-side session, and the services implementing the D
 - **Middleware/** — `RequestTrackingMiddleware`: echoes the caller's `X-Request-ID`, or a generated one, on every response.
   It also stores the value in `HttpContext.Items`, where nothing reads it.
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
-  cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
+  cookies, address and languages), `SessionContextAccessor` (the ambient one, for scopes a singleton creates),
+  `SessionEntry`, `RedeemedTicket`.
 - **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
   operations, framework management, reverse proxy CRUD, website hosting orchestrator (BackgroundService with
   ConcurrentDictionary), per-site lifecycle manager (Channel-based command queue, SIGTERM graceful shutdown), log
@@ -592,7 +593,8 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 **Patterns Used:**
 
 - **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, PlatformInfoService,
-  VersionsDetectorService, WebSiteHostingService, IAssemblyRuntimeDetector, SessionStore, the two keyed rate limiters
+  VersionsDetectorService, WebSiteHostingService, IAssemblyRuntimeDetector, SessionStore, SessionContextAccessor, the
+  two keyed rate limiters
 - **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture,
   FileManagerService (factory lambda for root path), ArchiveExtractorService, DownloaderService, UI services, and
   `CircuitActivityGate` as the circuit's `CircuitHandler`
@@ -1055,6 +1057,11 @@ Public pages: `/login` only (`PageAccess`). The not-found page redirects to the 
   valid). Values only: nothing in a circuit keeps or touches the `HttpContext` afterwards, which Kestrel recycles for
   later requests (the spike's `DsmSession` kept it). A reconnection does not re-read the cookies: the store is the
   truth, and a new sign-in reloads the page anyway
+- **Ambient to scopes a singleton creates** — `SessionContextAccessor` (Singleton, an `AsyncLocal`) carries the
+  request's or the circuit's `SessionContext`, set by the middleware and first thing in every inbound activity; the
+  scoped registration returns it when present. `WebSiteHostingService` creates its own scopes to reach the reverse
+  proxy: without it they resolved an uncaptured context and DSM answered 119 (no SID), as the `HttpContext` accessor
+  had silently covered before 0.8.7 (`SessionContextAccessorTests`)
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes
 - **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
