@@ -245,8 +245,7 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 - **DSM/FileStation/** — FileStation listing defaults, sorting, file type enum (File/Directory)
 - **DSM/System/** — DSM 3-letter language code data; the synoinfo.conf and DSM.json paths and their override keys; the
   loopback address, the `/proc/net/tcp` constants and DSM's default HTTPS port (5001)
-- **Globalization/** — default culture, text direction (LTR/RTL), FluentUI resource prefix, the `Accept-Language`
-  header name (unused since the client's language handler went, 0.8.7)
+- **Globalization/** — default culture, text direction (LTR/RTL), FluentUI resource prefix
 - **JSON/** — static `JsonSerializerOptions` cache (camelCase, ignore nulls)
 - **Logging/** — EventId `Base`/`Last` pairs per service for `[LoggerMessage]` extensions, held to the assembly by `LogEventIdRegistryTests`
 - **Network/** — cookie headers, localhost addresses, MIME types, protocol type enum (HTTP/HTTPS)
@@ -322,50 +321,7 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
 
 **Structure:**
 
-- **Extensions/** — C# 14 scoped `extension` methods: `CultureInfo.GetTextDirection()` for RTL support,
-  `IServiceCollection.AddGlobalization()` for DI registration
-- **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
-  Adding a new culture = dropping a `.resx` file;  
-  SDK auto-generates satellite assemblies; zero code changes needed.
-- **Validators/** — FluentValidation shared validators with deferred message resolution  
-  (`WithLocalizedMessage()` resolves keys at validation time, not construction).  
-  Covers login credentials and website configuration rules.
-- **Localizer.cs** — `ILocalizer` abstraction wrapping `ResourceManager`; returns `string` directly,  
-  reads `CurrentUICulture` at call time (not cached at construction like `IStringLocalizer<T>`).
-- **LocalizationKeys.cs** — strongly-typed resource keys (`LK.WebSiteConfiguration.*`, `LK.LoginCredentials.*`)
-
-**Key design decisions:** shared validators are the single source of truth — the forms bind them and the
-services run the same rules again; no DataAnnotations (cannot use runtime-localized messages).
-
-**Validation is explicit, not model-bound.** Services resolve `IValidator<T>` and call `ValidateAsync`
-themselves; `FluentValidation.AspNetCore`'s auto-validation is deliberately not used. Its author
-deprecated it, and it short-circuited to a ProblemDetails 400 that bypassed the Result pattern, so a
-rejection never carried a localized message the client could show. Validators are registered as
-Singleton: they are stateless, and the Singleton `WebSiteHostingService` injects one, which a Scoped
-registration would make a captive dependency. No model binding is left since the controllers went (0.8.7):
-the components hand the services typed values.
-
-**No async rule in a shared validator while the forms use `OnValidSubmit`.** The forms bind the validators
-through Blazilla 3's `FluentValidator`. On .NET 8–10 `EditForm` validates synchronously before `OnValidSubmit`, and
-Blazilla runs that validation in an `async void` handler: an async rule throws
-`AsyncValidatorInvokedSynchronouslyException` there, the exception never reaches `EditContext.Validate()`, no
-message is stored, and a filled form is declared valid and submitted without the rule (measured with a throwaway
-`MustAsync` rule in the login validator, which also made its 9 unit tests fail). Field validation would also clear a
-field's message, then restore it once the rule completes. Blazilla 2.4.3 had the same submit path. A form that needs
-an async rule moves to `OnSubmit` + `await editContext.ValidateAsync()` (Blazilla's migration guide), or to
-`OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The services, which call `ValidateAsync`,
-apply every rule either way.
-
-### 5. Askyl.Dsm.WebHosting.Tools
-
-**Purpose:** Utility services, DSM API client, and runtime management tools.
-
-**Structure:**
-
-- **Converters/** — format/language converters: DSM 3-letter language code → .NET culture name, PHP date/time tokens → .NET format strings.
-- **Extensions/** — C# 14 scoped `extension` blocks on `HttpClient` (JSON GET/POST/DELETE helpers) and `HttpContent`
-  (`ReadFromJsonAsync`), which only their tests call since the client's HTTP proxies went (0.8.7), plus a classic
-  `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
+- **Extensions/** — a classic `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
 - **Infrastructure/** — core utilities: archive extraction (tar.gz), file management with configurable root path,  
   platform detection, process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
   cross-platform termination (SIGTERM on Unix, CloseMainWindow on Windows), file system abstraction (`IFileReader`/`SystemFileReader`),  
