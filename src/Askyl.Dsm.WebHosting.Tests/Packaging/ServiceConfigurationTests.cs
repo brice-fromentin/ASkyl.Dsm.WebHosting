@@ -34,6 +34,17 @@ public partial class ServiceConfigurationTests
     }
 
     [Fact]
+    public void Nginx_AsksTheAdminUiForAnUpgrade_OnlyWhenTheBrowserDoes()
+    {
+        // A literal "upgrade" asked for one on every request; DSM's map gives "close" when the browser asks for none
+        var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
+
+        Assert.Contains("proxy_set_header Connection $connection_upgrade;", alias, StringComparison.Ordinal);
+        Assert.Contains("proxy_set_header Upgrade $http_upgrade;", alias, StringComparison.Ordinal);
+        Assert.Contains("proxy_http_version 1.1;", alias, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PortConfiguration_DeclaresTheWholeRange_WithoutForwarding()
     {
         // Declared, the range is refused to any DSM reverse proxy rule listening on it, ours and the user's alike

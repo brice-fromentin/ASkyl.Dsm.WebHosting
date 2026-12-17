@@ -230,6 +230,31 @@ public class ReverseProxyManagerServiceTests
 
         Assert.True(await CreateService().CreateAsync(site));
         Assert.Equal(expected, sent!.Parameters.Frontend.Https.Hsts);
+        // DSM's own WebSocket pair, as its rule editor adds it: without it a site's WebSocket never gets through
+        Assert.Equal([("Upgrade", "$http_upgrade"), ("Connection", "$connection_upgrade")], sent.Parameters.CustomizeHeaders.Select(h => (h.Name, h.Value)));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_AddsTheWebSocketPairALaterRuleLacks_KeepingTheHeadersSetInDsm()
+    {
+        // Rules created before 0.8.6 had none: an edit completes them, leaving a header the administrator added alone
+        var custom = new ReverseProxyCustomHeader { Name = "X-Custom", Value = "kept" };
+        var upgrade = new ReverseProxyCustomHeader { Name = "upgrade", Value = "$http_upgrade" };
+        ReverseProxyUpdateParameters? sent = null;
+
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = [custom, upgrade] }] } });
+
+        _dsmSession
+            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
+            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+
+        await CreateService().UpdateAsync(CreateSite(), CreateSite());
+
+        Assert.Equal(["X-Custom", "upgrade", "Connection"], sent!.Parameters.CustomizeHeaders.Select(h => h.Name));
+        Assert.Equal("$connection_upgrade", sent.Parameters.CustomizeHeaders[2].Value);
     }
 
     [Fact]

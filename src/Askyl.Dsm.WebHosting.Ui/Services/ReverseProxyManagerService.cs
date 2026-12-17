@@ -42,7 +42,8 @@ public partial class ReverseProxyManagerService(
         {
             Description = description,
             Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(SendsHsts(site))),
-            Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP)
+            Backend = new(NetworkConstants.Localhost, site.InternalPort, (int)ProtocolType.HTTP),
+            CustomizeHeaders = WithWebSocketHeaders([])
         };
 
         var createParams = new ReverseProxyCreateParameters(proxy);
@@ -86,6 +87,8 @@ public partial class ReverseProxyManagerService(
         var updatedProxy = proxy with
         {
             Description = GetDescription(config.Name),
+            // Completes the rules created before 0.8.6, leaving the headers set in DSM as they are
+            CustomizeHeaders = WithWebSocketHeaders(proxy.CustomizeHeaders),
             // Copied, not rebuilt: a rebuilt frontend dropped the access control profile set on the rule in DSM (measured)
             Frontend = proxy.Frontend with
             {
@@ -176,6 +179,19 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     private static ReverseProxy? FindByCompositeKey(List<ReverseProxy> proxies, WebSiteConfiguration config)
         => proxies.FirstOrDefault(p => IsPackageRule(p) && IsAtAddress(p, config));
+
+    /// <summary>
+    /// The headers with DSM's WebSocket pair added where missing: without it, a site's WebSocket never gets through the rule.
+    /// A header of the same name set in DSM is kept as it is.
+    /// </summary>
+    private static List<ReverseProxyCustomHeader> WithWebSocketHeaders(List<ReverseProxyCustomHeader> headers)
+        => [.. headers, .. WebSocketHeaders.Where(pair => !headers.Any(header => String.Equals(header.Name, pair.Name, StringComparison.OrdinalIgnoreCase)))];
+
+    private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
+    [
+        new() { Name = ReverseProxyConstants.UpgradeHeaderName, Value = ReverseProxyConstants.UpgradeHeaderValue },
+        new() { Name = ReverseProxyConstants.ConnectionHeaderName, Value = ReverseProxyConstants.ConnectionHeaderValue }
+    ];
 
     /// <summary>
     /// HSTS only over HTTPS: the dialog greys it out over HTTP, where a browser ignores it anyway.
