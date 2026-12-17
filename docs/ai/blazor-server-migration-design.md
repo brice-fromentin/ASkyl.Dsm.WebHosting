@@ -44,9 +44,10 @@ below).
   services under `Ui/Services`, one `wwwroot`. The client project leaves the solution.
 - **Render mode.** `Routes` and `HeadOutlet` use `new InteractiveServerRenderMode(prerender: false)`: no
   prerendering today either, and no page runs twice.
-- **Transport: WebSockets only**, on the server and in the client's start options. A proxy that blocks WebSockets
-  gets a clear failure rather than a second, unmeasured transport. The exact .NET 10 API is confirmed from the
-  documentation during the plan.
+- **Transport: WebSockets only.** The client sets `{ transport: WebSockets, skipNegotiation: true }` in
+  `configureSignalR`; the server, whose hub mapping offers no transport option, refuses any non-WebSocket request on
+  the hub's exact path in a middleware after `UseWebSockets`. A proxy that blocks WebSockets gets a clear failure
+  rather than a second, unmeasured transport.
 - **What stays HTTP:** the host page (`App.razor`, statically rendered), the minimal endpoint `session/rotate`
   (section 2), the two existing minimal error endpoints, static assets.
 - **What goes:** the seven controllers, `AddControllers`/`MapControllers`, `AuthorizeSessionAttribute`,
@@ -74,9 +75,10 @@ below).
   4. The endpoint **consumes the ticket atomically**, issues a **fresh identifier** (overwriting any cookie a third
      party planted), sets it with `ADWH.Device`, and redirects to the home page.
   5. That reload opens a new circuit, already in the user's language (section 4).
-- **Inside a circuit.** When the circuit opens and on every reconnection (`OnConnectionUpAsync`), a circuit
-  handler reads the cookies from the connection, when Microsoft documents the `HttpContext` as valid, and copies
-  the identifier into the circuit-scoped `CircuitSession`. Nothing in a circuit touches the `HttpContext` after
+- **Inside a circuit.** When the circuit opens (`OnCircuitOpenedAsync`, which .NET 10 runs before the first render
+  reaches the inbound activity pipeline), a circuit handler reads the cookies from the connection, when Microsoft
+  documents the `HttpContext` as valid, and copies the identifier into the circuit-scoped `CircuitSession`. A
+  reconnection does not re-read them: the table is the truth, and a new sign-in reloads the page anyway. Nothing in a circuit touches the `HttpContext` after
   that. `DsmSession` takes its SID and user from the entry; the DSM validation (cached `SessionValidationTtlMinutes`,
   failing closed) is unchanged.
 - **Reload, new tab, reconnection** find the same entry.
@@ -167,13 +169,13 @@ still seen as `/login`. Check 2 closes that gap.
 
 **Commits**, each one formatted, built and tested green, starting from `main` (the spike is not reused):
 
-1. Merge `Ui.Client` into `Ui` and switch to Interactive Server; the plan decides how the pure `git mv` is kept
-   apart from content changes so the review stays readable.
+1. Merge `Ui.Client` into `Ui` and switch to Interactive Server; the client HTTP proxies go here already, since on
+   the server they cannot be registered next to the services they proxy.
 2. Session: table, cookie, ticket and endpoint, `CircuitSession`, `DsmSession` without `HttpContext`; then the three
    access checks.
 3. Per-circuit culture.
 4. Streamed log download, rate limits in the services, translated reconnect modal.
-5. Removal of the Web API, MVC, the proxies and the ASP.NET session.
+5. Removal of the Web API, MVC and the ASP.NET session.
 6. Documentation and version (`update-version.sh 0.8.7`).
 
 **New tests**, each proven by reverting what it guards: atomic ticket consumption (N concurrent attempts, exactly
@@ -201,10 +203,9 @@ diff before committing.
 
 **Delivery:** everything stays on the local branch; pushing and opening the pull request wait for the maintainer.
 
-## To confirm during the plan
+## Settled while planning
 
-- The .NET 10 API that restricts the Blazor hub to WebSockets, server and client side.
-- That renders and timers started from an inbound activity keep the circuit's culture (a test, not an assumption).
-- That `OnConnectionUpAsync` sees the connection's `HttpContext` on every reconnection, not only the first.
-- How `NavigationManager` or JS interop can redirect from the inbound activity handler, outside the renderer's
-  dispatcher.
+The four points this design left open are settled in `blazor-server-migration-plan.md`: the WebSocket restriction
+(section 1 above); the cookie read once, when the circuit opens (section 2 above); a refusal sending
+`location.replace` without awaiting it, since `RemoteJSRuntime` needs no renderer dispatcher; and the circuit's
+culture in renders and timers, which a test and the two-browser acceptance check rather than assume.
