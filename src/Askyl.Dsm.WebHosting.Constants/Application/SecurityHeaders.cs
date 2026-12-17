@@ -17,10 +17,10 @@ public static class SecurityHeaders
     public const string ContentSecurityPolicyName = "Content-Security-Policy";
 
     /// <summary>
-    /// is the narrow grant Mono WASM needs; both 'unsafe-inline' grants are load-bearing: App.razor's
-    /// inline Blazor.start() bootstrap injects the DSM culture, and FluentUI renders inline styles.
+    /// Both 'unsafe-inline' grants are load-bearing: App.razor's inline Blazor.start() bootstrap, which configures the
+    /// circuit's transport, and FluentUI's inline styles.
     /// </summary>
-    public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;";
+    public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;";
 
     public const string XXssProtectionName = "X-XSS-Protection";
 

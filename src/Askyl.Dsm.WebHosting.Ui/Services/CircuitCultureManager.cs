@@ -5,7 +5,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
 /// Placeholder until the per-circuit culture lands: the WebAssembly manager set the process-wide default, which on the
-/// server would switch every administrator's language at once.
+/// server would switch every administrator's language at once. Its members are intentionally inert; Task 6 removes it.
 /// </summary>
 public sealed class CircuitCultureManager : ICultureManager
 {

@@ -172,6 +172,15 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task Application_HostPage_CarriesACspWithoutTheWebAssemblyGrant()
+    {
+        using var response = await factory.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
+
+        Assert.True(response.Headers.TryGetValues(SecurityHeaders.ContentSecurityPolicyName, out var values));
+        Assert.DoesNotContain("wasm-unsafe-eval", String.Join(' ', values), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Application_ServesTheRealHostPage_NotJustSomeHtml()
     {
         // A 200 with text/html also fits an error page or an empty shell; these two markers cannot appear by accident.

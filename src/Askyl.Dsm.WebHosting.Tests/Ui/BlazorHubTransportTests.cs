@@ -37,6 +37,7 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
     [Fact]
     public async Task Hub_AcceptsAWebSocket_WithoutNegotiation()
     {
+        // Starts the in-memory host, which Server alone does not
         _ = factory.CreateClient();
         var uri = new UriBuilder(factory.Server.BaseAddress) { Scheme = "ws", Path = HubPath }.Uri;
 
