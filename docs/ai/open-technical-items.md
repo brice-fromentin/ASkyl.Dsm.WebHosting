@@ -12,7 +12,8 @@ Entries are written when the defect is found and rewritten when it changes, so t
 verification date. What is shared is a sweep — every remaining entry was re-checked against `main` on
 **2026-10-23**, which is what the line references below reflect: one had drifted, by the eight lines PR #67
 added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. The entries 0.8.6 rewrote
-were checked on 2026-12-16, against its branch and on the Virtual DSM.
+were checked on 2026-12-16, against its branch and on the Virtual DSM; those the Interactive Server migration (0.8.7)
+rewrote, on 2026-12-17 against its branch, before its acceptance on the Virtual DSM.
 
 ## Security
 
@@ -152,9 +153,9 @@ protocol rather than an argument to pass along.
 ### Validation stampede on a cold cache
 
 `Ui/Services/DsmSession.cs`. `_validationLock` is per-instance while `IDsmSession` is Scoped, so on a cache
-miss several concurrent requests for one user can each call `SYNO.Core.User`. Bounded and infrequent since
-PR #39 introduced the shared cache; per-SID locking would need a semaphore dictionary with lifetime
-management. Noted in the code.
+miss the circuits and requests of one session (several tabs, the host page and its circuit) can each call
+`SYNO.Core.User`, at worst once per scope. Bounded and infrequent since PR #39 introduced the shared cache; per-SID
+locking would need a semaphore dictionary with lifetime management. Noted in the code.
 
 ### The version format check on uninstall is a path guard, not a message
 
@@ -209,56 +210,89 @@ Windows and macOS only, and it removes only what an installer put down.
 
 `Ui/Services/WebSitesConfigurationService.cs:20,54`. The configuration path honours the injected
 `configurationDirectory`, but `EnsureServiceInitializationAsync` checks `AppContext.BaseDirectory`
-regardless. Currently harmless — `Program.cs:111` registers the service without a directory, so both
+regardless. Currently harmless — `Program.cs:114` registers the service without a directory, so both
 resolve to the same place — and it only diverges under tests, which do supply one.
 
 ### Signing in over plain HTTP succeeds on the server but the user stays on the login page
 
-Measured on the Virtual DSM on 2026-10-26: opened as `http://<nas>:5000/adwh/login`, a sign-in succeeds server-side,
-yet the next request carries no session. The session and binding cookies are `Secure`, and browsers refuse to store a
-`Secure` cookie received over plain HTTP, so the navigation guard sends the user back to the login. Over the HTTPS
-port it works. DSM's own "redirect HTTP to HTTPS" setting (`enable_https_redirect`) does not help: measured in a real
+Measured on the Virtual DSM on 2026-10-26, with the WebAssembly client: opened as `http://<nas>:5000/adwh/login`, a
+sign-in succeeds server-side, yet the next request carries no session. The session cookies are `Secure`, and browsers
+refuse to store a `Secure` cookie received over plain HTTP, so the navigation guard sends the user back to the login.
+Over the HTTPS port it works. Since 0.8.7 the cookie is set by the rotation endpoint, still `Secure`, so the same
+reasoning holds (not measured on 0.8.7). DSM's own "redirect HTTP to HTTPS" setting (`enable_https_redirect`) does not help: measured in a real
 browser, it redirects DSM's desktop (a script in DSM's page; nginx's generated configuration has no 30x) but not
 `/adwh/login`. The cookies stay `Secure`: the session must not travel in clear.
 
 Remedy: the login page detects non-loopback plain HTTP (`http://localhost` is a secure context and keeps working) and
-shows a card with a button to the HTTPS version on DSM's port, which the host page passes to the client as
-`ADWH_DSM_HTTPS_PORT`. Not covered: the card is client-side, so it appears only once the WebAssembly runtime has
-loaded over HTTP. And its button keeps the host the browser used but takes DSM's local HTTPS port, so behind a
-router or a reverse proxy that publishes DSM's HTTPS on another port the link misses (`DsmHttpsEndpoint`; found in
-review, reasoned from the code, not measured).
+shows a card with a button to the HTTPS version on DSM's port, which `DsmHttpsEndpoint` reads from the DSM settings
+for each circuit since 0.8.7 (the host page passed it to the WebAssembly client as `ADWH_DSM_HTTPS_PORT` before).
+The card used to appear only once the WebAssembly runtime had loaded over HTTP; it now renders as soon as the circuit
+opens, its WebSocket going over plain HTTP as well. Not covered: its button keeps the host the browser used but takes
+DSM's local HTTPS port, so behind a router or a reverse proxy that publishes DSM's HTTPS on another port the link misses
+(`DsmHttpsEndpoint`; found in review, reasoned from the code, not measured).
 
 ### Cosmetic: a server that never answers reads differently on each screen
 
 The login page and the overlay's elapsed-seconds line cover the waits; what follows a wait that ends badly does
-not read the same everywhere. Read from code, not measured:
+not read the same everywhere. Since 0.8.7 a server that stops answering drops the circuit, and Blazor's translated
+reconnection dialog covers every screen alike; what remains is a service that fails or never returns. Read from code,
+not measured:
 
-- **Home and the dialogs** catch the browser giving up, but their toast or error dialog shows the exception's own
+- **Home and the dialogs** catch a failing service, but their toast or error dialog shows the exception's own
   message, which is English and technical whatever the UI language.
-- **The licenses dialog** never fails: `LicenseService` swallows each file's failure, so the dialog opens empty,
-  and keeps that empty list until the page reloads (`_loadLicensesTask`).
+- **The licenses dialog** never fails: `LicenseFileService` logs each unreadable file and leaves it out, so the
+  dialog can open with some or all tabs missing.
 - **The installed-runtimes dialog** has its own inline indicator (`IsLoading`), without the elapsed seconds.
-- **Signing in, then no answer on the way to the home page.** The guard sends back to the login page, but Blazor
-  keeps the login page's instance when the route lands on the page already shown, so it runs no check of its own
-  and says nothing: the form is back after the overlay, without a word. Reasoned from the Router's code, not
-  measured; it needs the server to stop answering between a successful sign-in and the next request.
+- **The login page's "server not responding" toast** (`Error_ServerNotResponding`) still answers
+  `Exception.IsNoAnswer`, the browser's HTTP timeout and an unreachable server of the WebAssembly client: inside a
+  circuit only a service throwing `TaskCanceledException` or `HttpRequestException` reaches it, and the text then
+  blames the wrong party.
 - **A guard overtaken by another navigation** still sends to the login page once its own check fails, the same as
   before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
   back and forward buttons can start a second navigation.
 
-### The UI language reverting after login is not reproduced
+### Long polling is refused, by design
 
-Seen in a browser on 2026-10-23, with the FluentUI 5 branch: the UI in the DSM account's language right after login,
-back in the system language at the next click.
+Since 0.8.7 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with `skipNegotiation` and
+the WebSockets transport, and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
+`BlazorHubTransportTests`). A proxy, firewall or network that blocks WebSockets between the browser and DSM therefore
+leaves the interface unusable, with no fallback; what the browser shows then is not measured. Long polling is left
+out on purpose: it would be a second transport carrying every circuit, never measured on the NAS
+(`blazor-server-migration-design.md`, *Scope*). DSM's nginx carries the WebSocket (measured on the spike: `101` on
+`wss://…/adwh/_blazor`). Reopen only if a real network needs it, and measure long polling on the NAS first. The wiki
+lists it under Known Limitations.
 
-The mechanism 0.8.6 found and closed: IHttpClientFactory builds each message handler in a DI scope of its own, so the
-Accept-Language handler got a second, scoped culture manager, whose construction reapplied the system culture to the
-process defaults and which sent the system culture to the server. Measured on DSM 7.2.2 with an account set to English
-and the system following a French browser: 0.8.5 sent `Accept-Language: fr-FR` on every request after login, 0.8.6
-sends `en-US`. One culture manager now serves the application (`CultureManagerTests` reproduces the reset).
+### Repeat visits are not measured
 
-The labels themselves did not revert on 0.8.5 in that setup, even 130 s after login, past the handlers' two-minute
-lifetime. Whether the 2026-10-23 sighting had another cause is open.
+The migration's case rests on the first visit, measured on the Virtual DSM with an empty cache (198 KiB against
+3,991 KiB). A repeat visit, where the WebAssembly client served its runtime from the browser cache, could not be
+compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing (`blazor-server-migration-design.md`,
+*Why*). Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
+change the decision, since the circuit's cost is the RSS, measured equal or lower.
+
+### Resolved by Interactive Server (0.8.7)
+
+The admin UI moved from Interactive WebAssembly to Interactive Server (`blazor-server-migration-design.md`). What
+that closed, with the commit that closed it:
+
+- **The first visit's download** (`027bba3`): the browser no longer downloads a .NET runtime. Measured on the
+  Virtual DSM with an empty cache, on the spike against 0.8.6: 198 KiB in 16 requests and 1.2 s, against 3,991 KiB in
+  107 requests and 1.6 s; the final branch is measured again in its acceptance.
+- **A locally built SPK could ship a stale FluentUI** (`027bba3`): the SDK reconverted a DLL to webcil only when the
+  DLL was newer than the previous output, and `build-spk.sh` published from that folder without cleaning it. There is
+  no webcil any more, and `WebAssemblyOutputTests`, which covered the Debug build only, went with it.
+- **The UI language reverting after login** (`06eac7c`): seen in a browser on 2026-10-23, the UI in the DSM account's
+  language right after login, back in the system language at the next click. 0.8.6 had closed one mechanism (a
+  second, scoped culture manager built by IHttpClientFactory for the `Accept-Language` handler, measured sending
+  `fr-FR` for an English account on 0.8.5), and whether the sighting had another cause stayed open. That whole path
+  is gone: no culture manager, no handler, no header; each circuit resolves its culture once and applies it to every
+  activity, never to the process default.
+- **The dual service implementations** (`027bba3`): the 2026-07-25 assessment called them coupling described as
+  abstraction, an opinion this document kept as a judgement call. Each contract now has one implementation, which
+  the components call in-process.
+- **The Web API's own surface** (`98e26c3`): the controllers, `[AuthorizeSession]`, the ASP.NET session with its
+  `ADWH.Binding` cookie, and the rate-limiter middleware. The three access checks, the server-side session store and
+  the throttles in the services replace them, each with tests.
 
 ### Resolved by loopback mode: the package needed a DSM hostname and a matching certificate
 
@@ -311,7 +345,8 @@ How loopback mode works, and what was measured:
   a port change, `synoinfo.conf` has no port key, `/proc/net/tcp` shows DSM's listeners as uid 0, and the
   certificate files are root-only. The SPK installs and runs there, and the loopback sign-in, a healthy diagnostic
   and the plain-HTTP card all work. The DSM menu labels the remedies quote are identical to 7.4.1's.
-- The re-check throttle answered 429 through DSM's nginx while the login stayed unthrottled (2026-10-26).
+- The re-check throttle answered 429 through DSM's nginx while the login stayed unthrottled (2026-10-26). Since
+  0.8.7 both throttles run in the circuit and answer with a localized refusal, not a status code.
 - Local debugging against a DSM on its self-signed default (the Virtual DSM, 2026-10-26): with `ADWH_DSM_URL`
   alone, the diagnostic stops at *connection trusted*, and the log names `RemoteCertificateNameMismatch,
   RemoteCertificateChainErrors`. With that certificate's SHA-256 in `ADWH_DSM_CERT_SHA256`, read from DSM's
@@ -346,15 +381,16 @@ Known behaviour of the diagnostic:
 
 - An unhealthy report stays cached, so one transient failure during a login keeps the diagnostic in front of
   every visitor until someone presses Re-check. By design: the report is computed on demand, never on a timer.
-- A login gives DSM 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs, and the browser waits 25 s, enough
-  for both; `AuthenticationServiceTests` asserts the sum. Measured on the Virtual DSM (7.2.2) on 2026-10-27 with
-  DSM's web API frozen (`synoscgi` stopped with `SIGSTOP`): before, DSM's own nginx ended the call after 60 s and the
+- A login gives DSM 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs; until 0.8.7 the browser also waited
+  25 s, enough for both, and since then the login runs in the circuit with no HTTP wait at all.
+  `AuthenticationServiceTests` asserts that a DSM that never answers still ends on the diagnostic. Measured on the
+  Virtual DSM (7.2.2) on 2026-10-27, with the WebAssembly client and DSM's web API frozen (`synoscgi` stopped with `SIGSTOP`): before, DSM's own nginx ended the call after 60 s and the
   `/adwh` proxy answered 504; now the login answers `DsmUnreachable` after 13 s, including when the frozen call is
   the first `SYNO.API.Info` handshake, and Chrome shows the diagnostic. DSM took 4.5 to 6.6 s to refuse a wrong
   password, which is why the budget is not shorter: at 5 s, two refusals in three ran the diagnostic. Other DSM
   calls have no budget of their own.
-- A login whose budget runs out after DSM accepted the password leaves that SID live on DSM, and unbound here,
-  until DSM expires it, as any transport failure at that point already did (read from the code, not measured).
+- A login whose budget runs out after DSM accepted the password leaves that SID live on DSM, and held by no session
+  here, until DSM expires it, as any transport failure at that point already did (read from the code, not measured).
 
 ## Tooling and dependencies
 
@@ -381,10 +417,6 @@ The UI moved from 4.14.5 to 5.0.1 in 0.8.0. What the move taught is in `technica
   Chrome 125, Firefox 147 or Safari 26, or a polyfill the application does not ship.
 - **Upstream #5516.** `FluentDataGrid` never unregisters its key listener, and the file and releases dialogs
   create and dispose a grid on every opening.
-- **A locally built SPK can ship a stale FluentUI.** The SDK reconverts a DLL to webcil only when the DLL is newer
-  than the previous output, so a package upgrade can leave the old version in `obj/Release/.../webcil/publish`.
-  `build-spk.sh` publishes from that folder without cleaning it. `WebAssemblyOutputTests` covers the Debug
-  build only. CI release builds start from a clean checkout and are not affected.
 - **Built-in strings no test renders.** `FluentUILocalizer` translates FluentUI's strings, and
   `EveryFluentUIStringTheScreensAskFor_HasAFrenchTranslation` requires a French entry for every key the
   rendered screens ask for. A string only a screen without a rendering test asks for, such as the grid's
@@ -420,10 +452,11 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessHandle`, `ProcessTerminator`, `RequestTrackingMiddleware` and the six controllers have no tests, and
-`DownloaderService` only for its lookup deadline. `AuthorizeSessionAttribute` gained them alongside its status code fix — the
-pass-through, both refusal paths and the cancellation token it forwards. The two FluentValidation validators are exercised indirectly through service tests but not
-directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
+`ProcessHandle`, `ProcessTerminator` and `RequestTrackingMiddleware` have no tests, and `DownloaderService` only for
+its lookup deadline. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
+checks that replace the attribute are tested (`AppRedirectTests`, `AuthenticationNavigationGuardTests`,
+`CircuitActivityGateTests`). The two FluentValidation validators are
+exercised indirectly through service tests but not directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login, Home, NotFound, the website and
 licenses dialogs, and the message boxes. FileSelection, DotnetVersions and AspNetReleases are not rendered by
 any test.
@@ -470,12 +503,6 @@ extractor as part of that work, not before.
 **Not a repository issue.** `src/Askyl.Dsm.WebHosting.Analyzers.Tests/` holds only gitignored `obj/`
 output. Nothing in it is tracked, so no commit can remove it — it is local clutter, cleared with `rm -rf`.
 The assessment listed it as a repository problem.
-
-**A design opinion, not a defect.** The assessment argued that the dual server/client service
-implementations are coupling described as abstraction. The supporting facts hold — prerendering is
-disabled, so no component can bind to a server-side implementation, and
-`Ui.Client/Services/FileSystemService.cs` implements one member as `NotSupportedException` — but whether
-that warrants restructuring is a judgement call, not something to fix.
 
 **Features live in the README roadmap:** health checks and real liveness, per-site log separation,
 auto-restart on assembly change, bUnit component tests, `DownloaderService` integration tests,

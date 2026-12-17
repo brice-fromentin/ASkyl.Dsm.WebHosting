@@ -36,11 +36,12 @@
 - Immutable C# record types with `init` setters for the DSM API models, except the three classes listed under
   the Data project's `Models/`
 
-The solution follows modern .NET 10 best practices, using a Blazor Web App with the Interactive WebAssembly render mode, FluentUI components, and a clean layered architecture pattern.
+The solution follows modern .NET 10 best practices, using a Blazor Web App with the Interactive Server render mode, FluentUI components, and a clean layered architecture pattern.
 
 **Key Architectural Decisions:**
 
-- **Interactive WebAssembly Rendering:** statically server-rendered shell, all interactivity in WebAssembly; authentication and API work stay server-side behind controllers
+- **Interactive Server Rendering:** statically server-rendered host page, all interactivity in one circuit per tab over a
+  WebSocket; components call the services in-process, with no Web API between them (0.8.7)
 - **Result Pattern:** Strongly-typed success/failure results instead of exceptions for control flow
 - **C# Records (init setters):** DSM API model classes converted from source-generated clone methods to immutable records,
   all but three
@@ -50,8 +51,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 
 **Current Status:**
 
-- ✅ Interactive WebAssembly rendering (prerendering disabled for `Routes`; the framework `HeadOutlet` is given the
-  stock `InteractiveWebAssembly` mode, which prerenders)
+- ✅ Interactive Server rendering, without prerendering for `Routes` and `HeadOutlet` alike, over WebSockets only
+  (0.8.7)
 - ✅ DSM API integration (Authentication, FileStation, ReverseProxy)
 - ✅ Website lifecycle management with process control
 - ✅ JSON-based configuration persistence
@@ -61,14 +62,14 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   the website lifecycle path accepts one without forwarding it (see `open-technical-items.md`)
 - ✅ Side-effecting infrastructure behind injectable services for testability. Besides extension, constant and
   logging classes, a few static classes remain — `ProcessTerminator` (reached only through `IProcessHandle`), the two
-  converters, `ErrorEndpoints` and `LoginRateLimitPolicy`
+  converters, `ErrorEndpoints`, `SessionEndpoints`, `PageAccess` and `LoginRateLimitPolicy`
 - ✅ Critical security issues resolved (all security phases complete)
 - ✅ SIGTERM process termination fix (cross-platform `ProcessTerminator`)
 - ✅ Unit test implementation
 - ✅ IProcessRunner abstraction for SiteLifecycleManager — co-located interface + implementation
 - ✅ LoggerMessage migration — source-generated `[LoggerMessage]` extension methods across all services
 - ✅ Runtime detection — `AssemblyRuntimeDetector` parses `*.runtimeconfig.json`
-- ✅ Session validation — async authorization filter validates against DSM server with 1-minute TTL cache
+- ✅ Session validation — every circuit activity on a protected page is checked against DSM, with a 1-minute TTL cache
 - ⏳ Certificate management for reverse proxy
 - ⏳ Multi-language end-to-end testing
 
@@ -89,8 +90,7 @@ Askyl.Dsm.WebHosting.slnx
 ├── Askyl.Dsm.WebHosting.Logging            # Logging extensions (source-generated log methods)
 ├── Askyl.Dsm.WebHosting.Tools              # Utility tools & DSM API client
 ├── Askyl.Dsm.WebHosting.Tests              # Unit tests (xUnit, Moq)
-├── Askyl.Dsm.WebHosting.Ui                 # Blazor host: shell, controllers, server services
-└── Askyl.Dsm.WebHosting.Ui.Client          # Blazor WebAssembly client library
+└── Askyl.Dsm.WebHosting.Ui                 # Blazor app: host page, components, session, services
 ```
 
 ### Key Characteristics
@@ -99,7 +99,7 @@ Askyl.Dsm.WebHosting.slnx
 - **Custom Roslyn analyzers** for enforcing project-specific code standards (String/String pattern, Logger calls, blank lines)
 - **Source generators** for reducing boilerplate code (`[LoggerMessage]` methods from Microsoft.Extensions.Logging;
   Serilog is the backend they are written through)
-- **Interactive WebAssembly render mode** — there is no `AddInteractiveServerComponents` registration
+- **Interactive Server render mode** — WebSockets only; no WebAssembly package is left (0.8.7)
 - **Background services** for long-running operations
 - **Centralized versioning** via Directory.Build.props
 
@@ -107,9 +107,12 @@ Askyl.Dsm.WebHosting.slnx
 
 **Purpose:** Unit tests for analyzers, domain models, globalization, tools, and UI services, plus one in-memory
 startup test class: `ApplicationStartupTests` (eleven tests) boots the real `Program.cs` through `ApplicationHostFactory`
-(`WebApplicationFactory<App>`) and asserts on the served host page and the DSM HTTPS port it hands the client, the
-security headers, the 404 page, HSTS behind the proxy, the session gate on the API, a start without synoinfo.conf,
-a developer's `ADWH_DSM_URL` ignored, and the anonymous diagnostic over loopback with its own re-check throttle.
+(`WebApplicationFactory<App>`) and asserts on the served host page, its CSP without the WebAssembly grant, the security
+headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, a start without synoinfo.conf, the browser's
+language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the anonymous diagnostic over loopback. Two
+more classes go through the same host: `AppRedirectTests` (the HTTP redirect to the login page, and the circuit gate
+registered for every circuit) and `BlazorHubTransportTests` (long polling refused on the hub's path, its negotiation
+and a WebSocket without negotiation still served).
 
 **Frameworks:** xUnit, Moq, coverlet (code coverage), bunit (BunitContext), Microsoft.AspNetCore.Mvc.Testing,
 AngleSharp. Analyzer testing via Microsoft.CodeAnalysis.Analyzer.Testing ecosystem.
@@ -120,15 +123,16 @@ Tests mirror source structure: Analyzers (blank lines, logger calls, string/stat
 Data/Results (result types + serialization), Globalization (culture management, localization, validators),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading),
-Ui (startup, the DSM client's TLS wiring, component rendering, the UI source audit, the WebAssembly output check),
-Ui/Authorization, Ui/Endpoints, Ui/Infrastructure, and Ui/Services (server services — DSM session,
-authentication, file system, website hosting, configuration and lifecycle, framework and version management, log
-download, reverse proxy, the connection diagnostic and its checks, the DSM.json watcher — plus the client-side license,
-tree-content, navigation-guard, connection-diagnostic and HTTPS-endpoint services). `LogEventIdRegistryTests` sits at
-the project root.
+Ui (startup, the HTTP redirect, the hub's transport, the DSM client's TLS wiring, component rendering, the UI source
+audit), Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error and session rotation endpoints),
+Ui/Infrastructure, Ui/Sessions (store and context), and Ui/Services (DSM session, authentication, file system, website
+hosting, configuration and lifecycle, framework and version management, log download, reverse proxy, the connection
+diagnostic and its checks, the DSM.json watcher, plus the UI-level services: license files, tree content, navigation
+guard, circuit culture, diagnostic re-check and HTTPS endpoint). `LogEventIdRegistryTests` sits at the project root.
 
-**Design:** controllers are thin routing wrappers with no business logic — all behavior delegated to services which are tested directly.  
-Three UI test classes cover what the build cannot see (see [FluentUI 5 Notes](#fluentui-5-notes)):
+**Design:** components call the `Data/Contracts` services in-process; the services are tested directly, and the bUnit
+tests mock the same interfaces. Two UI test classes cover what the build cannot see (see
+[FluentUI 5 Notes](#fluentui-5-notes)):
 
 - `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, the website and licenses
   dialogs and the message boxes with bUnit and
@@ -139,7 +143,6 @@ Three UI test classes cover what the build cannot see (see [FluentUI 5 Notes](#f
   - a message box shown without the plain-text helpers;
   - a FluentUI 4 token or element;
   - a grid column without a `ColumnId`.
-- `WebAssemblyOutputTests` compares every webcil assembly with the DLL the client compiled against.
 
 ### Build Configuration
 
@@ -161,7 +164,7 @@ introduce preview syntax (collection expression `with` arguments). Removed in 0.
 no previews): every command, from the root or from `src/`, takes the newest installed 10.0.x, as CI does
 (`setup-dotnet` `10.0.x`). Without it, a machine with a newer SDK silently builds with it — measured with 11.0.100
 installed: the local build diverged from CI, and a WebAssembly output left by the other SDK failed
-`WebAssemblyOutputTests` until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
+`WebAssemblyOutputTests`, removed with the WebAssembly client in 0.8.7, until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
 version and the analyzer's Roslyn ceiling below.
 
 **Analyzer Packages:**
@@ -235,19 +238,21 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 
 **Organization by domain:**
 
-- **Application/** — app paths, URLs, HTTP client names, session keys (DsmSid, DsmUsername, SessionBinding), security headers,
+- **Application/** — app paths, URLs, the DSM HTTP client's name, the Blazor hub's path, session constants (cookie
+  names, token size, ticket lifetime, cache key prefixes, the rotation route), rate limits, security headers,
   validation limits and path-traversal literals (the messages live in Globalization resources), website lifecycle defaults
 - **DSM/API/** — DSM API names, methods, version ranges, error codes, PHP→.NET format token mappings, serialization formats (Form/Json enum)
 - **DSM/FileStation/** — FileStation listing defaults, sorting, file type enum (File/Directory)
 - **DSM/System/** — DSM 3-letter language code data; the synoinfo.conf and DSM.json paths and their override keys; the
   loopback address, the `/proc/net/tcp` constants and DSM's default HTTPS port (5001)
-- **Globalization/** — default culture, text direction (LTR/RTL), environment variable names
+- **Globalization/** — default culture, text direction (LTR/RTL), FluentUI resource prefix, the `Accept-Language`
+  header name (unused since the client's language handler went, 0.8.7)
 - **JSON/** — static `JsonSerializerOptions` cache (camelCase, ignore nulls)
 - **Logging/** — EventId `Base`/`Last` pairs per service for `[LoggerMessage]` extensions, held to the assembly by `LogEventIdRegistryTests`
 - **Network/** — cookie headers, localhost addresses, MIME types, protocol type enum (HTTP/HTTPS)
 - **Runtime/** — .NET framework type strings, architecture identifiers (x64/arm/arm64), OS identifiers (linux/osx/windows)
-- **UI/** — dialog dimensions, byte calculation constants (KiB/MiB/GiB)
-- **WebApi/** — route constants per controller (`/api/v1/authentication/*`, `/api/v1/websites/*`, etc.)
+- **UI/** — dialog dimensions, layout spacing, byte calculation constants (KiB/MiB/GiB), the JavaScript functions the
+  components call (`JsFunctions`)
 
 **Rule:** Any hardcoded string or number used in more than one place belongs here. New domain? Add a subdirectory.
 
@@ -259,32 +264,32 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 
 | Interface | Key Methods | Implemented By |
 |-----------|-------------|----------------|
-| **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui + Ui.Client |
-| **ICultureManager** | InitializeFromLogin(), ResetToSystem(); properties: CurrentCulture, CurrentUICulture | Ui.Client.Services.CultureManager |
-| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), IsChannelInstalledAsync(), IsVersionInstalledAsync(), GetReleasesWithStatusAsync(), RefreshCacheAsync(), IsValidVersionFormat() | Ui + Ui.Client |
-| **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui + Ui.Client |
-| **IFrameworkManagementService** | InstallFrameworkAsync(), UninstallFrameworkAsync() | Ui + Ui.Client |
-| **IGlobalizationSettings** | SupportedCultures, SupportedCultureNamesJson, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
+| **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
+| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), IsChannelInstalledAsync(), IsVersionInstalledAsync(), GetReleasesWithStatusAsync(), RefreshCacheAsync(), IsValidVersionFormat() | Ui.Services |
+| **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
+| **IFrameworkManagementService** | InstallFrameworkAsync(), UninstallFrameworkAsync() | Ui.Services |
+| **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
 | **ILogDownloadService** | CreateLogZipStreamAsync() | Ui.Services |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
-| **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui + Ui.Client |
+| **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IFileManagerService** | Initialize(), GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
 | **IArchiveExtractorService** | Decompress() | Tools.Infrastructure |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime |
 | **IVersionsDetectorService** | GetInstalledVersionsAsync(), RefreshCacheAsync(), IsChannelInstalled(), IsVersionInstalled() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
-| **IDsmSession** | ConnectAsync(), ValidateSessionAsync(), ExecuteAsync(), ExecuteSimpleAsync(), DisconnectAsync(), Disconnect(); properties: HasSession, UserLanguage, UserDateFormat, UserTimeFormat | Ui.Services.DsmSession |
+| **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), ExecuteSimpleAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |
-| **IDsmConnectionDiagnosticService** | GetReportAsync(), RecheckAsync() | Ui.Services (Singleton) + Ui.Client |
+| **IDsmConnectionDiagnosticService** | GetReportAsync(), RecheckAsync() | Ui.Services (Singleton) |
 
-Two client-only interfaces live in `Ui.Client/Interfaces/`, not in Data: **ILicenseService** (`GetLicensesAsync()`)
-and **ITreeContentService** (`LoadChildDirectoriesAsync()`), both implemented in `Ui.Client.Services`.
+Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService** (`GetLicensesAsync()`, implemented by
+`LicenseFileService`, which reads `wwwroot/licenses` on the server) and **ITreeContentService**
+(`LoadChildDirectoriesAsync()`, `TreeContentService`), both in `Ui/Services`.
 
 **Structure:**
 
-- **Contracts/** — the application's service interfaces, most of them shared between server and WASM client and
-  some server-only (`IDsmSettingsService`, `IGlobalizationSettings`). 17 interfaces defining the boundary between Data
-  (contracts) and Ui/Tools (implementations). The table above lists each interface's key methods; the interfaces
+- **Contracts/** — the application's service interfaces, each implemented once, in Ui or Tools; the bUnit tests mock
+  them. 16 interfaces defining the boundary between Data (contracts) and Ui/Tools (implementations); until 0.8.7 the
+  WebAssembly client implemented most of them a second time, as HTTP proxies. The table above lists each interface's key methods; the interfaces
   themselves hold the full signatures. A thin seam over the operating system, which exists only so tests can fake it
   (`IProcessRunner`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
   implementation instead.
@@ -313,7 +318,7 @@ and **ITreeContentService** (`LoadChildDirectoriesAsync()`), both implemented in
 ### 4. Askyl.Dsm.WebHosting.Globalization
 
 **Purpose:** Localization resources and keys, the localizer, shared validators, C# 14 scoped extensions. Culture
-management lives elsewhere: `CultureManager` in `Ui.Client/Services`, `GlobalizationSettings` in `Ui/Infrastructure`.
+management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSettings` in `Ui/Infrastructure`.
 
 **Structure:**
 
@@ -329,18 +334,18 @@ management lives elsewhere: `CultureManager` in `Ui.Client/Services`, `Globaliza
   reads `CurrentUICulture` at call time (not cached at construction like `IStringLocalizer<T>`).
 - **LocalizationKeys.cs** — strongly-typed resource keys (`LK.WebSiteConfiguration.*`, `LK.LoginCredentials.*`)
 
-**Key design decisions:** shared validators are the single source of truth — the client binds them to its
-forms and the server runs the same rules; no DataAnnotations (cannot use runtime-localized messages).
+**Key design decisions:** shared validators are the single source of truth — the forms bind them and the
+services run the same rules again; no DataAnnotations (cannot use runtime-localized messages).
 
 **Validation is explicit, not model-bound.** Services resolve `IValidator<T>` and call `ValidateAsync`
 themselves; `FluentValidation.AspNetCore`'s auto-validation is deliberately not used. Its author
 deprecated it, and it short-circuited to a ProblemDetails 400 that bypassed the Result pattern, so a
 rejection never carried a localized message the client could show. Validators are registered as
 Singleton: they are stateless, and the Singleton `WebSiteHostingService` injects one, which a Scoped
-registration would make a captive dependency. `[ApiController]` still returns 400 for genuine model
-_binding_ failures — malformed JSON, wrong types — which is separate from these rules.
+registration would make a captive dependency. No model binding is left since the controllers went (0.8.7):
+the components hand the services typed values.
 
-**No async rule in a shared validator while the forms use `OnValidSubmit`.** The client binds the validators
+**No async rule in a shared validator while the forms use `OnValidSubmit`.** The forms bind the validators
 through Blazilla 3's `FluentValidator`. On .NET 8–10 `EditForm` validates synchronously before `OnValidSubmit`, and
 Blazilla runs that validation in an `async void` handler: an async rule throws
 `AsyncValidatorInvokedSynchronouslyException` there, the exception never reaches `EditContext.Validate()`, no
@@ -348,8 +353,8 @@ message is stored, and a filled form is declared valid and submitted without the
 `MustAsync` rule in the login validator, which also made its 9 unit tests fail). Field validation would also clear a
 field's message, then restore it once the rule completes. Blazilla 2.4.3 had the same submit path. A form that needs
 an async rule moves to `OnSubmit` + `await editContext.ValidateAsync()` (Blazilla's migration guide), or to
-`OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The server, which calls `ValidateAsync`,
-applies every rule either way.
+`OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The services, which call `ValidateAsync`,
+apply every rule either way.
 
 ### 5. Askyl.Dsm.WebHosting.Tools
 
@@ -359,7 +364,8 @@ applies every rule either way.
 
 - **Converters/** — format/language converters: DSM 3-letter language code → .NET culture name, PHP date/time tokens → .NET format strings.
 - **Extensions/** — C# 14 scoped `extension` blocks on `HttpClient` (JSON GET/POST/DELETE helpers) and `HttpContent`
-  (`ReadFromJsonAsync`), plus a classic `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
+  (`ReadFromJsonAsync`), which only their tests call since the client's HTTP proxies went (0.8.7), plus a classic
+  `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
 - **Infrastructure/** — core utilities: archive extraction (tar.gz), file management with configurable root path,  
   platform detection, process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
   cross-platform termination (SIGTERM on Unix, CloseMainWindow on Windows), file system abstraction (`IFileReader`/`SystemFileReader`),  
@@ -423,42 +429,39 @@ both redirects, so the drain must run for every hosted site.
 
 ### 6. Askyl.Dsm.WebHosting.Ui
 
-**Purpose:** Blazor host application. Entry point, DI registration, middleware pipeline, API controllers, and server-side business logic services.
+**Purpose:** The application. Entry point, DI registration, middleware pipeline, the Razor components rendered as
+Interactive Server, the server-side session, and the services implementing the Data contracts. The former
+`Askyl.Dsm.WebHosting.Ui.Client` (WebAssembly components and HTTP proxies) was merged into it in 0.8.7.
 
 **Structure:**
 
-- **Authorization/** — `[AuthorizeSession]` attribute: session-based authorization for API controllers; validates against DSM server with 1-minute TTL cache.
-- **Controllers/** — thin routing wrappers (Authentication, DsmDiagnostic, FileManagement, FrameworkManagement, LogDownload,  
-  RuntimeManagement, WebsiteHosting). No business logic — all delegated to services.  
-  Protected by `[AuthorizeSession]` except AuthenticationController and DsmDiagnosticController.
-- **Endpoints/** — minimal API endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` with JSON vs HTML content negotiation.
-- **Extensions/** — server-side globalization extensions: `ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`.
-- **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction (server-only; avoids WASM file system API crashes).
+- **Authorization/** — `CircuitActivityGate`, the `CircuitHandler` that copies the browser's session cookies when a
+  circuit opens and checks every inbound activity; `PageAccess`, the pages a visitor without a session may open (the
+  login page only). See _Authentication & Session Management_.
+- **Components/** — `App.razor` (the statically rendered host page, which also runs the first access check),
+  `Routes.razor`, and the folders below.
+- **Contracts/** — `INavigationGuard`: router navigation guard interface for async auth checks before component render.
+- **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` with JSON vs HTML content
+  negotiation; `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
+- **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
+  extensions below.
+- **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction;
+  `LoginRateLimitPolicy`: the per-address limiter both throttles use, and the client address they are keyed by.
+- **Interfaces/** — UI-only service interfaces: `ILicenseService` (GetLicensesAsync),
+  `ITreeContentService` (LoadChildDirectoriesAsync for FluentTreeView lazy loading).
 - **Middleware/** — `RequestTrackingMiddleware`: echoes the caller's `X-Request-ID`, or a generated one, on every response.
   It also stores the value in `HttpContext.Items`, where nothing reads it.
-- **Services/** — business logic implementations of Data.Contracts interfaces: authentication façade, connection diagnostic, file system operations,  
-  framework management, reverse proxy CRUD, website hosting orchestrator (BackgroundService with ConcurrentDictionary),  
-  per-site lifecycle manager (Channel-based command queue, SIGTERM graceful shutdown),  
-  DSM session management (per-user, 1-min TTL cache).
+- **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
+  cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
+- **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
+  operations, framework management, reverse proxy CRUD, website hosting orchestrator (BackgroundService with
+  ConcurrentDictionary), per-site lifecycle manager (Channel-based command queue, SIGTERM graceful shutdown), log
+  download, DSM session (SID in the session store, 1-min TTL validation cache); and the UI-level services listed below.
+- **wwwroot/js/** — `tree-navigation.js`, `session.js`, `files.js` (see _JavaScript interop_).
+- **Program.cs** — host entry point: services, middleware pipeline, Razor components with the Interactive Server render
+  mode.
 
-**Middleware pipeline:** Culture setup → path base `/adwh` → forwarded headers → request localization →
-X-Request-ID tracking → error handling/HSTS (dev: WASM debugging) → rate limiting → status code pages →
-security headers → session → routing → controllers + error endpoints → antiforgery → static assets →
-Blazor WASM render mode.
-
-**Forwarded headers are load-bearing, not cosmetic.** DSM's nginx proxies `/adwh` over loopback, so every
-request otherwise reports `127.0.0.1` — which would collapse the per-client login throttle into a single
-shared bucket. `XForwardedFor` and `XForwardedProto` are processed, and only from the loopback
-`KnownProxies`. `ForwardLimit` stays at its default of 1: nginx uses `$proxy_add_x_forwarded_for`, which
-appends the real peer _after_ anything the client sent, so reading only the last entry is what makes a
-forged header harmless. Raising `ForwardLimit` would reintroduce spoofing. `XForwardedProto` is just as
-load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and `UseHsts` writes no header.
-
-### 7. Askyl.Dsm.WebHosting.Ui.Client
-
-**Purpose:** Blazor WebAssembly client library (shared components and HTTP service proxies).
-
-**Structure:**
+**Components** (from the former client project):
 
 - **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click),  
   `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern; once a wait passes
@@ -473,48 +476,61 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
   `FluentNumberInput`, which loads IMask from unpkg.com on first render and is refused by the CSP.
 - **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
-  Licenses (tabbed viewer with parallel HTTP fetches), WebSiteConfiguration (add/edit website form: the application
+  Licenses (tabbed viewer of the files `LicenseFileService` reads), WebSiteConfiguration (add/edit website form: the application
   path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP, where the
   server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; one sentence says every field is required, Fluent's own
   `Required` mark adding a message that doubled the validator's; an `AddressInUse` refusal shows under the host name; editing
   shows the assigned internal port, and both modes the public address. A fixed 640px, `DialogConstants.WidthWebsite`:
   a share of the window stretched a port or a timeout across the screen. Short fields share a row, and spacing comes
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
-- **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, and the
-  global providers (Toast, Dialog, Tooltip).
+- **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, the
+  global providers (Toast, Dialog, Tooltip), and `ReconnectModal`, the .NET 10 template's reconnection dialog with
+  its texts taken from the application's resources (`ReconnectModal.razor.js` drives it).
 - **Components/Pages/** — Home (dashboard with website grid), Login (authentication form), NotFound (404 handler).
 - **Components/Patterns/WorkingState/** — 3-class system: `WorkingStateBase` (abstract base),  
   `WorkingState` (disposable wrapper for start/stop transitions),  
   `WorkingStateExtensions` (`CreateWorkingState()` extension method). No interface.
-- **Contracts/** — `INavigationGuard`: router navigation guard interface for async auth checks before component render.
-- **Interfaces/** — client-side service interfaces: `ILicenseService` (GetLicensesAsync),  
-  `ITreeContentService` (LoadChildDirectoriesAsync for FluentTreeView lazy loading).
 - **Extensions/** — C# 14 scoped extensions: `List<FsEntry>`/`FsEntry` → TreeViewItem conversion with lazy loading;
-  `Exception.IsNoAnswer`, the failures that mean the server never answered (the browser's timeout, an unreachable
-  server), shared by the login page and the navigation guard;
+  `Exception.IsNoAnswer` (`TaskCanceledException` or `HttpRequestException`), which the login page still turns into
+  a "server not responding" toast: a vestige of the client's HTTP calls, since inside a circuit only a service can
+  throw either;
   `AddFluentUIComponentsWithDefaults()`, the one FluentUI registration (both `Program.cs` and the rendering tests),
   which restores FluentUI 4's 10px `FluentStack` gap; and the `Show*TextAsync` message boxes. FluentUI 5 renders a
   message box's text as sanitized HTML and throws on an angle bracket, so the helpers encode it and every call goes
   through them (enforced by `UiSourceAuditTests`).
-- **Services/** — HTTP client wrappers that call server API endpoints: authentication, connection diagnostic, file system, framework management,  
-  runtime versions, website hosting. Stopping, editing and removing a site go through a second named client,
-  `UiSiteOperation`, which waits 145 s (`SiteOperationTimeoutSeconds`: a stop may take a site's whole shutdown
-  timeout) where the ordinary one gives up after 25 s; nginx waits 150 s on `/adwh`. Both are registered by
-  `AddCultureAwareHttpClients()`, which the wiring tests call too. Plus `AcceptLanguageHandler` (DelegatingHandler attaches Accept-Language from ICultureManager),  
-  `AuthenticationNavigationGuard` (Router OnNavigateAsync guard),
-  `DsmHttpsEndpoint` (whether the page came over plain HTTP on a host that drops Secure cookies, and its HTTPS URL),  
-  `CultureManager` (resolves culture at login, clones with date/time formats),
-  `FluentUILocalizer` (FluentUI's built-in strings from SharedResource `FluentUI_*` entries, English fallback).
+- **UI-level services** (in `Services/`, Scoped, so one set per circuit): `AuthenticationNavigationGuard` (Router
+  OnNavigateAsync guard), `CircuitCulture` (the circuit's culture, see _Globalization & Localization_),
+  `DiagnosticRecheck` (the login page's DSM re-check, throttled per client address), `DsmHttpsEndpoint` (whether the
+  page came over plain HTTP on a host that drops Secure cookies, and its HTTPS URL on DSM's port, read per circuit so
+  a moved port is followed by the next page), `TreeContentService`; `LicenseFileService` (Singleton, the license texts
+  from `wwwroot/licenses`) and `FluentUILocalizer` (FluentUI's built-in strings from SharedResource `FluentUI_*`
+  entries, English fallback).
 - **Routes.razor** — Router with OnNavigateAsync auth guard. The guard's wait shows a `LoadingOverlay` placed
   outside the layout: the Router's own `Navigating` content replaces `MainLayout`, and with it the toast
   provider, so a toast raised just before a navigation would vanish
-- **Program.cs** — WASM entry point, service registration
 
-**JavaScript interop:** two usages — FileSelectionDialog calls `selectChildItem` (`wwwroot/js/tree-navigation.js`) for
-tree navigation after a folder double-click, and `CultureManager` sets the `lang` and `dir` attributes on
-`document.documentElement` whenever the culture is applied.
+**JavaScript interop:** FileSelectionDialog calls `selectChildItem` (`wwwroot/js/tree-navigation.js`) for tree
+navigation after a folder double-click; the login page posts the sign-in ticket through `adwhSession.rotate`
+(`session.js`); the home page saves the log archive the circuit streams (`DotNetStreamReference`) through
+`adwhFiles.save` (`files.js`); `CircuitActivityGate` sends the browser's own `location.replace` towards the login page
+when it refuses an activity. The names live in `Constants/UI/JsFunctions`. The `lang` and `dir` attributes are
+rendered by `App.razor`; no script sets them.
 
-### 8. Askyl.Dsm.WebHosting.Logging
+**Middleware pipeline:** DSM system culture read at startup → path base `/adwh` → forwarded headers → session
+capture (`SessionContext`) → request localization → X-Request-ID tracking → error handling/HSTS (non-dev) → status
+code pages → security headers → WebSockets → hub transport check (WebSockets only on `/_blazor`) → routing → error
+and session endpoints → antiforgery → static assets → Razor components with the Interactive Server render mode.
+
+**Forwarded headers are load-bearing, not cosmetic.** DSM's nginx proxies `/adwh` over loopback, so every
+request otherwise reports `127.0.0.1` — which would collapse the per-client login and re-check throttles, keyed by the
+address the circuit's connection came from, into a single shared bucket. `XForwardedFor` and `XForwardedProto` are
+processed, and only from the loopback
+`KnownProxies`. `ForwardLimit` stays at its default of 1: nginx uses `$proxy_add_x_forwarded_for`, which
+appends the real peer _after_ anything the client sent, so reading only the last entry is what makes a
+forged header harmless. Raising `ForwardLimit` would reintroduce spoofing. `XForwardedProto` is just as
+load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and `UseHsts` writes no header.
+
+### 7. Askyl.Dsm.WebHosting.Logging
 
 **Purpose:** Logging extensions with source-generated `[LoggerMessage]` logger methods.
 
@@ -528,15 +544,17 @@ server/client folder separation.
 
 - **Server/** — one extension file per service domain, organized by subsystem:
   - _Authentication/_ — AuthenticationService
-  - _DsmApi/_ — DsmApiClient, DsmSession, DsmConnectionDiagnosticService
+  - _DsmApi/_ — DsmApiClient, DsmSession (also the rotation endpoint and the circuit gate), DsmConnectionDiagnosticService
+    (also the re-check throttle)
   - _FileManagement/_ — FileManagerService, FileSystemService, LogDownloadService
   - _Framework/_ — DotnetVersionService, FrameworkManagementService
   - _Infrastructure/_ — ArchiveExtractor, AssemblyRuntimeDetector, Downloader, DsmSettingsService, GlobalizationSettings, PlatformInfo, VersionsDetector
   - _ProcessLifecycle/_ — ProcessHandle, SiteLifecycleManager, ProcessRunner
   - _ReverseProxy/_ — ReverseProxyManagerService
   - _WebsiteHosting/_ — WebSitesConfigurationService, WebSiteHostingService
-- **Client/** — `ClientLoggingExtensions.cs`: WASM-side logging for `CultureManager` (culture resolution and
-  application), `LicenseService`, and JS interop failures in FileSelectionDialog
+- **Client/** — named after the former WebAssembly client: `ClientLoggingExtensions.cs` holds the categories of
+  `CircuitCulture` (`ILogCultureManager`), `LicenseFileService`, and JS interop failures in FileSelectionDialog. They
+  run on the server since 0.8.7, so they reach the package's log files instead of the browser console
 
 **Naming convention:** under `Server/`, one `{Domain}LoggingExtensions.cs` per service, declaring that service's
 `ILog{ClassName}` category interface beside the extensions. The file name is often a shortened domain rather than the
@@ -561,7 +579,9 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 - Activity correlation: not rendered. `Enrich` lists `FromLogContext` only (three enrichers no referenced package
   provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
 - Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
-  (a site stop from the interface, a runtime installation) delays the sites' SIGTERM by its own length
+  (a site stop from the interface, a runtime installation) delays the sites' SIGTERM by its own length. Written for
+  the Web API: since 0.8.7 those operations run in a circuit, and whether an open circuit delays the stop the same way
+  is not measured
 
 ---
 
@@ -572,8 +592,10 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 **Patterns Used:**
 
 - **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, PlatformInfoService,
-  VersionsDetectorService, WebSiteHostingService, IAssemblyRuntimeDetector
-- **Scoped:** FileManagerService (factory lambda for root path), ArchiveExtractorService, DownloaderService, UI services
+  VersionsDetectorService, WebSiteHostingService, IAssemblyRuntimeDetector, SessionStore, the two keyed rate limiters
+- **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture,
+  FileManagerService (factory lambda for root path), ArchiveExtractorService, DownloaderService, UI services, and
+  `CircuitActivityGate` as the circuit's `CircuitHandler`
 - **Background Service:** WebSiteHostingService implements IHostedService; DsmWebConfigurationWatcher is a second one,
   reloading the DSM settings when DSM.json changes
 
@@ -590,9 +612,10 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 attaches it as DSM's `id` cookie to each `HttpRequestMessage`, with, on a login, the browser's device token as DSM's
 `did` cookie; the handler keeps no cookie of its own. Session validation cache: 1-minute TTL.
 
-Note: `DsmApiClient` is consumed by the Scoped `IDsmSession`, which manages per-request SID state. Controllers use neither directly: each calls one
-`Data/Contracts` service interface, and the server implementations that reach DSM (`AuthenticationService`,
-`FileSystemService`, `ReverseProxyManagerService`) inject `IDsmSession`.
+Note: `DsmApiClient` is consumed by the Scoped `IDsmSession`, which finds its SID in the `SessionStore` through the
+identifier its scope captured. Components use neither directly: each calls `Data/Contracts` service interfaces, and
+the implementations that reach DSM (`AuthenticationService`, `FileSystemService`, `ReverseProxyManagerService`)
+inject `IDsmSession`.
 
 **Service Lifetime Hierarchy:**
 
@@ -605,10 +628,14 @@ Singleton
 ├── DsmConnectionDiagnosticService
 ├── DsmCertificatePolicy
 ├── IRootListenerProbe (ProcNetTcpRootListenerProbe)
+├── SessionStore (sessions and sign-in tickets)
 └── WebSiteHostingService (BackgroundService)
     └── SiteLifecycleManager (per-instance)
 
-Scoped
+Scoped (per circuit, or per HTTP request)
+├── SessionContext
+│   ├── DsmSession
+│   └── CircuitCulture
 ├── FileManagerService (factory with root path)
 │   ├── ArchiveExtractorService
 │   └── DownloaderService
@@ -691,12 +718,11 @@ response is disposed first.
 | Component | Technology | Purpose |
 |-----------|------------|---------|
 | **Runtime** | .NET 10 | Application framework |
-| **UI Framework** | Blazor Web App (Interactive WebAssembly) | Server-rendered shell, WebAssembly interactivity |
+| **UI Framework** | Blazor Web App (Interactive Server) | Server-rendered host page, interactivity in a SignalR circuit over WebSockets |
 | **UI Components** | FluentUI Blazor 5 | Fluent 2 component library (web components v3) |
 | **Logging** | Serilog | Structured logging |
 | **HTTP Client** | Microsoft.Extensions.Http | HttpClient factory |
 | **.NET Releases** | Microsoft.Deployment.DotNet.Releases | Version detection |
-| **WASM Server** | Microsoft.AspNetCore.Components.WebAssembly.Server | Blazor WASM hosting |
 | **Analyzer Rules** | Roslynator.Analyzers + Formatting.Analyzers | Code style enforcement |
 
 ---
@@ -714,75 +740,87 @@ response is disposed first.
 
 #### Authentication Flow
 
+The login form runs inside the circuit, which cannot set a cookie: a successful sign-in ends with a one-shot ticket
+the browser redeems over HTTP for the session cookie (0.8.7).
+
 ```text
-1. Client → LoginCredentials { Login, Password, [OtpCode] }
+1. Login form (in the circuit) → AuthenticationService.LoginAsync(login, password, otpCode): the login throttle, five
+   attempts a minute per client address (the address the circuit's connection came from), then the shared validator
 2. DsmSettingsService → endpoint read at startup, on each diagnostic run and whenever DSM.json changes; language read
    once at startup. Endpoint: 127.0.0.1 on
    the HTTPS port of DSM.json (default 5001), or the host and port of ADWH_DSM_URL when set; the language from
    DsmSettings:ConfigPath (default /etc/synoinfo.conf), falling back to the default when the file is missing
 3. DsmApiClient.ConfirmDsmAsync() → SYNO.API.Info re-run before every login under SemaphoreLock (other calls use the
    lazy EnsureInitializedAsync())
-4. DsmSession.AuthenticateAsync() → auth.login API call, presenting the browser's `ADWH.Device` cookie, once checked to
-   be base64 text, as DSM's `did` cookie: DSM's Account Protection trusts a client by it, so a browser that signed in
-   before keeps signing in while wrong passwords lock the account for unknown clients (measured, `dsm-api-notes.md`).
-   The `did` DSM answers replaces the cookie (HttpOnly, Secure, Strict, 365 days, kept across sign-outs)
-5. Response: SID stored per-request via HttpRequestMessage cookie header
-6. Session persisted in ASP.NET Core session (DsmSid + DsmUsername)
-7. Administrator check (see Session Validation) → non-administrators are refused, and the SID DSM just
+4. DsmSession.AuthenticateAsync() → auth.login API call, presenting the browser's `ADWH.Device` cookie (copied by
+   SessionContext), once checked to be base64 text, as DSM's `did` cookie: DSM's Account Protection trusts a client
+   by it, so a browser that signed in before keeps signing in while wrong passwords lock the account for unknown
+   clients (measured, `dsm-api-notes.md`). The `did` DSM answers travels with the ticket and replaces the cookie at
+   step 8 (HttpOnly, Secure, Strict, 365 days, kept across sign-outs)
+5. Administrator check (see Session Validation) → non-administrators are refused, and the SID DSM just
    issued them is revoked rather than abandoned
-8. Binding issued → a fresh 32-byte token stored in the session (SessionBinding) and sent as the
-   `ADWH.Binding` cookie (HttpOnly, Secure, SameSite=Strict); replaced on every login, removed on disconnect
+6. SYNO.Core.UserSettings.get (best effort) → the user's language, date and time formats
+7. SessionStore.IssueTicket() → the session entry (SID, user name, language, formats) waits under a fresh 32-byte
+   ticket, redeemable once within 30 s (`SessionTicketLifetimeSeconds`, checked against the clock)
+8. The login page posts the ticket to `session/rotate` through a hidden form (`session.js`): never in a URL, so
+   never in the history or nginx's access log. The ticket doubles as the endpoint's CSRF token
+9. SessionEndpoints → SessionStore.Redeem() consumes the ticket atomically (`Interlocked.Exchange` on its flag: one
+   request wins, a replayed or expired ticket goes back to the login page), opens the session under a fresh 32-byte
+   identifier, sets it as `__Host-ADWH.Session` (HttpOnly, Secure, SameSite=Strict, Path=/, no expiry) and redirects
+   to the home page: a new circuit, already in the user's language
    Both cookies are `Secure`, which browsers refuse to store over plain HTTP, so the login page shows a
    "connection not secure" card with a link to the HTTPS version instead of the form, except on a loopback host, where
-   browsers keep Secure cookies (`DsmHttpsEndpoint`, DSM's
-   HTTPS port arriving as `ADWH_DSM_HTTPS_PORT`)
+   browsers keep Secure cookies (`DsmHttpsEndpoint`, DSM's HTTPS port read from the DSM settings for each circuit)
 ```
 
-The binding exists because ASP.NET Core cannot rotate a session key: the session middleware accepts any
-cookie that unprotects into a well-formed key, whether or not the server holds data for it, and
-`ISession` has no member that issues a new one. A session cookie planted before its owner signs in would
-otherwise carry their SID afterwards. The binding is issued only once the administrator check passes, so a
-refused login never receives one.
+The fresh identifier at each sign-in replaces the former `ADWH.Binding` cookie: an ASP.NET Core session key could not
+be rotated, so a cookie planted before its owner signed in would have carried their SID afterwards. A planted
+`__Host-ADWH.Session` is now simply overwritten, and the `__Host-` prefix stops a subdomain from setting one. A refused
+login never receives a ticket. Unchanged: cookies ignore ports, so a hostile service on another port of the same
+host name can read or plant cookies for ADWH. Binding the ticket to the browser was left out: one more cookie against
+an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`).
 
 A login that throws before DSM answers re-runs the connection diagnostic; when DSM is unreachable the result
 carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. `AuthenticationService` catches
 anything from `ConnectAsync` except the caller's own cancellation, and gives it `DsmLoginTimeoutSeconds` (10 s,
-the `SYNO.API.Info` handshake included) so that a DSM that never answers still ends on the diagnostic inside the
-browser's `HttpClientTimeoutSeconds` (25 s). DSM takes seconds to refuse a wrong password, which bounds the budget
-from below. When the browser gives up anyway, or cannot reach the server at all, the login page says so in a toast
-(`Error_ServerNotResponding`) instead of Blazor's "An unhandled error has occurred" bar. The navigation guard
-treats such a failure (`IsNoAnswer`) as nobody signed in and sends to the login page: a timeout that escaped it
-read to Blazor as a cancelled task, which `ComponentBase` drops, so the Router rendered the page anyway (measured
-in Chrome, the home page shown to a visitor who never signed in).
+the `SYNO.API.Info` handshake included), so that a DSM that never answers still ends on the diagnostic while the
+overlay counts the seconds. DSM takes seconds to refuse a wrong password, which bounds the budget from below. There
+is no HTTP timeout between the page and the service any more (0.8.7). The navigation guard denies on any exception:
+one that escaped it read to Blazor as a cancelled task, which `ComponentBase` drops, so the Router rendered the page
+anyway (measured in Chrome on the WebAssembly client, the home page shown to a visitor who never signed in).
 
-`ConnectAsync` returns an `ApiResult` rather than a bool so the caller can distinguish invalid credentials
+`ConnectAsync` returns a `SessionTicketResult` rather than a bool so the caller can distinguish invalid credentials
 (`ApiErrorCode.Unauthorized`) from a valid non-administrator (`ApiErrorCode.Forbidden`) and localize each.
 
 #### Session Validation
 
-`IsAuthenticatedAsync()` validates against DSM server to detect expired/revoked sessions:
+`DsmSession.ValidateSessionAsync()` decides whether a scope's browser holds a live session:
 
-1. Check local session keys (DsmSid + DsmUsername) exist
-2. Check the request presents the `ADWH.Binding` cookie matching the session's token (constant-time
-   comparison). This comes before the cache, which is keyed by SID: a fixated session shares its victim's
-   SID, so a cached entry would admit it
-3. Check 1-minute TTL validation cache
-4. If expired: call `SYNO.Core.User.get` with cached username
-5. Anything other than an explicit success → clear session keys, return false
-6. Cache result for 1 minute
+1. Find the entry of the identifier the scope captured (`SessionStore.Find`, which slides its 30-minute expiry,
+   `SessionTimeoutMinutes`); none → false
+2. Check the 1-minute TTL validation cache, keyed by SID
+3. If expired: call `SYNO.Core.User.get` with the entry's user name
+4. Anything other than an explicit success → false
+5. Cache result for 1 minute (absolute, so a session revoked on the NAS is not kept alive by clicks)
+
+`AuthenticationService.IsAuthenticatedAsync()` wraps it for the HTTP check and the router guard: a browser whose
+session fails loses it (`Disconnect`: the entry is removed and its cache entry evicted). The circuit gate calls
+`ValidateSessionAsync` itself and refuses the activity.
 
 The DSM call gets the login's budget, `DsmLoginTimeoutSeconds`. A DSM that takes connections and never answers
-used to hold every navigation until the browser gave up, then the login page asked again and waited as long, and
-landed on the form with a misleading toast. Past the budget, or on any failure before DSM answers, the validation
-fails closed like step 5 (event 1000008, `SessionValidationTransportFailed`) and re-runs the connection diagnostic, so
-the login page opens on it.
+used to hold every navigation until the browser gave up. Past the budget, or on any failure before DSM answers,
+`IsAuthenticatedAsync` fails closed like step 4 (event 1000008, `SessionValidationTransportFailed`) and re-runs the
+connection diagnostic, so the login page opens on it; the gate fails closed the same way (`CircuitSessionCheckFailed`).
 
 **API Choice:** `SYNO.API.Auth` only has `login`/`logout`. `SYNO.Core.User.get` is the lightest API that validates session state.
 
 #### Session Revocation
 
-`DisconnectAsync` calls `SYNO.API.Auth.logout` for the current SID before clearing local state, so a
-captured cookie cannot be replayed against the NAS after signing out. `Disconnect` is the local-only
+`DisconnectAsync` calls `SYNO.API.Auth.logout` for the current SID, then removes the session entry, which ends the
+session for every tab holding its identifier at their next activity, and evicts its validation cache entry; the home
+page then reloads the login page, a new circuit in the system or browser language. The cookie left behind maps to
+nothing and is overwritten at the next sign-in. A captured identifier cannot be replayed, nor the SID against the NAS.
+`Disconnect` is the local-only
 variant, correct only where the SID is already known to be dead — session validation failing, for
 instance. Revocation failures are logged and swallowed: clearing the local session must succeed even
 when the NAS is unreachable, or an outage would leave users unable to log out. EventIds 2900005-2900007
@@ -815,10 +853,12 @@ are stateless (`DsmConnectionChecks`) and connect to `IDsmSettingsService.Server
   that run. Runs ignore the caller's token, so a cancelled request cannot poison the shared result.
 - **Always a report:** a catch-all turns anything a check does not classify — a `Reload()` that throws included —
   into `DsmCheckFailure.Unexpected` (event 3100003), so a run ends in a cached report, never an error.
-- **Triggers:** the first login-page visit computes the report; the re-check endpoint, a failed login and a session
+- **Triggers:** the first login-page visit computes the report; the Re-check button, a failed login and a session
   validation DSM never answered recompute it. A login page that receives an unhealthy report asks for one re-check
-  before showing it, since the failure may be over; a refused re-check (throttled) leaves the kept report.
-- **What anonymous visitors see:** a healthy report reaches them as nothing but `IsHealthy` and `CheckedAt`.
+  before showing it, since the failure may be over. Both re-checks from the page go through `DiagnosticRecheck`, five
+  a minute per client address in a bucket of their own (the login's is separate); a refused re-check leaves the kept
+  report and says so.
+- **What anonymous visitors see:** a healthy report reaches the login page as nothing but `IsHealthy` and `CheckedAt`.
   `Login.razor` shows `DsmDiagnosticPanel` (a non-dismissible error bar whose remedies name the port and DSM's own
   _Control Panel > Login Portal > DSM_ setting, in English and French) in place of the form while the report is
   unhealthy. An unhealthy report carries DSM's port and every check, never the address checked, which only the
@@ -833,7 +873,7 @@ are stateless (`DsmConnectionChecks`) and connect to `IDsmSettingsService.Server
 shared folders DSM creates are closed to that group. Validation of an added or updated site opens the application
 file from this process (`ValidateApplicationReadable`); refused, it answers `ApiErrorCode.ApplicationNotReadable`
 before any side effect. The dialog then asks the user, naming the site's folder and its shared folder, and on
-consent calls `IFileSystemService.GrantSiteAccessAsync` (`POST api/v1/files/site-access`), then saves again,
+consent calls `IFileSystemService.GrantSiteAccessAsync`, then saves again,
 once. The grant is the least the site needs: passage only on the shared folder and each folder in between, Read
 on the site's folder, each written the way DSM's own editor does (`get`, every explicit entry sent back with the
 new one, `set`, `status` until finished, `stop`; `dsm-api-notes.md`). A folder that already holds an explicit
@@ -854,18 +894,49 @@ derives from the mode bits, and the files inside stay unreadable. Declined, or s
 
 ### Rendering Strategy
 
-**Render mode:** `AddRazorComponents().AddInteractiveWebAssemblyComponents()` — WebAssembly only.
-`App.razor` renders `Routes` with `new InteractiveWebAssemblyRenderMode(false)`, so nothing under `Routes` is
-prerendered and no interactive component can bind to a server-side service implementation. `App.razor` itself
-renders statically on the server and does inject server services; the framework `HeadOutlet` is given the stock
-`InteractiveWebAssembly` mode, which prerenders.
+**Render mode:** `AddRazorComponents().AddInteractiveServerComponents()` — Interactive Server only, since 0.8.7 (it
+was Interactive WebAssembly until then). `App.razor` renders `Routes` and `HeadOutlet` with
+`new InteractiveServerRenderMode(prerender: false)`: no page runs twice, and nothing interactive renders before the
+circuit opens. `App.razor` itself renders statically on the server, once per HTTP request.
+
+**Why:** the product's criterion is the least RAM, CPU and disk on the NAS. A spike measured on the Virtual DSM against
+0.8.6 (one run each, `blazor-server-migration-design.md`, _Why_): admin process RSS equal or lower at every step
+(121.1 MB idle against 130.3, 186.0 MB with three tabs against 196.0, gaps within Server GC noise), an SPK of
+149,691,392 bytes against 168,096,256, `admin-ui` unpacked 27.4 MiB against 59.6, and a first visit of 198 KiB in 16
+requests against 3,991 KiB in 107. Repeat visits could not be compared: with the Virtual DSM's self-signed certificate,
+Chrome caches nothing. The final branch is measured again in its acceptance.
+
+**Transport: WebSockets only.** The host page starts Blazor with `configureSignalR` set to
+`{ transport: WebSockets, skipNegotiation: true }`, and a middleware after `UseWebSockets` answers 400 to any
+non-WebSocket request on the hub's exact path (`/_blazor`); the negotiation and the other paths below it stay
+reachable (`BlazorHubTransportTests`). A proxy that blocks WebSockets gets a clear failure rather than long polling, a
+second transport nobody measured. DSM's nginx passes the upgrade (`Connection $connection_upgrade`, see _Nginx
+Reverse Proxy Integration_), and its 150 s `proxy_read_timeout` stays above twice SignalR's 15 s keep-alive, or
+nginx would close an idle circuit (`ServiceConfigurationTests`). The CSP no longer grants `'wasm-unsafe-eval'`.
+
+**What stays HTTP:** the host page, `POST session/rotate`, the two error endpoints and static assets. Everything
+else goes through the circuit, the log download included: the home page streams the archive from
+`ILogDownloadService.CreateLogZipStreamAsync` as a `DotNetStreamReference`, past the same gate as any other activity,
+and `files.js` saves it under the usual name.
+
+**Components call the services.** A component injects a `Data/Contracts` interface and awaits it in-process, with no
+Web API in between: one implementation per contract, the same interfaces the bUnit tests mock. Long operations (a
+site stop may wait for its whole shutdown timeout) have no HTTP timeout any more, and the components pass them no
+cancellation token, so a dropped circuit cannot cancel a stop half way: `WebSiteHostingService` completes it, and a
+reload shows the real state.
+
+**Reconnection.** Blazor's own behaviour stays: the reconnection dialog (`ReconnectModal`, from the .NET 10
+template, its texts translated), retries, and a reload once the server rejects the circuit, as after a package
+restart. Measured on the spike with Blazor's default dialog: a restart with a page open showed the dialog after 1 s
+and, after the automatic reload, the login page after 8 s; 0.8.6 showed nothing until the next click landed on the
+login page.
 
 ### Component Hierarchy
 
 ```text
-App.razor (Root — server-rendered shell; FluentUI 5 follows the system theme by default)
-└── Routes (InteractiveWebAssembly)
-    └── MainLayout.razor (FluentLayout with Header/Content items)
+App.razor (Root — statically rendered host page; FluentUI 5 follows the system theme by default)
+└── Routes (InteractiveServer, no prerendering)
+    └── MainLayout.razor (FluentLayout with Header/Content items, ReconnectModal)
         ├── Home.razor (Dashboard with website grid)
         ├── Login.razor (Authentication)
         └── NotFound.razor (404)
@@ -880,8 +951,11 @@ Dialogs (Overlay)
 
 ### State Management
 
-- **Server:** ASP.NET Core Session (DSM SID), `WebSiteHostingService` singleton, `WebSitesConfigurationService`
-- **Client:** HTTP client wrappers, local component state, FluentUI Dialog state, WorkingStateBase/WorkingState disposable pattern (no interface — abstract base class + disposable wrapper)
+- **Process:** `SessionStore` (sessions by opaque identifier, in `IMemoryCache`: a package restart signs everyone
+  out), `WebSiteHostingService` singleton, `WebSitesConfigurationService`
+- **Circuit:** the scoped services (`SessionContext`, `DsmSession`, `CircuitCulture`), local component state, FluentUI
+  Dialog state, WorkingStateBase/WorkingState disposable pattern (no interface — abstract base class + disposable wrapper)
+- **Browser:** the session cookie and the DSM device token, nothing else
 
 ### FluentUI 5 Notes
 
@@ -934,11 +1008,12 @@ compiles. What the move established, for whoever touches the UI or the next majo
   `FluentUILocalizer` translates them from `FluentUI_*` resource entries. A test requires a French entry for
   every key the rendered screens ask for; strings no test renders, such as the grid's column menu, may still
   show in English.
-- **A package upgrade can serve the old assembly to the browser.** The SDK reconverts a DLL to webcil only
-  when the DLL is newer than the previous output. Run `dotnet clean` after an upgrade.
-  `WebAssemblyOutputTests` catches this for Debug only; `build-spk.sh` publishes Release without cleaning.
+- **Stale webcil, until 0.8.7.** A package upgrade could serve the WebAssembly client's old assembly to the browser,
+  since the SDK reconverted a DLL to webcil only when newer than the previous output. Interactive Server ships no
+  webcil, so the class is gone.
 - **CSP.** `style-src 'unsafe-inline'` is still required: `FluentLayout` emits a `<style>` element. The v5
-  bundle has no `eval`, and `default-fuib.css` loads from `_content/` at runtime.
+  bundle has no `eval`, and `default-fuib.css` loads from `_content/` at runtime. `'wasm-unsafe-eval'` left with
+  WebAssembly (`Application_HostPage_CarriesACspWithoutTheWebAssemblyGrant`).
 - **Browser baseline.** The `FluentSelect` dropdown and tooltips use CSS anchor positioning, which needs
   Chrome 125, Firefox 147 or Safari 26.
 
@@ -948,36 +1023,67 @@ compiles. What the move established, for whoever touches the UI or the next majo
 
 ### Authentication & Session Management
 
-1. **Router-Level Navigation Guard** — `AuthenticationNavigationGuard` intercepts all navigation via `<Router OnNavigateAsync>`; async auth check before any component renders; no cached state;
-   a server that never answers counts as nobody signed in. It is a convenience, not the boundary: every API
-   controller but authentication and the diagnostic checks the session on the server
-2. **Server-Side Session Storage** — DSM SID in server session (not client); HttpOnly cookies; SameSite=Strict;
-   the session is bound to the browser that signed in by a per-login token, since its key cannot be rotated
-3. **Server-Side Session Validation** — `IsAuthenticatedAsync()` validates session keys + calls
-   `SYNO.Core.User.get`; 1-minute TTL cache keyed by SID, evicted on disconnect so a signed-out session
-   stops passing immediately
-4. **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints only; no API controller validates an
-   antiforgery token. The five `[AuthorizeSession]` controllers document their CSRF defence instead: the
-   `SameSite=Strict` session cookie plus `[AuthorizeSession]` validation against DSM
-5. **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
-   (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
-   kernel has no Yama, so until 0.8.6 any of them read its memory, administrators' DSM session ids included
-   (measured). Its files stay theirs to replace: DSM gives every package file to the package user
-6. **HSTS Enforcement** — `UseHsts()` (30-day max-age, non-dev only). It depends on
-   `ForwardedHeaders.XForwardedProto` being set: `HstsMiddleware` writes nothing when `Request.IsHttps`
-   is false, which behind DSM's nginx is every request until the forwarded scheme is honoured. There is
-   deliberately no `UseHttpsRedirection()` — nginx terminates TLS and owns the redirect, and nothing in
-   this process binds an HTTPS port for the middleware to redirect to
+Three checks, one source of truth: the session entry the browser's cookie maps to, and DSM's confirmation of its SID
+through the shared validation cache (_Session Validation_). Since 0.8.7 they replace `[AuthorizeSession]`, which
+guarded the Web API.
 
-### API Security
+1. **HTTP, before any circuit** — `App.razor`, rendered per request, redirects any page but the public ones to
+   `/login` when `IsAuthenticatedAsync()` fails; a session DSM refuses is removed from the store on the way
+   (`AppRedirectTests`)
+2. **Router guard, on every internal navigation's destination** — `AuthenticationNavigationGuard`, through
+   `<Router OnNavigateAsync>`, checks before the page renders, denies on any exception, and sends a refusal to the
+   login page with a forced reload. It closes the gap the gate leaves: the gate judges the current page, so a
+   navigation from `/login` to the home page is still seen as `/login`
+3. **Circuit gate, on every inbound activity** — `CircuitActivityGate.CreateInboundActivityHandler` (first render,
+   browser event, JS-to-.NET call, navigation): on a page `PageAccess` does not list as public, the activity runs only
+   if `ValidateSessionAsync()` confirms the session within `DsmLoginTimeoutSeconds`. Any failure is a refusal: the
+   gate sends `location.replace` towards the login page without awaiting it (the browser's answer would be one more
+   activity, refused in turn), then throws, which tears the circuit down. Fail closed. Blazor also rejects events for
+   handlers it has not rendered, so a protected service is reachable only through a component rendered on a
+   protected page, past this gate
 
-1. **Authorization Coverage** — `[AuthorizeSession]` on all API controllers; `AuthenticationController` intentionally public; `DsmDiagnosticController` is public by design and takes no input
+Public pages: `/login` only (`PageAccess`). The not-found page redirects to the home page, hence through the checks.
+
+- **Server-side session storage** — `SessionStore`, a Singleton over `IMemoryCache`, maps an opaque 32-byte
+  identifier to the session entry (SID, user name, DSM language, date and time formats), with a sliding expiry of
+  `SessionTimeoutMinutes` (30); the browser holds only the identifier, in `__Host-ADWH.Session` (HttpOnly, Secure,
+  SameSite=Strict, Path=/, no expiry), set at the rotation (_Authentication Flow_) under a fresh identifier at every
+  sign-in. A package restart empties the store and signs everyone out, as the ASP.NET session did
+- **Captured once per scope** — `SessionContext` copies the cookies, the client address and `Accept-Language`: at the
+  start of every request (a middleware), and when a circuit opens (`CircuitActivityGate.OnCircuitOpenedAsync`, which
+  .NET 10 runs before the first render reaches the inbound activity pipeline, while the connection's `HttpContext` is
+  valid). Values only: nothing in a circuit keeps or touches the `HttpContext` afterwards, which Kestrel recycles for
+  later requests (the spike's `DsmSession` kept it). A reconnection does not re-read the cookies: the store is the
+  truth, and a new sign-in reloads the page anyway
+- **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
+  its next activity, while an operation already started completes
+- **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
+  state-changing HTTP endpoint, opts out: its one-shot ticket, secret and seconds long, is its CSRF token. Every other
+  action runs inside a circuit, whose session comes from the `SameSite=Strict` cookie of the connection that opened it
+- **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
+  (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
+  kernel has no Yama, so until 0.8.6 any of them read its memory, administrators' DSM session ids included
+  (measured). Its files stay theirs to replace: DSM gives every package file to the package user
+- **HSTS Enforcement** — `UseHsts()` (30-day max-age, non-dev only). It depends on
+  `ForwardedHeaders.XForwardedProto` being set: `HstsMiddleware` writes nothing when `Request.IsHttps`
+  is false, which behind DSM's nginx is every request until the forwarded scheme is honoured. There is
+  deliberately no `UseHttpsRedirection()` — nginx terminates TLS and owns the redirect, and nothing in
+  this process binds an HTTPS port for the middleware to redirect to
+
+### Service Security
+
+1. **Authorization Coverage** — every inbound circuit activity on a protected page passes the gate, as every request
+   passed `[AuthorizeSession]` until 0.8.7; the login page and its DSM diagnostic are public by design
 2. **Input Validation** — Path traversal prevention (`IsPathValid()` rejects `..`), version format validation, environment variable limits (256 key, 4096 value)
-3. **Rate Limiting** — Login: 5 attempts/minute/IP. Diagnostic re-check: 5/minute/IP, a separate bucket (`diagnostic-throttle`, partitioned like login)
-4. **Error Handling** — Generic messages to clients; full details server-side via `[LoggerMessage]`.
+3. **Rate Limiting** — enforced in the services, since no middleware sees a circuit's actions: login, 5
+   attempts/minute per client address (`AuthenticationService`); DSM re-check, 5/minute per client address in a
+   separate bucket (`DiagnosticRecheck`). Both keyed limiters come from `LoginRateLimitPolicy.CreateLimiter()`; the
+   address is the one `SessionContext` captured, after the forwarded headers
+4. **Error Handling** — Generic messages to the browser; full details server-side via `[LoggerMessage]`.
    Deliberate exception: a login refused for lack of administrator rights returns a distinct localized
    message, since the user must be told the application is admin-only rather than retry valid credentials.
-5. **No Client-Side Secrets** — All DSM API calls through server controllers
+5. **No Client-Side Secrets** — every DSM call runs on the server; the browser holds the opaque session identifier
+   and DSM's device token, nothing else
 
 ### File System Security
 
@@ -992,62 +1098,69 @@ compiles. What the move established, for whoever touches the UI or the next majo
 
 ### Architecture Overview
 
-Culture is **DSM-controlled** — resolved once at login, locked for the session. No runtime switching.
+Culture is **DSM-controlled** and **fixed per circuit**, resolved once, when the circuit opens. No runtime switching:
+signing in and signing out both reload the page, hence a new circuit in the new language (0.8.7).
 
 ### Culture Flow
 
 1. **Server discovers cultures** — `GlobalizationSettings` scans satellite assembly directories at construction
-2. **Server reads DSM culture** — `ApplyDsmSystemCulture()` extracts `language` from DSM, converts via `DsmLanguageToCultureConverter`
-3. **Server injects to WASM** — Supported cultures as JSON + system culture via `Blazor.start()` `dotnet.withEnvironmentVariable()`
-4. **WASM parses cultures** — `CultureManager` static initializer deserializes env vars
-5. **Early resolution** — `Program.cs` forces DI resolution of `ICultureManager` before `host.RunAsync()`
-6. **Login resolves culture** — Priority: login response `Culture` (if supported) → system culture (if supported) →
-   browser culture matched to a supported culture → the unmatched browser culture itself (`en-US` only when the
-   browser culture cannot be constructed)
-7. **WASM propagates to server** — `AcceptLanguageHandler` attaches `Accept-Language` header from the one culture
-   manager, a Singleton: IHttpClientFactory builds each handler in a DI scope of its own, where a scoped manager was a
-   second one, resetting the process's default culture to the system's and sending it (0.8.5 sent `fr-FR` for an
-   English account, measured)
-8. **Server reads header** — `RequestLocalization` middleware sets thread culture per request
-9. **Logout** — `CultureManager.ResetToSystem()` re-resolves the culture (system → browser), then the app navigates to
-   the login page without a forced reload
+2. **Server reads DSM's system language** — `ApplyDsmSystemCulture()` reads `language` from synoinfo.conf, converts
+   it via `DsmLanguageToCultureConverter`, and keeps it in `IGlobalizationSettings.SystemCulture`
+3. **Each scope captures the browser** — `SessionContext` copies the session cookie and `Accept-Language` from the
+   request, or from the connection when a circuit opens
+4. **`CircuitCulture` resolves once per scope** — the session entry's DSM language (if supported) → DSM's system
+   culture (if supported) → the language subtag of the browser's first `Accept-Language` tag matched to a supported
+   culture (`fr-CH` gives `fr-FR`) → that language's neutral culture → `en-US`. With a session, the result is a clone
+   carrying DSM's date and time formats
+5. **Applied to every activity** — `CircuitActivityGate`'s inbound activity handler sets `CurrentCulture` and
+   `CurrentUICulture` to the circuit's culture before every activity; renders and timers started from it inherit them
+   through the execution context (`LoadingOverlay` and `AspNetReleasesDialog` render from timers)
+6. **Never process-wide** — nothing sets `DefaultThreadCurrentCulture`, which every administrator would share, so the
+   process keeps the operating system's culture (`CircuitActivityGateTests` holds the default unchanged)
+7. **Plain HTTP requests** — `RequestLocalization` still sets the culture of the requests themselves (host page,
+   error pages) from `Accept-Language`. Circuits do not use it: its providers return culture names, which would drop
+   DSM's formats
 
-**html lang:** Set server-side in `App.razor` via `ResolveCulture()` (DSM system culture → the language subtag of the
-first `Accept-Language` tag, `fr` for `fr-FR` → `en-US`); the same resolved culture drives `dir` through
-`GetTextDirection()`.
+**html lang:** rendered by `App.razor` from the same `CircuitCulture`, resolved in the request's scope; the same
+culture drives `dir` through `GetTextDirection()`.
 
 ### Date/Time Format Flow
 
-1. Server fetches `SYNO.Core.UserSettings.get` (best-effort, post-auth) — extracts `Personal.dateFormat`, `Personal.timeFormat`
-2. `PhpFormatToDotNetConverter` converts PHP tokens to .NET format strings
-3. `AuthenticationResult` carries `DateFormat`/`TimeFormat` to WASM
-4. `CultureManager.InitializeFromLogin()` clones `CultureInfo`, overrides `DateTimeFormat` patterns
+1. At sign-in, the server fetches `SYNO.Core.UserSettings.get` (best-effort, post-auth) — extracts `Personal.dateFormat`, `Personal.timeFormat`
+2. The session entry keeps them, so they follow the session into every circuit
+3. `PhpFormatToDotNetConverter` converts PHP tokens to .NET format strings
+4. `CircuitCulture` clones the `CultureInfo` and overrides both date and both time patterns, never on the shared instance
 5. UI uses `Format="d"` / `Format="g"` — automatically respects user patterns
 
-**Defensive:** `CultureNotFoundException`/`ArgumentException` → system culture fallback; `FormatException` → keep defaults, log warning.
+**Defensive:** a DSM language with no supported culture falls back to the system culture and logs
+`UserCultureUnsupported` (7600006); only cultures `GlobalizationSettings` found, or a neutral culture .NET lists,
+are ever used.
 
 ### Culture Resolution Priority
 
-**At construction (login page, post-logout):** DSM system culture (if supported) → browser culture matched to a
-supported culture → the unmatched browser culture (`en-US` only if it cannot be constructed)
-**After login:** Login response culture (if supported) → the same chain
+**Before sign-in (login page, after sign-out):** DSM system culture (if supported) → browser culture matched to a
+supported culture → the browser language's neutral culture → `en-US`
+**After sign-in:** the DSM account's language (if supported) → the same chain, with DSM's date and time formats
 
 ### Adding a New Culture
 
 1. Add `SharedResource.<culture>.resx` to `Globalization/Resources/`
 2. Build — SDK auto-generates satellite assembly
-3. Server auto-discovers → injects to WASM
+3. `GlobalizationSettings` discovers it at startup
 4. **Zero code changes needed**
 
 ### Key Design Decisions
 
-- **`BlazorWebAssemblyLoadAllGlobalizationData`** — Required for dynamic culture changes at WASM startup
-- **`CultureManager` updates `html lang` and `dir` via `IJSRuntime`** — Enables RTL support
+- **One culture per circuit, fixed at its start** — both changes of language go through a reload, so no switch
+  happens while a circuit runs
+- **Set per activity, never per process** — the inbound activity handler, not `DefaultThreadCurrentCulture`, carries
+  each administrator's culture
 - **`DsmLanguageToCultureConverter` returns `null` for `"def"`** — Means "use browser default", not English
-- **`GlobalizationSettings` as singleton in Ui/Infrastructure/** — Server-only; avoids WASM file system API crashes
-- **`IRequestCultureFeature` doesn't match neutral languages** (`fr` → `fr-FR`) — `App.razor`'s `ResolveCulture()` parses the header directly
-- **Safe static initialization** — Each static field uses a `Safe*` wrapper catching `CultureNotFoundException`, `ArgumentException`, `JsonException`
-- **`NotSupportedException` on pattern setters** — Defensive against rare immutable culture variants
+- **`GlobalizationSettings` as singleton in Ui/Infrastructure/** — Discovers the cultures once, from the files
+  beside the assembly
+- **`IRequestCultureFeature` doesn't match neutral languages** (`fr` → `fr-FR`) — `CircuitCulture` parses the header directly
+- **No culture code in the browser** — the WebAssembly `CultureManager`, its environment variables and its
+  `Accept-Language` handler went with the client (0.8.7)
 
 ---
 
@@ -1055,7 +1168,7 @@ supported culture → the unmatched browser culture (`en-US` only if it cannot b
 
 ### Response Time Targets
 
-- API endpoints targeting <200ms typical response time for local DSM operations
+- Component actions targeting <200ms typical response time for local DSM operations
 - FileStation list operations may exceed target depending on directory size
 - Framework installation and runtime download are long-running operations with progress feedback via WorkingState disposable pattern
 
@@ -1077,8 +1190,11 @@ supported culture → the unmatched browser culture (`en-US` only if it cannot b
 - **ApiInformations Cache:** Lazy-init with `SemaphoreLock` double-checked locking in `DsmApiClient`; fetched again before
   every login, so a listener that took DSM's port never receives a password
 - **Session Validation Cache:** 1-minute absolute TTL, held in `IMemoryCache` keyed by SID. It must be
-  shared, not instance state: `IDsmSession` is Scoped, so fields reset every request and each request
-  paid a DSM round trip while the log claimed the result was cached.
+  shared, not instance state: `IDsmSession` is Scoped, so fields reset with every scope (each request, until 0.8.7,
+  paid a DSM round trip while the log claimed the result was cached); every circuit and request of one session
+  shares the entry.
+- **Session Store:** the sessions in the same `IMemoryCache`, sliding 30 minutes; sign-in tickets beside them, with an
+  absolute expiry, so nothing has to purge them
 - **Instance Cache:** In-memory `ConcurrentDictionary` for website instances
 - **Configuration Cache:** JSON file read on startup, in-memory during runtime
 
@@ -1094,7 +1210,7 @@ output template renders only timestamp, level, `EventId`, message and exception.
 **Current State:** `RequestTrackingMiddleware` echoes the caller's `X-Request-ID` on the response, or generates one
 when the request carries none. The value is also stored in `HttpContext.Items`, but nothing reads it and it is never
 pushed into the log context, so a response's request ID cannot be matched to a log line.
-The Blazor WebAssembly client does not include request ID headers on outgoing API calls.
+Component actions travel over the circuit's WebSocket, not as HTTP requests, so they carry no request ID at all.
 
 **Pipeline Flow (when Activities are active):**
 
@@ -1288,12 +1404,14 @@ A local build remains possible: `build-spk.sh` writes the `.spk` to `dist/`, ins
 
 ## Configuration Management
 
-### Dual appsettings.json Structure
+### appsettings.json Structure
 
 | Location | Purpose |
 |----------|---------|
-| `Ui/appsettings.json` | Server-side: runtime download version, Serilog sinks, allowed hosts |
-| `Ui.Client/wwwroot/appsettings.json` | Client-side (WASM): BrowserConsole Serilog sink with Debug minimum level for `Askyl.Dsm` namespace |
+| `Ui/appsettings.json` | Runtime download version, Serilog sinks, allowed hosts |
+
+The WebAssembly client's own `wwwroot/appsettings.json`, a browser-console Serilog sink, went with it in 0.8.7: the
+components' logs now reach the package's log files.
 
 ### Download.ChannelVersion Dual-Purpose Constraint
 
@@ -1335,17 +1453,17 @@ controls, and `AGENTS.md` §13 requires the maintainer's approval before an assi
 
 Standard .NET configuration layering applies: `appsettings.json` → `appsettings.{Environment}.json`
 → environment variables → command-line arguments. Only the base `appsettings.json` files are used in production.
-`build-spk.sh` deletes `*Development.json` from the publish output, but the client's precompressed
-`wwwroot/appsettings.Development.json.br` and `.gz` escape that pattern and are still packaged, unused.
+`build-spk.sh` deletes `*Development.json*` from the publish output.
 
 ---
 
 ## Appendix
 
-### A. API Routes
+### A. HTTP Endpoints
 
-All routes prefixed `/api/v1/`. Controllers: `Authentication`, `WebsiteHosting`, `FileManagement`,
-`FrameworkManagement`, `RuntimeManagement`, `LogDownload`, `DsmDiagnostic` (public; GET report, POST `recheck`). See controller source for exact endpoints and HTTP methods.
+There is no Web API since 0.8.7. Below the `/adwh` path base: the host page for every page route (`App.razor`),
+`POST session/rotate` (`SessionEndpoints`), `/Error` and `/not-found` (`ErrorEndpoints`), the Blazor hub at `/_blazor`
+(WebSockets only), and the static assets.
 
 ### B. DSM API Reference
 
