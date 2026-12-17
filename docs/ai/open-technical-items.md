@@ -46,6 +46,19 @@ DSM's own 2-step verification wizard, signed in to the package once with its cod
 same browser. Even if it spared the code, the token is HttpOnly and Strict in the browser that passed it, and the
 password is still required.
 
+### No cap on anonymous circuits
+
+Since 0.8.7 every open login page holds a server-side circuit (a DI scope, a renderer, its components) for as long as
+its WebSocket lives, plus Blazor's default `DisconnectedCircuitRetentionPeriod` of 3 minutes after it drops; under
+WebAssembly a visitor cost the server nothing between requests. Nothing bounds how many a client may open: the login
+and re-check throttles limit attempts, not circuits, and Kestrel's `MaxConcurrentUpgradedConnections` is unlimited by
+default (`Program.cs` sets no limit). Measured on the Virtual DSM (0.8.7, one run): the admin process's RSS was
+174.0 MB with one signed-in tab and 183.3 MB with three, about 4.6 MB per extra circuit, so a script holding
+thousands of WebSockets grows the admin UI's memory on a NAS that also runs the hosted sites. A one-line bound exists,
+`builder.WebHost.ConfigureKestrel(o => o.Limits.MaxConcurrentUpgradedConnections = N)`, at the price of a hostile
+client being able to fill the slots and lock administrators out; a cap per client address would avoid that, at the
+cost of a counter in `CircuitActivityGate`. The maintainer decides; found in the final review of the migration.
+
 ## Reliability
 
 ### Uninstalling leaves the sites' reverse-proxy rules in DSM
@@ -251,6 +264,14 @@ not measured:
   before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
   back and forward buttons can start a second navigation.
 
+### Cosmetic: signing out logs one or two refused circuit activities
+
+Since 0.8.7 a sign-out removes the session, then reloads the page; the circuit's next inbound activities (the forced
+reload's interop answer, a render acknowledgement) arrive with no session behind them and are refused as designed,
+each logging `CircuitActivityRefused` (event 2900012, Warning, `CircuitActivityGate`), once or twice per sign-out
+(seen in the migration's acceptance on the Virtual DSM). Harmless, but `compare-logs.sh` reports them among the
+warnings after a deployment: read them as this, not as an attack, when they follow a sign-out from the same address.
+
 ### Long polling is refused, by design
 
 Since 0.8.7 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
@@ -455,7 +476,8 @@ DSM with the real packages before shipping.
 `ProcessHandle`, `ProcessTerminator` and `RequestTrackingMiddleware` have no tests, and `DownloaderService` only for
 its lookup deadline. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, `AuthenticationNavigationGuardTests`,
-`CircuitActivityGateTests`). The two FluentValidation validators are
+`CircuitActivityGateTests`), and so is the router rendering nothing for a navigation the guard refused
+(`Routes_RendersNoPage_*` in `ComponentRenderingTests`). The two FluentValidation validators are
 exercised indirectly through service tests but not directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login, Home, NotFound, the website and
 licenses dialogs, and the message boxes. FileSelection, DotnetVersions and AspNetReleases are not rendered by
