@@ -575,9 +575,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public async Task Routes_RendersNoPage_ForANavigationQueuedBehindACancelledOne()
     {
-        // Two navigations arriving while a third waits on its guard both wait for that third, and the router gives the
-        // second the first's place without cancelling it: the public page's answer then arrives while the home page is
-        // the current location. An answer remembered as a yes/no would let the home page render for it
+        // Two navigations arriving while a first one waits on its guard both queue behind it; once they resume, the last
+        // replaces the second's cancellation source without cancelling it, so the public page's answer still counts while
+        // the home page is the current location. An answer remembered as a yes/no would let the home page render for it
         var first = new TaskCompletionSource<ApiResultBool>();
         var last = new TaskCompletionSource<ApiResultBool>();
         _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
