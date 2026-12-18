@@ -1,4 +1,3 @@
-using System.Globalization;
 using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Globalization.Validators;
@@ -16,9 +15,5 @@ public static class DeferredMessageExtensions
         }
     }
 
-    static string ResolveResource(string key)
-    {
-        var culture = CultureInfo.CurrentUICulture;
-        return Localizer.SharedResource.GetString(key, culture) ?? $"[{key}]";
-    }
+    static string ResolveResource(string key) => Localizer.Find(key) ?? $"[{key}]";
 }

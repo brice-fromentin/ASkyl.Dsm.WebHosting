@@ -1,4 +1,3 @@
-using System.Globalization;
 using Askyl.Dsm.WebHosting.Globalization;
 using Microsoft.FluentUI.AspNetCore.Components;
 
@@ -20,18 +19,5 @@ public sealed class FluentUILocalizer : IFluentLocalizer
 
     /// <inheritdoc />
     public string this[string key, params object[] arguments]
-    {
-        get
-        {
-            var culture = CultureInfo.CurrentUICulture;
-            var value = Localizer.SharedResource.GetString(FluentUIResourcePrefix + key, culture);
-
-            if (value is null)
-            {
-                return IFluentLocalizer.GetDefault(key, arguments);
-            }
-
-            return arguments.Length == 0 ? value : String.Format(culture, value, arguments);
-        }
-    }
+        => Localizer.Find(FluentUIResourcePrefix + key, arguments) ?? IFluentLocalizer.GetDefault(key, arguments);
 }

@@ -26,15 +26,17 @@ public sealed class Localizer : ILocalizer
 
     public static ResourceManager SharedResource { get; }
 
-    /// <inheritdoc />
-    public string this[string name, params object[] arguments]
+    /// <summary>
+    /// The resource in the current UI culture, formatted with <paramref name="arguments"/>; null when the key is missing.
+    /// </summary>
+    public static string? Find(string name, params object[] arguments)
     {
-        get
-        {
-            var culture = CultureInfo.CurrentUICulture;
-            var value = SharedResource.GetString(name, culture) ?? $"[{name}]";
+        var culture = CultureInfo.CurrentUICulture;
+        var value = SharedResource.GetString(name, culture);
 
-            return arguments.Length == 0 ? value : String.Format(culture, value, arguments);
-        }
+        return value is null || arguments.Length == 0 ? value : String.Format(culture, value, arguments);
     }
+
+    /// <inheritdoc />
+    public string this[string name, params object[] arguments] => Find(name, arguments) ?? $"[{name}]";
 }
