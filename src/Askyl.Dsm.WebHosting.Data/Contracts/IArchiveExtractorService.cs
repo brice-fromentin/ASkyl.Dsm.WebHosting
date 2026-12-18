@@ -8,5 +8,5 @@ public interface IArchiveExtractorService
     /// <summary>
     /// Decompresses a tar.gz archive file to the target directory.
     /// </summary>
-    void Decompress(string inputFile, string? exclude = null);
+    void Decompress(string inputFile);
 }

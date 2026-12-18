@@ -10,7 +10,7 @@ public interface IDownloaderService
     /// <summary>
     /// Downloads an ASP.NET Core runtime version (e.g. "8.0.5") and returns the file's path.
     /// </summary>
-    Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, bool skipDownloadIfExists = false, CancellationToken cancellationToken = default);
+    Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the available ASP.NET Core runtime releases, optionally of one channel.

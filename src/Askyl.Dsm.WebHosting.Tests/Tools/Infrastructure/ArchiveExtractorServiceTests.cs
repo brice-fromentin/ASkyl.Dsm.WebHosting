@@ -42,6 +42,11 @@ public class ArchiveExtractorServiceTests : IDisposable
             {
                 Directory.Delete(_tempExtract, true);
             }
+
+            if (Directory.Exists(SiblingFolder))
+            {
+                Directory.Delete(SiblingFolder, true);
+            }
         }
         catch
         {
@@ -94,67 +99,31 @@ public class ArchiveExtractorServiceTests : IDisposable
 
     #region Zip Slip Protection
 
+    // A folder beside the target, whose name starts with the target's: a prefix check without a separator lets it in
+    string SiblingFolder => _tempExtract + "-sibling";
+
     [Fact]
-    public void Decompress_ZipSlipEntry_SkipsMaliciousEntry()
+    public void Decompress_EntryEscapingTheTarget_RefusesTheArchive()
     {
-        // Arrange
-        var archivePath = CreateArchiveWithZipSlip();
+        var archivePath = CreateArchiveWithEntry("../../escaped.txt");
         var service = CreateService();
 
-        // Act
-        service.Decompress(archivePath);
+        Assert.Throws<IOException>(() => service.Decompress(archivePath));
 
-        // Assert - malicious entry should not be extracted outside target directory
-        var escapedPath = Path.GetFullPath(Path.Combine(_tempExtract, "../../escaped.txt"));
-        Assert.False(File.Exists(escapedPath));
+        Assert.False(File.Exists(Path.GetFullPath(Path.Combine(_tempExtract, "../../escaped.txt"))));
     }
 
     [Fact]
-    public void Decompress_ZipSlipEntry_ExtractsSafeEntry()
+    public void Decompress_EntryIntoASiblingFolder_RefusesTheArchive()
     {
-        // Arrange
-        var archivePath = CreateArchiveWithZipSlip();
+        // Its folder first, as a real archive lists it: a missing parent would fail the write and hide the hole
+        var sibling = Path.GetFileName(SiblingFolder);
+        var archivePath = CreateArchiveWithEntry($"../{sibling}/evil.txt", $"../{sibling}/");
         var service = CreateService();
 
-        // Act
-        service.Decompress(archivePath);
+        Assert.Throws<IOException>(() => service.Decompress(archivePath));
 
-        // Assert - safe entry should still be extracted
-        Assert.True(File.Exists(Path.Combine(_tempExtract, "safe.txt")));
-    }
-
-    #endregion
-
-    #region Exclusion
-
-    [Fact]
-    public void Decompress_ExcludeParameter_SkipsMatchingFile()
-    {
-        // Arrange
-        var archivePath = CreateArchiveWithMultipleFiles();
-        var service = CreateService();
-
-        // Act
-        service.Decompress(archivePath, exclude: "exclude_me.txt");
-
-        // Assert
-        Assert.True(File.Exists(Path.Combine(_tempExtract, "keep_me.txt")));
-        Assert.False(File.Exists(Path.Combine(_tempExtract, "exclude_me.txt")));
-    }
-
-    [Fact]
-    public void Decompress_ExcludeCaseInsensitive_SkipsMatchingFile()
-    {
-        // Arrange
-        var archivePath = CreateArchiveWithMultipleFiles();
-        var service = CreateService();
-
-        // Act
-        service.Decompress(archivePath, exclude: "EXCLUDE_ME.TXT");
-
-        // Assert
-        Assert.True(File.Exists(Path.Combine(_tempExtract, "keep_me.txt")));
-        Assert.False(File.Exists(Path.Combine(_tempExtract, "exclude_me.txt")));
+        Assert.False(File.Exists(Path.Combine(SiblingFolder, "evil.txt")));
     }
 
     #endregion
@@ -227,45 +196,24 @@ public class ArchiveExtractorServiceTests : IDisposable
         return archivePath;
     }
 
-    private string CreateArchiveWithZipSlip()
+    private string CreateArchiveWithEntry(string entryName, string? directoryEntry = null)
     {
-        var archivePath = Path.Combine(_tempBase, "zipslip.tar.gz");
-        var safeFile = Path.Combine(_tempBase, "safe.txt");
-        var maliciousFile = Path.Combine(_tempBase, "escaped.txt");
-        File.WriteAllText(safeFile, "safe content");
-        File.WriteAllText(maliciousFile, "escaped content");
+        var archivePath = Path.Combine(_tempBase, "entry.tar.gz");
+        var sourceFile = Path.Combine(_tempBase, "source.txt");
+        File.WriteAllText(sourceFile, "content");
 
         using var stream = new FileStream(archivePath, FileMode.Create);
         using var gzip = new GZipStream(stream, CompressionLevel.Optimal);
         using var tar = new TarWriter(gzip);
 
-        // Safe entry
-        tar.WriteEntry(safeFile, "safe.txt");
-        // Malicious entry with path traversal
-        tar.WriteEntry(maliciousFile, "../../escaped.txt");
+        if (directoryEntry is not null)
+        {
+            tar.WriteEntry(new PaxTarEntry(TarEntryType.Directory, directoryEntry));
+        }
 
-        File.Delete(safeFile);
-        File.Delete(maliciousFile);
-        return archivePath;
-    }
+        tar.WriteEntry(sourceFile, entryName);
 
-    private string CreateArchiveWithMultipleFiles()
-    {
-        var archivePath = Path.Combine(_tempBase, "multi.tar.gz");
-        var keepFile = Path.Combine(_tempBase, "keep_me.txt");
-        var excludeFile = Path.Combine(_tempBase, "exclude_me.txt");
-        File.WriteAllText(keepFile, "keep");
-        File.WriteAllText(excludeFile, "exclude");
-
-        using var stream = new FileStream(archivePath, FileMode.Create);
-        using var gzip = new GZipStream(stream, CompressionLevel.Optimal);
-        using var tar = new TarWriter(gzip);
-
-        tar.WriteEntry(keepFile, "keep_me.txt");
-        tar.WriteEntry(excludeFile, "exclude_me.txt");
-
-        File.Delete(keepFile);
-        File.Delete(excludeFile);
+        File.Delete(sourceFile);
         return archivePath;
     }
 

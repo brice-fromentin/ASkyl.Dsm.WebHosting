@@ -7,17 +7,6 @@ public interface ILogArchiveExtractorService { }
 
 public static partial class ArchiveExtractorLoggingExtensions
 {
-    /// <summary>
-    /// Logs skipping of an archive entry.
-    /// </summary>
-    [LoggerMessage(EventId = 2100001, Level = LogLevel.Debug, Message = "Skipping archive entry: {EntryName}")]
-    public static partial void SkippingArchiveEntry(this ILogger<ILogArchiveExtractorService> logger, string entryName);
-
-    /// <summary>
-    /// Logs that an archive entry attempts to escape the target directory.
-    /// </summary>
-    [LoggerMessage(EventId = 2100002, Level = LogLevel.Warning, Message = "Archive entry '{EntryName}' attempts to escape target directory. Skipping.")]
-    public static partial void ArchiveEntryEscapeAttempt(this ILogger<ILogArchiveExtractorService> logger, string entryName);
 
     /// <summary>
     /// Logs successful archive extraction.

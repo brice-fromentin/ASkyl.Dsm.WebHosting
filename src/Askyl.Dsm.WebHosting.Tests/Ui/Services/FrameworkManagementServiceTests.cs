@@ -120,7 +120,7 @@ public class FrameworkManagementServiceTests : IDisposable
 
         // Refusing before any work is what makes the message worth having: the download is not attempted.
         _downloader.Verify(
-            d => d.DownloadVersionToAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            d => d.DownloadVersionToAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -129,7 +129,7 @@ public class FrameworkManagementServiceTests : IDisposable
     {
         // Arrange
         _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
-        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", true, It.IsAny<CancellationToken>()))
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()))
             .ReturnsAsync("/tmp/dotnet-8.0.5.tar.gz");
 
         var service = CreateService();
@@ -141,9 +141,52 @@ public class FrameworkManagementServiceTests : IDisposable
         Assert.True(result.Success);
         Assert.Equal("Installation completed", result.Message);
         Assert.Equal("8.0.5", result.Version);
-        _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", true, It.IsAny<CancellationToken>()), Times.Once);
+        _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()), Times.Once);
         _archiveExtractor.Verify(a => a.Decompress("/tmp/dotnet-8.0.5.tar.gz"), Times.Once);
         _dotnetVersionService.Verify(d => d.RefreshCacheAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_DeletesTheArchive_OnceExtracted()
+    {
+        var archive = Path.GetTempFileName();
+        _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>())).ReturnsAsync(archive);
+
+        try
+        {
+            var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+            // Extracted, the archive is only disk space on the NAS
+            Assert.True(result.Success);
+            Assert.False(File.Exists(archive));
+        }
+        finally
+        {
+            File.Delete(archive);
+        }
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_DeletesTheArchive_WhenExtractionFails()
+    {
+        var archive = Path.GetTempFileName();
+        _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>())).ReturnsAsync(archive);
+        _archiveExtractor.Setup(a => a.Decompress(archive)).Throws(new InvalidDataException("Corrupted archive"));
+
+        try
+        {
+            var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+            // Kept, it would only take space: the next install downloads it again, its hash checked
+            Assert.False(result.Success);
+            Assert.False(File.Exists(archive));
+        }
+        finally
+        {
+            File.Delete(archive);
+        }
     }
 
     [Fact]
@@ -151,7 +194,7 @@ public class FrameworkManagementServiceTests : IDisposable
     {
         // Arrange
         _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
-        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", true, It.IsAny<CancellationToken>()))
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("Network error"));
 
         var service = CreateService();

@@ -30,7 +30,7 @@ static class LogEventIds
     #region Framework Management — 1400000–1500999
 
     public const int FrameworkManagementBase = 1400000;
-    public const int FrameworkManagementLast = 1400007;
+    public const int FrameworkManagementLast = 1400008;
 
     public const int DotnetVersionBase = 1500000;
     public const int DotnetVersionLast = 1500007;

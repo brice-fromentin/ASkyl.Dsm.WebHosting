@@ -12,7 +12,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 public sealed class ArchiveExtractorService(IFileManagerService fileManager, ILogger<ILogArchiveExtractorService> logger) : IArchiveExtractorService
 {
     /// <inheritdoc/>
-    public void Decompress(string inputFile, string? exclude = null)
+    public void Decompress(string inputFile)
     {
         if (String.IsNullOrWhiteSpace(inputFile))
         {
@@ -25,42 +25,15 @@ public sealed class ArchiveExtractorService(IFileManagerService fileManager, ILo
         }
 
         var targetDirectory = fileManager.GetDirectory(String.Empty);
-        var doExclusion = !String.IsNullOrWhiteSpace(exclude);
 
         try
         {
             using var archiveStream = File.OpenRead(inputFile);
             using var gzipStream = new GZipStream(archiveStream, CompressionMode.Decompress);
-            using var tarReader = new TarReader(gzipStream);
 
-            for (var entry = tarReader.GetNextEntry(); entry is not null; entry = tarReader.GetNextEntry())
-            {
-                var entryName = entry.Name;
-
-                if (doExclusion && Path.GetFileName(entryName).Equals(exclude, StringComparison.OrdinalIgnoreCase))
-                {
-                    logger.SkippingArchiveEntry(entryName);
-                    continue;
-                }
-
-                // Zip slip: no entry may land outside the target directory
-                var absoluteTargetPath = Path.GetFullPath(Path.Combine(targetDirectory, entryName));
-
-                if (!absoluteTargetPath.StartsWith(targetDirectory, StringComparison.OrdinalIgnoreCase))
-                {
-                    logger.ArchiveEntryEscapeAttempt(entryName);
-                    continue;
-                }
-
-                if (entry.EntryType == TarEntryType.Directory)
-                {
-                    Directory.CreateDirectory(absoluteTargetPath);
-                }
-                else
-                {
-                    entry.ExtractToFile(absoluteTargetPath, true);
-                }
-            }
+            // .NET's own extraction refuses an entry that would land outside the target, a sibling folder included,
+            // which a prefix check on a target without its trailing separator let through
+            TarFile.ExtractToDirectory(gzipStream, targetDirectory, overwriteFiles: true);
 
             logger.ArchiveExtracted(inputFile, targetDirectory);
         }

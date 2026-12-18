@@ -22,14 +22,14 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
     /// <summary>
     /// Downloads a specific version of ASP.NET Core runtime.
     /// </summary>
-    public async Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, bool skipDownloadIfExists = false, CancellationToken cancellationToken = default)
+    public async Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, CancellationToken cancellationToken = default)
     {
         var release = await LookupAsync(async token =>
         {
             var product = await GetProductAsync(channelVersion, false, token).ConfigureAwait(false);
             return await GetReleaseByVersionAsync(product, version, token).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        var fileName = await DownloadReleaseToAsync(release, InfrastructureConstants.Downloads, skipDownloadIfExists, cancellationToken).ConfigureAwait(false);
+        var fileName = await DownloadReleaseToAsync(release, InfrastructureConstants.Downloads, cancellationToken).ConfigureAwait(false);
 
         return fileName;
     }
@@ -146,7 +146,7 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
         return release;
     }
 
-    private async Task<string> DownloadReleaseToAsync(ProductRelease release, string destinationPath, bool skipDownloadIfExists, CancellationToken cancellationToken)
+    private async Task<string> DownloadReleaseToAsync(ProductRelease release, string destinationPath, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -154,12 +154,6 @@ public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, Pla
         var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(RuntimeConstants.NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
 
         var fullDestinationPath = fileManager.GetFullName(destinationPath, file.FileName);
-
-        if (skipDownloadIfExists && File.Exists(fullDestinationPath))
-        {
-            logger.DownloadSkipped(fullDestinationPath);
-            return fullDestinationPath;
-        }
 
         logger.DownloadStarted(file.FileName, fullDestinationPath);
 

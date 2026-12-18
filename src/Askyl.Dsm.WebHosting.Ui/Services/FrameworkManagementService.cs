@@ -31,11 +31,13 @@ public class FrameworkManagementService(
             return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
 
+        string? archive = null;
+
         try
         {
-            var fileName = await downloader.DownloadVersionToAsync(version, channel, true, cancellationToken);
+            archive = await downloader.DownloadVersionToAsync(version, channel, cancellationToken);
 
-            archiveExtractor.Decompress(fileName);
+            archiveExtractor.Decompress(archive);
 
             await dotnetVersionService.RefreshCacheAsync(cancellationToken);
 
@@ -50,6 +52,28 @@ public class FrameworkManagementService(
         {
             logger.FrameworkInstallError(ex, version);
             return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+        finally
+        {
+            // Extracted or not, the archive only takes disk space: the next install downloads it again, its hash checked
+            DeleteArchive(archive);
+        }
+    }
+
+    private void DeleteArchive(string? archive)
+    {
+        if (archive is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(archive);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.ArchiveDeletionFailed(exception, archive);
         }
     }
 

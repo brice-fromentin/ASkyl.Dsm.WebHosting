@@ -48,4 +48,10 @@ public static partial class FrameworkManagementLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 1400007, Level = LogLevel.Error, Message = "Error while uninstalling ASP.NET Core {Version}")]
     public static partial void FrameworkUninstallError(this ILogger<ILogFrameworkManagementService> logger, Exception ex, string version);
+
+    /// <summary>
+    /// Logs a downloaded runtime archive left on disk because it could not be deleted after the installation.
+    /// </summary>
+    [LoggerMessage(EventId = 1400008, Level = LogLevel.Warning, Message = "Could not delete the runtime archive {Archive}")]
+    public static partial void ArchiveDeletionFailed(this ILogger<ILogFrameworkManagementService> logger, Exception exception, string archive);
 }

@@ -20,12 +20,6 @@ public static partial class DownloaderLoggingExtensions
     public static partial void DownloadCompleted(this ILogger<ILogDownloaderService> logger, string destination, long size);
 
     /// <summary>
-    /// Logs that a download was skipped because the file already exists.
-    /// </summary>
-    [LoggerMessage(EventId = 2400003, Level = LogLevel.Debug, Message = "Skipping download - file already exists: {Destination}")]
-    public static partial void DownloadSkipped(this ILogger<ILogDownloaderService> logger, string destination);
-
-    /// <summary>
     /// Logs download failure.
     /// </summary>
     [LoggerMessage(EventId = 2400004, Level = LogLevel.Error, Message = "Download failed: {FileName}")]
