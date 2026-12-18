@@ -5,7 +5,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using FluentValidation;
 
@@ -23,7 +22,7 @@ public class AuthenticationService(
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
     TimeProvider timeProvider,
-    ILogger<ILogAuthenticationService> logger,
+    ILogger<AuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
 {
     static readonly TimeSpan DsmTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);

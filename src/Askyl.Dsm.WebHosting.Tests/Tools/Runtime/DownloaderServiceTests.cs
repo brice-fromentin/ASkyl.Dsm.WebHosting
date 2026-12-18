@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Microsoft.Extensions.Logging;
@@ -35,7 +34,7 @@ public sealed class DownloaderServiceTests : IDisposable
     }
 
     DownloaderService CreateService(TimeProvider timeProvider)
-        => new(Mock.Of<ILogger<ILogDownloaderService>>(), new PlatformInfoService(Mock.Of<ILogger<ILogPlatformInfoService>>()), Mock.Of<IFileManagerService>(), timeProvider)
+        => new(Mock.Of<ILogger<DownloaderService>>(), new PlatformInfoService(Mock.Of<ILogger<PlatformInfoService>>()), Mock.Of<IFileManagerService>(), timeProvider)
         {
             ReleasesIndex = new Uri($"http://{IPAddress.Loopback}:{((IPEndPoint)_silentIndex.LocalEndpoint).Port}/releases-index.json")
         };

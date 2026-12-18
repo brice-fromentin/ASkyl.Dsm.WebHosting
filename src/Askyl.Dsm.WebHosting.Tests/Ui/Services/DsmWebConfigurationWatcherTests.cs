@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Configuration;
@@ -33,8 +32,8 @@ public sealed class DsmWebConfigurationWatcherTests : IDisposable
         File.WriteAllText(WebConfigPath, WebConfig(5001));
 
         var configuration = Configuration(WebConfigPath);
-        var settings = new DsmSettingsService(NullLogger<ILogDsmSettingsService>.Instance, new SystemFileReader(), configuration);
-        using var watcher = new DsmWebConfigurationWatcher(settings, configuration, NullLogger<ILogDsmSettingsService>.Instance);
+        var settings = new DsmSettingsService(NullLogger<DsmSettingsService>.Instance, new SystemFileReader(), configuration);
+        using var watcher = new DsmWebConfigurationWatcher(settings, configuration, NullLogger<DsmWebConfigurationWatcher>.Instance);
 
         await watcher.StartAsync(CancellationToken.None);
         Assert.Equal(5001, settings.Port);
@@ -65,7 +64,7 @@ public sealed class DsmWebConfigurationWatcherTests : IDisposable
     [Fact]
     public async Task AMissingDirectory_WatchesNothing()
     {
-        using var watcher = new DsmWebConfigurationWatcher(Mock.Of<IDsmSettingsService>(), Configuration(Path.Combine(_directory, "missing", "DSM.json")), NullLogger<ILogDsmSettingsService>.Instance);
+        using var watcher = new DsmWebConfigurationWatcher(Mock.Of<IDsmSettingsService>(), Configuration(Path.Combine(_directory, "missing", "DSM.json")), NullLogger<DsmWebConfigurationWatcher>.Instance);
 
         // A FileSystemWatcher throws on a missing directory, which would stop the host on a developer machine
         await watcher.StartAsync(CancellationToken.None);

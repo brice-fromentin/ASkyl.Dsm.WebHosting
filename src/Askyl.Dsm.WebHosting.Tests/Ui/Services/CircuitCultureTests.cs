@@ -1,7 +1,6 @@
 using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
@@ -40,7 +39,7 @@ public sealed class CircuitCultureTests : IDisposable
         context.Capture(http);
         var settings = Mock.Of<IGlobalizationSettings>(s => s.SupportedCultures == Supported && s.SystemCulture == systemCulture);
 
-        return new(context, _store, settings, Mock.Of<ILogger<ILogCultureManager>>());
+        return new(context, _store, settings, Mock.Of<ILogger<CircuitCulture>>());
     }
 
     [Fact]

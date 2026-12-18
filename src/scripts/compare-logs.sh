@@ -25,7 +25,7 @@ set -eu
 export LC_ALL=C
 
 REVIEW_DIR="${LOG_REVIEW_DIR:-logs-review}"
-EVENT_ID_REGISTRY="src/Askyl.Dsm.WebHosting.Ui/Constants/Logging/LogEventIds.cs"
+EVENT_ID_SOURCES="src/Askyl.Dsm.WebHosting.Ui"
 SLOWEST_COUNT=10
 BOOT_DIFF_LIMIT=40
 DELTA_ROWS=12
@@ -126,18 +126,21 @@ printf '  current  : %s  (%s)\n\n' "$NEW_SOURCE" "$(build_of "$WORK_DIR/new.txt"
 
 # --- service attribution ------------------------------------------------------------------------
 
-# Each service owns an EventId range declared in LogEventIds.cs as `public const int XxxBase = N;`.
-# Parsing the constants rather than the region comments keeps this to plain ASCII.
-if [ -f "$EVENT_ID_REGISTRY" ]; then
-    grep -oE 'const int [A-Za-z]+Base = [0-9]+' "$EVENT_ID_REGISTRY" \
-        | sed -E 's/const int ([A-Za-z]+)Base = ([0-9]+)/\2 \1/' \
-        | sort -n > "$WORK_DIR/ranges.txt"
+# Each class that logs declares its events beside it, in `static partial class <Name>Log`, one
+# `[LoggerMessage(EventId = N, ...` per event: the owner of N is <Name>. An id no longer declared, from an older
+# set, goes to the nearest id declared below it, the end of the block its class used.
+if [ -d "$EVENT_ID_SOURCES" ]; then
+    find "$EVENT_ID_SOURCES" -name '*Log.cs' -exec awk '
+        FNR == 1 { owner = "" }
+        match($0, /static partial class [A-Za-z]+Log/) { owner = substr($0, RSTART + 21, RLENGTH - 24) }
+        match($0, /\[LoggerMessage\(EventId = [0-9]+/) { print substr($0, RSTART + 25, RLENGTH - 25), owner }
+    ' {} + | sort -n > "$WORK_DIR/owners.txt"
 else
-    : > "$WORK_DIR/ranges.txt"
+    : > "$WORK_DIR/owners.txt"
 fi
 
 owner_of() {
-    awk -v id="$1" '$1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/ranges.txt"
+    awk -v id="$1" '$1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/owners.txt"
 }
 
 ids_of() { grep -oE 'Id: [0-9]+' "$1" | awk '{print $2}'; }
@@ -155,7 +158,7 @@ ids_of "$WORK_DIR/new.txt" | sort -u > "$WORK_DIR/new-ids.txt"
 
 if comm -13 "$WORK_DIR/old-ids.txt" "$WORK_DIR/new-ids.txt" | grep -q .; then
     comm -13 "$WORK_DIR/old-ids.txt" "$WORK_DIR/new-ids.txt" | while read -r id; do
-        printf '  %-9s %-22s %s\n' "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
+        printf '  %-9s %-30s %s\n' "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
     done
 else
     printf '  none\n'
@@ -181,7 +184,7 @@ if [ -s "$WORK_DIR/deltas.txt" ]; then
             continue
         fi
 
-        printf '  %-9s %-22s %6s -> %-6s %s\n' "$id" "$(owner_of "$id")" "$before" "$after" "$(name_of_id "$id")"
+        printf '  %-9s %-30s %6s -> %-6s %s\n' "$id" "$(owner_of "$id")" "$before" "$after" "$(name_of_id "$id")"
         shown=$((shown + 1))
     done < "$WORK_DIR/deltas.txt"
 
@@ -212,7 +215,7 @@ script_problems=$(grep -cE "$SCRIPT_PROBLEM" "$WORK_DIR/new.txt" || true)
 
 if [ -s "$WORK_DIR/problems.txt" ]; then
     while read -r count id; do
-        printf '  %5sx  %-9s %-22s %s\n' "$count" "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
+        printf '  %5sx  %-9s %-30s %s\n' "$count" "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
     done < "$WORK_DIR/problems.txt"
 fi
 

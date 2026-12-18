@@ -4,7 +4,6 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -21,7 +20,7 @@ public class FrameworkManagementServiceTests : IDisposable
     readonly Mock<IDownloaderService> _downloader;
     readonly Mock<IFileManagerService> _fileManager;
     readonly Mock<IArchiveExtractorService> _archiveExtractor;
-    readonly Mock<ILogger<ILogFrameworkManagementService>> _logger;
+    readonly Mock<ILogger<FrameworkManagementService>> _logger;
     readonly Mock<ILocalizer> _localizer;
     readonly string _settingsFilePath;
 
@@ -31,7 +30,7 @@ public class FrameworkManagementServiceTests : IDisposable
         _downloader = new Mock<IDownloaderService>();
         _fileManager = new Mock<IFileManagerService>();
         _archiveExtractor = new Mock<IArchiveExtractorService>();
-        _logger = new Mock<ILogger<ILogFrameworkManagementService>>();
+        _logger = new Mock<ILogger<FrameworkManagementService>>();
         _localizer = new Mock<ILocalizer>();
         _localizer.Setup(l => l[LK.Validation.VersionRequired]).Returns("Version is required");
         _localizer.Setup(l => l[LK.Validation.InvalidVersionFormat]).Returns("Invalid version format");
@@ -43,7 +42,7 @@ public class FrameworkManagementServiceTests : IDisposable
         var settingsContent = @"{ ""Download"": { ""ChannelVersion"": ""8.0"" } }";
         File.WriteAllText(_settingsFilePath, settingsContent);
 
-        _platformInfo = new PlatformInfoService(Mock.Of<ILogger<ILogPlatformInfoService>>());
+        _platformInfo = new PlatformInfoService(Mock.Of<ILogger<PlatformInfoService>>());
     }
 
     FrameworkManagementService CreateService()

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Converters;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 
@@ -11,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// The culture one circuit or request renders in, resolved once: the DSM user's language and formats, then DSM's
 /// system language, then the browser's first language. A change of language reloads the page, hence a new circuit.
 /// </summary>
-public sealed class CircuitCulture(SessionContext sessionContext, SessionStore store, IGlobalizationSettings settings, ILogger<ILogCultureManager> logger)
+public sealed class CircuitCulture(SessionContext sessionContext, SessionStore store, IGlobalizationSettings settings, ILogger<CircuitCulture> logger)
 {
     static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
 

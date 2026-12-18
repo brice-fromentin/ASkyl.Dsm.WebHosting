@@ -1,7 +1,7 @@
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Converters;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Extensions;
 
@@ -28,7 +28,8 @@ public static class GlobalizationExtensions
 
         if (!String.IsNullOrWhiteSpace(systemCulture))
         {
-            var logger = serviceProvider.GetRequiredService<ILogger<ILogGlobalizationSettings>>();
+            // A static class cannot be a logger category: the settings it writes name it
+            var logger = serviceProvider.GetRequiredService<ILogger<GlobalizationSettings>>();
             logger.SystemCultureSet(systemCulture);
         }
     }

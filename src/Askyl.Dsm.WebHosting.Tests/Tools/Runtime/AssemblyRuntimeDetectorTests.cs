@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -17,7 +16,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
     public AssemblyRuntimeDetectorTests()
     {
         _versionsDetector = new Mock<IVersionsDetectorService>();
-        var logger = new Mock<ILogger<ILogAssemblyRuntimeDetector>>();
+        var logger = new Mock<ILogger<AssemblyRuntimeDetector>>();
         _detector = new(logger.Object, _versionsDetector.Object);
         _tempDir = Path.Combine(Path.GetTempPath(), $"asl_wh_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);

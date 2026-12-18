@@ -3,7 +3,6 @@ using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -12,14 +11,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DotnetVersionServiceTests
 {
-    readonly Mock<ILogger<ILogDotnetVersionService>> _logger;
+    readonly Mock<ILogger<DotnetVersionService>> _logger;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IVersionsDetectorService> _versionsDetector;
     readonly Mock<IDownloaderService> _downloader;
 
     public DotnetVersionServiceTests()
     {
-        _logger = new Mock<ILogger<ILogDotnetVersionService>>();
+        _logger = new Mock<ILogger<DotnetVersionService>>();
         _localizer = new Mock<ILocalizer>();
         _versionsDetector = new Mock<IVersionsDetectorService>();
         _downloader = new Mock<IDownloaderService>();

@@ -1,7 +1,6 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -11,13 +10,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class WebSitesConfigurationServiceTests : IDisposable
 {
-    readonly Mock<ILogger<ILogWebSitesConfigurationService>> _logger;
+    readonly Mock<ILogger<WebSitesConfigurationService>> _logger;
     readonly string _configFilePath;
     readonly string _tempDir;
 
     public WebSitesConfigurationServiceTests()
     {
-        _logger = new Mock<ILogger<ILogWebSitesConfigurationService>>();
+        _logger = new Mock<ILogger<WebSitesConfigurationService>>();
         _tempDir = Path.Combine(Path.GetTempPath(), $"asm_cfg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
         _configFilePath = Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName);

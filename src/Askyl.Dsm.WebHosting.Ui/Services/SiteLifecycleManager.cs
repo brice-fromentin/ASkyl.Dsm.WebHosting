@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -17,7 +16,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// await StopAsync first when the process must actually be gone.
 /// </summary>
 public sealed class SiteLifecycleManager(
-    ILogger<ILogSiteLifecycleManager> logger,
+    ILogger<SiteLifecycleManager> logger,
     ILocalizer localizer,
     IProcessRunner processRunner,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,

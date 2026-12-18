@@ -2,7 +2,6 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Network;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -14,7 +13,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <param name="apiClient">DSM API client, for the SYNO.API.Info probe.</param>
 /// <param name="certificatePolicy">The certificate policy of the DSM HTTP client, so the checklist decides as it does.</param>
 public sealed class DsmConnectionDiagnosticService(
-    IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<ILogDsmConnectionDiagnosticService> logger)
+    IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<DsmConnectionDiagnosticService> logger)
     : IDsmConnectionDiagnosticService, IDisposable
 {
     static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmDiagnosticStepTimeoutSeconds);

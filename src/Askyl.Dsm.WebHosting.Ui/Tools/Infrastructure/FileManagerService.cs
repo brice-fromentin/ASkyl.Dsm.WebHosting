@@ -1,12 +1,11 @@
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
 /// Manages the application's directories and files.
 /// </summary>
-public sealed class FileManagerService(ILogger<ILogFileManagerService> logger, string rootPath = "") : IFileManagerService
+public sealed class FileManagerService(ILogger<FileManagerService> logger, string rootPath = "") : IFileManagerService
 {
     private readonly string _normalizedRootPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, rootPath));
 

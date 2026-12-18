@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using FluentValidation;
 
@@ -17,7 +16,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// Hosts the websites: their configuration, their DSM rule and their process.
 /// </summary>
 public class WebSiteHostingService(
-    ILogger<ILogWebSiteHostingService> logger,
+    ILogger<WebSiteHostingService> logger,
     ILoggerFactory loggerFactory,
     IProcessRunner processRunner,
     WebSitesConfigurationService configService,
@@ -378,7 +377,7 @@ public class WebSiteHostingService(
                 instance.RequiredFramework = runtimeInfo?.Channel;
             }
 
-            var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, site);
+            var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, site);
             _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
 
             logger.InstanceCreated(site.Name);
@@ -408,7 +407,7 @@ public class WebSiteHostingService(
     private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
     {
         var instance = new WebSiteInstance(configuration);
-        var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
+        var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
         _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
 
         logger.InstanceAdded(configuration.Name);
@@ -447,7 +446,7 @@ public class WebSiteHostingService(
         if (requiresRestart)
         {
             entry.LifecycleManager.Dispose();
-            entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
+            entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
         }
 
         logger.InstanceUpdated(newConfiguration.Name);

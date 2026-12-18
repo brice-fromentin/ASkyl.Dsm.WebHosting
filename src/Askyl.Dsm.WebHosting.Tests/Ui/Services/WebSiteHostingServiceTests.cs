@@ -10,7 +10,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,8 +22,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class WebSiteHostingServiceTests : IDisposable
 {
-    readonly Mock<ILogger<ILogWebSiteHostingService>> _logger;
-    readonly Mock<ILogger<ILogWebSitesConfigurationService>> _configLogger;
+    readonly Mock<ILogger<WebSiteHostingService>> _logger;
+    readonly Mock<ILogger<WebSitesConfigurationService>> _configLogger;
     readonly Mock<ILoggerFactory> _loggerFactory;
     readonly Mock<IProcessRunner> _processRunner;
     readonly Mock<IServiceScopeFactory> _scopeFactory;
@@ -39,8 +38,8 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         _tempDir = Path.Combine(Path.GetTempPath(), $"asm_host_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
-        _logger = new Mock<ILogger<ILogWebSiteHostingService>>();
-        _configLogger = new Mock<ILogger<ILogWebSitesConfigurationService>>();
+        _logger = new Mock<ILogger<WebSiteHostingService>>();
+        _configLogger = new Mock<ILogger<WebSitesConfigurationService>>();
         _loggerFactory = new Mock<ILoggerFactory>();
         _processRunner = new Mock<IProcessRunner>();
         _scopeFactory = new Mock<IServiceScopeFactory>();
@@ -88,7 +87,7 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null, ILogger<ILogWebSiteHostingService>? logger = null)
+    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null, ILogger<WebSiteHostingService>? logger = null)
     {
         var configService = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
         return new WebSiteHostingService(
@@ -301,8 +300,8 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // Disabling stops the site within the same edit: before the hand-over, with the previous name and timeout
         SetupRunningProcess();
-        var recorder = new CapturingLogger<ILogSiteLifecycleManager>();
-        _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(ILogSiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(SiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
 
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
@@ -877,7 +876,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var site = CreateRunnableConfiguration();
         site.ApplicationRealPath = Path.Combine(_tempDir, "Missing.dll");
         await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(site);
-        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+        var logger = new CapturingLogger<WebSiteHostingService>();
 
         var service = CreateService(logger: logger);
         await service.StartAsync(CancellationToken.None);
@@ -896,7 +895,7 @@ public class WebSiteHostingServiceTests : IDisposable
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DSM refused"));
-        var logger = new CapturingLogger<ILogWebSiteHostingService>();
+        var logger = new CapturingLogger<WebSiteHostingService>();
 
         var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration());
 

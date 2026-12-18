@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
@@ -23,17 +22,17 @@ public partial class DsmApiClientTests : IDisposable
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
-    readonly Mock<ILogger<ILogDsmApiClient>> _logger;
+    readonly Mock<ILogger<DsmApiClient>> _logger;
 
     public DsmApiClientTests()
     {
         _httpHandler = new Mock<HttpMessageHandler>();
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
-        _logger = new Mock<ILogger<ILogDsmApiClient>>();
+        _logger = new Mock<ILogger<DsmApiClient>>();
     }
 
-    DsmApiClient CreateClient(ILogger<ILogDsmApiClient>? logger = null)
+    DsmApiClient CreateClient(ILogger<DsmApiClient>? logger = null)
     {
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
@@ -275,7 +274,7 @@ public partial class DsmApiClientTests : IDisposable
     public async Task ExecuteAsync_WhenDsmRefusesTheCall_LeavesTheSeverityToTheCaller()
     {
         // A wrong password, a non-administrator or an expired session is an expected refusal: the caller reports it
-        var recorder = new CapturingLogger<ILogDsmApiClient>();
+        var recorder = new CapturingLogger<DsmApiClient>();
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"success":false,"error":{"code":400}}""") });
@@ -396,7 +395,7 @@ public partial class DsmApiClientTests : IDisposable
     {
         // compare-logs.sh ranks the slowest DSM calls from this line: a status and whole milliseconds, a failed send included
         const int delayMilliseconds = 20;
-        var logger = new CapturingLogger<ILogDsmApiClient>();
+        var logger = new CapturingLogger<DsmApiClient>();
         var calls = 0;
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())

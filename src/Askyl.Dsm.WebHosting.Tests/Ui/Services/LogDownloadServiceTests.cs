@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -9,12 +8,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class LogDownloadServiceTests
 {
-    readonly Mock<ILogger<ILogLogDownloadService>> _logger;
+    readonly Mock<ILogger<LogDownloadService>> _logger;
     readonly Mock<IFileReader> _fileReader;
 
     public LogDownloadServiceTests()
     {
-        _logger = new Mock<ILogger<ILogLogDownloadService>>();
+        _logger = new Mock<ILogger<LogDownloadService>>();
         _fileReader = new Mock<IFileReader>();
     }
 

@@ -2,7 +2,6 @@ using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -13,7 +12,7 @@ public class FrameworkManagementService(
     IDownloaderService downloader,
     IFileManagerService fileManager,
     IArchiveExtractorService archiveExtractor,
-    ILogger<ILogFrameworkManagementService> logger,
+    ILogger<FrameworkManagementService> logger,
     ILocalizer localizer) : IFrameworkManagementService
 {
     public async Task<InstallationResult> InstallFrameworkAsync(string version, string channel, CancellationToken cancellationToken = default)

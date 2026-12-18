@@ -9,7 +9,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
@@ -32,8 +31,8 @@ public class DsmSessionTests : IDisposable
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
-    readonly Mock<ILogger<ILogDsmApiClient>> _clientLogger;
-    readonly Mock<ILogger<ILogDsmSession>> _logger;
+    readonly Mock<ILogger<DsmApiClient>> _clientLogger;
+    readonly Mock<ILogger<DsmSession>> _logger;
     readonly MemoryCache _cache;            // sessions, tickets and validations in one cache, as Program.cs registers it
     readonly SessionStore _store;
     SessionContext _context = new();
@@ -43,8 +42,8 @@ public class DsmSessionTests : IDisposable
         _httpHandler = new Mock<HttpMessageHandler>();
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
-        _clientLogger = new Mock<ILogger<ILogDsmApiClient>>();
-        _logger = new Mock<ILogger<ILogDsmSession>>();
+        _clientLogger = new Mock<ILogger<DsmApiClient>>();
+        _logger = new Mock<ILogger<DsmSession>>();
 
         // One cache shared by every session the fixture builds, mirroring the Singleton registration:
         // a per-instance cache would hide the very defect these tests cover.

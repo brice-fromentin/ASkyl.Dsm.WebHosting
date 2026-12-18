@@ -3,7 +3,6 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -16,7 +15,7 @@ public sealed class DiagnosticRecheck(
     IDsmConnectionDiagnosticService diagnosticService,
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyDiagnostic)] PartitionedRateLimiter<string> limiter,
-    ILogger<ILogDsmConnectionDiagnosticService> logger,
+    ILogger<DiagnosticRecheck> logger,
     ILocalizer localizer)
 {
     /// <summary>

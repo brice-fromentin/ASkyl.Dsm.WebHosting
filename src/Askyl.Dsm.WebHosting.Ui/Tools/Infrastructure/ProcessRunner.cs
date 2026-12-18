@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
@@ -14,7 +13,7 @@ public interface IProcessRunner
 /// <summary>
 /// Spawns real OS processes.
 /// </summary>
-public sealed class SystemProcessRunner(ILogger<ILogSystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
+public sealed class SystemProcessRunner(ILogger<SystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
 {
     public IProcessHandle Start(ProcessStartInfo startInfo)
     {
@@ -25,7 +24,7 @@ public sealed class SystemProcessRunner(ILogger<ILogSystemProcessRunner> logger,
 
         DrainRedirectedStreams(process);
 
-        return new SystemProcessHandle(loggerFactory.CreateLogger<ILogSystemProcessHandle>(), process);
+        return new SystemProcessHandle(loggerFactory.CreateLogger<SystemProcessHandle>(), process);
     }
 
     /// <summary>

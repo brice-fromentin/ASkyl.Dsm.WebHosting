@@ -3,7 +3,6 @@
 @using Askyl.Dsm.WebHosting.Data.Domain.FileSystem
 @using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization
-@using Askyl.Dsm.WebHosting.Logging
 @using Microsoft.JSInterop
 
 @inherits WorkingStateBase
@@ -13,7 +12,7 @@
 @inject IFileSystemService FileSystemService
 @inject ITreeContentService TreeContentService
 @inject IJSRuntime JSRuntime
-@inject ILogger<ILogClient> logger
+@inject ILogger<FileSelectionDialog> logger
 @inject ILocalizer localizer
 
 <LoadingOverlay WorkingState="@this" />

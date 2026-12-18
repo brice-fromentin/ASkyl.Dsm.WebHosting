@@ -9,11 +9,10 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
-public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<ILogDsmApiClient> logger)
+public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable
 {
     // DSM gives a reason for few of its error codes
@@ -162,7 +161,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
     #region HTTP Helpers
 
-    private static void LogApiErrorIfFailed<R>(R? result, string apiName, ILogger<ILogDsmApiClient> logger)
+    private static void LogApiErrorIfFailed<R>(R? result, string apiName, ILogger<DsmApiClient> logger)
         where R : IApiResponse
     {
         if (result is { Success: false, Error: { } error })

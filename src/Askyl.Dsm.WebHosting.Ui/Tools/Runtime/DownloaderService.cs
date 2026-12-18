@@ -2,7 +2,6 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Deployment.DotNet.Releases;
 
@@ -11,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
-public sealed class DownloaderService(ILogger<ILogDownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager, TimeProvider timeProvider) : IDownloaderService
+public sealed class DownloaderService(ILogger<DownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager, TimeProvider timeProvider) : IDownloaderService
 {
     /// <summary>
     /// The releases index, null for the library's default; a test points it at a server that never answers.

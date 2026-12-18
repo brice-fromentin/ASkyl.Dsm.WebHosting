@@ -3,7 +3,6 @@ using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
@@ -11,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// Reads DSM's endpoint (at startup and on <see cref="Reload"/>) and the language of synoinfo.conf (at startup): loopback
 /// on DSM.json's HTTPS port on a NAS, ADWH_DSM_URL on a developer machine.
 /// </summary>
-public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
+public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
     /// <summary>
     /// The DSM endpoint (127.0.0.1 on the NAS, the host of ADWH_DSM_URL on a developer machine) and the raw DSM language
@@ -45,7 +44,7 @@ public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, I
     /// </summary>
     public static string WebConfigPath(IConfiguration configuration) => configuration.GetValue<string>(SystemDefaults.ConfigKeyWebConfigPath) ?? SystemDefaults.DsmWebConfigPath;
 
-    static Preferences ReadSettings(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration, string? knownLanguage = null)
+    static Preferences ReadSettings(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration, string? knownLanguage = null)
     {
         var language = knownLanguage ?? ReadLanguage(logger, fileReader, configuration);
 
@@ -72,7 +71,7 @@ public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, I
         return new(SystemDefaults.LoopbackAddress, port, language);
     }
 
-    static string ReadLanguage(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
+    static string ReadLanguage(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
     {
         var configuredPath = configuration.GetValue<string>(SystemDefaults.ConfigKeySynoInfoPath);
         var configPath = configuredPath ?? SystemDefaults.SynoInfoConfPath;
@@ -105,7 +104,7 @@ public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, I
 
     // Not synoinfo.conf: its external_port_dsm_https is the router's public port, untouched when DSM's port moves.
     // A wrong port fails closed: the certificate policy accepts loopback only where root holds the listener
-    static int ReadLoopbackPort(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
+    static int ReadLoopbackPort(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
     {
         var path = WebConfigPath(configuration);
         Exception? failure = null;

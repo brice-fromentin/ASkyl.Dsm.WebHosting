@@ -12,7 +12,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Components.Controls;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
@@ -123,7 +122,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
         ctx.Services.AddSingleton(_logDownloadService.Object);
-        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<ILogDsmConnectionDiagnosticService>>(), Mock.Of<ILocalizer>()));
+        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>()));
         // The framework dialog the site dialog opens
         ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
         ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());

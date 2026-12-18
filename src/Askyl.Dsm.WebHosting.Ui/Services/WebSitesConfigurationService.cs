@@ -2,11 +2,10 @@ using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
-public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationService> logger, string? configurationDirectory = null)
+public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
     #region Fields
 

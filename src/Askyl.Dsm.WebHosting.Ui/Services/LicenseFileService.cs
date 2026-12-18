@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Domain.Licensing;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -8,7 +7,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <summary>
 /// Reads the license texts from wwwroot/licenses on the server, where the WebAssembly client fetched them over HTTP.
 /// </summary>
-public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<ILogLicenseService> logger) : ILicenseService
+public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<LicenseFileService> logger) : ILicenseService
 {
     /// <inheritdoc/>
     public async Task<IReadOnlyList<LicenseInfo>> GetLicensesAsync()

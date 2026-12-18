@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -9,7 +8,7 @@ public class GlobalizationSettingsTests
 {
     private static GlobalizationSettings CreateSettings()
     {
-        var loggerMock = new Mock<ILogger<ILogGlobalizationSettings>>();
+        var loggerMock = new Mock<ILogger<GlobalizationSettings>>();
         return new(loggerMock.Object);
     }
 

@@ -1,7 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -58,7 +57,7 @@ public class ArchiveExtractorServiceTests : IDisposable
     {
         var fileManager = new Mock<IFileManagerService>();
         fileManager.Setup(f => f.GetDirectory(String.Empty)).Returns(_tempExtract);
-        var logger = new Mock<ILogger<ILogArchiveExtractorService>>();
+        var logger = new Mock<ILogger<ArchiveExtractorService>>();
         return new(fileManager.Object, logger.Object);
     }
 

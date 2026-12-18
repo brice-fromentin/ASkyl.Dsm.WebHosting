@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
@@ -25,7 +24,7 @@ public interface IProcessHandle : IDisposable
 /// <summary>
 /// <see cref="IProcessHandle"/> over a real <see cref="Process"/>.
 /// </summary>
-internal sealed class SystemProcessHandle(ILogger<ILogSystemProcessHandle> logger, Process process) : IProcessHandle
+internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, Process process) : IProcessHandle
 {
     private bool _isDisposed;
 

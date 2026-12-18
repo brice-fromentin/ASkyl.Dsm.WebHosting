@@ -1,5 +1,4 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 
@@ -17,7 +16,8 @@ public static class SessionEndpoints
     public static void MapSessionEndpoints(this IEndpointRouteBuilder routes)
         => routes.MapPost(ApplicationConstants.SessionRotateRoute, RedeemTicketAsync).DisableAntiforgery();
 
-    internal static async Task<IResult> RedeemTicketAsync(HttpContext context, SessionStore store, ILogger<ILogDsmSession> logger)
+    // A static class cannot be a logger category: the store whose tickets it redeems names it
+    internal static async Task<IResult> RedeemTicketAsync(HttpContext context, SessionStore store, ILogger<SessionStore> logger)
     {
         var form = context.Request.HasFormContentType ? await context.Request.ReadFormAsync(context.RequestAborted) : null;
         var redeemed = store.Redeem(form?[ApplicationConstants.SessionTicketFormField].ToString());

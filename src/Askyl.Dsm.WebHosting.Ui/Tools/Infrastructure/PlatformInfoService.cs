@@ -1,14 +1,13 @@
 using System.Runtime.InteropServices;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
 /// The operating system, the architecture and the configured .NET channel.
 /// </summary>
-public sealed class PlatformInfoService(ILogger<ILogPlatformInfoService> logger)
+public sealed class PlatformInfoService(ILogger<PlatformInfoService> logger)
 {
     private enum Platform
     {
@@ -40,14 +39,14 @@ public sealed class PlatformInfoService(ILogger<ILogPlatformInfoService> logger)
         return channelVersion;
     }
 
-    private static string DetectAndLogArchitecture(ILogger<ILogPlatformInfoService> log)
+    private static string DetectAndLogArchitecture(ILogger<PlatformInfoService> log)
     {
         var architecture = MapArchitectureToOsString(RuntimeInformation.OSArchitecture);
         log.DetectedArchitecture(architecture);
         return architecture;
     }
 
-    private static string DetectAndLogOS(ILogger<ILogPlatformInfoService> log)
+    private static string DetectAndLogOS(ILogger<PlatformInfoService> log)
     {
         var os = MapPlatformToOsString(DetectPlatform(), IsDebugMode());
         log.DetectedOS(os);

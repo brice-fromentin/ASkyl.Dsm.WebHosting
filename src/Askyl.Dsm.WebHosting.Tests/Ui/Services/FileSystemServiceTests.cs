@@ -9,7 +9,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -22,13 +21,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class FileSystemServiceTests
 {
     readonly FakeDsmSession _dsmSession;
-    readonly Mock<ILogger<ILogFileSystemService>> _logger;
+    readonly Mock<ILogger<FileSystemService>> _logger;
     readonly Mock<ILocalizer> _localizer;
 
     public FileSystemServiceTests()
     {
         _dsmSession = new FakeDsmSession();
-        _logger = new Mock<ILogger<ILogFileSystemService>>();
+        _logger = new Mock<ILogger<FileSystemService>>();
         _localizer = new Mock<ILocalizer>();
         _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
         _localizer.Setup(l => l[LK.Validation.PathTraversalDetected]).Returns("Path traversal detected");

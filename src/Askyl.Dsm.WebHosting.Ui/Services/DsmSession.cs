@@ -13,7 +13,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.UserSettings;
 using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.Extensions.Caching.Memory;
@@ -29,7 +28,7 @@ public sealed partial class DsmSession(
     SessionContext context,
     SessionStore store,
     IMemoryCache validationCache,
-    ILogger<ILogDsmSession> logger) : IDsmSession, IAsyncDisposable
+    ILogger<DsmSession> logger) : IDsmSession, IAsyncDisposable
 {
     private readonly DsmApiClient _client = client;
     private readonly SemaphoreSlim _validationLock = new(1, 1);

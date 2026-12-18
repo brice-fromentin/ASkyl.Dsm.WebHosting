@@ -22,7 +22,7 @@ public class ProcessRunnerTests
             return;
         }
 
-        var runner = new SystemProcessRunner(NullLogger<Logging.ILogSystemProcessRunner>.Instance, NullLoggerFactory.Instance);
+        var runner = new SystemProcessRunner(NullLogger<SystemProcessRunner>.Instance, NullLoggerFactory.Instance);
 
         using var handle = runner.Start(CreateNoisyChildStartInfo());
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));

@@ -1,5 +1,4 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
@@ -22,7 +21,7 @@ public sealed class LicenseFileServiceTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(folder, "Application.txt"), "application terms");
 
         var environment = Mock.Of<IWebHostEnvironment>(e => e.WebRootFileProvider == new PhysicalFileProvider(_webRoot));
-        var service = new LicenseFileService(environment, Mock.Of<ILogger<ILogLicenseService>>());
+        var service = new LicenseFileService(environment, Mock.Of<ILogger<LicenseFileService>>());
 
         var licenses = await service.GetLicensesAsync();
 

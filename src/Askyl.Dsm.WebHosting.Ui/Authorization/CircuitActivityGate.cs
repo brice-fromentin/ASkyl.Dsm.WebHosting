@@ -2,7 +2,6 @@ using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components;
@@ -26,7 +25,7 @@ public sealed class CircuitActivityGate(
     IJSRuntime jsRuntime,
     IHttpContextAccessor httpContextAccessor,
     TimeProvider timeProvider,
-    ILogger<ILogDsmSession> logger) : CircuitHandler
+    ILogger<CircuitActivityGate> logger) : CircuitHandler
 {
     // Whether this circuit, signed out by its user, already sent the browser to the login page itself
     private bool _signedOutRedirectSent;

@@ -2,7 +2,6 @@ using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -31,7 +30,7 @@ public class CircuitActivityGateTests
     {
         var settings = Mock.Of<IGlobalizationSettings>(s => s.SupportedCultures == new[] { CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("fr-FR") } && s.SystemCulture == culture);
         var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System);
-        var circuitCulture = new CircuitCulture(_sessionContext, store, settings, Mock.Of<ILogger<ILogCultureManager>>());
+        var circuitCulture = new CircuitCulture(_sessionContext, store, settings, Mock.Of<ILogger<CircuitCulture>>());
 
         return new(_sessionContext, _sessionContextAccessor, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
     }
@@ -153,7 +152,7 @@ public class CircuitActivityGateTests
         Assert.Contains(2900013, _logger.EventIds);
     }
 
-    sealed class RecordingLogger : ILogger<ILogDsmSession>
+    sealed class RecordingLogger : ILogger<CircuitActivityGate>
     {
         public List<int> EventIds { get; } = [];
 

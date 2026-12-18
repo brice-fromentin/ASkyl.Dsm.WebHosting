@@ -1,5 +1,4 @@
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -9,7 +8,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// no package, so the file is the only signal. Nothing is watched where its directory is missing (a developer machine).
 /// </summary>
 /// <param name="configuration">Application configuration, which may override the file's path.</param>
-public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, IConfiguration configuration, ILogger<ILogDsmSettingsService> logger) : IHostedService, IDisposable
+public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, IConfiguration configuration, ILogger<DsmWebConfigurationWatcher> logger) : IHostedService, IDisposable
 {
     readonly string _path = DsmSettingsService.WebConfigPath(configuration);
 

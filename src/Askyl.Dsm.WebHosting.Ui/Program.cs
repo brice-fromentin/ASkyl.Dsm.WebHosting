@@ -3,11 +3,11 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
+using Askyl.Dsm.WebHosting.Ui;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
@@ -115,7 +115,7 @@ builder.Services.AddScoped<DiagnosticRecheck>();
 
 builder.Services.AddSingleton<PlatformInfoService>();
 
-builder.Services.AddScoped<IFileManagerService>(sp => new FileManagerService(sp.GetRequiredService<ILogger<ILogFileManagerService>>(), ApplicationConstants.RuntimesRootPath));
+builder.Services.AddScoped<IFileManagerService>(sp => new FileManagerService(sp.GetRequiredService<ILogger<FileManagerService>>(), ApplicationConstants.RuntimesRootPath));
 
 builder.Services.AddScoped<IArchiveExtractorService, ArchiveExtractorService>();
 
@@ -152,7 +152,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-var applicationLogger = app.Services.GetRequiredService<ILogger<ILogApplication>>();
+// Program sits in the global namespace, outside the Askyl.Dsm level override: the root component names the category
+var applicationLogger = app.Services.GetRequiredService<ILogger<App>>();
 applicationLogger.ApplicationStarting(ApplicationVersion.Current);
 
 // Hosted sites run as this same user. Production only: a debugger must still attach to a local run, and the tests'

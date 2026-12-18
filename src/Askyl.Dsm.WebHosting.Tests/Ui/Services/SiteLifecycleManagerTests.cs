@@ -6,7 +6,6 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -21,7 +20,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class SiteLifecycleManagerTests : IDisposable
 {
-    private readonly Mock<ILogger<ILogSiteLifecycleManager>> _logger;
+    private readonly Mock<ILogger<SiteLifecycleManager>> _logger;
     private readonly Mock<ILocalizer> _localizer;
     private readonly FakeProcessRunner _processRunner;
     private readonly FakeProcessHandle _processHandle;
@@ -33,7 +32,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
     public SiteLifecycleManagerTests()
     {
-        _logger = new Mock<ILogger<ILogSiteLifecycleManager>>();
+        _logger = new Mock<ILogger<SiteLifecycleManager>>();
         _localizer = new Mock<ILocalizer>();
         _processRunner = new FakeProcessRunner();
         _processHandle = new FakeProcessHandle();
@@ -550,7 +549,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // The result is localized for the user; the log stays in English, greppable whatever the NAS's language.
         const string localized = "MESSAGE-LOCALISE-QUI-NE-DOIT-PAS-ETRE-JOURNALISE";
 
-        var recorder = new CapturingLogger<ILogSiteLifecycleManager>();
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
 
         _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("9.0", false));

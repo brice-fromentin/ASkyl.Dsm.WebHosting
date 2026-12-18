@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -8,7 +7,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <summary>
 /// Builds the log archive: package logs and the application logs.
 /// </summary>
-public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
+public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
 {
     public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
     {

@@ -88,13 +88,12 @@ Askyl.Dsm.WebHosting.slnx
     ├── Constants/                          # Centralized constants & enums
     ├── Data/                               # Core data layer, API definitions, services
     ├── Globalization/                      # Localization resources and keys, localizer, validators
-    ├── Logging/                            # Logging extensions (source-generated log methods)
     └── Tools/                              # Utility tools & DSM API client
 ```
 
-The five folders were projects of their own until 0.8.7, each with a single consumer. They keep their namespaces
-(`Askyl.Dsm.WebHosting.Constants`, `.Data`, `.Globalization`, `.Logging`, `.Tools`): nothing ties a namespace to a
-folder here.
+The four folders were projects of their own until 0.8.7, each with a single consumer, as was `Logging`, whose log
+methods now sit beside the class that logs (see [Logging](#6-logging)). They keep their namespaces
+(`Askyl.Dsm.WebHosting.Constants`, `.Data`, `.Globalization`, `.Tools`): nothing ties a namespace to a folder here.
 
 ### Key Characteristics
 
@@ -132,7 +131,7 @@ audit), Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (err
 Ui/Infrastructure, Ui/Sessions (store and context), and Ui/Services (DSM session, authentication, file system, website
 hosting, configuration and lifecycle, framework and version management, log download, reverse proxy, the connection
 diagnostic and its checks, the DSM.json watcher, plus the UI-level services: license files, tree content, navigation
-guard, circuit culture, diagnostic re-check and HTTPS endpoint). `LogEventIdRegistryTests` sits at the project root.
+guard, circuit culture, diagnostic re-check and HTTPS endpoint). `LogEventIdTests` sits at the project root.
 
 **Design:** components call the `Data/Contracts` services in-process; the services are tested directly, and the bUnit
 tests mock the same interfaces. Two UI test classes cover what the build cannot see (see
@@ -234,7 +233,6 @@ rest of that project.
   loopback address, the `/proc/net/tcp` constants and DSM's default HTTPS port (5001)
 - **Globalization/** — default culture, text direction (LTR/RTL), FluentUI resource prefix
 - **JSON/** — static `JsonSerializerOptions` cache (camelCase, ignore nulls)
-- **Logging/** — EventId `Base`/`Last` pairs per service for `[LoggerMessage]` extensions, held to the assembly by `LogEventIdRegistryTests`
 - **Network/** — cookie headers, localhost addresses, MIME types, protocol type enum (HTTP/HTTPS)
 - **Runtime/** — .NET framework type strings, architecture identifiers (x64/arm/arm64), OS identifiers (linux/osx/windows)
 - **UI/** — dialog dimensions, layout spacing, byte calculation constants (KiB/MiB/GiB), the JavaScript functions the
@@ -373,7 +371,7 @@ apply every rule either way.
 | **DownloaderService** | `IDownloaderService` | Scoped | .NET runtime downloads with cancellation, bounded release lookups | PlatformInfoService, IFileManagerService, TimeProvider |
 | **VersionsDetectorService** | `IVersionsDetectorService` | Singleton | Lists `runtimes/shared/<framework>/<version>` folders on every call (.NET runtime and ASP.NET Core; prerelease names kept, non-version entries skipped) | _(none)_ |
 | **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
-| **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<ILogSystemProcessHandle> |
+| **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<SystemProcessHandle> |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
 
 **DsmApiClient Key Features:**
@@ -513,48 +511,39 @@ appends the real peer _after_ anything the client sent, so reading only the last
 forged header harmless. Raising `ForwardLimit` would reintroduce spoofing. `XForwardedProto` is just as
 load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and `UseHsts` writes no header.
 
-### 6. Askyl.Dsm.WebHosting.Logging
+### 6. Logging
 
-**Purpose:** Logging extensions with source-generated `[LoggerMessage]` logger methods.
+**Purpose:** source-generated `[LoggerMessage]` log methods, in a static class beside each class that logs. Until
+0.8.7 they lived apart, in the `Askyl.Dsm.WebHosting.Logging` project and then folder, behind one `ILog{ClassName}`
+category interface per class and a registry of EventId ranges; both are gone.
 
 Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed —
 and, in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`. The custom ADWH03001 it replaced never fired
 on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of `ILogger`, and its tests
 passed on a stub `ILogger` that declared them.
 
-**Key features:** compile-time message validation, zero-allocation logging for performance-critical paths,  
-namespace-level category interfaces (`ILogAuthenticationService`, etc.) for `ILogger<T>` categorization,  
-server/client folder separation.
+**Key features:** compile-time message validation, zero-allocation logging for performance-critical paths, the
+class's own type as the `ILogger<T>` category.
 
-**Structure:**
+**Placement and naming:** a class that logs injects `ILogger<ClassName>`; its log methods are extensions on that type
+in `static partial class {ClassName}Log`, in `{ClassName}Log.cs` beside it and in its namespace
+(`Services/FileSystemService.cs` and `Services/FileSystemServiceLog.cs`). A component does the same:
+`FileSelectionDialog.razor` injects `ILogger<FileSelectionDialog>`. Three classes borrow another type's category:
 
-- **Server/** — one extension file per service domain, organized by subsystem:
-  - _Authentication/_ — AuthenticationService
-  - _DsmApi/_ — DsmApiClient, DsmSession (also the rotation endpoint and the circuit gate), DsmConnectionDiagnosticService
-    (also the re-check throttle)
-  - _FileManagement/_ — FileManagerService, FileSystemService, LogDownloadService
-  - _Framework/_ — DotnetVersionService, FrameworkManagementService
-  - _Infrastructure/_ — ArchiveExtractor, AssemblyRuntimeDetector, Downloader, DsmSettingsService, GlobalizationSettings, PlatformInfo, VersionsDetector
-  - _ProcessLifecycle/_ — ProcessHandle, SiteLifecycleManager, ProcessRunner
-  - _ReverseProxy/_ — ReverseProxyManagerService
-  - _WebsiteHosting/_ — WebSitesConfigurationService, WebSiteHostingService
-- **Client/** — named after the former WebAssembly client: `ClientLoggingExtensions.cs` holds the categories of
-  `CircuitCulture` (`ILogCultureManager`), `LicenseFileService`, and JS interop failures in FileSelectionDialog. They
-  run on the server since 0.8.7, so they reach the package's log files instead of the browser console
+- `Program` sits in the global namespace, outside the `Askyl.Dsm` level override: `ProgramLog` extends
+  `ILogger<Components.App>`, written qualified because the logging generator cannot see the types Razor generates
+- `SessionEndpoints`, a static class, logs under `SessionStore`, whose tickets it redeems
+- `GlobalizationExtensions`, a static class, logs under `GlobalizationSettings`, whose system culture it sets
 
-**Naming convention:** under `Server/`, one `{Domain}LoggingExtensions.cs` per service, declaring that service's
-`ILog{ClassName}` category interface beside the extensions. The file name is often a shortened domain rather than the
-class name: `ProcessLoggingExtensions.cs` holds `ILogSiteLifecycleManager`, and `WebsiteLoggingExtensions.cs` holds
-`ILogWebSiteHostingService`. `Client/ClientLoggingExtensions.cs` holds all three client categories.
+Every category is therefore the full name of a type under `Askyl.Dsm`, which the Serilog override below covers.
 
-New service? Add a `[LoggerMessage]` extension method with XML doc comment; consult `Constants/Logging/LogEventIds.cs` for next available EventId in the service's range.
-
-**EventId Management:**
-
-All `[LoggerMessage]` attributes use inline `int` literals. Each service owns a block of 1,000 ids whose `Base` sits on
-a multiple of 1,000 (bases are normally 100,000 apart); its ids run from `Base` exclusive to `Last` inclusive, and
-`LogEventIdRegistryTests` fails if the assembly and `Constants/Logging/LogEventIds.cs` disagree.  
-See `Constants/Logging/LogEventIds.cs` for current ranges and next available IDs per service.  
+**EventId management:** every `[LoggerMessage]` carries an inline literal that never changes once shipped:
+`compare-logs.sh` matches events across versions by id, and names each id's owner from the `{Name}Log` class that
+declares it. Each class's ids sit in a block of their own, normally 100,000 apart (`FileSystemServiceLog` from 1100001,
+`SiteLifecycleManagerLog` from 1600001); the classes that once shared a category interface kept their ids and share
+its block (`DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx). A new log method takes the next
+number no method uses in its class's block; a new class opens the next free block. `LogEventIdTests` fails if two
+methods share an id.
 All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 
 **Serilog Configuration:**

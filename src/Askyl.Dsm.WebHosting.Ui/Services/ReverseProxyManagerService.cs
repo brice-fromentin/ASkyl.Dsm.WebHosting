@@ -6,13 +6,12 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Extensions;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 public partial class ReverseProxyManagerService(
-    ILogger<ILogReverseProxyManagerService> logger,
+    ILogger<ReverseProxyManagerService> logger,
     IDsmSession dsmSession) : IReverseProxyManagerService
 {
     #region Public API

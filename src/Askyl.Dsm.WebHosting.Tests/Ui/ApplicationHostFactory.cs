@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -74,7 +73,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
             // An empty directory, so the hosted WebSiteHostingService has no site to start and spawns no real process.
             services.RemoveAll<WebSitesConfigurationService>();
             services.AddSingleton(provider => new WebSitesConfigurationService(
-                provider.GetRequiredService<ILogger<ILogWebSitesConfigurationService>>(), _stateDirectory));
+                provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), _stateDirectory));
         });
     }
 

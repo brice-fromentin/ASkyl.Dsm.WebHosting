@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 
@@ -12,7 +11,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// trimming strips <c>TargetFrameworkAttribute</c>.
 /// </summary>
 public sealed partial class AssemblyRuntimeDetector(
-    ILogger<ILogAssemblyRuntimeDetector> logger,
+    ILogger<AssemblyRuntimeDetector> logger,
     IVersionsDetectorService versionsDetector) : IAssemblyRuntimeDetector
 {
     #region Regex Patterns

@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -20,7 +19,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public sealed class AuthenticationServiceTests : IDisposable
 {
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILogger<ILogAuthenticationService>> _logger;
+    readonly Mock<ILogger<AuthenticationService>> _logger;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
     readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
@@ -30,7 +29,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     public AuthenticationServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _logger = new Mock<ILogger<ILogAuthenticationService>>();
+        _logger = new Mock<ILogger<AuthenticationService>>();
         _localizer = new Mock<ILocalizer>();
         _localizer.Setup(l => l[LK.Error.AuthenticationFailed]).Returns("Authentication failed");
         _localizer.Setup(l => l[LK.Error.AdministratorRequired]).Returns("Administrators only");
@@ -42,7 +41,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     // A partitioned limiter keeps an idle-sweep timer until disposed
     public void Dispose() => _loginLimiter.Dispose();
 
-    AuthenticationService CreateService(ILogger<ILogAuthenticationService>? logger = null)
+    AuthenticationService CreateService(ILogger<AuthenticationService>? logger = null)
         => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? _logger.Object, _localizer.Object);
 
     #region LoginAsync — DSM Unreachable
@@ -301,7 +300,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         // Arrange — a password typed into the account field must not reach a log archive that may be shared
         const string typed = "pa55word-typed-as-account";
         const string clientAddress = "203.0.113.7";
-        var logger = new CapturingLogger<ILogAuthenticationService>();
+        var logger = new CapturingLogger<AuthenticationService>();
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = IPAddress.Parse(clientAddress);
         _sessionContext.Capture(http);

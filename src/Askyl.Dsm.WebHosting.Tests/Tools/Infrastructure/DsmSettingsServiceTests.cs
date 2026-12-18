@@ -1,7 +1,6 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -11,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 
 public class DsmSettingsServiceTests
 {
-    readonly Mock<ILogger<ILogDsmSettingsService>> _logger = new();
+    readonly Mock<ILogger<DsmSettingsService>> _logger = new();
     readonly Mock<IFileReader> _fileReader = new();
 
     DsmSettingsService Create(string? dsmUrl = null)

@@ -8,7 +8,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -21,12 +20,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class ReverseProxyManagerServiceTests
 {
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILogger<ILogReverseProxyManagerService>> _logger;
+    readonly Mock<ILogger<ReverseProxyManagerService>> _logger;
 
     public ReverseProxyManagerServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _logger = new Mock<ILogger<ILogReverseProxyManagerService>>();
+        _logger = new Mock<ILogger<ReverseProxyManagerService>>();
     }
 
     ReverseProxyManagerService CreateService()
@@ -581,7 +580,7 @@ public class ReverseProxyManagerServiceTests
     {
         // A refused list must not make the deletion a quiet no-op: the DSM client's own line leaves the severity to callers.
         // Logged only, it still read as no rule to delete: the site went, its rule stayed, and the user was told nothing
-        var recorder = new CapturingLogger<ILogReverseProxyManagerService>();
+        var recorder = new CapturingLogger<ReverseProxyManagerService>();
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = PermissionDeniedCode } });

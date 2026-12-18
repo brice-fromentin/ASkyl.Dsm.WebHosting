@@ -2,20 +2,19 @@ using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 
 /// <summary>
 /// Server-only globalization settings — discovers supported cultures from satellite resources at construction time.
 /// </summary>
-public class GlobalizationSettings(ILogger<ILogGlobalizationSettings> logger) : IGlobalizationSettings
+public class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlobalizationSettings
 {
     public CultureInfo[] SupportedCultures { get; } = DiscoverSupportedCultures(logger);
 
     public string? SystemCulture { get; set; }
 
-    private static CultureInfo[] DiscoverSupportedCultures(ILogger<ILogGlobalizationSettings> log)
+    private static CultureInfo[] DiscoverSupportedCultures(ILogger<GlobalizationSettings> log)
     {
         var assembly = typeof(SharedResource).Assembly;
         var assemblyName = assembly.GetName().Name!;

@@ -4,14 +4,13 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
 /// IDotnetVersionService over VersionsDetector and Downloader; server-side only, as it reads the file system.
 /// </summary>
-public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logger, ILocalizer localizer, IVersionsDetectorService versionsDetector, IDownloaderService downloader) : IDotnetVersionService
+public partial class DotnetVersionService(ILogger<DotnetVersionService> logger, ILocalizer localizer, IVersionsDetectorService versionsDetector, IDownloaderService downloader) : IDotnetVersionService
 {
     [GeneratedRegex(RuntimeConstants.VersionPattern)]
     private static partial Regex VersionPattern();

@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -31,6 +30,6 @@ internal static class FakeDsmSettings
             .AddInMemoryCollection(new Dictionary<string, string?> { [ApplicationConstants.DsmUrlEnvironmentVariable] = $"https://{Server}:{Port}" })
             .Build();
 
-        return new DsmSettingsService(new Mock<ILogger<ILogDsmSettingsService>>().Object, fileReader.Object, configuration);
+        return new DsmSettingsService(new Mock<ILogger<DsmSettingsService>>().Object, fileReader.Object, configuration);
     }
 }
