@@ -1,250 +1,79 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
-using Microsoft.Extensions.Logging;
-using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 
-public class VersionsDetectorServiceTests
+/// <summary>
+/// Lists a temporary folder tree shaped like the package's: <c>app/</c> beside <c>runtimes/shared/&lt;framework&gt;/&lt;version&gt;</c>.
+/// </summary>
+public sealed class VersionsDetectorServiceTests : IDisposable
 {
-    private readonly VersionsDetectorService _service;
+    private readonly string _work = Directory.CreateTempSubdirectory("adwh-versions-").FullName;
 
-    public VersionsDetectorServiceTests()
+    private string Application => Path.Combine(_work, "app");
+
+    private string Shared => Path.Combine(_work, "runtimes", RuntimeConstants.SharedFrameworksFolder);
+
+    public void Dispose() => Directory.Delete(_work, recursive: true);
+
+    [Fact]
+    public void ListFrameworks_ListsTheVersionFoldersBesideTheApplication()
     {
-        var logger = new Mock<ILogger<ILogVersionsDetectorService>>();
-        _service = new(logger.Object);
+        // Out of order on purpose: the listing sorts, runtime first, each framework by version as text
+        CreateVersions(RuntimeConstants.AspNetCoreFrameworkName, "9.0.5", "10.0.1", "10.0.0-rc.2.25502.107");
+        CreateVersions(RuntimeConstants.NetCoreFrameworkName, "9.0.5", "8.0.11", "10.0.1");
+
+        var frameworks = VersionsDetectorService.ListFrameworks(Application);
+
+        Assert.Equal(
+            [
+                $"{DotNetFrameworkTypes.Runtime} 10.0.1",
+                $"{DotNetFrameworkTypes.Runtime} 8.0.11",
+                $"{DotNetFrameworkTypes.Runtime} 9.0.5",
+                $"{DotNetFrameworkTypes.AspNetCore} 10.0.0-rc.2.25502.107",
+                $"{DotNetFrameworkTypes.AspNetCore} 10.0.1",
+                $"{DotNetFrameworkTypes.AspNetCore} 9.0.5"
+            ],
+            frameworks.Select(framework => $"{framework.Type} {framework.Version}"));
     }
 
     [Fact]
-    public async Task RefreshCache_LooksForDotnetBesideTheApplication()
+    public void ListFrameworks_SkipsWhatIsNotAVersionFolder()
     {
-        // Installs land in AppContext.BaseDirectory/../runtimes: detection must resolve it there, not from the working directory
-        var logger = new CapturingLogger<ILogVersionsDetectorService>();
-        var expected = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ApplicationConstants.RuntimesRootPath, WebSiteConstants.DotnetExecutable));
+        // A macOS AppleDouble file was seen beside the NAS's runtimes; the host lists no folder that is not a version either
+        var aspNetCore = CreateVersions(RuntimeConstants.AspNetCoreFrameworkName, "10.0.1", "10.0", "staging");
+        File.WriteAllText(Path.Combine(aspNetCore, "._10.0.1"), String.Empty);
 
-        Assert.False(File.Exists(expected), $"This test needs no runtime beside the test binaries: {expected}");
+        var frameworks = VersionsDetectorService.ListFrameworks(Application);
 
-        await new VersionsDetectorService(logger).RefreshCacheAsync();
-
-        Assert.Contains(logger.Messages, message => message.Contains(expected, StringComparison.Ordinal));
+        Assert.Equal(["10.0.1"], frameworks.Select(framework => framework.Version));
     }
 
     [Fact]
-    public async Task RefreshCache_SparesTheNextReadARunOfDotnet()
+    public void ListFrameworks_WithoutARuntimesFolder_ListsNone()
     {
-        // Startup refreshes the cache; the first read after it must reuse that refresh, not run dotnet --info a second time
-        var logger = new CapturingLogger<ILogVersionsDetectorService>();
-        var service = new VersionsDetectorService(logger);
-        var dotnet = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ApplicationConstants.RuntimesRootPath, WebSiteConstants.DotnetExecutable));
-
-        Assert.False(File.Exists(dotnet), $"This test needs no runtime beside the test binaries: {dotnet}");
-
-        await service.RefreshCacheAsync();
-        await service.GetInstalledVersionsAsync();
-
-        // One lookup of the executable per refresh: two means dotnet --info would have run twice
-        Assert.Single(logger.Messages, message => message.Contains(dotnet, StringComparison.Ordinal));
-    }
-
-    #region ParseDotnetInfo - Section Detection
-
-    [Fact]
-    public void ParseDotnetInfo_DetectsSdkSection()
-    {
-        // Arrange
-        var output = $@"{DotnetInfoParserConstants.SdkSectionHeader}
-  9.0.300 [/usr/local/share/dotnet/sdk]";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Single(result);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeSdk, result[0].Type);
+        Assert.Empty(VersionsDetectorService.ListFrameworks(Application));
     }
 
     [Fact]
-    public void ParseDotnetInfo_DetectsRuntimeSection()
+    public void ListFrameworks_WithOneFrameworkFolderMissing_ListsTheOther()
     {
-        // Arrange
-        var output = $@"{DotnetInfoParserConstants.RuntimeSectionHeader}
-  Microsoft.NETCore.App 9.0.5 [/usr/local/share/dotnet/shared/Microsoft.NETCore.App]";
+        CreateVersions(RuntimeConstants.NetCoreFrameworkName, "10.0.1");
 
-        // Act
-        var result = _service.ParseDotnetInfo(output);
+        var frameworks = VersionsDetectorService.ListFrameworks(Application);
 
-        // Assert
-        Assert.Single(result);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeRuntime, result[0].Type);
+        Assert.Equal([$"{DotNetFrameworkTypes.Runtime} 10.0.1"], frameworks.Select(framework => $"{framework.Type} {framework.Version}"));
     }
 
-    [Fact]
-    public void ParseDotnetInfo_DetectsMainSdkSection()
+    private string CreateVersions(string framework, params string[] versions)
     {
-        // Arrange
-        var output = $@"{DotnetInfoParserConstants.MainSdkSectionHeader}
- Version:           9.0.301";
+        var frameworkPath = Path.Combine(Shared, framework);
 
-        // Act
-        var result = _service.ParseDotnetInfo(output);
+        foreach (var version in versions)
+        {
+            Directory.CreateDirectory(Path.Combine(frameworkPath, version));
+        }
 
-        // Assert
-        Assert.Single(result);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeMainSdk, result[0].Type);
+        return frameworkPath;
     }
-
-    [Fact]
-    public void ParseDotnetInfo_IgnoresUnknownLines()
-    {
-        // Arrange
-        const string output = "Random content without any section headers";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Empty(result);
-    }
-
-    #endregion
-
-    #region ParseDotnetInfo - Full Parsing
-
-    [Fact]
-    public void ParseDotnetInfo_ValidOutput_ExtractsAllFrameworks()
-    {
-        // Arrange
-        const string output = @".NET SDK:
- Version:           9.0.301
-
-.NET SDKs installed:
-  9.0.300 [/usr/local/share/dotnet/sdk]
-  8.0.404 [/usr/local/share/dotnet/sdk]
-
-.NET runtimes installed:
-  Microsoft.AspNetCore.App 9.0.5 [/usr/local/share/dotnet/shared/Microsoft.AspNetCore.App]
-  Microsoft.AspNetCore.App 8.0.11 [/usr/local/share/dotnet/shared/Microsoft.AspNetCore.App]
-  Microsoft.NETCore.App 9.0.5 [/usr/local/share/dotnet/shared/Microsoft.NETCore.App]
-  Microsoft.NETCore.App 8.0.11 [/usr/local/share/dotnet/shared/Microsoft.NETCore.App]";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeMainSdk && f.Version == "9.0.301");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeSdk && f.Version == "9.0.300");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeSdk && f.Version == "8.0.404");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeAspNetCore && f.Version == "9.0.5");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeAspNetCore && f.Version == "8.0.11");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeRuntime && f.Version == "9.0.5");
-        Assert.Single(result, f => f.Type == DotnetInfoParserConstants.FrameworkTypeRuntime && f.Version == "8.0.11");
-    }
-
-    [Fact]
-    public void ParseDotnetInfo_EmptyOutput_ReturnsEmptyList()
-    {
-        // Act
-        var result = _service.ParseDotnetInfo("");
-
-        // Assert
-        Assert.Empty(result);
-    }
-
-    [Fact]
-    public void ParseDotnetInfo_NoVersions_ReturnsEmptyList()
-    {
-        // Arrange
-        const string output = "Random content without any version info";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Empty(result);
-    }
-
-    #endregion
-
-    #region ParseDotnetInfo - Regex Pattern Matching
-
-    [Fact]
-    public void ParseDotnetInfo_MatchesSdkVersionPattern()
-    {
-        // Arrange
-        var output = $@"{DotnetInfoParserConstants.SdkSectionHeader}
-  9.0.300 [/usr/local/share/dotnet/sdk]";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Single(result);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeSdk, result[0].Type);
-        Assert.Equal("9.0.300", result[0].Version);
-    }
-
-    [Fact]
-    public void ParseDotnetInfo_IgnoresInvalidSdkVersionPattern()
-    {
-        // Arrange
-        var output = $@"{DotnetInfoParserConstants.SdkSectionHeader}
-  invalid version line";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Empty(result);
-    }
-
-    #endregion
-
-    #region ParseDotnetInfo - Ordering
-
-    [Fact]
-    public void ParseDotnetInfo_ResultsOrderedCorrectly()
-    {
-        // Arrange
-        const string output = @".NET runtimes installed:
-  Microsoft.AspNetCore.App 9.0.5 [/usr/local/share/dotnet/shared/Microsoft.AspNetCore.App]
-  Microsoft.NETCore.App 9.0.5 [/usr/local/share/dotnet/shared/Microsoft.NETCore.App]
-
-.NET SDKs installed:
-  9.0.300 [/usr/local/share/dotnet/sdk]
-
-.NET SDK:
- Version:           9.0.301";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert - SDK (Main) first, then SDK, then Runtime, then ASP.NET Core
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeMainSdk, result[0].Type);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeSdk, result[1].Type);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeRuntime, result[2].Type);
-        Assert.Equal(DotnetInfoParserConstants.FrameworkTypeAspNetCore, result[3].Type);
-    }
-
-    #endregion
-
-    #region ParseDotnetInfo - Deduplication
-
-    [Fact]
-    public void ParseDotnetInfo_DuplicateVersions_KeepsUnique()
-    {
-        // Arrange
-        const string output = @".NET SDKs installed:
-  9.0.300 [/usr/local/share/dotnet/sdk]
-  9.0.300 [/usr/local/share/dotnet/sdk]";
-
-        // Act
-        var result = _service.ParseDotnetInfo(output);
-
-        // Assert
-        Assert.Single(result);
-        Assert.Equal("9.0.300", result[0].Version);
-    }
-
-    #endregion
 }

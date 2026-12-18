@@ -144,7 +144,6 @@ public class FrameworkManagementServiceTests : IDisposable
         Assert.Equal("8.0.5", result.Version);
         _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()), Times.Once);
         _archiveExtractor.Verify(a => a.Decompress(archive), Times.Once);
-        _dotnetVersionService.Verify(d => d.RefreshCacheAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -265,7 +264,6 @@ public class FrameworkManagementServiceTests : IDisposable
         _fileManager.Verify(f => f.DeleteDirectory($"host/fxr/8.0.3"), Times.Once);
         _fileManager.Verify(f => f.DeleteDirectory($"shared/Microsoft.AspNetCore.App/8.0.3"), Times.Once);
         _fileManager.Verify(f => f.DeleteDirectory($"shared/Microsoft.NETCore.App/8.0.3"), Times.Once);
-        _dotnetVersionService.Verify(d => d.RefreshCacheAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

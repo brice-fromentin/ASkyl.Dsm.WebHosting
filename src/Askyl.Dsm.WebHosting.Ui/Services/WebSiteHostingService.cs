@@ -24,7 +24,6 @@ public class WebSiteHostingService(
     WebSitesConfigurationService configService,
     IServiceScopeFactory scopeFactory,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    IVersionsDetectorService versionsDetector,
     IValidator<WebSiteConfiguration> configurationValidator,
     ILocalizer localizer) : BackgroundService, IWebSiteHostingService, ISemaphoreOwner
 {
@@ -301,7 +300,6 @@ public class WebSiteHostingService(
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
-        await versionsDetector.RefreshCacheAsync(cancellationToken);
         await InitializeAllInstancesAsync();
         await StartEligibleSitesAsync();
 

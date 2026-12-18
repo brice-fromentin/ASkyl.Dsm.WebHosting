@@ -57,7 +57,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ Website lifecycle management with process control
 - ✅ JSON-based configuration persistence
 - ✅ Infrastructure services refactored to DI-based architecture
-- ✅ Smart caching strategy for expensive operations (VersionsDetectorService with lazy initialization)
+- ✅ Installed runtimes read from their version folders (VersionsDetectorService: no process, no cache)
 - ✅ `CancellationToken` on every async service contract except `IVersionsDetectorService.GetInstalledVersionsAsync()`;
   the website lifecycle path accepts one without forwarding it (see `open-technical-items.md`)
 - ✅ Side-effecting infrastructure behind injectable services for testability. Besides extension, constant and
@@ -269,7 +269,7 @@ file. The custom ADWH03001 it replaced never fired on real code: `LogInformation
 | Interface | Key Methods | Implemented By |
 |-----------|-------------|----------------|
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
-| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), IsChannelInstalledAsync(), IsVersionInstalledAsync(), GetReleasesWithStatusAsync(), RefreshCacheAsync(), IsValidVersionFormat() | Ui.Services |
+| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), IsChannelInstalledAsync(), IsVersionInstalledAsync(), GetReleasesWithStatusAsync(), IsValidVersionFormat() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
 | **IFrameworkManagementService** | InstallFrameworkAsync(), UninstallFrameworkAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
@@ -279,7 +279,7 @@ file. The custom ADWH03001 it replaced never fired on real code: `LogInformation
 | **IFileManagerService** | Initialize(), GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
 | **IArchiveExtractorService** | Decompress() | Tools.Infrastructure |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime |
-| **IVersionsDetectorService** | GetInstalledVersionsAsync(), RefreshCacheAsync(), IsChannelInstalled(), IsVersionInstalled() | Tools.Runtime (Singleton) |
+| **IVersionsDetectorService** | GetInstalledVersionsAsync(), IsChannelInstalled(), IsVersionInstalled() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
 | **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), ExecuteSimpleAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |
@@ -379,7 +379,7 @@ apply every rule either way.
   used only by `DsmApiClient`, to time each DSM request.
 - **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
-  request), version detection with smart caching (singleton), assembly runtime detection from `*.runtimeconfig.json`
+  request), version detection from the runtimes folders (singleton), assembly runtime detection from `*.runtimeconfig.json`
 - **Threading/** — `SemaphoreLock`: semaphore-based async locking utility for thread-safe lazy initialization
 
 **Infrastructure Services:**
@@ -390,7 +390,7 @@ apply every rule either way.
 | **FileManagerService** | `IFileManagerService` | Scoped | Directory management, configurable root | ILogger, string rootPath |
 | **ArchiveExtractorService** | `IArchiveExtractorService` | Scoped | tar.gz extraction | IFileManagerService |
 | **DownloaderService** | `IDownloaderService` | Scoped | .NET runtime downloads with cancellation, bounded release lookups | PlatformInfoService, IFileManagerService, TimeProvider |
-| **VersionsDetectorService** | `IVersionsDetectorService` | Singleton | Smart caching for dotnet --info (implements `ISemaphoreOwner` for the cache lock) | ILogger |
+| **VersionsDetectorService** | `IVersionsDetectorService` | Singleton | Lists `runtimes/shared/<framework>/<version>` folders on every call (.NET runtime and ASP.NET Core; prerelease names kept, non-version entries skipped) | _(none)_ |
 | **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
 | **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<ILogSystemProcessHandle> |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
@@ -640,7 +640,7 @@ inject `IDsmSession`.
 Singleton
 ├── DsmApiClient
 ├── PlatformInfoService
-├── VersionsDetectorService (smart caching)
+├── VersionsDetectorService (stateless)
 ├── AssemblyRuntimeDetector
 ├── DsmConnectionDiagnosticService
 ├── DsmCertificatePolicy

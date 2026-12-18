@@ -120,7 +120,6 @@ builder.Services.AddScoped<IArchiveExtractorService, ArchiveExtractorService>();
 
 builder.Services.AddScoped<IDownloaderService, DownloaderService>();
 
-// Singleton: caches the costly dotnet --info output
 builder.Services.AddSingleton<IVersionsDetectorService, VersionsDetectorService>();
 
 builder.Services.AddSingleton<IAssemblyRuntimeDetector, AssemblyRuntimeDetector>();

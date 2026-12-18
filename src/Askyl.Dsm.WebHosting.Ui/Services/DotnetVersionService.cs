@@ -70,21 +70,11 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
         }
     }
 
-    /// <summary>
-    /// Re-runs dotnet --info; call after an install or uninstall.
-    /// </summary>
-    public async Task RefreshCacheAsync(CancellationToken cancellationToken = default)
-    {
-        await versionsDetector.RefreshCacheAsync(cancellationToken);
-    }
-
     public async Task<ChannelsResult> GetChannelsAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             logger.QueryingChannels();
-
-            await GetInstalledVersionsAsync(cancellationToken);
 
             var channels = await downloader.GetAspNetCoreChannelsAsync(cancellationToken);
 

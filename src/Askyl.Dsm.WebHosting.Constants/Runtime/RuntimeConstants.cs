@@ -54,4 +54,22 @@ public static class RuntimeConstants
     public const string VersionPattern = @"^\d+\.\d+(\.\d+)?(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z";
 
     #endregion
+
+    #region Installed Frameworks
+
+    /// <summary>
+    /// Under the runtimes root: one folder per framework, holding one folder per installed version.
+    /// </summary>
+    public const string SharedFrameworksFolder = "shared";
+
+    public const string NetCoreFrameworkName = "Microsoft.NETCore.App";
+
+    public const string AspNetCoreFrameworkName = "Microsoft.AspNetCore.App";
+
+    /// <summary>
+    /// A version folder's name as the .NET host lists it: three numeric parts and an optional prerelease suffix.
+    /// </summary>
+    public const string InstalledVersionFolderPattern = @"^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z";
+
+    #endregion
 }

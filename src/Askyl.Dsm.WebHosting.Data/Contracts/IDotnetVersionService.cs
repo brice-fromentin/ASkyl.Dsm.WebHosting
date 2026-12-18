@@ -34,11 +34,6 @@ public interface IDotnetVersionService
     Task<ReleasesResult> GetReleasesWithStatusAsync(string channel, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Re-runs dotnet --info; call after an install or uninstall.
-    /// </summary>
-    Task RefreshCacheAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Whether a string is a .NET version such as "8.0" or "8.0.1".
     /// </summary>
     bool IsValidVersionFormat(string version);

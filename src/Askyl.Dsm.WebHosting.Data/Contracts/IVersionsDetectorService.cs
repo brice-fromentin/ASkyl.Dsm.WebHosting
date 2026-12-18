@@ -9,7 +9,7 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IVersionsDetectorService
 {
     /// <summary>
-    /// Gets the installed .NET frameworks, cached after the first call.
+    /// Gets the installed .NET frameworks, read from the runtimes folder.
     /// </summary>
     Task<List<FrameworkInfo>> GetInstalledVersionsAsync();
 
@@ -22,9 +22,4 @@ public interface IVersionsDetectorService
     /// Checks whether a version (e.g. "8.0.5") is installed.
     /// </summary>
     bool IsVersionInstalled(string version, string frameworkType = DotNetFrameworkTypes.AspNetCore);
-
-    /// <summary>
-    /// Re-runs dotnet --info; call after an install or uninstall.
-    /// </summary>
-    Task RefreshCacheAsync(CancellationToken cancellationToken = default);
 }

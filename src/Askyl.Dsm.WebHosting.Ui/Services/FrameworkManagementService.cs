@@ -39,8 +39,6 @@ public class FrameworkManagementService(
 
             archiveExtractor.Decompress(archive);
 
-            await dotnetVersionService.RefreshCacheAsync(cancellationToken);
-
             logger.FrameworkInstalled(version);
             return InstallationResult.CreateSuccess(version, localizer[LK.Success.InstallationCompleted]);
         }
@@ -97,8 +95,6 @@ public class FrameworkManagementService(
             fileManager.DeleteDirectory($"host/fxr/{version}");
             fileManager.DeleteDirectory($"shared/Microsoft.AspNetCore.App/{version}");
             fileManager.DeleteDirectory($"shared/Microsoft.NETCore.App/{version}");
-
-            await dotnetVersionService.RefreshCacheAsync(cancellationToken);
 
             logger.FrameworkUninstalled(version);
             return InstallationResult.CreateSuccess(version, localizer[LK.Success.UninstallationCompleted]);

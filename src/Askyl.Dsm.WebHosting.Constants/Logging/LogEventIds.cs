@@ -81,9 +81,6 @@ static class LogEventIds
     public const int ArchiveExtractorBase = 2100000;
     public const int ArchiveExtractorLast = 2100006;
 
-    public const int VersionsDetectorBase = 2200000;
-    public const int VersionsDetectorLast = 2200005;
-
     public const int AssemblyRuntimeDetectorBase = 2250000;
     public const int AssemblyRuntimeDetectorLast = 2250005;
 

@@ -31,7 +31,6 @@ public class WebSiteHostingServiceTests : IDisposable
     readonly Mock<IServiceScope> _serviceScope;
     readonly Mock<IServiceProvider> _serviceProvider;
     readonly Mock<IAssemblyRuntimeDetector> _assemblyRuntimeDetector;
-    readonly Mock<IVersionsDetectorService> _versionsDetector;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IReverseProxyManagerService> _reverseProxyManager;
     readonly string _tempDir;
@@ -48,7 +47,6 @@ public class WebSiteHostingServiceTests : IDisposable
         _serviceScope = new Mock<IServiceScope>();
         _serviceProvider = new Mock<IServiceProvider>();
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
-        _versionsDetector = new Mock<IVersionsDetectorService>();
         _localizer = new Mock<ILocalizer>();
         _reverseProxyManager = new Mock<IReverseProxyManagerService>();
 
@@ -100,7 +98,6 @@ public class WebSiteHostingServiceTests : IDisposable
             configService,
             scopeFactory ?? _scopeFactory.Object,
             _assemblyRuntimeDetector.Object,
-            _versionsDetector.Object,
             new WebSiteConfigurationValidator(),
             _localizer.Object);
     }

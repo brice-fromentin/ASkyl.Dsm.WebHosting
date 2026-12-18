@@ -189,23 +189,6 @@ public class DotnetVersionServiceTests
 
     #endregion
 
-    #region RefreshCacheAsync
-
-    [Fact]
-    public async Task RefreshCacheAsync_DelegatesToDetector()
-    {
-        // Arrange
-        var service = CreateService();
-
-        // Act
-        await service.RefreshCacheAsync();
-
-        // Assert
-        _versionsDetector.Verify(d => d.RefreshCacheAsync(It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    #endregion
-
     #region IsValidVersionFormat
 
     [Fact]
@@ -339,8 +322,6 @@ public class DotnetVersionServiceTests
     public async Task GetChannelsAsync_ReturnsChannels()
     {
         // Arrange
-        _versionsDetector.Setup(d => d.GetInstalledVersionsAsync())
-            .ReturnsAsync([]);
         _downloader.Setup(d => d.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new("8.0.5", "8.0", null, false, true, AspNetCoreReleaseType.LTS),
@@ -356,23 +337,6 @@ public class DotnetVersionServiceTests
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
         Assert.Equal(2, result.Value.Count);
-    }
-
-    [Fact]
-    public async Task GetChannelsAsync_ReturnsFailure_WhenExceptionThrown()
-    {
-        // Arrange
-        _versionsDetector.Setup(d => d.GetInstalledVersionsAsync())
-            .ThrowsAsync(new IOException("Process failed"));
-
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetChannelsAsync();
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
     }
 
     #endregion
@@ -465,7 +429,7 @@ public class DotnetVersionServiceTests
     [Fact]
     public async Task GetChannelsAsync_WhenSomethingElseFails_StillSaysOperationFailed()
     {
-        // Only an HttpRequestException names connectivity: the service's other catches cover dotnet --info and the cache.
+        // Only an HttpRequestException names connectivity: any other failure stays a generic one.
         _downloader.Setup(d => d.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
                    .ThrowsAsync(new InvalidOperationException("no products returned"));
 
