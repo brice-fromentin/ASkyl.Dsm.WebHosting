@@ -61,7 +61,7 @@ public class ReverseProxyManagerServiceTests
             UUID = uuid ?? Guid.NewGuid(),
             Description = $"{ReverseProxyManagerService.DescriptionPrefix}TestSite",
             Frontend = new ReverseProxyFrontend("test.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)) { Acl = AccessControlProfile },
-            Backend = new ReverseProxyBackend(ReverseProxyManagerService.Localhost, 5001, (int)ProtocolType.HTTP)
+            Backend = new ReverseProxyBackend(WebSiteConstants.SiteHost, 5001, (int)ProtocolType.HTTP)
         };
     }
 
@@ -144,13 +144,13 @@ public class ReverseProxyManagerServiceTests
     {
         // The site's own address is left out, its package rule being taken over; a rule made in DSM by hand counts
         var site = CreateSite();
-        var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(ReverseProxyManagerService.Localhost, 64001, (int)ProtocolType.HTTP) };
+        var atTheSitesAddress = CreateProxy() with { Backend = new ReverseProxyBackend(WebSiteConstants.SiteHost, 64001, (int)ProtocolType.HTTP) };
         var elsewhere = CreateProxy() with
         {
             Frontend = new ReverseProxyFrontend("other.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)),
-            Backend = new ReverseProxyBackend(ReverseProxyManagerService.Localhost, 64002, (int)ProtocolType.HTTP)
+            Backend = new ReverseProxyBackend(WebSiteConstants.SiteHost, 64002, (int)ProtocolType.HTTP)
         };
-        var foreign = elsewhere with { Description = "made in DSM", Backend = new ReverseProxyBackend(ReverseProxyManagerService.Localhost, 64003, (int)ProtocolType.HTTP) };
+        var foreign = elsewhere with { Description = "made in DSM", Backend = new ReverseProxyBackend(WebSiteConstants.SiteHost, 64003, (int)ProtocolType.HTTP) };
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))

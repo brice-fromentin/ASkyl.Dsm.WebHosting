@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -394,7 +395,7 @@ public sealed class SiteLifecycleManager(
             CreateNoWindow = true
         };
 
-        startInfo.Environment[AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
+        startInfo.Environment[AspNetCoreUrlsEnvironmentVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
         startInfo.Environment[AspNetCoreEnvironmentVariable] = Configuration.Environment;
 
         foreach (var envVar in Configuration.AdditionalEnvironmentVariables)

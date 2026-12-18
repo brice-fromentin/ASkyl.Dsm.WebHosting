@@ -26,5 +26,10 @@ public static class WebSiteConstants
 
     public const int ReservedPortLast = 64099;
 
+    /// <summary>
+    /// The host a hosted site listens on and DSM's reverse proxy forwards to: the site's process and its rule must agree.
+    /// </summary>
+    public const string SiteHost = "localhost";
+
     #endregion
 }

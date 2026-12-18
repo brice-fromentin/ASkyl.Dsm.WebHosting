@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -13,8 +14,6 @@ public partial class ReverseProxyManagerService(
     ILogger<ReverseProxyManagerService> logger,
     IDsmSession dsmSession) : IReverseProxyManagerService
 {
-    internal const string Localhost = "localhost";
-
     /// <summary>
     /// Marks the rules this package manages.
     /// </summary>
@@ -61,7 +60,7 @@ public partial class ReverseProxyManagerService(
         {
             Description = description,
             Frontend = new(site.HostName, site.PublicPort, (int)site.Protocol, new(SendsHsts(site))),
-            Backend = new(Localhost, site.InternalPort, (int)ProtocolType.HTTP),
+            Backend = new(WebSiteConstants.SiteHost, site.InternalPort, (int)ProtocolType.HTTP),
             CustomizeHeaders = WithWebSocketHeaders([])
         };
 
@@ -116,7 +115,7 @@ public partial class ReverseProxyManagerService(
                 Protocol = (int)config.Protocol,
                 Https = (proxy.Frontend.Https ?? new()) with { Hsts = SendsHsts(config) }
             },
-            Backend = new(Localhost, config.InternalPort, (int)ProtocolType.HTTP)
+            Backend = new(WebSiteConstants.SiteHost, config.InternalPort, (int)ProtocolType.HTTP)
         };
 
         var updateParams = new ReverseProxyUpdateParameters(updatedProxy);

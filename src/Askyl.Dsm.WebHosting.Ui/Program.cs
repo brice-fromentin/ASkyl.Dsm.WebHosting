@@ -263,7 +263,7 @@ public partial class Program
     /// <summary>
     /// Kept apart from the path: the middleware assigns the path to Request.Path verbatim, so an embedded query matches no route.
     /// </summary>
-    private const string NotFoundPageQueryFormat = "?status={0}";
+    private const string NotFoundPageQueryFormat = "?" + ApplicationConstants.NotFoundPageStatusParameter + "={0}";
 
     /// <summary>
     /// The Blazor hub's path below the path base; the circuit's WebSocket connects here.

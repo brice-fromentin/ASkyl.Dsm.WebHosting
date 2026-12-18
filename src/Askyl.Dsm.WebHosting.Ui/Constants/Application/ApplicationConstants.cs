@@ -40,6 +40,11 @@ public static class ApplicationConstants
     public const string NotFoundPagePath = "/not-found";
 
     /// <summary>
+    /// The query parameter that carries the original status code to the not-found page.
+    /// </summary>
+    public const string NotFoundPageStatusParameter = "status";
+
+    /// <summary>
     /// The hub's path as the browser resolves it against the page's base href.
     /// </summary>
     public const string BlazorHubRelativePath = "_blazor";

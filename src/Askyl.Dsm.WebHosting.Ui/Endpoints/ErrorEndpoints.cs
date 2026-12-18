@@ -11,8 +11,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 /// </summary>
 public static class ErrorEndpoints
 {
-    private const string NotFoundPageStatusParameter = "status";
-
     /// <summary>
     /// Maps the /Error and /not-found endpoints to handle unhandled exceptions and 4xx status codes.
     /// </summary>
@@ -41,7 +39,7 @@ public static class ErrorEndpoints
 
     internal static IResult HandleStatusCode(HttpContext context)
     {
-        var statusCode = Int32.TryParse(context.Request.Query[NotFoundPageStatusParameter], out var code) ? code : StatusCodes.Status404NotFound;
+        var statusCode = Int32.TryParse(context.Request.Query[ApplicationConstants.NotFoundPageStatusParameter], out var code) ? code : StatusCodes.Status404NotFound;
         var originalPath = context.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalPath ?? context.Request.Path;
         var reason = ReasonPhrases.GetReasonPhrase(statusCode);
 
