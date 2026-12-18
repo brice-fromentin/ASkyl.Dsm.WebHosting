@@ -28,9 +28,3 @@ artifacts/
 # Custom configuration
 Askyl.Dsm.WebHosting.Ui/websites.json
 
-# macOS system files (project-specific)
-.DS_Store
-*/.DS_Store
-*/*/.DS_Store
-*/*/*/.DS_Store
-
