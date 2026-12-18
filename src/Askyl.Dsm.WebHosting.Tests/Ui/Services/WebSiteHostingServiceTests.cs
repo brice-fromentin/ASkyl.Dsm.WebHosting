@@ -26,7 +26,7 @@ public class WebSiteHostingServiceTests : IDisposable
     readonly Mock<ILoggerFactory> _loggerFactory;
     readonly Mock<IProcessRunner> _processRunner;
     readonly Mock<IAssemblyRuntimeDetector> _assemblyRuntimeDetector;
-    readonly Mock<ILocalizer> _localizer;
+    readonly Localizer _localizer = new();
     readonly Mock<IReverseProxyManagerService> _reverseProxyManager;
     readonly string _tempDir;
 
@@ -37,21 +37,12 @@ public class WebSiteHostingServiceTests : IDisposable
         _loggerFactory = new Mock<ILoggerFactory>();
         _processRunner = new Mock<IProcessRunner>();
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
-        _localizer = new Mock<ILocalizer>();
         _reverseProxyManager = new Mock<IReverseProxyManagerService>();
 
         // CreateLogger<T>() wraps factory.CreateLogger(name); an unmocked factory produces a null-backed
         // logger whose first log call throws, so hand back a real no-op logger.
         _loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(NullLogger.Instance);
 
-        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
-        _localizer.Setup(l => l[LK.Error.InstanceNotFound]).Returns("Instance not found");
-        _localizer.Setup(l => l[LK.Error.SiteNotFound, It.IsAny<object>()]).Returns("Site not found");
-        _localizer.Setup(l => l[LK.Validation.EnvVarKeyTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable key too long");
-        _localizer.Setup(l => l[LK.Validation.EnvVarValueTooLong, It.IsAny<object>(), It.IsAny<object>()]).Returns("Environment variable value too long");
-        _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, It.IsAny<object>()]).Returns("Runtime not installed");
-        _localizer.Setup(l => l[LK.Error.NoFreeInternalPort]).Returns("No free port");
-        _localizer.Setup(l => l[LK.Error.SitesNotLoaded]).Returns("Sites not loaded");
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<int>());
     }
@@ -64,7 +55,7 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    WebSiteHostingService CreateService(ILogger<WebSiteHostingService>? logger = null)
+    WebSiteHostingService CreateService(ILogger<WebSiteHostingService>? logger = null, ILocalizer? localizer = null)
     {
         var configService = new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir);
         return new WebSiteHostingService(
@@ -74,7 +65,7 @@ public class WebSiteHostingServiceTests : IDisposable
             configService,
             _assemblyRuntimeDetector.Object,
             new WebSiteConfigurationValidator(),
-            _localizer.Object);
+            localizer ?? _localizer);
     }
 
     /// <summary>
@@ -257,7 +248,6 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // The running site's manager must take a new name and shutdown timeout, not keep those it was created with
         SetupRunningProcess();
-        _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"{arguments[0]} is running");
 
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
@@ -268,7 +258,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await service.UpdateWebsiteAsync(renamed, _reverseProxyManager.Object);
         var result = await service.StartWebsiteAsync(id);
 
-        Assert.Equal("RenamedSite is running", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteAlreadyRunning, "RenamedSite"], result.Message);
     }
 
     [Fact]
@@ -353,8 +343,6 @@ public class WebSiteHostingServiceTests : IDisposable
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DSM refused the deletion"));
-        _localizer.Setup(l => l[LK.Home.ReverseProxyRuleLeft, It.IsAny<object>()])
-            .Returns((string _, object[] arguments) => $"rule left: {arguments[0]}");
 
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
@@ -364,7 +352,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.True(result.Success, result.Message);
-        Assert.Equal("rule left: https://test.local:443", result.Message);
+        Assert.Equal(_localizer[LK.Home.ReverseProxyRuleLeft, "https://test.local:443"], result.Message);
         Assert.Empty((await service.GetAllWebsitesAsync()).Value!);
     }
 
@@ -483,7 +471,6 @@ public class WebSiteHostingServiceTests : IDisposable
         // DSM's rule is found by host name, ports and protocol: a second site with the same four would share it. Refused
         // first, so the user is not asked to open a folder for a site that is refused anyway
         SetupRunningProcess();
-        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
 
         var service = CreateService();
 
@@ -503,7 +490,7 @@ public class WebSiteHostingServiceTests : IDisposable
             var result = await service.AddWebsiteAsync(twin, _reverseProxyManager.Object);
 
             Assert.False(result.Success);
-            Assert.Equal("Rule shared with TestSite", result.Message);
+            Assert.Equal(_localizer[LK.Error.ReverseProxyRuleShared, "TestSite"], result.Message);
             // What the dialog shows under the host name rather than in a message box
             Assert.Equal(ApiErrorCode.AddressInUse, result.ErrorCode);
             _reverseProxyManager.VerifyNoOtherCalls();
@@ -519,7 +506,6 @@ public class WebSiteHostingServiceTests : IDisposable
     public async Task UpdateWebsiteAsync_OntoAnotherSitesRule_IsRefusedBeforeAskingForAccess()
     {
         SetupRunningProcess();
-        _localizer.Setup(l => l[LK.Error.ReverseProxyRuleShared, It.IsAny<object>()]).Returns<string, object[]>((_, arguments) => $"Rule shared with {arguments[0]}");
 
         var service = CreateService();
 
@@ -545,7 +531,7 @@ public class WebSiteHostingServiceTests : IDisposable
             var result = await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object);
 
             Assert.False(result.Success);
-            Assert.Equal("Rule shared with TestSite", result.Message);
+            Assert.Equal(_localizer[LK.Error.ReverseProxyRuleShared, "TestSite"], result.Message);
             // What the dialog shows under the host name rather than in a message box
             Assert.Equal(ApiErrorCode.AddressInUse, result.ErrorCode);
         }
@@ -795,7 +781,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
-        Assert.Equal("Sites not loaded", result.Message);
+        Assert.Equal(_localizer[LK.Error.SitesNotLoaded], result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -805,13 +791,14 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // The browser's language, or the system's, would otherwise decide the language of the log
         const string localized = "«texte localisé»";
-        _localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns(localized);
+        var localizer = new Mock<ILocalizer>();
+        localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns(localized);
         var site = CreateRunnableConfiguration();
         site.ApplicationRealPath = Path.Combine(_tempDir, "Missing.dll");
         await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(site);
         var logger = new CapturingLogger<WebSiteHostingService>();
 
-        var service = CreateService(logger: logger);
+        var service = CreateService(logger, localizer.Object);
         await service.StartAsync(CancellationToken.None);
         await service.StopAsync(CancellationToken.None);
 
@@ -823,14 +810,15 @@ public class WebSiteHostingServiceTests : IDisposable
     public async Task AddWebsiteAsync_WhenTheRuleCannotBeCreated_LogsNoLocalizedMessage()
     {
         const string localized = "«texte localisé»";
-        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns(localized);
-        _localizer.Setup(l => l[LK.Error.FailedToCreateReverseProxy, It.IsAny<object>()]).Returns(localized);
+        var localizer = new Mock<ILocalizer>();
+        localizer.Setup(l => l[LK.Error.OperationFailed]).Returns(localized);
+        localizer.Setup(l => l[LK.Error.FailedToCreateReverseProxy, It.IsAny<object>()]).Returns(localized);
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DSM refused"));
         var logger = new CapturingLogger<WebSiteHostingService>();
 
-        var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
+        var result = await CreateService(logger, localizer.Object).AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.False(result.Success);
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
@@ -886,7 +874,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var result = await CreateService().AddWebsiteAsync(newcomer, _reverseProxyManager.Object);
 
-        Assert.Equal("Sites not loaded", result.Message);
+        Assert.Equal(_localizer[LK.Error.SitesNotLoaded], result.Message);
         Assert.NotEqual(ApiErrorCode.ApplicationNotReadable, result.ErrorCode);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -917,7 +905,7 @@ public class WebSiteHostingServiceTests : IDisposable
         }
         while (result.Success);
 
-        Assert.Equal("No free port", result.Message);
+        Assert.Equal(_localizer[LK.Error.NoFreeInternalPort], result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(ports.Count));
     }
 
@@ -982,7 +970,6 @@ public class WebSiteHostingServiceTests : IDisposable
         config.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
         File.WriteAllText(config.ApplicationRealPath, String.Empty);
         File.SetUnixFileMode(closed, UnixFileMode.None);
-        _localizer.Setup(l => l[LK.Error.ApplicationNotReadable, It.IsAny<object>()]).Returns("Application not readable");
 
         try
         {
@@ -995,7 +982,7 @@ public class WebSiteHostingServiceTests : IDisposable
             // Assert — refused before the reverse-proxy rule, so nothing is left behind, and marked so the dialog can
             // offer to grant the access
             Assert.False(result.Success);
-            Assert.Equal("Application not readable", result.Message);
+            Assert.Equal(_localizer[LK.Error.ApplicationNotReadable, config.ApplicationPath], result.Message);
             Assert.Equal(ApiErrorCode.ApplicationNotReadable, result.ErrorCode);
             _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         }
@@ -1026,7 +1013,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Contains("Environment variable key too long", result.Message);
+        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, longKey, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
     }
 
     [Fact]
@@ -1049,7 +1036,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Contains("Environment variable value too long", result.Message);
+        Assert.Equal(_localizer[LK.Validation.EnvVarValueTooLong, "KEY", WebSiteHostingService.EnvVarValueMaxLength], result.Message);
     }
 
     [Fact]
@@ -1071,7 +1058,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Contains("Environment variable key too long", result.Message);
+        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, String.Empty, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
     }
 
     [Fact]

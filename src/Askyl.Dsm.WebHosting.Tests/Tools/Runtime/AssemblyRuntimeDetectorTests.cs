@@ -20,7 +20,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         Directory.CreateDirectory(_tempDir);
 
         // The runtimes a site is checked against: those beside the application folder, here the temporary one's
-        var runtimes = new RuntimeService(NullLogger<RuntimeService>.Instance, Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), Mock.Of<IDownloaderService>())
+        var runtimes = new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), Mock.Of<IDownloaderService>())
         {
             ApplicationDirectory = Path.Combine(_tempDir, "app")
         };

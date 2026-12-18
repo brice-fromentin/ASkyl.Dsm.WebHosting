@@ -22,19 +22,16 @@ public class FileSystemServiceTests
     static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
 
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILocalizer> _localizer;
+    readonly Localizer _localizer = new();
 
     public FileSystemServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _localizer = new Mock<ILocalizer>();
-        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
-        _localizer.Setup(l => l[LK.Validation.PathTraversalDetected]).Returns("Path traversal detected");
     }
 
     FileSystemService CreateService()
     {
-        return new FileSystemService(_dsmSession.Object, NullLogger<FileSystemService>.Instance, _localizer.Object);
+        return new FileSystemService(_dsmSession.Object, NullLogger<FileSystemService>.Instance, _localizer);
     }
 
     void Answer<T>(T? response) where T : IApiResponse
@@ -279,8 +276,6 @@ public class FileSystemServiceTests
         AnswerInTurn(folders);
         Answer(new CoreAclSetResponse { Success = true, Data = new() { TaskId = "task" } });
         Answer(new CoreAclStatusResponse { Success = true, Data = new() { Finished = true } });
-        _localizer.Setup(l => l[LK.Error.SiteAccessGrantFailed, It.IsAny<object>()]).Returns("Grant failed");
-        _localizer.Setup(l => l[LK.Error.SiteFolderNotAcl, It.IsAny<object>()]).Returns("Linux permissions");
     }
 
     List<CoreAclSet> SetCalls() => [.. Sent().OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
@@ -389,7 +384,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/copied/site/App.dll", "/volume1/data/copied/site/App.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Linux permissions", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteFolderNotAcl, "/data/copied/site/App.dll"], result.Message);
         Assert.Empty(SetCalls());
     }
 
@@ -417,7 +412,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/site/App.dll", "/volume1/data/site/App.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Grant failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/site/App.dll"], result.Message);
         Assert.Empty(SetCalls());
     }
 
@@ -443,7 +438,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Grant failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/blog/Blog.dll"], result.Message);
         Assert.Single(SetCalls());
     }
 

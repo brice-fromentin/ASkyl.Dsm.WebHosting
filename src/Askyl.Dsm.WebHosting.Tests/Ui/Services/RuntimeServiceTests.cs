@@ -29,17 +29,7 @@ public sealed class RuntimeServiceTests : IDisposable
 
     readonly string _work = Directory.CreateTempSubdirectory("adwh-runtimes-").FullName;
     readonly Mock<IDownloaderService> _downloader = new();
-    readonly Mock<ILocalizer> _localizer = new();
-
-    public RuntimeServiceTests()
-    {
-        _localizer.Setup(l => l[LK.Validation.VersionRequired]).Returns("Version is required");
-        _localizer.Setup(l => l[LK.Validation.InvalidVersionFormat]).Returns("Invalid version format");
-        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
-        _localizer.Setup(l => l[LK.Error.DotnetReleaseServiceUnreachable]).Returns("Release service unreachable");
-        _localizer.Setup(l => l[LK.Success.InstallationCompleted]).Returns("Installation completed");
-        _localizer.Setup(l => l[LK.Success.UninstallationCompleted]).Returns("Uninstallation completed");
-    }
+    readonly Localizer _localizer = new();
 
     string Runtimes => Path.Combine(_work, "runtimes");
 
@@ -48,7 +38,7 @@ public sealed class RuntimeServiceTests : IDisposable
     public void Dispose() => Directory.Delete(_work, recursive: true);
 
     RuntimeService CreateService(string? channel = "8.0")
-        => new(NullLogger<RuntimeService>.Instance, _localizer.Object, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, channel)]).Build(), _downloader.Object)
+        => new(NullLogger<RuntimeService>.Instance, _localizer, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, channel)]).Build(), _downloader.Object)
         {
             ApplicationDirectory = Path.Combine(_work, "app")
         };
@@ -118,7 +108,7 @@ public sealed class RuntimeServiceTests : IDisposable
             var result = await CreateService().GetInstalledVersionsAsync();
 
             Assert.False(result.Success);
-            Assert.Equal("Operation failed", result.Message);
+            Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         });
     }
 
@@ -222,7 +212,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().GetChannelsAsync();
 
         Assert.False(result.Success);
-        Assert.Equal("Release service unreachable", result.Message);
+        Assert.Equal(_localizer[LK.Error.DotnetReleaseServiceUnreachable], result.Message);
     }
 
     [Fact]
@@ -235,7 +225,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().GetChannelsAsync();
 
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
     }
 
     #endregion
@@ -271,7 +261,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().GetReleasesWithStatusAsync("8.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
     }
 
     [Fact]
@@ -283,7 +273,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().GetReleasesWithStatusAsync("9.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Release service unreachable", result.Message);
+        Assert.Equal(_localizer[LK.Error.DotnetReleaseServiceUnreachable], result.Message);
     }
 
     #endregion
@@ -296,7 +286,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().InstallFrameworkAsync(String.Empty, "8.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Version is required", result.Message);
+        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
     }
 
     [Fact]
@@ -305,7 +295,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().InstallFrameworkAsync(null!, "8.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Version is required", result.Message);
+        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
     }
 
     [Fact]
@@ -315,7 +305,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().InstallFrameworkAsync("invalid", "8.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Invalid version format", result.Message);
+        Assert.Equal(_localizer[LK.Validation.InvalidVersionFormat], result.Message);
 
         // Refusing before any work is what makes the message worth having: the download is not attempted.
         _downloader.Verify(
@@ -331,7 +321,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
 
         Assert.True(result.Success);
-        Assert.Equal("Installation completed", result.Message);
+        Assert.Equal(_localizer[LK.Success.InstallationCompleted], result.Message);
         Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.5")));
         Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
         _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", Downloads, It.IsAny<CancellationToken>()), Times.Once);
@@ -349,7 +339,7 @@ public sealed class RuntimeServiceTests : IDisposable
 
         // Kept, it would only take space: the next install downloads it again, its hash checked
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         Assert.False(File.Exists(Path.Combine(Downloads, ArchiveName)));
     }
 
@@ -362,7 +352,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
 
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
     }
 
     [Fact]
@@ -399,7 +389,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().UninstallFrameworkAsync(String.Empty);
 
         Assert.False(result.Success);
-        Assert.Equal("Version is required", result.Message);
+        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
     }
 
     [Fact]
@@ -408,7 +398,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().UninstallFrameworkAsync("invalid");
 
         Assert.False(result.Success);
-        Assert.Equal("Invalid version format", result.Message);
+        Assert.Equal(_localizer[LK.Validation.InvalidVersionFormat], result.Message);
     }
 
     [Fact]
@@ -419,7 +409,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().UninstallFrameworkAsync("8.0.3");
 
         Assert.True(result.Success);
-        Assert.Equal("Uninstallation completed", result.Message);
+        Assert.Equal(_localizer[LK.Success.UninstallationCompleted], result.Message);
         Assert.Equal([false, false, false], VersionFolders("8.0.3").Select(Directory.Exists));
         Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
     }
@@ -444,7 +434,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService().UninstallFrameworkAsync("8.0.5");
 
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
     }
 
@@ -472,7 +462,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService(channel: null).UninstallFrameworkAsync("8.0.3");
 
         Assert.False(result.Success);
-        Assert.Equal("Operation failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         Assert.Equal([true, true, true], VersionFolders("8.0.3").Select(Directory.Exists));
     }
 
@@ -486,7 +476,7 @@ public sealed class RuntimeServiceTests : IDisposable
             var result = await CreateService().UninstallFrameworkAsync("8.0.3");
 
             Assert.False(result.Success);
-            Assert.Equal("Operation failed", result.Message);
+            Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         });
     }
 

@@ -20,7 +20,7 @@ public class DiagnosticRecheckTests
         var diagnostic = new Mock<IDsmConnectionDiagnosticService>();
         diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<DsmConnectionReport>.CreateFailure("down"));
         using var limiter = LoginRateLimitPolicy.CreateLimiter();
-        var recheck = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.1"), limiter, NullLogger<DiagnosticRecheck>.Instance, Mock.Of<ILocalizer>());
+        var recheck = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.1"), limiter, NullLogger<DiagnosticRecheck>.Instance, new Localizer());
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
@@ -32,7 +32,7 @@ public class DiagnosticRecheckTests
         Assert.False(refused.Success);
         diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
 
-        var other = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.2"), limiter, NullLogger<DiagnosticRecheck>.Instance, Mock.Of<ILocalizer>());
+        var other = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.2"), limiter, NullLogger<DiagnosticRecheck>.Instance, new Localizer());
 
         Assert.False((await other.RecheckAsync()).Success);
         diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit + 1));

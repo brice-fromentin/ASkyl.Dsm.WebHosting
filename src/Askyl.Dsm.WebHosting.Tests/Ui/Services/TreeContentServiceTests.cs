@@ -11,16 +11,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class TreeContentServiceTests
 {
     private readonly Mock<IFileSystemService> _fileSystemService;
-    private readonly Mock<ILocalizer> _localizer;
 
     public TreeContentServiceTests()
     {
         _fileSystemService = new Mock<IFileSystemService>();
-        _localizer = new Mock<ILocalizer>();
     }
 
     private TreeContentService CreateService()
-        => new(_fileSystemService.Object, _localizer.Object);
+        => new(_fileSystemService.Object, new Localizer());
 
     #region Successful Directory Loading
 

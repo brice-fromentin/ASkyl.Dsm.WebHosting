@@ -19,7 +19,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public sealed class AuthenticationServiceTests : IDisposable
 {
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILocalizer> _localizer;
+    readonly Localizer _localizer = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
     readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
     SessionContext _sessionContext = new();
@@ -28,19 +28,13 @@ public sealed class AuthenticationServiceTests : IDisposable
     public AuthenticationServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _localizer = new Mock<ILocalizer>();
-        _localizer.Setup(l => l[LK.Error.AuthenticationFailed]).Returns("Authentication failed");
-        _localizer.Setup(l => l[LK.Error.AdministratorRequired]).Returns("Administrators only");
-        _localizer.Setup(l => l[LK.Success.LogoutSuccessful]).Returns("Logout successful");
-        _localizer.Setup(l => l[LK.Error.SessionExpired]).Returns("Session expired");
-        _localizer.Setup(l => l[LK.Diagnostic.DsmUnreachable]).Returns("DSM cannot be reached");
     }
 
     // A partitioned limiter keeps an idle-sweep timer until disposed
     public void Dispose() => _loginLimiter.Dispose();
 
     AuthenticationService CreateService(ILogger<AuthenticationService>? logger = null)
-        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer.Object);
+        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
 
     #region LoginAsync — DSM Unreachable
 
@@ -78,7 +72,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         // Assert
         Assert.False(result.Success);
         Assert.Equal(ApiErrorCode.Failure, result.ErrorCode);
-        Assert.Equal("Authentication failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.AuthenticationFailed], result.Message);
     }
 
     [Fact]
@@ -211,7 +205,7 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal("Authentication failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.AuthenticationFailed], result.Message);
     }
 
     [Fact]
@@ -228,7 +222,7 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal("Administrators only", result.Message);
+        Assert.Equal(_localizer[LK.Error.AdministratorRequired], result.Message);
     }
 
     [Fact]
@@ -404,7 +398,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         // Assert
         Assert.True(result.Success);
         Assert.False(result.Value);
-        Assert.Equal("Session expired", result.Message);
+        Assert.Equal(_localizer[LK.Error.SessionExpired], result.Message);
         _dsmSession.Verify(s => s.Disconnect(), Times.Once);
     }
 

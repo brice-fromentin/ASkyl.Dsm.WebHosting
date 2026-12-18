@@ -18,7 +18,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class SiteLifecycleManagerTests : IDisposable
 {
-    private readonly Mock<ILocalizer> _localizer;
+    private readonly Localizer _localizer = new();
     private readonly FakeProcessRunner _processRunner;
     private readonly FakeProcessHandle _processHandle;
     private readonly Mock<IAssemblyRuntimeDetector> _detector;
@@ -29,7 +29,6 @@ public class SiteLifecycleManagerTests : IDisposable
 
     public SiteLifecycleManagerTests()
     {
-        _localizer = new Mock<ILocalizer>();
         _processRunner = new FakeProcessRunner();
         _processHandle = new FakeProcessHandle();
         _detector = new Mock<IAssemblyRuntimeDetector>();
@@ -72,9 +71,9 @@ public class SiteLifecycleManagerTests : IDisposable
         }
     }
 
-    private SiteLifecycleManager CreateManager()
+    private SiteLifecycleManager CreateManager(ILocalizer? localizer = null)
     {
-        return new SiteLifecycleManager(NullLogger<SiteLifecycleManager>.Instance, _localizer.Object, _processRunner, _detector.Object, _configuration);
+        return new SiteLifecycleManager(NullLogger<SiteLifecycleManager>.Instance, localizer ?? _localizer, _processRunner, _detector.Object, _configuration);
     }
 
     public void Dispose()
@@ -131,9 +130,11 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task StartAsync_LocalizesItsResultInEachCallersCulture()
     {
-        // Each administrator reads the result in their own language, not in that of whoever first touched the site
-        _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns(() => CultureInfo.CurrentUICulture.Name);
-        var manager = CreateManager();
+        // Each administrator reads the result in their own language, not in that of whoever first touched the site. A
+        // probe that answers with the culture, as the resources have only English and French
+        var localizer = new Mock<ILocalizer>();
+        localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns(() => CultureInfo.CurrentUICulture.Name);
+        var manager = CreateManager(localizer.Object);
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
         await manager.StartAsync();
 
@@ -198,8 +199,6 @@ public class SiteLifecycleManagerTests : IDisposable
         _configuration.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
         File.WriteAllText(_configuration.ApplicationRealPath, String.Empty);
         File.SetUnixFileMode(closed, UnixFileMode.None);
-        _localizer.Setup(l => l[LK.Error.ApplicationNotReadable, It.IsAny<object>()]).Returns("Not readable");
-        _localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns("Not found");
         var manager = CreateManager();
 
         try
@@ -210,7 +209,7 @@ public class SiteLifecycleManagerTests : IDisposable
             var result = await manager.StartAsync();
 
             Assert.False(result.Success);
-            Assert.Equal("Not readable", result.Message);
+            Assert.Equal(_localizer[LK.Error.ApplicationNotReadable, _configuration.ApplicationPath], result.Message);
             Assert.Empty(_startedProcesses);
         }
         finally
@@ -560,8 +559,6 @@ public class SiteLifecycleManagerTests : IDisposable
         // Arrange
         _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
-        _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"])
-            .Returns("Requires .NET 9.0, but this runtime is not installed");
         var manager = CreateManager();
 
         // Act
@@ -569,7 +566,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Contains("Requires .NET 9.0", result.Message);
+        Assert.Equal(_localizer[LK.Error.RuntimeNotInstalled, "9.0"], result.Message);
         Assert.Empty(_startedProcesses);
 
         manager.Dispose();
@@ -585,9 +582,10 @@ public class SiteLifecycleManagerTests : IDisposable
 
         _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
-        _localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"]).Returns(localized);
+        var localizer = new Mock<ILocalizer>();
+        localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"]).Returns(localized);
 
-        using var manager = new SiteLifecycleManager(recorder, _localizer.Object, _processRunner, _detector.Object, _configuration);
+        using var manager = new SiteLifecycleManager(recorder, localizer.Object, _processRunner, _detector.Object, _configuration);
 
         // Act
         var result = await manager.StartAsync();
@@ -782,7 +780,7 @@ public class SiteLifecycleManagerTests : IDisposable
             entered.SetResult();
             release.Wait();
         };
-        var manager = new SiteLifecycleManager(recorder, _localizer.Object, _processRunner, _detector.Object, _configuration);
+        var manager = new SiteLifecycleManager(recorder, _localizer, _processRunner, _detector.Object, _configuration);
 
         var start = Task.Run(manager.StartAsync);
         await entered.Task;

@@ -130,9 +130,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
         ctx.Services.AddSingleton(_logDownloadService.Object);
-        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, NullLogger<DiagnosticRecheck>.Instance, Mock.Of<ILocalizer>()));
+        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, NullLogger<DiagnosticRecheck>.Instance, new Localizer()));
         // The framework dialog the site dialog opens
-        ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), _downloader.Object));
+        ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         ctx.Services.AddSingleton<TimeProvider>(_time);
     }

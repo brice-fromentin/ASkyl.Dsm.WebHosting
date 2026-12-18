@@ -25,9 +25,9 @@ public class WebSiteHostingService(
     IValidator<WebSiteConfiguration> configurationValidator,
     ILocalizer localizer) : BackgroundService, IWebSiteHostingService
 {
-    private const int EnvVarKeyMaxLength = 256;
+    internal const int EnvVarKeyMaxLength = 256;
 
-    private const int EnvVarValueMaxLength = 4096;
+    internal const int EnvVarValueMaxLength = 4096;
 
     /// <summary>
     /// Sites get the first free port from here to <see cref="WebSiteConstants.ReservedPortLast"/>, assigned by the server.
