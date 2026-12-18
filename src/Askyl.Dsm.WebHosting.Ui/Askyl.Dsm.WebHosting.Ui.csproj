@@ -21,7 +21,6 @@
   <ItemGroup>
     <PackageReference Include="Blazilla" Version="3.0.1" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
-    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="5.1.0" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

@@ -23,6 +23,11 @@ public partial class UiSourceAuditTests
 
     const string BindPrefix = "@bind-";
 
+    /// <summary>
+    /// Four variants of thousands of icons, 21.6 MiB on every NAS for the few the interface shows.
+    /// </summary>
+    const string IconPackage = "Microsoft.FluentUI.AspNetCore.Components.Icons";
+
     static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui"];
 
     /// <summary>
@@ -350,6 +355,16 @@ public partial class UiSourceAuditTests
             .SelectMany(entry => FluentUi4OnlyReference().Matches(entry.Line).Select(match => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number} {match.Value}"))];
 
         AssertNone(stale);
+    }
+
+    [Fact]
+    public void TheUi_ShipsNoIconPackage()
+    {
+        // The icons the interface shows are classes generated from the package (src/scripts/generate-icons.cs): a new icon
+        // is one more run of the script, not the package back
+        var project = File.ReadAllText(Path.Combine(SourceRoot(), AuditedProjects[0], $"{AuditedProjects[0]}.csproj"));
+
+        Assert.DoesNotContain(IconPackage, project, StringComparison.Ordinal);
     }
 
     [Fact]
