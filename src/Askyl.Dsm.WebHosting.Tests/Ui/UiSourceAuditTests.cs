@@ -80,18 +80,19 @@ public partial class UiSourceAuditTests
     private static partial Regex FluentUi4OnlyReference();
 
     /// <summary>
-    /// What holds no colour value: comments, strings (escapes included, so a quoted <c>url("a)b.png")</c> ends where it
-    /// should) and unquoted <c>url(...)</c>.
+    /// What holds no colour value: escapes, comments, strings (escapes included, so a quoted <c>url("a)b.png")</c> ends
+    /// where it should, and never past a line break, which CSS strings cannot hold, so a stray quote hides nothing after
+    /// its line) and unquoted <c>url(...)</c>.
     /// </summary>
-    [GeneratedRegex(@"/\*.*?\*/|""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|url\(\s*[^""'\s)][^)]*\)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\\.|/\*.*?\*/|""(?:\\.|[^""\\\n])*""|'(?:\\.|[^'\\\n])*'|url\(\s*[^""'\s)][^)]*\)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex CssNoise();
 
     /// <summary>
-    /// A declaration and its value, wherever it starts (a line, after <c>;</c> or <c>{</c>), custom and vendor-prefixed
-    /// properties and values over several lines included; a selector such as <c>button:not(.red) {</c> ends with
-    /// <c>{</c> instead.
+    /// A declaration and its value, wherever it starts (a line, after <c>;</c>, <c>{</c> or a nested rule's <c>}</c>),
+    /// custom and vendor-prefixed properties and values over several lines included; a selector such as
+    /// <c>button:not(.red) {</c> ends with <c>{</c> instead.
     /// </summary>
-    [GeneratedRegex(@"(?:^|[;{])\s*-{0,2}[A-Za-z_][\w-]*\s*:(?<value>[^;{}]+)(?=[;}])", RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?:^|[;{}])\s*(?:--[\w-]+|-?[A-Za-z_][\w-]*)\s*:(?<value>[^;{}]+)(?=[;}])", RegexOptions.Multiline)]
     private static partial Regex Declaration();
 
     /// <summary>
@@ -140,7 +141,7 @@ public partial class UiSourceAuditTests
             .Where(declaration => declaration.Groups["value"].Value is var value
                 && (LiteralColour().IsMatch(value) || Identifier().Matches(value).Any(identifier => NamedColours.Contains(identifier.Value))))
             .Select(declaration => (code.AsSpan(0, declaration.Groups["value"].Index).Count('\n') + 1,
-                declaration.Value.TrimStart(';', '{').ReplaceLineEndings(" ").Trim()));
+                declaration.Value.TrimStart(';', '{', '}').ReplaceLineEndings(" ").Trim()));
     }
 
     internal static string SourceRoot()
@@ -379,6 +380,9 @@ public partial class UiSourceAuditTests
     [InlineData("a {\n    color: light-dark(var(--colorNeutralForeground1), var(--colorNeutralForeground2));\n}")]
     [InlineData("a {\n    background-image: url(\"a)b.png\");\n    color: red;\n}\nb::after {\n    content: \"x\";\n}")]
     [InlineData("a::after {\n    content: \"a\\\"b\";\n    color: red;\n}\nb::after {\n    content: \"x\";\n}")]
+    [InlineData(":root {\n    --2xl-shadow: #000;\n}")]
+    [InlineData("a {\n    &:hover { color: var(--colorNeutralForeground1); } background: #fff;\n}")]
+    [InlineData("a {\n    // don't\n    color: red;\n}\nb::after {\n    content: 'x';\n}")]
     public void TheColourAudit_RejectsAColourWrittenAnyWay(string css) => Assert.Single(LiteralColours(css));
 
     [Theory]
@@ -390,6 +394,7 @@ public partial class UiSourceAuditTests
     [InlineData("a {\n    transition: background 0.2s, color 0.2s;\n}")]
     [InlineData("a {\n    background-color: transparent;\n}")]
     [InlineData("#add-button {\n    border: 3px solid var(--colorBrandStroke1);\n}")]
+    [InlineData("a {\n    background-image: url(red.png);\n}")]
     public void TheColourAudit_AcceptsWhatWritesNoColour(string css) => Assert.Empty(LiteralColours(css));
 
     static bool IsGridColumn(Type component)
