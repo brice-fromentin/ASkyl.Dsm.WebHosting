@@ -68,7 +68,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, path);
 
-        var result = await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToContent(), cancellationToken);
+        var (result, _) = await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToContent(), cancellationToken);
 
         LogApiErrorIfFailed(result, parameters.Name, logger);
 
@@ -80,29 +80,16 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     /// </summary>
     public async Task<(bool Answered, int StatusCode)> ProbeAsync(CancellationToken cancellationToken)
     {
-        var parameters = new InformationsQueryParameters();
-        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = parameters.ToContent() };
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
-
-        var statusCode = (int)response.StatusCode;
-
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            return (false, statusCode);
-        }
-
         try
         {
-            var result = JsonSerializer.Deserialize<ApiInformationResponse>(await response.Content.ReadAsStringAsync(cancellationToken));
+            var (result, statusCode) = await QueryApiInformationAsync(cancellationToken);
 
             return (result is { Success: true, Data.Count: > 0 }, statusCode);
         }
         catch (JsonException)
         {
-            // Something other than DSM answered on that port
-            return (false, statusCode);
+            // Something other than DSM answered on that port, with a 200: no other status has its body parsed
+            return (false, (int)HttpStatusCode.OK);
         }
     }
 
@@ -151,10 +138,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
     private async Task HandShakeAsync(CancellationToken cancellationToken)
     {
-        var parameters = new InformationsQueryParameters();
-        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
-
-        var result = await ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToContent(), cancellationToken);
+        var (result, _) = await QueryApiInformationAsync(cancellationToken);
 
         if (result?.Success != true || result.Data is null || result.Data.Count == 0)
         {
@@ -164,6 +148,17 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
         ApiInformations.Replace(result.Data);
         logger.HandshakeSuccess();
+    }
+
+    /// <summary>
+    /// Sends SYNO.API.Info, the request the handshake and the connection diagnostic share.
+    /// </summary>
+    private Task<(ApiInformationResponse? Result, int StatusCode)> QueryApiInformationAsync(CancellationToken cancellationToken)
+    {
+        var parameters = new InformationsQueryParameters();
+        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
+
+        return ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToContent(), cancellationToken);
     }
 
     #endregion
@@ -179,7 +174,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         }
     }
 
-    private async Task<R?> ExecutePostAsync<R>(
+    private async Task<(R? Result, int StatusCode)> ExecutePostAsync<R>(
         string? sid, string? deviceToken, string url, HttpContent content, CancellationToken cancellationToken)
         where R : IApiResponse
     {
@@ -217,10 +212,10 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                return default;
+                return (default, statusCode);
             }
 
-            return JsonSerializer.Deserialize<R>(text);
+            return (JsonSerializer.Deserialize<R>(text), statusCode);
         }
         finally
         {

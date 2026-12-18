@@ -281,7 +281,7 @@ public partial class DsmApiClientTests : IDisposable
 
     internal const string ApiInformationJson = """{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}}}""";
 
-    DsmApiClient CreateClientWithEmptyCache(HttpStatusCode status, string body)
+    DsmApiClient CreateClientWithEmptyCache(HttpStatusCode status, string body, ILogger<DsmApiClient>? logger = null)
     {
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
@@ -290,7 +290,7 @@ public partial class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        return new DsmApiClient(factory.Object, _settingsService, _logger.Object);
+        return new DsmApiClient(factory.Object, _settingsService, logger ?? _logger.Object);
     }
 
     [Fact]
@@ -321,9 +321,21 @@ public partial class DsmApiClientTests : IDisposable
     {
         var client = CreateClientWithEmptyCache(HttpStatusCode.OK, "<html></html>");
 
-        var (answered, _) = await client.ProbeAsync(CancellationToken.None);
+        var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
 
         Assert.False(answered);
+        Assert.Equal((int)HttpStatusCode.OK, statusCode);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_SharesTheHandshakeRequestPath_TimingIncluded()
+    {
+        var logger = new CapturingLogger<DsmApiClient>();
+        var client = CreateClientWithEmptyCache(HttpStatusCode.BadGateway, String.Empty, logger);
+
+        await client.ProbeAsync(CancellationToken.None);
+
+        Assert.Single(logger.Messages, message => message.StartsWith("DSM API request: POST https://dsm.test:5001/webapi/query.cgi/SYNO.API.Info - Status 502 (", StringComparison.Ordinal));
     }
 
     #endregion

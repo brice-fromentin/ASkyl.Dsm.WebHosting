@@ -383,7 +383,8 @@ apply every rule either way.
   (`ApiError`, 2000002) is logged at Debug with the API's name: each caller reports the outcome at the level it
   deserves, since a wrong password, a non-administrator or an expired session is expected. Logged as an error, every
   typo counted as one in a log review
-- `ProbeAsync` sends `SYNO.API.Info` for the connection diagnostic without touching the handshake cache
+- `ProbeAsync` sends `SYNO.API.Info` for the connection diagnostic without touching the handshake cache, through the
+  handshake's own request path (`QueryApiInformationAsync`), so the request log times it like any other call
 - `ConfirmDsmAsync` re-runs the handshake whatever the cache holds; a login calls it before sending the password, so
   a listener that took DSM's port since the cached handshake and does not answer as DSM never receives it
 - Uses its own named client (`DsmHttpClientName`) whose handler (`DsmCertificatePolicy.CreateHandler`) never uses a proxy,
