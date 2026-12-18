@@ -16,12 +16,12 @@ public interface IWebSiteHostingService
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    Task<ApiResult<WebSiteInstance>> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default);
+    Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    Task<ApiResult<WebSiteInstance>> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default);
+    Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default);
 
     Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 

@@ -964,7 +964,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel, RuntimeWarning = RuntimeWarning.FrameworkMissing }));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance { RequiredFramework = MissingChannel }, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -1033,11 +1033,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     async Task<(IRenderedComponent<FluentDialogProvider> Cut, Guid Id)> SaveThroughTheFrameworkDialogAsync(bool edit, bool autoStart, bool wasRunning)
     {
         var id = Guid.NewGuid();
-        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel, RuntimeWarning = RuntimeWarning.FrameworkMissing };
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
         _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Id = edit ? id : Guid.Empty,
@@ -1064,9 +1064,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
     {
         // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word
-        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName }) { RuntimeWarning = RuntimeWarning.DetectionFailed };
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.DetectionFailed)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -1155,10 +1155,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
     async Task<IRenderedComponent<FluentDialogProvider>> SubmitUnreadableSiteAsync()
     {
-        var refused = ApiResult<WebSiteInstance>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], ApiErrorCode.ApplicationNotReadable);
+        var refused = ApiResult<SavedWebSite>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], ApiErrorCode.ApplicationNotReadable);
         _hostingService.SetupSequence(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(refused)
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(new WebSiteInstance()));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None)));
         var cut = _ctx.Render<FluentDialogProvider>();
         var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
 
@@ -1192,7 +1192,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // At a share's root the folder is the share itself; under a home folder the real path does not end with the
         // share path, which the grant requires: no question may promise what the server would refuse
-        var refused = ApiResult<WebSiteInstance>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, applicationPath], ApiErrorCode.ApplicationNotReadable);
+        var refused = ApiResult<SavedWebSite>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, applicationPath], ApiErrorCode.ApplicationNotReadable);
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(refused);
         var site = UnreadableSite();
         site.Configuration.ApplicationPath = applicationPath;
@@ -1382,7 +1382,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         const string taken = "Site 'beta' has the same address";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(taken, ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1400,7 +1400,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         const string taken = "Site 'beta' has the same address";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(taken, ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1416,7 +1416,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // The other site may be gone since: the server judges the address again, the refusal coming back if it still holds
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure("taken", ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure("taken", ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1433,7 +1433,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // "Operation failed, see the logs" before the reason only delayed it
         const string reason = "Every port from 64001 to 64099 is taken";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(reason));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(reason));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();

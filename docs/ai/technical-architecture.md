@@ -291,9 +291,10 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
 - **Results/** — success/failure types replacing exceptions for control flow: `ApiResult` (success, message, error
   code) and `ApiResult<T>`, which adds the value (a sign-in's is its session ticket). No named subclasses, and nothing
   deserializes them.
-  Saving a site succeeds once it is saved, whatever its runtime: the saved `WebSiteInstance.RuntimeWarning` then says
-  what that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never
-  the message, which the dialog used to test as a flag.
+  Saving a site succeeds once it is saved, whatever its runtime: its value, a `SavedWebSite`, carries the instance and
+  a `RuntimeWarning` saying what that runtime lacks (`FrameworkMissing`: the dialog offers the installation;
+  `DetectionFailed`: it warns), never the message, which the dialog used to test as a flag. On the result, not on the
+  instance, which every circuit shares.
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 

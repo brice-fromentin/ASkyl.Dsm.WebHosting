@@ -151,9 +151,9 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(added.Success);
         Assert.NotNull(added.Value);
-        Assert.True(added.Value.IsRunning);
+        Assert.True(added.Value.Instance.IsRunning);
 
-        return added.Value.Id;
+        return added.Value.Instance.Id;
     }
 
     #region GetAllWebsitesAsync
@@ -332,7 +332,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var result = await service.UpdateWebsiteAsync(edited);
 
         Assert.True(result.Success);
-        Assert.Equal(assigned, result.Value!.Configuration.InternalPort);
+        Assert.Equal(assigned, result.Value!.Instance.Configuration.InternalPort);
         _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Once);
         handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
     }
@@ -599,7 +599,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var added = await service.AddWebsiteAsync(second);
 
         var moved = CreateRunnableConfiguration();
-        moved.Id = added.Value!.Id;
+        moved.Id = added.Value!.Instance.Id;
         moved.Name = second.Name;
         var closed = Path.Combine(_tempDir, "closed");
         Directory.CreateDirectory(closed);
@@ -645,7 +645,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var added = await service.AddWebsiteAsync(second);
 
         var moved = CreateRunnableConfiguration();
-        moved.Id = added.Value!.Id;
+        moved.Id = added.Value!.Instance.Id;
         moved.Name = second.Name;
         moved.PublicPort = publicPort;
         moved.HostName = hostName;
@@ -748,7 +748,7 @@ public class WebSiteHostingServiceTests : IDisposable
             });
 
         var moved = CreateRunnableConfiguration();
-        moved.Id = added.Value!.Id;
+        moved.Id = added.Value!.Instance.Id;
         moved.Name = other.Name;
 
         var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.UpdateWebsiteAsync(moved));
@@ -776,7 +776,7 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(added.Success);
 
         var renamed = CreateRunnableConfiguration();
-        renamed.Id = added.Value!.Id;
+        renamed.Id = added.Value!.Instance.Id;
         renamed.HostName = "second.local";
 
         _reverseProxyManager.Invocations.Clear();
@@ -814,8 +814,8 @@ public class WebSiteHostingServiceTests : IDisposable
         second.Name = "SecondSite";
         second.HostName = "second.local";
 
-        var firstPort = (await service.AddWebsiteAsync(first)).Value!.Configuration.InternalPort;
-        var secondPort = (await service.AddWebsiteAsync(second)).Value!.Configuration.InternalPort;
+        var firstPort = (await service.AddWebsiteAsync(first)).Value!.Instance.Configuration.InternalPort;
+        var secondPort = (await service.AddWebsiteAsync(second)).Value!.Instance.Configuration.InternalPort;
 
         Assert.InRange(firstPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
         Assert.InRange(secondPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
@@ -835,7 +835,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var added = await service.AddWebsiteAsync(CreateRunnableConfiguration());
 
         Assert.True(added.Success, added.Message);
-        Assert.NotEqual(((IPEndPoint)busy.LocalEndpoint).Port, added.Value!.Configuration.InternalPort);
+        Assert.NotEqual(((IPEndPoint)busy.LocalEndpoint).Port, added.Value!.Instance.Configuration.InternalPort);
     }
 
     [Fact]
@@ -850,7 +850,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var added = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
 
         Assert.True(added.Success, added.Message);
-        Assert.DoesNotContain(added.Value!.Configuration.InternalPort, forwarded);
+        Assert.DoesNotContain(added.Value!.Instance.Configuration.InternalPort, forwarded);
     }
 
     [Fact]
@@ -965,7 +965,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var service = CreateService();
         var ports = new HashSet<int>();
-        ApiResult<WebSiteInstance> result;
+        ApiResult<SavedWebSite> result;
 
         // Fills the range: a port another program holds on this machine only ends it sooner
         do
@@ -977,7 +977,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
             if (result.Success)
             {
-                var port = result.Value!.Configuration.InternalPort;
+                var port = result.Value!.Instance.Configuration.InternalPort;
                 Assert.InRange(port, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
                 Assert.True(ports.Add(port), $"port {port} assigned twice");
             }
@@ -1165,7 +1165,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // Assert
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
-        Assert.Equal("TestSite", result.Value!.Configuration.Name);
+        Assert.Equal("TestSite", result.Value!.Instance.Configuration.Name);
     }
 
     [Fact]
@@ -1192,7 +1192,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // Assert
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
-        Assert.Equal("8.0", result.Value!.RequiredFramework);
+        Assert.Equal("8.0", result.Value!.Instance.RequiredFramework);
         Assert.Equal(RuntimeWarning.None, result.Value!.RuntimeWarning);
     }
 
@@ -1205,16 +1205,16 @@ public class WebSiteHostingServiceTests : IDisposable
         var config = CreateRunnableConfiguration();
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(new AssemblyRuntimeInfo("8.0", true));
         var added = await service.AddWebsiteAsync(config);
-        Assert.Equal("8.0", added.Value!.RequiredFramework);
+        Assert.Equal("8.0", added.Value!.Instance.RequiredFramework);
 
         var edited = CreateRunnableConfiguration();
-        edited.Id = added.Value.Id;
+        edited.Id = added.Value.Instance.Id;
         edited.ApplicationRealPath = Path.Combine(_tempDir, "Other.dll");
         File.WriteAllText(edited.ApplicationRealPath, String.Empty);
         var result = await service.UpdateWebsiteAsync(edited);
 
         Assert.True(result.Success, result.Message);
-        Assert.Null(result.Value!.RequiredFramework);
+        Assert.Null(result.Value!.Instance.RequiredFramework);
         Assert.Equal(RuntimeWarning.DetectionFailed, result.Value!.RuntimeWarning);
     }
 

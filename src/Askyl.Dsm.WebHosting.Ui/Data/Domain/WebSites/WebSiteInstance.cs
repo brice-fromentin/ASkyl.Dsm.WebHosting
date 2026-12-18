@@ -1,5 +1,3 @@
-using Askyl.Dsm.WebHosting.Data.Results;
-
 namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 /// <summary>
@@ -32,10 +30,4 @@ public class WebSiteInstance
     /// The .NET channel (e.g. "8.0") the assembly requires, detected at runtime and never persisted.
     /// </summary>
     public string? RequiredFramework { get; set; }
-
-    /// <summary>
-    /// What the runtime lacked when the last save detected it, for that save's caller; None for a site not saved since
-    /// startup, and never persisted.
-    /// </summary>
-    public RuntimeWarning RuntimeWarning { get; set; }
 }
