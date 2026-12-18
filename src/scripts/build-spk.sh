@@ -16,7 +16,6 @@ clean_package_artifacts() {
         return
     fi
 
-    echo "🧹 Cleaning artifacts from: $target_dir"
     find "$target_dir" -name ".DS_Store" -delete 2>/dev/null || true
     find "$target_dir" -name "Thumbs.db" -delete 2>/dev/null || true
     find "$target_dir" -name "*.tmp" -delete 2>/dev/null || true
@@ -27,11 +26,9 @@ clean_package_artifacts() {
 
 # Checks for required command-line tools.
 check_dependencies() {
-    echo "🔎 Checking dependencies..."
-
     local missing_deps=0
 
-    for cmd in curl tar dotnet jq awk pigz; do
+    for cmd in curl tar dotnet jq shasum pigz; do
         if ! command -v "$cmd" &> /dev/null; then
             printf "❌ Error: Required command '%s' is not installed.\n" "$cmd" >&2
             missing_deps=1
@@ -41,24 +38,18 @@ check_dependencies() {
     if [ "$missing_deps" -eq 1 ]; then
         exit 1
     fi
-
-    echo "✅ All required commands are available."
 }
 
 # Checks for required directories.
 check_directories() {
-    echo "🔎 Checking required directories..."
     if [ ! -d "$SPK_DIR/package" ]; then
         printf "❌ Error: 'package' directory not found in %s.\n" "$SPK_DIR" >&2
         exit 1
     fi
-    echo "✅ Required directories are present."
 }
 
 # Extracts the .NET channel version from the installer's appsettings.json.
 extract_dotnet_channel_version() {
-    echo "⚙️  Extracting .NET channel version..." >&2
-
     local appsettings_path="$PROJECT_DIR/src/Askyl.Dsm.WebHosting.Ui/appsettings.json"
 
     if [ ! -f "$appsettings_path" ]; then
@@ -84,54 +75,15 @@ extract_dotnet_channel_version() {
     echo "$version"
 }
 
-# Gets the SHA512 checksum of a file in a portable way (Linux/macOS).
-#
-# @param $1 The path to the file.
-get_sha512_checksum() {
-    if command -v "sha512sum" &> /dev/null; then
-        sha512sum "$1" | awk '{print $1}'
-    elif command -v "shasum" &> /dev/null; then
-        shasum -a 512 "$1" | awk '{print $1}'
-    else
-        printf "❌ Error: Neither 'sha512sum' nor 'shasum' command found.\n" >&2
-        exit 1
-    fi
-}
-
-# Fetches the releases.json file, using a 24-hour cache.
-# The JSON content is printed to stdout.
-#
-# @return 0 on success, 1 on failure.
+# Fetches the releases.json of the channel; the JSON is printed to stdout. Never cached: it is one
+# request, and the file used to be cached inside package/, so it shipped in the SPK, unused.
 get_releases_json() {
-    local releases_json_path="$RUNTIMES_DOWNLOAD_DIR/releases-${DOTNET_CHANNEL_VERSION}.json"
-    local download_required=0
+    local releases_url="https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/${DOTNET_CHANNEL_VERSION}/releases.json"
 
-    if [ ! -f "$releases_json_path" ]; then
-        download_required=1
-    elif [ -n "$(find "$releases_json_path" -mtime +0)" ]; then
-        echo "ℹ️ Cached release information is older than 24 hours. Re-downloading." >&2
-        download_required=1
-    fi
-
-    if [ "$download_required" -eq 1 ]; then
-        echo "⬇️  Fetching release information for .NET ${DOTNET_CHANNEL_VERSION}..." >&2
-
-        local releases_url="https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/${DOTNET_CHANNEL_VERSION}/releases.json"
-        # -f so an HTTP error is a non-zero status rather than an error body that looks like content.
-        local releases_json
-
-        releases_json=$(curl -fsL "$releases_url")
-
-        if [ -z "$releases_json" ]; then
-            printf "❌ Error: Failed to download release information from %s\n" "$releases_url" >&2
-            return 1
-        fi
-
-        echo "$releases_json" > "$releases_json_path"
-        echo "$releases_json"
-    else
-        echo "✅ Using cached release information for .NET ${DOTNET_CHANNEL_VERSION}." >&2
-        cat "$releases_json_path"
+    # -f so an HTTP error is a non-zero status rather than an error body that looks like content.
+    if ! curl -fsL "$releases_url"; then
+        printf "❌ Error: Failed to download release information from %s\n" "$releases_url" >&2
+        return 1
     fi
 }
 
@@ -152,7 +104,7 @@ download_and_verify() {
 
         local existing_hash
 
-        existing_hash=$(get_sha512_checksum "$dest_path")
+        existing_hash=$(shasum -a 512 "$dest_path" | cut -d' ' -f1)
 
         if [ "$existing_hash" == "$expected_hash" ]; then
             echo "✅ Checksum matches for '$filename'. Skipping download."
@@ -169,7 +121,7 @@ download_and_verify() {
     echo "🔎 Verifying checksum for '$filename'..."
     local downloaded_hash
 
-    downloaded_hash=$(get_sha512_checksum "$dest_path")
+    downloaded_hash=$(shasum -a 512 "$dest_path" | cut -d' ' -f1)
 
     if [ "$downloaded_hash" != "$expected_hash" ]; then
         printf "❌ FATAL: Checksum mismatch for %s\n" "$filename" >&2
@@ -184,8 +136,9 @@ download_and_verify() {
 
 # Downloads the .NET runtimes for all required architectures.
 download_dotnet_runtimes() {
-    echo "🧹 Preparing runtimes download directory..."
     mkdir -p "$RUNTIMES_DOWNLOAD_DIR"
+    # An older build cached the releases file here, and package/ ships whatever it holds
+    rm -f "$RUNTIMES_DOWNLOAD_DIR"/releases-*.json
 
     local releases_json
 
@@ -259,13 +212,6 @@ download_dotnet_runtimes() {
     echo "✅ All .NET runtimes are downloaded and verified."
 }
 
-# Gets the size of a file in bytes using du.
-#
-# @param $1 The path to the file.
-get_file_size_mib() {
-    du -m "$1" | awk '{print $1}'
-}
-
 # Creates the final SPK package.
 create_spk_package() {
     echo "📦 Creating final SPK package..."
@@ -304,7 +250,7 @@ create_spk_package() {
     local spk_path="$BUILD_DIR/${SPK_FILENAME}"
     local spk_size_mib
 
-    spk_size_mib=$(get_file_size_mib "$spk_path")
+    spk_size_mib=$(du -m "$spk_path" | cut -f1)
 
     printf "✅ SPK package created successfully!\n"
     printf "   -> Path: %s\n" "$spk_path"
@@ -350,19 +296,14 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-echo "📋 Package version: $VERSION"
-
 # Generate timestamp
 TIMESTAMP=$(date +"%Y%m%d-%H%M%S")
-echo "⏰ Build timestamp: $TIMESTAMP"
 
 # Determine SPK filename with version and timestamp
 SPK_FILENAME="${PACKAGE_NAME}-v${VERSION}-${TIMESTAMP}.spk"
-echo "📦 SPK filename: $SPK_FILENAME"
 
 # Extract .NET Channel Version; under set -e a failure stops the script here
 DOTNET_CHANNEL_VERSION=$(extract_dotnet_channel_version)
-echo "Found .NET Channel Version: $DOTNET_CHANNEL_VERSION"
 
 # Clean and prepare UI directory in package
 echo "🧹 Cleaning and preparing UI directory..."
