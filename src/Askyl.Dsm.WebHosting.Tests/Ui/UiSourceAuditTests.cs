@@ -77,6 +77,9 @@ public partial class UiSourceAuditTests
     [GeneratedRegex(@"\.Show(Error|Info|Warning|Success|Confirmation|MessageBox)Async\(")]
     private static partial Regex DirectMessageBoxCall();
 
+    [GeneratedRegex(@"\.Log(Trace|Debug|Information|Warning|Error|Critical)?\s*[<(]")]
+    private static partial Regex DirectLoggerCall();
+
     /// <summary>
     /// FluentUI 4 design tokens, which FluentUI 5 defines nowhere and aliases to nothing, and the elements and
     /// classes of FluentUI 4 components that no longer render. Comments are not matched: only <c>var(...)</c> uses.
@@ -340,6 +343,20 @@ public partial class UiSourceAuditTests
             .Where(path => !String.Equals(Path.GetFileName(path), helpers, StringComparison.Ordinal))
             .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
             .Where(entry => DirectMessageBoxCall().IsMatch(entry.Line))
+            .Select(entry => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number}")];
+
+        AssertNone(direct);
+    }
+
+    [Fact]
+    public void Components_LogOnlyThroughLoggerMessageMethods()
+    {
+        // CA1848 rejects a direct ILogger call in C#, but never sees a component's @code: Razor's output is generated code
+        var root = SourceRoot();
+
+        string[] direct = [.. SourceFiles("*.razor")
+            .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
+            .Where(entry => DirectLoggerCall().IsMatch(entry.Line))
             .Select(entry => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number}")];
 
         AssertNone(direct);

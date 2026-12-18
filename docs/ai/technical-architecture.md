@@ -228,8 +228,9 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 | `BlankLineAnalyzer` | ADWH01003/01004 | Error | Extra blank line before `else` / `catch` | ✅ |
 | `StringStaticMemberAnalyzer` | ADWH02001 | Error | `String.` for static, `string` for types | ✅ |
 
-No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at error in `src/.editorconfig`. The custom ADWH03001 it
-replaced never fired on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of
+No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at error in `src/.editorconfig`. It never sees a
+component's `@code`, since Razor's output is generated code, so `UiSourceAuditTests` rejects such a call in a `.razor`
+file. The custom ADWH03001 it replaced never fired on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of
 `ILogger`, and its tests passed on a stub `ILogger` that declared them.
 
 **Files:** `AnalyzerConstants.cs`, `BlankLineAnalyzer.cs`, `BlankLineCodeFixProvider.cs`,
@@ -542,7 +543,8 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
 
 **Purpose:** Logging extensions with source-generated `[LoggerMessage]` logger methods.
 
-Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed.
+Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed —
+and, in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`.
 
 **Key features:** compile-time message validation, zero-allocation logging for performance-critical paths,  
 namespace-level category interfaces (`ILogAuthenticationService`, etc.) for `ILogger<T>` categorization,  
