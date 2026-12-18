@@ -29,25 +29,25 @@ var builder = WebApplication.CreateBuilder(args);
 var isDevelopment = builder.Environment.IsDevelopment();
 var logging = new LoggerConfiguration()
     .MinimumLevel.Is(isDevelopment ? LogEventLevel.Debug : LogEventLevel.Information)
-    .MinimumLevel.Override(LogConstants.MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
-    .MinimumLevel.Override(LogConstants.SystemLogCategory, LogEventLevel.Warning)
-    .MinimumLevel.Override(LogConstants.ApplicationLogCategory, LogEventLevel.Debug)
+    .MinimumLevel.Override(MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
+    .MinimumLevel.Override(SystemLogCategory, LogEventLevel.Warning)
+    .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
     .Enrich.FromLogContext()
     .WriteTo.File(
-        isDevelopment ? LogConstants.DevelopmentLogFilePath : LogConstants.ApplicationLogFilePath,
-        outputTemplate: LogConstants.LogOutputTemplate,
-        fileSizeLimitBytes: LogConstants.LogFileSizeLimitBytes,
+        isDevelopment ? DevelopmentLogFilePath : ApplicationLogFilePath,
+        outputTemplate: LogOutputTemplate,
+        fileSizeLimitBytes: LogFileSizeLimitBytes,
         rollingInterval: RollingInterval.Day,
         rollOnFileSizeLimit: true,
-        retainedFileCountLimit: LogConstants.RetainedLogFileCount,
-        flushToDiskInterval: TimeSpan.FromSeconds(LogConstants.LogFlushIntervalSeconds),
+        retainedFileCountLimit: RetainedLogFileCount,
+        flushToDiskInterval: TimeSpan.FromSeconds(LogFlushIntervalSeconds),
         // Test hosts share the day's file within one process, a class's host beside a test's own: there they write one
         // whole line at a time, or their lines interleave. On the NAS one host writes alone
-        shared: builder.Environment.IsEnvironment(ApplicationConstants.TestingEnvironmentName));
+        shared: builder.Environment.IsEnvironment(TestingEnvironmentName));
 
 if (isDevelopment)
 {
-    logging.WriteTo.Console(restrictedToMinimumLevel: LogEventLevel.Information, outputTemplate: LogConstants.LogOutputTemplate);
+    logging.WriteTo.Console(restrictedToMinimumLevel: LogEventLevel.Information, outputTemplate: LogOutputTemplate);
 }
 
 // One logger per host, disposed with it once the sites have stopped: the static Log.Logger was shared by every host a
@@ -55,7 +55,7 @@ if (isDevelopment)
 builder.Host.UseSerilog(logging.CreateLogger(), dispose: true);
 
 // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
-builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds));
+builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + HostShutdownMarginSeconds));
 
 // DSM session validation cache: shared, since a Scoped IDsmSession's fields reset every request
 builder.Services.AddMemoryCache();
@@ -190,17 +190,17 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseStatusCodePagesWithReExecute(ApplicationConstants.NotFoundPagePath, ApplicationConstants.NotFoundPageQueryFormat, createScopeForStatusCodePages: true);
+app.UseStatusCodePagesWithReExecute(ApplicationConstants.NotFoundPagePath, NotFoundPageQueryFormat, createScopeForStatusCodePages: true);
 
 // No UseHttpsRedirection: no HTTPS port binds in this process, and DSM's nginx does not redirect /adwh either
 // (measured), so the login page offers HTTPS itself. The cookies stay Secure on purpose.
 
 app.Use((context, next) =>
 {
-    context.Response.Headers.Append(SecurityHeaders.XContentTypeOptionsName, SecurityHeaders.XContentTypeOptions);
-    context.Response.Headers.Append(SecurityHeaders.XFrameOptionsName, SecurityHeaders.XFrameOptions);
-    context.Response.Headers.Append(SecurityHeaders.ReferrerPolicyName, SecurityHeaders.ReferrerPolicy);
-    context.Response.Headers.Append(SecurityHeaders.ContentSecurityPolicyName, SecurityHeaders.ContentSecurityPolicy);
+    context.Response.Headers.Append(XContentTypeOptionsName, XContentTypeOptions);
+    context.Response.Headers.Append(XFrameOptionsName, XFrameOptions);
+    context.Response.Headers.Append(ReferrerPolicyName, ReferrerPolicy);
+    context.Response.Headers.Append(ContentSecurityPolicyName, ContentSecurityPolicy);
     return next();
 });
 
@@ -214,7 +214,7 @@ var stopping = app.Lifetime.ApplicationStopping;
 
 app.Use((context, next) =>
 {
-    if (stopping.IsCancellationRequested && context.Request.Path.StartsWithSegments(ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase))
+    if (stopping.IsCancellationRequested && context.Request.Path.StartsWithSegments(BlazorHubPath, StringComparison.OrdinalIgnoreCase))
     {
         context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -229,7 +229,7 @@ app.Use((context, next) =>
 // below it and stay reachable
 app.Use((context, next) =>
 {
-    if (String.Equals(context.Request.Path.Value?.TrimEnd('/'), ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !context.WebSockets.IsWebSocketRequest)
+    if (String.Equals(context.Request.Path.Value?.TrimEnd('/'), BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !context.WebSockets.IsWebSocketRequest)
     {
         // Not re-executed to the not-found page: a POST would reach it as a 405
         context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
@@ -251,3 +251,74 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.Run();
+
+// The values only this file uses, as members of Program so the tests can read them
+public partial class Program
+{
+    /// <summary>
+    /// The environment the test host runs in: not Development, whose branch skips the exception handler under test.
+    /// </summary>
+    internal const string TestingEnvironmentName = "Testing";
+
+    /// <summary>
+    /// Kept apart from the path: the middleware assigns the path to Request.Path verbatim, so an embedded query matches no route.
+    /// </summary>
+    private const string NotFoundPageQueryFormat = "?status={0}";
+
+    /// <summary>
+    /// The Blazor hub's path below the path base; the circuit's WebSocket connects here.
+    /// </summary>
+    internal const string BlazorHubPath = "/" + ApplicationConstants.BlazorHubRelativePath;
+
+    /// <summary>
+    /// Relative to the working directory, the package's folder on the NAS; the date goes before the extension.
+    /// </summary>
+    private const string ApplicationLogFilePath = LogConstants.LogsDirectoryName + "/adwh-.txt";
+
+    /// <summary>
+    /// A local run's log, in the project's folder.
+    /// </summary>
+    private const string DevelopmentLogFilePath = LogConstants.LogsDirectoryName + "/log-.txt";
+
+    /// <summary>
+    /// Every line's format, which compare-logs.sh parses: timestamp, level, event id.
+    /// </summary>
+    private const string LogOutputTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}";
+
+    private const long LogFileSizeLimitBytes = 10 * 1024 * 1024;
+
+    private const int RetainedLogFileCount = 7;
+
+    private const int LogFlushIntervalSeconds = 1;
+
+    private const string MicrosoftLogCategory = "Microsoft";
+
+    private const string SystemLogCategory = "System";
+
+    private const string ApplicationLogCategory = "Askyl.Dsm";
+
+    internal const string XContentTypeOptionsName = "X-Content-Type-Options";
+
+    private const string XContentTypeOptions = "nosniff";
+
+    internal const string XFrameOptionsName = "X-Frame-Options";
+
+    private const string XFrameOptions = "SAMEORIGIN";
+
+    private const string ReferrerPolicyName = "Referrer-Policy";
+
+    private const string ReferrerPolicy = "strict-origin-when-cross-origin";
+
+    internal const string ContentSecurityPolicyName = "Content-Security-Policy";
+
+    /// <summary>
+    /// Both 'unsafe-inline' grants are load-bearing: App.razor's inline Blazor.start() bootstrap, which configures the
+    /// circuit's transport, and FluentUI's inline styles.
+    /// </summary>
+    private const string ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;";
+
+    /// <summary>
+    /// Added to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
+    /// </summary>
+    internal const int HostShutdownMarginSeconds = 5;
+}

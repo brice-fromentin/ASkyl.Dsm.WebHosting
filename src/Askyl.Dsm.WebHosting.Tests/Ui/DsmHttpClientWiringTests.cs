@@ -85,7 +85,7 @@ public class DsmHttpClientWiringTests(ApplicationHostFactory factory) : IClassFi
         var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
 
         using var host = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration)
-            => configuration.AddInMemoryCollection([new(ApplicationConstants.DsmCertificateSha256EnvironmentVariable, pin)])));
+            => configuration.AddInMemoryCollection([new(DsmCertificatePolicy.DsmCertificateSha256EnvironmentVariable, pin)])));
         await using var server = LocalTlsServer.Start(certificate, answerHttp: true);
 
         var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(ApplicationConstants.DsmHttpClientName);

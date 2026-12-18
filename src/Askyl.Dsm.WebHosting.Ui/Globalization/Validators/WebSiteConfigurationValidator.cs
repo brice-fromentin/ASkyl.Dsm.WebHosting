@@ -6,6 +6,25 @@ namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
 public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteConfiguration>
 {
+    private const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
+
+    /// <summary>
+    /// Allowed as public ports although below <see cref="MinWebApplicationPort"/>.
+    /// </summary>
+    private static readonly int[] WellKnownWebPorts = [80, 443];
+
+    /// <summary>
+    /// Lower ports belong to system services.
+    /// </summary>
+    private const int MinWebApplicationPort = 1024;
+
+    private const int MaxWebApplicationPort = 65535;
+
+    /// <summary>
+    /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
+    /// </summary>
+    private const string HostNamePattern = @"^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$";
+
     public WebSiteConfigurationValidator()
     {
         // One message per field: an empty name is not also of the wrong length
@@ -23,16 +42,16 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.EnvironmentRequired);
 
         RuleFor(x => x.ProcessTimeoutSeconds)
-            .InclusiveBetween(WebSiteConstants.MinProcessTimeoutSeconds, WebSiteConstants.MaxProcessTimeoutSeconds)
+            .InclusiveBetween(MinProcessTimeoutSeconds, WebSiteConstants.MaxProcessTimeoutSeconds)
             .WithLocalizedMessage(LK.WebSiteConfiguration.ProcessTimeoutRange);
 
         RuleFor(x => x.HostName)
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.HostNameRequired)
-            .Matches(WebSiteConstants.HostNamePattern).WithLocalizedMessage(LK.WebSiteConfiguration.InvalidHostName);
+            .Matches(HostNamePattern).WithLocalizedMessage(LK.WebSiteConfiguration.InvalidHostName);
 
         RuleFor(x => x.PublicPort)
             .GreaterThan(0).WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortRequired)
-            .Must(port => WebSiteConstants.WellKnownWebPorts.Contains(port) || port is >= WebSiteConstants.MinWebApplicationPort and <= WebSiteConstants.MaxWebApplicationPort)
+            .Must(port => WellKnownWebPorts.Contains(port) || port is >= MinWebApplicationPort and <= MaxWebApplicationPort)
             .WithLocalizedMessage(LK.WebSiteConfiguration.PublicPortRange)
             // DSM refuses it anyway once the range is declared, with a code the user cannot act on
             .Must(port => port is < WebSiteConstants.ReservedPortFirst or > WebSiteConstants.ReservedPortLast)

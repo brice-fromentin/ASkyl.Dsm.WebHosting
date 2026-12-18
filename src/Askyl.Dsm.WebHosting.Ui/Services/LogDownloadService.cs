@@ -9,6 +9,16 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
 {
+    private const string PackageLogDirectoryPath = "/var/packages/AskylWebHosting/var/logs";
+
+    private const string LogArchivePackagePrefix = "package-logs";
+
+    private const string LogArchivePackageDisplayName = "Package logs";
+
+    private const string LogArchiveAppPrefix = "application-logs";
+
+    private const string LogArchiveAppDisplayName = "Application logs";
+
     public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
     {
         var baseDirectory = AppContext.BaseDirectory;
@@ -18,10 +28,10 @@ public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader 
 
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
         {
-            await TryAddDirectoryToArchiveAsync(archive, LogConstants.PackageLogDirectoryPath, LogConstants.LogArchivePackagePrefix, LogConstants.LogArchivePackageDisplayName, baseDirectory, cancellationToken);
+            await TryAddDirectoryToArchiveAsync(archive, PackageLogDirectoryPath, LogArchivePackagePrefix, LogArchivePackageDisplayName, baseDirectory, cancellationToken);
 
             var logsPath = Path.Combine(baseDirectory, LogConstants.LogsDirectoryName);
-            await TryAddDirectoryToArchiveAsync(archive, logsPath, LogConstants.LogArchiveAppPrefix, LogConstants.LogArchiveAppDisplayName, baseDirectory, cancellationToken);
+            await TryAddDirectoryToArchiveAsync(archive, logsPath, LogArchiveAppPrefix, LogArchiveAppDisplayName, baseDirectory, cancellationToken);
         }
 
         memoryStream.Position = 0;

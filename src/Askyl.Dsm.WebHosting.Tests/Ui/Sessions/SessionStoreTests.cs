@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -45,7 +44,7 @@ public sealed class SessionStoreTests : IDisposable
         var store = CreateStore();
         var ticket = store.IssueTicket(Entry, null);
 
-        _clock.Advance(TimeSpan.FromSeconds(ApplicationConstants.SessionTicketLifetimeSeconds + 1));
+        _clock.Advance(TimeSpan.FromSeconds(SessionStore.SessionTicketLifetimeSeconds + 1));
 
         Assert.Null(store.Redeem(ticket));
     }
@@ -111,7 +110,7 @@ public sealed class SessionStoreTests : IDisposable
         {
             var found = inner.TryGetValue(key, out value);
 
-            if (key is string text && text.StartsWith(ApplicationConstants.SessionTicketCacheKeyPrefix, StringComparison.Ordinal))
+            if (key is string text && text.StartsWith(SessionStore.SessionTicketCacheKeyPrefix, StringComparison.Ordinal))
             {
                 _barrier.SignalAndWait(TimeSpan.FromSeconds(10));
             }

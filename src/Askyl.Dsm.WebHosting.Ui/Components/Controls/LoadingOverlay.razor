@@ -23,7 +23,13 @@
 
 @code
 {
-    static readonly TimeSpan Threshold = TimeSpan.FromSeconds(ApplicationConstants.LoadingElapsedThresholdSeconds);
+    /// <summary>
+    /// After this wait the loading overlay counts the seconds: a login may take <see cref="ApplicationConstants.DsmLoginTimeoutSeconds"/>,
+    /// and a still screen that long reads as frozen.
+    /// </summary>
+    internal const int LoadingElapsedThresholdSeconds = 5;
+
+    static readonly TimeSpan Threshold = TimeSpan.FromSeconds(LoadingElapsedThresholdSeconds);
 
     // The counter shows whole seconds
     static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);

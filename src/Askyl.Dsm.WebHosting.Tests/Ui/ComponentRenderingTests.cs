@@ -614,7 +614,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void LoadingOverlay_CountsTheSecondsOutLoud_OnceTheWaitGetsLong()
     {
-        const int threshold = ApplicationConstants.LoadingElapsedThresholdSeconds;
+        const int threshold = LoadingOverlay.LoadingElapsedThresholdSeconds;
         var worker = new Worker { IsWorking = true, Message = SiteName };
         var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, worker));
 
@@ -1363,7 +1363,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(WebSiteConstants.DefaultPublicPort, WebSiteConstants.DefaultHttpPublicPort)]
+    [InlineData(WebSiteConstants.DefaultPublicPort, WebSiteConfigurationDialog.DefaultHttpPublicPort)]
     [InlineData(8443, 8443)]
     public async Task WebsiteDialog_SwitchingToHttp_MovesOnlyTheDefaultPort(int before, int after)
     {
@@ -1445,12 +1445,12 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_ShowsTheAssignedPortAndThePublicAddress()
     {
         var site = ValidSite(Guid.NewGuid());
-        site.Configuration.InternalPort = WebSiteConstants.FirstSitePort;
+        site.Configuration.InternalPort = WebSiteHostingService.FirstSitePort;
         site.Configuration.PublicPort = 8443;
 
         var cut = await OpenWebsiteDialogAsync(site);
 
-        Assert.Contains(_localizer[LK.WebsiteConfig.InternalPortInfo, WebSiteConstants.FirstSitePort], Decoded(cut), StringComparison.Ordinal);
+        Assert.Contains(_localizer[LK.WebsiteConfig.InternalPortInfo, WebSiteHostingService.FirstSitePort], Decoded(cut), StringComparison.Ordinal);
         Assert.Contains(_localizer[LK.WebsiteConfig.PublicAddressInfo, "https://site.example:8443"], Decoded(cut), StringComparison.Ordinal);
     }
 

@@ -17,9 +17,9 @@ public partial class ServiceConfigurationTests
         var script = File.ReadAllText(Path.Combine(Package, "scripts", "start-stop-status"));
         var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
 
-        Assert.Contains($"\nADMIN_UI_PORT={WebSiteConstants.AdminUiPort}\n", functions, StringComparison.Ordinal);
+        Assert.Contains($"\nADMIN_UI_PORT={WebSiteConstants.ReservedPortFirst}\n", functions, StringComparison.Ordinal);
         Assert.Contains("export ASPNETCORE_URLS=\"http://127.0.0.1:$ADMIN_UI_PORT\"", script, StringComparison.Ordinal);
-        Assert.Contains($"proxy_pass http://127.0.0.1:{WebSiteConstants.AdminUiPort};", alias, StringComparison.Ordinal);
+        Assert.Contains($"proxy_pass http://127.0.0.1:{WebSiteConstants.ReservedPortFirst};", alias, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,7 +92,7 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
         Assert.True(device.HttpOnly);
         Assert.True(device.Secure);
         Assert.Equal(SameSiteMode.Strict, device.SameSite);
-        Assert.True(device.Expires > DateTimeOffset.UtcNow.AddDays(ApplicationConstants.DeviceTokenCookieDays - 1));
+        Assert.True(device.Expires > DateTimeOffset.UtcNow.AddDays(SessionEndpoints.DeviceTokenCookieDays - 1));
     }
 
     [Fact]

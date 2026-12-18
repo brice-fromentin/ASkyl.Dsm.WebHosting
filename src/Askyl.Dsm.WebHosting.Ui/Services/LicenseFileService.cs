@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Domain.Licensing;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 
@@ -9,12 +8,17 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<LicenseFileService> logger) : ILicenseService
 {
+    /// <summary>
+    /// The folder of wwwroot holding the license texts the licenses dialog shows.
+    /// </summary>
+    internal const string LicensesFolder = "licenses";
+
     /// <inheritdoc/>
     public async Task<IReadOnlyList<LicenseInfo>> GetLicensesAsync()
     {
         List<LicenseInfo> licenses = [];
 
-        foreach (var file in environment.WebRootFileProvider.GetDirectoryContents(ApplicationConstants.LicensesFolder).Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var file in environment.WebRootFileProvider.GetDirectoryContents(LicensesFolder).Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             // One unreadable file must not hide the others, as before
             try

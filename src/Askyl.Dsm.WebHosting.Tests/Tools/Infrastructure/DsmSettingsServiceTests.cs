@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -15,7 +14,7 @@ public class DsmSettingsServiceTests
 
     DsmSettingsService Create(string? dsmUrl = null)
         => new(_logger.Object, _fileReader.Object, new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [ApplicationConstants.DsmUrlEnvironmentVariable] = dsmUrl })
+            .AddInMemoryCollection(new Dictionary<string, string?> { [DsmSettingsService.DsmUrlEnvironmentVariable] = dsmUrl })
             .Build());
 
     void WithSynoInfo(params string[] lines)
@@ -185,7 +184,7 @@ public class DsmSettingsServiceTests
     {
         var ex = Assert.Throws<InvalidOperationException>(() => Create(url));
 
-        Assert.Contains(ApplicationConstants.DsmUrlEnvironmentVariable, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(DsmSettingsService.DsmUrlEnvironmentVariable, ex.Message, StringComparison.Ordinal);
     }
 
     #endregion

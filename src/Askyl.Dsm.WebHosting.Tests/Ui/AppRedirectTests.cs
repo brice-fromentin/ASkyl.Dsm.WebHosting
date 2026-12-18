@@ -1,6 +1,7 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -55,7 +56,7 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
     {
         var store = factory.Services.GetRequiredService<SessionStore>();
         var sessionId = store.Redeem(store.IssueTicket(new("sid-app", "admin", null, null, null), null))!.SessionId;
-        factory.Services.GetRequiredService<IMemoryCache>().Set(ApplicationConstants.SessionValidationCacheKeyPrefix + "sid-app", true);
+        factory.Services.GetRequiredService<IMemoryCache>().Set(DsmSession.SessionValidationCacheKeyPrefix + "sid-app", true);
 
         using var response = await GetAsync(Home, sessionId);
 

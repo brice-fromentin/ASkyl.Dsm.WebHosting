@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -55,7 +55,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     {
         WriteSyntheticDsmSettings();
 
-        builder.UseEnvironment(ApplicationConstants.TestingEnvironmentName);
+        builder.UseEnvironment(Program.TestingEnvironmentName);
 
         // Added last, so it wins over appsettings.json (/etc/synoinfo.conf) and over a developer's ADWH_DSM_URL, which
         // names a real NAS: null hides it, so the host runs in loopback mode as on the NAS.
@@ -65,7 +65,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
                 [ConfigPathSettingKey] = SynoInfoPath,
                 // Never written: no machine's real DSM.json may give the tests a port
                 [WebConfigPathSettingKey] = Path.Combine(_stateDirectory, "DSM.json"),
-                [ApplicationConstants.DsmUrlEnvironmentVariable] = null
+                [DsmSettingsService.DsmUrlEnvironmentVariable] = null
             }));
 
         builder.ConfigureServices(services =>

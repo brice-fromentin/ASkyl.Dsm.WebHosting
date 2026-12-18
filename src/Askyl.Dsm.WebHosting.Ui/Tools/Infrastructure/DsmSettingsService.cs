@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 
@@ -12,6 +11,11 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
+    /// <summary>
+    /// DSM's URL for local debugging; unset on the NAS, which reaches DSM over loopback.
+    /// </summary>
+    internal const string DsmUrlEnvironmentVariable = "ADWH_DSM_URL";
+
     /// <summary>
     /// The DSM endpoint (127.0.0.1 on the NAS, the host of ADWH_DSM_URL on a developer machine) and the raw DSM language
     /// code, "def" for the browser's language.
@@ -48,12 +52,12 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
     {
         var language = knownLanguage ?? ReadLanguage(logger, fileReader, configuration);
 
-        if (configuration[ApplicationConstants.DsmUrlEnvironmentVariable] is { Length: > 0 } url)
+        if (configuration[DsmUrlEnvironmentVariable] is { Length: > 0 } url)
         {
             // A developer's mistake: stopping the start says so more plainly than a diagnostic could
             if (!Uri.TryCreate(url, UriKind.Absolute, out var dsm) || dsm.Scheme != Uri.UriSchemeHttps)
             {
-                throw new InvalidOperationException($"{ApplicationConstants.DsmUrlEnvironmentVariable} must be an absolute https URL, such as https://nas.example:5001.");
+                throw new InvalidOperationException($"{DsmUrlEnvironmentVariable} must be an absolute https URL, such as https://nas.example:5001.");
             }
 
             // Punycode, as the HTTP client sends it; an IPv6 literal keeps the brackets a URL needs, which the certificate policy strips

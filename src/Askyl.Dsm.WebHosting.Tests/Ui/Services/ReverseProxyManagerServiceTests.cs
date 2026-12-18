@@ -8,6 +8,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -178,7 +179,7 @@ public class ReverseProxyManagerServiceTests
         // The leftover forwards to the port its site had; DSM refuses a second rule there (4154) whatever its port
         var service = CreateService();
         var site = CreateSite();
-        site.InternalPort = WebSiteConstants.FirstSitePort;
+        site.InternalPort = WebSiteHostingService.FirstSitePort;
         var leftover = CreateProxy();
         ReverseProxyUpdateParameters? sent = null;
 
@@ -202,7 +203,7 @@ public class ReverseProxyManagerServiceTests
     }
 
     [Theory]
-    [InlineData(ProtocolType.HTTP, WebSiteConstants.DefaultHttpPublicPort, false)]
+    [InlineData(ProtocolType.HTTP, WebSiteConfigurationDialog.DefaultHttpPublicPort, false)]
     [InlineData(ProtocolType.HTTPS, WebSiteConstants.DefaultPublicPort, true)]
     public async Task CreateAsync_SendsHsts_OnlyOverHttps(ProtocolType protocol, int publicPort, bool expected)
     {
@@ -283,7 +284,7 @@ public class ReverseProxyManagerServiceTests
     {
         var site = CreateSite();
         site.Protocol = ProtocolType.HTTP;
-        site.PublicPort = WebSiteConstants.DefaultHttpPublicPort;
+        site.PublicPort = WebSiteConfigurationDialog.DefaultHttpPublicPort;
         site.EnableHSTS = true;
         ReverseProxyUpdateParameters? sent = null;
 

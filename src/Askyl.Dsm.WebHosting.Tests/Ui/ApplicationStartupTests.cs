@@ -6,6 +6,7 @@ using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -45,7 +46,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
         var options = factory.Services.GetRequiredService<IOptions<HostOptions>>().Value;
 
-        Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds), options.ShutdownTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + Program.HostShutdownMarginSeconds), options.ShutdownTimeout);
     }
 
     [Fact]
@@ -85,7 +86,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         // A developer's ADWH_DSM_URL names a real NAS, and the gate runs without approval only because it never
         // reaches one. Placed below every other source, as the environment sits below the factory's own.
         using var withDevelopersNas = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration
-            => configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = [new(ApplicationConstants.DsmUrlEnvironmentVariable, DevelopersNasUrl)] })));
+            => configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = [new(DsmSettingsService.DsmUrlEnvironmentVariable, DevelopersNasUrl)] })));
 
         var settings = withDevelopersNas.Services.GetRequiredService<IDsmSettingsService>();
 
@@ -146,7 +147,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     {
         using var response = await factory.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        Assert.True(response.Headers.TryGetValues(SecurityHeaders.ContentSecurityPolicyName, out var values));
+        Assert.True(response.Headers.TryGetValues(Program.ContentSecurityPolicyName, out var values));
         Assert.DoesNotContain("wasm-unsafe-eval", String.Join(' ', values), StringComparison.Ordinal);
     }
 
@@ -178,9 +179,9 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         var response = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        Assert.True(response.Headers.Contains(SecurityHeaders.ContentSecurityPolicyName));
-        Assert.True(response.Headers.Contains(SecurityHeaders.XContentTypeOptionsName));
-        Assert.True(response.Headers.Contains(SecurityHeaders.XFrameOptionsName));
+        Assert.True(response.Headers.Contains(Program.ContentSecurityPolicyName));
+        Assert.True(response.Headers.Contains(Program.XContentTypeOptionsName));
+        Assert.True(response.Headers.Contains(Program.XFrameOptionsName));
     }
 
     [Fact]

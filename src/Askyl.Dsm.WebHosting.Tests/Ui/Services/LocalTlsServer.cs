@@ -5,8 +5,8 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
+using Askyl.Dsm.WebHosting.Tools.Network;
 using Microsoft.Extensions.Configuration;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -37,7 +37,7 @@ internal static class TestCertificates
     /// A configuration whose ADWH_DSM_CERT_SHA256 holds the given fingerprint, or nothing.
     /// </summary>
     internal static IConfiguration Pin(string? sha256)
-        => new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.DsmCertificateSha256EnvironmentVariable, sha256)]).Build();
+        => new ConfigurationBuilder().AddInMemoryCollection([new(DsmCertificatePolicy.DsmCertificateSha256EnvironmentVariable, sha256)]).Build();
 }
 
 /// <summary>

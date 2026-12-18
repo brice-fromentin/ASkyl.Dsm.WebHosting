@@ -43,7 +43,7 @@ public sealed class RuntimeServiceTests : IDisposable
 
     string Runtimes => Path.Combine(_work, "runtimes");
 
-    string Downloads => Path.Combine(Runtimes, InfrastructureConstants.Downloads);
+    string Downloads => Path.Combine(Runtimes, RuntimeService.DownloadsFolder);
 
     public void Dispose() => Directory.Delete(_work, recursive: true);
 

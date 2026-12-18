@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
@@ -16,7 +15,7 @@ public sealed class LicenseFileServiceTests : IDisposable
     [Fact]
     public async Task GetLicensesAsync_ReadsEveryFile_InNameOrder_WithoutTheExtension()
     {
-        var folder = Directory.CreateDirectory(Path.Combine(_webRoot, ApplicationConstants.LicensesFolder)).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(_webRoot, LicenseFileService.LicensesFolder)).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "Serilog.txt"), "serilog terms");
         await File.WriteAllTextAsync(Path.Combine(folder, "Application.txt"), "application terms");
 

@@ -9,12 +9,19 @@ namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 public static class LoginRateLimitPolicy
 {
     /// <summary>
+    /// Per client, within <see cref="LoginRateLimitWindowMinutes"/>.
+    /// </summary>
+    internal const int LoginRateLimitPermitLimit = 5;
+
+    private const int LoginRateLimitWindowMinutes = 1;
+
+    /// <summary>
     /// The window both throttles share: five attempts a minute per client address.
     /// </summary>
     static FixedWindowRateLimiterOptions WindowOptions() => new()
     {
-        PermitLimit = ApplicationConstants.LoginRateLimitPermitLimit,
-        Window = TimeSpan.FromMinutes(ApplicationConstants.LoginRateLimitWindowMinutes)
+        PermitLimit = LoginRateLimitPermitLimit,
+        Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes)
     };
 
     /// <summary>

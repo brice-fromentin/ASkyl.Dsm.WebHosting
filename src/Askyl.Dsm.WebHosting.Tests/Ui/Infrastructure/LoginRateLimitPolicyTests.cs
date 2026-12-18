@@ -37,7 +37,7 @@ public class LoginRateLimitPolicyTests
     {
         using var limiter = LoginRateLimitPolicy.CreateLimiter();
 
-        for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
             Assert.True(limiter.AttemptAcquire("192.0.2.1").IsAcquired);
         }

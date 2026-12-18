@@ -1,5 +1,4 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -23,7 +22,7 @@ public class DiagnosticRecheckTests
         using var limiter = LoginRateLimitPolicy.CreateLimiter();
         var recheck = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.1"), limiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>());
 
-        for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
             await recheck.RecheckAsync();
         }
@@ -31,12 +30,12 @@ public class DiagnosticRecheckTests
         var refused = await recheck.RecheckAsync();
 
         Assert.False(refused.Success);
-        diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(ApplicationConstants.LoginRateLimitPermitLimit));
+        diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
 
         var other = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.2"), limiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>());
 
         Assert.False((await other.RecheckAsync()).Success);
-        diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(ApplicationConstants.LoginRateLimitPermitLimit + 1));
+        diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit + 1));
     }
 
     private static SessionContext Client(string address)

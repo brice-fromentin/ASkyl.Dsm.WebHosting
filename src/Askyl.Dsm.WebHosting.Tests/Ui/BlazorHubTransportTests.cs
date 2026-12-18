@@ -13,7 +13,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
-    static readonly string HubPath = ApplicationConstants.ApplicationUrlSubPath + ApplicationConstants.BlazorHubPath;
+    static readonly string HubPath = ApplicationConstants.ApplicationUrlSubPath + Program.BlazorHubPath;
 
     // Routing matches the hub's path with a trailing slash as well
     [Theory]

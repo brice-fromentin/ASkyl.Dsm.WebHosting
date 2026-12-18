@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -22,7 +21,22 @@ public sealed class SiteLifecycleManager(
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     WebSiteConfiguration configuration) : IDisposable
 {
-    private readonly Channel<LifecycleCommand> _channel = Channel.CreateBounded<LifecycleCommand>(new BoundedChannelOptions(WebSiteConstants.CommandChannelCapacity)
+    internal const string AspNetCoreUrlsEnvironmentVariable = "ASPNETCORE_URLS";
+
+    internal const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
+
+    internal const string DotnetExecutable = "dotnet";
+
+    /// <summary>
+    /// Lifecycle commands queued per site.
+    /// </summary>
+    private const int CommandChannelCapacity = 16;
+
+    private const int ProcessKillCleanupDelayMs = 500;
+
+    private const int MillisecondsPerSecond = 1000;
+
+    private readonly Channel<LifecycleCommand> _channel = Channel.CreateBounded<LifecycleCommand>(new BoundedChannelOptions(CommandChannelCapacity)
     {
         FullMode = BoundedChannelFullMode.Wait,
         SingleReader = true,
@@ -304,7 +318,7 @@ public sealed class SiteLifecycleManager(
             try
             {
                 _process.Kill();
-                await Task.Delay(WebSiteConstants.ProcessKillCleanupDelayMs).ConfigureAwait(false);
+                await Task.Delay(ProcessKillCleanupDelayMs).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -336,7 +350,7 @@ public sealed class SiteLifecycleManager(
         logger.SentSigTerm(Configuration.Name, timeoutSeconds);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
+        timeoutCts.CancelAfter(timeoutSeconds * MillisecondsPerSecond);
 
         try
         {
@@ -346,7 +360,7 @@ public sealed class SiteLifecycleManager(
         {
             if (!process.HasExited)
             {
-                logger.ProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
+                logger.ProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * MillisecondsPerSecond);
                 await ForceKillProcessAsync(process, cancellationToken);
             }
         }
@@ -359,7 +373,7 @@ public sealed class SiteLifecycleManager(
         try
         {
             process.Kill();
-            await Task.Delay(WebSiteConstants.ProcessKillCleanupDelayMs, cancellationToken);
+            await Task.Delay(ProcessKillCleanupDelayMs, cancellationToken);
         }
         catch (Exception killEx)
         {
@@ -371,7 +385,7 @@ public sealed class SiteLifecycleManager(
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName = WebSiteConstants.DotnetExecutable,
+            FileName = DotnetExecutable,
             Arguments = Configuration.ApplicationRealPath,
             WorkingDirectory = Path.GetDirectoryName(Configuration.ApplicationRealPath)!,
             UseShellExecute = false,
@@ -380,8 +394,8 @@ public sealed class SiteLifecycleManager(
             CreateNoWindow = true
         };
 
-        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
-        startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
+        startInfo.Environment[AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
+        startInfo.Environment[AspNetCoreEnvironmentVariable] = Configuration.Environment;
 
         foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
         {

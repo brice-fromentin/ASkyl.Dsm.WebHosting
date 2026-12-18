@@ -1,5 +1,4 @@
 using System.Reflection;
-using Askyl.Dsm.WebHosting.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tools.Diagnostics;
 
@@ -8,6 +7,21 @@ namespace Askyl.Dsm.WebHosting.Tools.Diagnostics;
 /// </summary>
 public static class ApplicationVersion
 {
+    /// <summary>
+    /// Separates the version from the build metadata (the commit) in an informational version.
+    /// </summary>
+    private const char BuildMetadataSeparator = '+';
+
+    /// <summary>
+    /// Git's default abbreviation.
+    /// </summary>
+    private const int ShortCommitLength = 7;
+
+    /// <summary>
+    /// The argument is the full commit hash.
+    /// </summary>
+    private const string RepositoryCommitUrlFormat = "https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/commit/{0}";
+
     /// <summary>
     /// Informational version, such as <c>0.7.0+85dedaa…</c>: the number names every build between two bumps, the
     /// commit the SDK appends names one.
@@ -27,12 +41,12 @@ public static class ApplicationVersion
     /// <summary>
     /// The commit abbreviated as git abbreviates it, for display; empty when there is no commit.
     /// </summary>
-    public static string ShortCommit => Commit[..Math.Min(Commit.Length, ApplicationConstants.ShortCommitLength)];
+    public static string ShortCommit => Commit[..Math.Min(Commit.Length, ShortCommitLength)];
 
     /// <summary>
     /// The commit's page on GitHub. Meaningless when <see cref="Commit"/> is empty, and a 404 until the commit is pushed.
     /// </summary>
-    public static string CommitUrl => String.Format(ApplicationConstants.RepositoryCommitUrlFormat, Commit);
+    public static string CommitUrl => String.Format(RepositoryCommitUrlFormat, Commit);
 
     static ApplicationVersion() => (Number, Commit) = Split(Current);
 
@@ -41,7 +55,7 @@ public static class ApplicationVersion
     /// </summary>
     public static (string Number, string Commit) Split(string informationalVersion)
     {
-        var separator = informationalVersion.IndexOf(ApplicationConstants.BuildMetadataSeparator);
+        var separator = informationalVersion.IndexOf(BuildMetadataSeparator);
 
         return separator < 0 ? (informationalVersion, String.Empty) : (informationalVersion[..separator], informationalVersion[(separator + 1)..]);
     }

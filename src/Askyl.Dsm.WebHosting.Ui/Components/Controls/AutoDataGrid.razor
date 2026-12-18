@@ -1,4 +1,3 @@
-@using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Globalization
 
 @inject ILocalizer localizer
@@ -42,6 +41,8 @@
 </div>
 
 @code {
+    private const int DoubleClickTimeoutMilliseconds = 400;
+
     [Parameter, EditorRequired]
     public IQueryable<TItem>? Items { get; set; }
 
@@ -108,7 +109,7 @@
     {
         var timeSinceLastClick = (DateTime.UtcNow - _lastClickTime).TotalMilliseconds;
 
-        if (_lastClickedItem is null || timeSinceLastClick > ApplicationConstants.DoubleClickTimeoutMilliseconds || false == SelectedItem?.Equals(_lastClickedItem))
+        if (_lastClickedItem is null || timeSinceLastClick > DoubleClickTimeoutMilliseconds || false == SelectedItem?.Equals(_lastClickedItem))
         {
             return false;
         }

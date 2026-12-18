@@ -255,7 +255,7 @@ verify_dotnet_runtime() {
 
 #region Port Configuration
 
-# The admin UI's port, first of the range adwh.sc declares to DSM: WebSiteConstants.AdminUiPort, held together by
+# The admin UI's port, first of the range adwh.sc declares to DSM: WebSiteConstants.ReservedPortFirst, held together by
 # ServiceConfigurationTests
 ADMIN_UI_PORT=64000
 

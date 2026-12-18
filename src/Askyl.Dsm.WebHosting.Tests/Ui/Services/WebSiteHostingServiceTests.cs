@@ -397,7 +397,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var id = await AddRunningSiteAsync(service);
 
         // A directory where the atomic save wants its temporary file: the write fails, the real configuration untouched.
-        Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
+        Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
 
         _reverseProxyManager.Invocations.Clear();
 
@@ -461,7 +461,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
 
-        Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
+        Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
 
         _reverseProxyManager.Invocations.Clear();
 
@@ -510,7 +510,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var configuration = CreateRunnableConfiguration();
 
         // A directory where the atomic save wants to put its temporary file: the write fails
-        Directory.CreateDirectory(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName + WebSiteConstants.ConfigurationTempExtension));
+        Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
 
         var result = await service.AddWebsiteAsync(configuration);
 
@@ -817,8 +817,8 @@ public class WebSiteHostingServiceTests : IDisposable
         var firstPort = (await service.AddWebsiteAsync(first)).Value!.Instance.Configuration.InternalPort;
         var secondPort = (await service.AddWebsiteAsync(second)).Value!.Instance.Configuration.InternalPort;
 
-        Assert.InRange(firstPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
-        Assert.InRange(secondPort, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
+        Assert.InRange(firstPort, WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast);
+        Assert.InRange(secondPort, WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast);
         Assert.NotEqual(firstPort, secondPort);
         // Read when DSM is called: the rule must point at the assigned port, never at the client's
         Assert.Equal([firstPort, secondPort], sentToDsm);
@@ -843,7 +843,7 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // Left by an uninstall, or made in DSM: given one of their ports, the site would answer their host names too
         SetupRunningProcess();
-        var forwarded = new HashSet<int> { WebSiteConstants.FirstSitePort, WebSiteConstants.FirstSitePort + 1 };
+        var forwarded = new HashSet<int> { WebSiteHostingService.FirstSitePort, WebSiteHostingService.FirstSitePort + 1 };
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(forwarded);
 
@@ -858,7 +858,7 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // Unreadable, it hides its sites: a rule at the new site's address may be one of theirs, and must stay as it is
         SetupRunningProcess();
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName), "{ not json");
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName), "{ not json");
 
         var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
 
@@ -978,7 +978,7 @@ public class WebSiteHostingServiceTests : IDisposable
             if (result.Success)
             {
                 var port = result.Value!.Instance.Configuration.InternalPort;
-                Assert.InRange(port, WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast);
+                Assert.InRange(port, WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast);
                 Assert.True(ports.Add(port), $"port {port} assigned twice");
             }
         }
@@ -991,10 +991,10 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public void FirstFreeSitePort_SkipsHeldPorts_AndIsZeroOnceTheRangeIsFull()
     {
-        var everySitePort = Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1).ToHashSet();
+        var everySitePort = Enumerable.Range(WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteHostingService.FirstSitePort + 1).ToHashSet();
 
-        Assert.Equal(WebSiteConstants.FirstSitePort, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteConstants.AdminUiPort }));
-        Assert.Equal(WebSiteConstants.FirstSitePort + 2, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteConstants.FirstSitePort, WebSiteConstants.FirstSitePort + 1 }));
+        Assert.Equal(WebSiteHostingService.FirstSitePort, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteConstants.ReservedPortFirst }));
+        Assert.Equal(WebSiteHostingService.FirstSitePort + 2, WebSiteHostingService.FirstFreeSitePort(new HashSet<int> { WebSiteHostingService.FirstSitePort, WebSiteHostingService.FirstSitePort + 1 }));
         Assert.Equal(WebSiteConstants.ReservedPortLast, WebSiteHostingService.FirstFreeSitePort(everySitePort.Where(port => port != WebSiteConstants.ReservedPortLast).ToHashSet()));
         Assert.Equal(0, WebSiteHostingService.FirstFreeSitePort(everySitePort));
     }

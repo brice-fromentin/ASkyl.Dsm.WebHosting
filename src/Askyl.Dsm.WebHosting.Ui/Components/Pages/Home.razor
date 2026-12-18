@@ -78,6 +78,11 @@
 
 @code
 {
+    /// <summary>
+    /// The log archive's file name, formatted with the local time of the download.
+    /// </summary>
+    private const string ArchiveFileNameFormat = "adwh-logs-{0:yyyy-MM-dd_HHmmss}.zip";
+
     private List<WebSiteInstance> Instances { get; set; } = [];
 
     private WebSiteInstance? SelectedInstance { get; set; }
@@ -283,7 +288,7 @@
         {
             // Through the circuit, past the same session check as every other action
             using var archive = new DotNetStreamReference(await LogDownloadService.CreateLogZipStreamAsync());
-            await JSRuntime.InvokeVoidAsync(JsFunctions.SaveStream, String.Format(CultureInfo.InvariantCulture, LogConstants.ArchiveFileNameFormat, DateTime.Now), archive);
+            await JSRuntime.InvokeVoidAsync(JsFunctions.SaveStream, String.Format(CultureInfo.InvariantCulture, ArchiveFileNameFormat, DateTime.Now), archive);
         }
         catch (Exception ex)
         {

@@ -13,6 +13,12 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
 {
     /// <summary>
+    /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
+    /// the page's own wait, so the user hears why rather than watching a spinner.
+    /// </summary>
+    private const int ReleaseLookupTimeoutSeconds = 20;
+
+    /// <summary>
     /// The releases index, null for the library's default; a test points it at a server that never answers.
     /// </summary>
     internal Uri? ReleasesIndex { get; init; }
@@ -68,7 +74,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
     }
 
     /// <summary>
-    /// Runs a release lookup within <see cref="ApplicationConstants.ReleaseLookupTimeoutSeconds"/>. The library takes no
+    /// Runs a release lookup within <see cref="ReleaseLookupTimeoutSeconds"/>. The library takes no
     /// token: past the deadline, or once the caller cancels, the wait ends here and the abandoned request runs out on the
     /// library's own HttpClient. A deadline reads as the index being unreachable, which callers already name.
     /// </summary>
@@ -76,7 +82,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(ApplicationConstants.ReleaseLookupTimeoutSeconds), timeProvider);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(ReleaseLookupTimeoutSeconds), timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
 
         try

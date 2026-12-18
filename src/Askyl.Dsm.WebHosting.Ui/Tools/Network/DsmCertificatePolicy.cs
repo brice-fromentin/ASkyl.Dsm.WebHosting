@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using Askyl.Dsm.WebHosting.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
@@ -18,7 +17,12 @@ namespace Askyl.Dsm.WebHosting.Tools.Network;
 /// </remarks>
 public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguration configuration)
 {
-    readonly string? _pinnedSha256 = configuration[ApplicationConstants.DsmCertificateSha256EnvironmentVariable];
+    /// <summary>
+    /// Local debugging only: SHA-256 (64 hex digits, no colons) of a DSM certificate the machine does not trust.
+    /// </summary>
+    internal const string DsmCertificateSha256EnvironmentVariable = "ADWH_DSM_CERT_SHA256";
+
+    readonly string? _pinnedSha256 = configuration[DsmCertificateSha256EnvironmentVariable];
 
     public bool Accepts(Uri? uri, X509Certificate? certificate, SslPolicyErrors errors) => Accepts(uri?.Host, uri?.Port ?? 0, certificate, errors);
 

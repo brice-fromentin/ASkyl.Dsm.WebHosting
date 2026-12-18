@@ -5,6 +5,8 @@ namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 public sealed class WebSiteConfiguration
 {
+    private const string DefaultEnvironment = "Production";
+
     #region General
 
     /// <summary>
@@ -27,7 +29,7 @@ public sealed class WebSiteConfiguration
     /// </summary>
     public int InternalPort { get; set; }
 
-    public string Environment { get; set; } = WebSiteConstants.DefaultEnvironment;
+    public string Environment { get; set; } = DefaultEnvironment;
 
     public bool IsEnabled { get; set; } = true;
 

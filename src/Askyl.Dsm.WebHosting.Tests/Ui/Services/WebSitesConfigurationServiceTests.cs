@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -19,7 +18,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
         _logger = new Mock<ILogger<WebSitesConfigurationService>>();
         _tempDir = Path.Combine(Path.GetTempPath(), $"asm_cfg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
-        _configFilePath = Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName);
+        _configFilePath = Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName);
     }
 
     WebSitesConfigurationService CreateService()
@@ -259,7 +258,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
         // Arrange
         SetupEmptyConfig();
         var service = CreateService();
-        string tempFilePath = _configFilePath + WebSiteConstants.ConfigurationTempExtension;
+        string tempFilePath = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
 
         // Act
         var newSite = new WebSiteConfiguration
@@ -393,7 +392,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
 
         // A directory where the atomic save wants its temporary file: the write fails and the real
         // configuration file is left untouched.
-        var obstruction = _configFilePath + WebSiteConstants.ConfigurationTempExtension;
+        var obstruction = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
 
         Directory.CreateDirectory(obstruction);
 

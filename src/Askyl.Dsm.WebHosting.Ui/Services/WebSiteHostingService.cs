@@ -25,6 +25,15 @@ public class WebSiteHostingService(
     IValidator<WebSiteConfiguration> configurationValidator,
     ILocalizer localizer) : BackgroundService, IWebSiteHostingService
 {
+    private const int EnvVarKeyMaxLength = 256;
+
+    private const int EnvVarValueMaxLength = 4096;
+
+    /// <summary>
+    /// Sites get the first free port from here to <see cref="WebSiteConstants.ReservedPortLast"/>, assigned by the server.
+    /// </summary>
+    internal const int FirstSitePort = WebSiteConstants.ReservedPortFirst + 1;
+
     #region Fields
 
     private readonly ConcurrentDictionary<Guid, SiteEntry> _sites = new();
@@ -751,7 +760,7 @@ public class WebSiteHostingService(
     }
 
     internal static int FirstFreeSitePort(IReadOnlySet<int> held)
-        => Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1)
+        => Enumerable.Range(FirstSitePort, WebSiteConstants.ReservedPortLast - FirstSitePort + 1)
             .FirstOrDefault(port => !held.Contains(port));
 
     /// <summary>
@@ -794,14 +803,14 @@ public class WebSiteHostingService(
 
         foreach (var kvp in environmentVariables)
         {
-            if (String.IsNullOrWhiteSpace(kvp.Key) || kvp.Key.Length > ValidationConstants.EnvVarKeyMaxLength)
+            if (String.IsNullOrWhiteSpace(kvp.Key) || kvp.Key.Length > EnvVarKeyMaxLength)
             {
-                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, ValidationConstants.EnvVarKeyMaxLength]);
+                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, EnvVarKeyMaxLength]);
             }
 
-            if (kvp.Value?.Length > ValidationConstants.EnvVarValueMaxLength)
+            if (kvp.Value?.Length > EnvVarValueMaxLength)
             {
-                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, ValidationConstants.EnvVarValueMaxLength]);
+                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, EnvVarValueMaxLength]);
             }
         }
 

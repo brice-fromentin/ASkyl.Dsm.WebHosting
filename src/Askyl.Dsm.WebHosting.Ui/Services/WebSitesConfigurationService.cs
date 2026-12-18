@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
@@ -7,11 +6,18 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
+    internal const string ConfigurationFileName = "websites.json";
+
+    /// <summary>
+    /// Temporary file of the atomic write.
+    /// </summary>
+    internal const string ConfigurationTempExtension = ".tmp";
+
     #region Fields
 
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    private readonly string _configurationFilePath = Path.Combine(configurationDirectory ?? AppContext.BaseDirectory, WebSiteConstants.ConfigurationFileName);
+    private readonly string _configurationFilePath = Path.Combine(configurationDirectory ?? AppContext.BaseDirectory, ConfigurationFileName);
 
     private WebSitesConfiguration? _cachedConfiguration;
 
@@ -80,7 +86,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
 
     private async Task SaveConfigurationAsync(WebSitesConfiguration collection, CancellationToken cancellationToken)
     {
-        string tempPath = _configurationFilePath + WebSiteConstants.ConfigurationTempExtension;
+        string tempPath = _configurationFilePath + ConfigurationTempExtension;
 
         try
         {

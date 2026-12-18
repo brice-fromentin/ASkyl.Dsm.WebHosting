@@ -116,6 +116,11 @@
 
 @code
 {
+    /// <summary>
+    /// The public port proposed for HTTP, as <see cref="WebSiteConstants.DefaultPublicPort"/> is for HTTPS.
+    /// </summary>
+    internal const int DefaultHttpPublicPort = 80;
+
     #region Parameters
 
     [CascadingParameter]
@@ -200,7 +205,7 @@
     }
 
     private static int DefaultPort(ProtocolType protocol)
-        => protocol == ProtocolType.HTTP ? WebSiteConstants.DefaultHttpPublicPort : WebSiteConstants.DefaultPublicPort;
+        => protocol == ProtocolType.HTTP ? DefaultHttpPublicPort : WebSiteConstants.DefaultPublicPort;
 
     private void ClearServerMessages()
     {

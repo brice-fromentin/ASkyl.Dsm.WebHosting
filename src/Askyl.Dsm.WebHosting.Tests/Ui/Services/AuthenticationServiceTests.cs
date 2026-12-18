@@ -1,6 +1,5 @@
 using System.Net;
 using System.Threading.RateLimiting;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
@@ -273,7 +272,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
         var service = CreateService();
 
-        for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
             await service.LoginAsync("admin", "wrong", null);
         }
@@ -281,7 +280,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         var result = await service.LoginAsync("admin", "wrong", null);
 
         Assert.False(result.Success);
-        _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(ApplicationConstants.LoginRateLimitPermitLimit));
+        _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
     }
 
     #endregion

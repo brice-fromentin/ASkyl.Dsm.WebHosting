@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
@@ -30,6 +29,16 @@ public sealed partial class DsmSession(
     IMemoryCache validationCache,
     ILogger<DsmSession> logger) : IDsmSession, IAsyncDisposable
 {
+    /// <summary>
+    /// DSM's minimum session timeout, so an expired session is caught promptly without a DSM call per request.
+    /// </summary>
+    private const int SessionValidationTtlMinutes = 1;
+
+    /// <summary>
+    /// The SID is appended, so one session's validity never answers for another's.
+    /// </summary>
+    internal const string SessionValidationCacheKeyPrefix = "dsm-session-valid:";
+
     private readonly DsmApiClient _client = client;
     private readonly SemaphoreSlim _validationLock = new(1, 1);
 
@@ -110,11 +119,11 @@ public sealed partial class DsmSession(
             // Absolute, not sliding: a session revoked on the NAS must not stay accepted while its user keeps clicking
             validationCache.Set(cacheKey, true, new MemoryCacheEntryOptions
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(ApplicationConstants.SessionValidationTtlMinutes)
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(SessionValidationTtlMinutes)
             });
 
             // Tells a DSM round trip from a cache hit in the log; the caller logs both alike
-            logger.SessionValidatedAgainstDsm(ApplicationConstants.SessionValidationTtlMinutes);
+            logger.SessionValidatedAgainstDsm(SessionValidationTtlMinutes);
 
             return true;
         }
@@ -128,7 +137,7 @@ public sealed partial class DsmSession(
     /// Per-SID key, so one user's validity never answers for another's in the shared cache.
     /// </summary>
     private static string BuildValidationCacheKey(string sid)
-        => ApplicationConstants.SessionValidationCacheKeyPrefix + sid;
+        => SessionValidationCacheKeyPrefix + sid;
 
     /// <summary>
     /// Revokes the session on the NAS, then ends it for every tab; <see cref="Disconnect"/> alone leaves a live SID usable.

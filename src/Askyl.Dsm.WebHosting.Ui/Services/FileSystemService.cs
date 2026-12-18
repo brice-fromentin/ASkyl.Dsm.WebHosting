@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -21,6 +20,22 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
+    private const string PathTraversalLiteral = "..";
+
+    private const string PathTraversalEncodedDot = "%2e";
+
+    private const string PathTraversalEncodedSlash = "%2f";
+
+    /// <summary>
+    /// Decodes to %2e, then '.', through ASP.NET Core's URL decoding.
+    /// </summary>
+    private const string PathTraversalDoubleEncodedDot = "%252e";
+
+    /// <summary>
+    /// Decodes to %2f, then '/', through ASP.NET Core's URL decoding.
+    /// </summary>
+    private const string PathTraversalDoubleEncodedSlash = "%252f";
+
     public async Task<ApiResult<List<FsEntry>>> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
     {
         logger.RetrievingSharedFolders();
@@ -383,19 +398,19 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
             return false;
         }
 
-        if (path.Contains(ValidationConstants.PathTraversalLiteral))
+        if (path.Contains(PathTraversalLiteral))
         {
             return false;
         }
 
         var lowerPath = path.ToLowerInvariant();
 
-        if (lowerPath.Contains(ValidationConstants.PathTraversalEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalEncodedSlash))
+        if (lowerPath.Contains(PathTraversalEncodedDot) || lowerPath.Contains(PathTraversalEncodedSlash))
         {
             return false;
         }
 
-        if (lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedSlash))
+        if (lowerPath.Contains(PathTraversalDoubleEncodedDot) || lowerPath.Contains(PathTraversalDoubleEncodedSlash))
         {
             return false;
         }

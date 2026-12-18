@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -11,9 +10,34 @@ namespace Askyl.Dsm.WebHosting.Ui.Sessions;
 /// </summary>
 public sealed class SessionStore(IMemoryCache cache, TimeProvider timeProvider)
 {
-    static readonly TimeSpan TicketLifetime = TimeSpan.FromSeconds(ApplicationConstants.SessionTicketLifetimeSeconds);
+    /// <summary>
+    /// Idle timeout.
+    /// </summary>
+    private const int SessionTimeoutMinutes = 30;
 
-    static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromMinutes(ApplicationConstants.SessionTimeoutMinutes);
+    /// <summary>
+    /// Random bytes in a session identifier and in a sign-in ticket, written as hexadecimal.
+    /// </summary>
+    private const int SessionTokenBytes = 32;
+
+    /// <summary>
+    /// Seconds a signed-in circuit's ticket stays redeemable: the browser posts it at once.
+    /// </summary>
+    internal const int SessionTicketLifetimeSeconds = 30;
+
+    /// <summary>
+    /// Cache key prefix of a pending sign-in ticket.
+    /// </summary>
+    internal const string SessionTicketCacheKeyPrefix = "adwh-session-ticket:";
+
+    /// <summary>
+    /// Cache key prefix of a session, keyed by the identifier the session cookie carries.
+    /// </summary>
+    private const string SessionCacheKeyPrefix = "adwh-session:";
+
+    static readonly TimeSpan TicketLifetime = TimeSpan.FromSeconds(SessionTicketLifetimeSeconds);
+
+    static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromMinutes(SessionTimeoutMinutes);
 
     /// <summary>
     /// Keeps a signed-in session under a fresh ticket, redeemable once within <see cref="TicketLifetime"/>.
@@ -75,15 +99,15 @@ public sealed class SessionStore(IMemoryCache cache, TimeProvider timeProvider)
         }
     }
 
-    static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(ApplicationConstants.SessionTokenBytes));
+    static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(SessionTokenBytes));
 
     // Both come from the browser: nothing but the shape NewToken produces reaches the cache
     static bool IsWellFormed([NotNullWhen(true)] string? token)
-        => token is { Length: ApplicationConstants.SessionTokenBytes * 2 } && token.All(Char.IsAsciiHexDigit);
+        => token is { Length: SessionTokenBytes * 2 } && token.All(Char.IsAsciiHexDigit);
 
-    static string TicketKey(string ticket) => ApplicationConstants.SessionTicketCacheKeyPrefix + ticket;
+    static string TicketKey(string ticket) => SessionTicketCacheKeyPrefix + ticket;
 
-    static string SessionKey(string sessionId) => ApplicationConstants.SessionCacheKeyPrefix + sessionId;
+    static string SessionKey(string sessionId) => SessionCacheKeyPrefix + sessionId;
 
     /// <summary>
     /// A ticket waiting for its redemption; the flag makes consuming it atomic, so one request wins any race.

@@ -209,7 +209,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared, owner));
 
         Assert.True(installs == (exitCode == 0), output);
-        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.AdminUiPort}", StringComparison.Ordinal));
+        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.ReservedPortFirst}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         Assert.True(exitCode != 0, output);
         Assert.True(File.Exists(PackageCenterMessage), output);
-        Assert.Contains($"Port {WebSiteConstants.AdminUiPort}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+        Assert.Contains($"Port {WebSiteConstants.ReservedPortFirst}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var match = StopTimeoutPattern().Match(script);
 
         Assert.True(match.Success, "STOP_TIMEOUT_SECONDS not found");
-        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds);
+        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + Program.HostShutdownMarginSeconds);
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         Assert.NotEqual(0, exitCode);
         Assert.False(File.Exists(started), output);
-        Assert.Contains(WebSiteConstants.AdminUiPort.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+        Assert.Contains(WebSiteConstants.ReservedPortFirst.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -501,7 +501,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0)
     {
         var table = Path.Combine(_work, "proc-net-tcp");
-        var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
+        var adminPort = $"{WebSiteConstants.ReservedPortFirst:X4}";
         File.WriteAllLines(table,
         [
             "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",

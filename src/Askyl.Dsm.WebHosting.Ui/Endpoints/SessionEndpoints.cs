@@ -11,6 +11,11 @@ namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 public static class SessionEndpoints
 {
     /// <summary>
+    /// Kept across sign-outs, as DSM keeps trusting the browser; a token DSM has forgotten is replaced at the next login.
+    /// </summary>
+    internal const int DeviceTokenCookieDays = 365;
+
+    /// <summary>
     /// Maps <c>POST session/rotate</c>. The one-shot ticket doubles as its CSRF token: secret, single-use, seconds long.
     /// </summary>
     public static void MapSessionEndpoints(this IEndpointRouteBuilder routes)
@@ -40,7 +45,7 @@ public static class SessionEndpoints
                 HttpOnly = true,
                 Secure = true,
                 SameSite = SameSiteMode.Strict,
-                Expires = DateTimeOffset.UtcNow.AddDays(ApplicationConstants.DeviceTokenCookieDays)
+                Expires = DateTimeOffset.UtcNow.AddDays(DeviceTokenCookieDays)
             });
         }
 

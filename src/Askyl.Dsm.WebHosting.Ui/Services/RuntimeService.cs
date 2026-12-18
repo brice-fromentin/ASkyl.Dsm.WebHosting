@@ -16,6 +16,12 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILocalizer localizer, IConfiguration configuration, IDownloaderService downloader)
 {
+    private const string SettingsFileName = "appsettings.json";
+
+    private const string RuntimesRootPath = "../runtimes";
+
+    internal const string DownloadsFolder = "downloads";
+
     /// <summary>
     /// Each framework type listed and its folder, in the order they are listed.
     /// </summary>
@@ -49,7 +55,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// <summary>
     /// Where installs land: beside the application folder, which the working directory matches only on the NAS.
     /// </summary>
-    private string RuntimesRoot => Path.GetFullPath(Path.Combine(ApplicationDirectory, ApplicationConstants.RuntimesRootPath));
+    private string RuntimesRoot => Path.GetFullPath(Path.Combine(ApplicationDirectory, RuntimesRootPath));
 
     /// <summary>
     /// The configured channel, which the package itself runs on.
@@ -61,7 +67,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             var channel = configuration[ApplicationConstants.ChannelVersionKey];
 
             return String.IsNullOrWhiteSpace(channel)
-                ? throw new InvalidOperationException($"Required setting '{ApplicationConstants.ChannelVersionKey}' is missing or empty in '{ApplicationConstants.SettingsFileName}'. The application cannot function without a configured .NET channel version.")
+                ? throw new InvalidOperationException($"Required setting '{ApplicationConstants.ChannelVersionKey}' is missing or empty in '{SettingsFileName}'. The application cannot function without a configured .NET channel version.")
                 : channel;
         }
     }
@@ -175,7 +181,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
         try
         {
-            archive = await downloader.DownloadVersionToAsync(version, channel, CreateDirectory(Path.Combine(RuntimesRoot, InfrastructureConstants.Downloads)), cancellationToken);
+            archive = await downloader.DownloadVersionToAsync(version, channel, CreateDirectory(Path.Combine(RuntimesRoot, DownloadsFolder)), cancellationToken);
 
             Extract(archive);
 
