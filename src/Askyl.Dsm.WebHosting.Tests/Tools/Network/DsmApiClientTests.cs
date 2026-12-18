@@ -420,6 +420,7 @@ public partial class DsmApiClientTests : IDisposable
     public async Task ExecuteAsync_LogsEveryCallInTheShapeCompareLogsReads()
     {
         // compare-logs.sh ranks the slowest DSM calls from this line: a status and whole milliseconds, a failed send included
+        const int delayMilliseconds = 20;
         var logger = new CapturingLogger<ILogDsmApiClient>();
         var calls = 0;
         _httpHandler.Protected()
@@ -431,13 +432,14 @@ public partial class DsmApiClientTests : IDisposable
                     throw new HttpRequestException("Connection refused");
                 }
 
-                await Task.Delay(20);
+                await Task.Delay(delayMilliseconds);
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") };
             });
 
         var client = CreateClient(logger);
 
-        // Bounded by a reference started first: the logged duration cannot exceed it, while a wrong unit would
+        // Bounded by a reference started first: the logged duration cannot exceed it, while a wrong unit would. The lower
+        // bound is half the delay, as a timer may end a tick early and the log truncates to whole milliseconds
         var reference = Stopwatch.StartNew();
         await client.ExecuteAsync<TestResponse>(null, new TestFormParameters());
         var referenceMilliseconds = reference.ElapsedMilliseconds;
@@ -453,7 +455,7 @@ public partial class DsmApiClientTests : IDisposable
 
         Assert.True(answered.Success && failed.Success, String.Join(Environment.NewLine, lines));
         Assert.Equal("500", answered.Groups[1].Value);
-        Assert.InRange(Int64.Parse(answered.Groups[2].Value), 20L, referenceMilliseconds);
+        Assert.InRange(Int64.Parse(answered.Groups[2].Value), delayMilliseconds / 2, referenceMilliseconds);
         Assert.Equal("0", failed.Groups[1].Value);
     }
 
