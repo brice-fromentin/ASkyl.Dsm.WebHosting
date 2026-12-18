@@ -274,8 +274,10 @@ maintainer for the purpose, then removed:
 Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
 that is not included in the Synology Dev Center. Four of the APIs in use are unpublished:
 `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
-`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16; a
-question to Synology is pending.
+`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16.
+Asked through its developer application form whether published alternatives exist and whether such a package can be
+accepted, Synology answered on 2026-12-18 that it accepts no new developer applications and gives technical support to
+existing partners only; the questions went unanswered.
 
 ## Error codes
 
