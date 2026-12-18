@@ -276,8 +276,9 @@ that is not included in the Synology Dev Center. Four of the APIs in use are unp
 `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
 `SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16.
 Asked through its developer application form whether published alternatives exist and whether such a package can be
-accepted, Synology answered on 2026-12-18 that it accepts no new developer applications and gives technical support to
-existing partners only; the questions went unanswered.
+accepted, Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
+technical support to existing development partners only, pointing to its public developer documentation and keeping
+the inquiry on file; the questions went unanswered.
 
 ## Error codes
 
