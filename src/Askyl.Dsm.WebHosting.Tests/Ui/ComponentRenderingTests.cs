@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
@@ -151,7 +150,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var gaps = cut.FindAll("[style*='column-gap']");
 
         Assert.Equal(2, gaps.Count);
-        Assert.All(gaps, stack => Assert.Contains($"column-gap: {LayoutConstants.StackGap}", stack.GetAttribute("style"), StringComparison.Ordinal));
+        Assert.All(gaps, stack => Assert.Contains($"column-gap: {FluentUIServiceCollectionExtensions.StackGap}", stack.GetAttribute("style"), StringComparison.Ordinal));
     }
 
     // Every margin utility FluentUI ships starts with one of these, whatever its size, breakpoint or sign
@@ -265,7 +264,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.Find("[name=password]").Input("password123");
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SessionRotate && (string?)i.Arguments[2] == "ticket"));
+        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == Login.SessionRotate && (string?)i.Arguments[2] == "ticket"));
         Assert.True(cut.Instance.IsWorking);
     }
 
@@ -388,7 +387,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
 
-        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream
+        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == Home.SaveStream
             && Regex.IsMatch((string)i.Arguments[0]!, @"^adwh-logs-\d{4}-\d{2}-\d{2}_\d{6}\.zip$")
             && i.Arguments[1] is DotNetStreamReference));
     }
@@ -404,7 +403,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
 
         cut.WaitForAssertion(() => Assert.Contains("disk", WebUtility.HtmlDecode(toasts.Markup), StringComparison.Ordinal));
-        Assert.DoesNotContain(_ctx.JSInterop.Invocations, i => i.Identifier == JsFunctions.SaveStream);
+        Assert.DoesNotContain(_ctx.JSInterop.Invocations, i => i.Identifier == Home.SaveStream);
     }
 
     [Fact]
@@ -697,7 +696,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         await provider.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<LicensesDialog>(options => { }); });
 
-        provider.WaitForAssertion(() => Assert.Contains($"{LayoutConstants.TabLabelProperty}: '{SiteName}'", provider.Find("fluent-tab").GetAttribute("style"), StringComparison.Ordinal));
+        provider.WaitForAssertion(() => Assert.Contains($"{LicensesDialog.TabLabelProperty}: '{SiteName}'", provider.Find("fluent-tab").GetAttribute("style"), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -752,7 +751,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(FrenchCulture);
-            string?[] expected = [.. new[] { MessageBoxYesKey, MessageBoxNoKey }.Select(key => Localizer.SharedResource.GetString(GlobalizationConstants.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture))];
+            string?[] expected = [.. new[] { MessageBoxYesKey, MessageBoxNoKey }.Select(key => Localizer.SharedResource.GetString(FluentUILocalizer.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture))];
 
             var cut = _ctx.Render<FluentDialogProvider>();
             var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
@@ -802,7 +801,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         toasts.WaitForAssertion(() => Assert.Contains(SiteName, toasts.Markup, StringComparison.Ordinal));
 
         var french = Localizer.SharedResource.GetResourceSet(CultureInfo.GetCultureInfo(FrenchCulture), createIfNotExists: true, tryParents: false)!;
-        string[] untranslated = [.. recorder.Keys.Where(key => french.GetString(GlobalizationConstants.FluentUIResourcePrefix + key) is null).Order(StringComparer.Ordinal)];
+        string[] untranslated = [.. recorder.Keys.Where(key => french.GetString(FluentUILocalizer.FluentUIResourcePrefix + key) is null).Order(StringComparer.Ordinal)];
 
         // Guard: a recorder that was never called would pass in green
         Assert.NotEmpty(recorder.Keys);
@@ -817,7 +816,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(FrenchCulture);
-            var expected = Localizer.SharedResource.GetString(GlobalizationConstants.FluentUIResourcePrefix + MessageBoxErrorKey, CultureInfo.CurrentUICulture);
+            var expected = Localizer.SharedResource.GetString(FluentUILocalizer.FluentUIResourcePrefix + MessageBoxErrorKey, CultureInfo.CurrentUICulture);
 
             var cut = _ctx.Render<FluentDialogProvider>();
             var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
@@ -1151,7 +1150,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     });
 
     static string MessageBoxButton(string key)
-        => Localizer.SharedResource.GetString(GlobalizationConstants.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture)!;
+        => Localizer.SharedResource.GetString(FluentUILocalizer.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture)!;
 
     async Task<IRenderedComponent<FluentDialogProvider>> SubmitUnreadableSiteAsync()
     {

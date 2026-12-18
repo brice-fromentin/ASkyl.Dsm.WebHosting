@@ -79,6 +79,22 @@
 @code
 {
     /// <summary>
+    /// The site form: FluentUI 5's dialog is 600px at most, widened just enough for two columns of fields with their help.
+    /// A share of the window stretched short values such as a port across the whole screen.
+    /// </summary>
+    private const string WidthWebsite = "640px";
+
+    /// <summary>
+    /// Fits the preformatted license texts (82 columns at most) beside the tab list; measured with no horizontal scroll.
+    /// </summary>
+    private const string WidthLicenses = "820px";
+
+    /// <summary>
+    /// Saves a streamed file under a name (files.js).
+    /// </summary>
+    internal const string SaveStream = "adwhFiles.save";
+
+    /// <summary>
     /// The log archive's file name, formatted with the local time of the download.
     /// </summary>
     private const string ArchiveFileNameFormat = "adwh-logs-{0:yyyy-MM-dd_HHmmss}.zip";
@@ -204,7 +220,7 @@
             return;
         }
 
-        var options = CreateDialogOptions(DialogConstants.WidthWebsite);
+        var options = CreateDialogOptions(WidthWebsite);
         options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = instance;
         var result = await DialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options);
 
@@ -280,7 +296,7 @@
 
     private async Task ShowAspNetReleasesDialog() => await ShowDialogAsync<AspNetReleasesDialog>(DialogConstants.WidthReleases);
 
-    private async Task ShowLicensesDialog() => await ShowDialogAsync<LicensesDialog>(DialogConstants.WidthLicenses);
+    private async Task ShowLicensesDialog() => await ShowDialogAsync<LicensesDialog>(WidthLicenses);
 
     private async Task DownloadLogs()
     {
@@ -288,7 +304,7 @@
         {
             // Through the circuit, past the same session check as every other action
             using var archive = new DotNetStreamReference(await LogDownloadService.CreateLogZipStreamAsync());
-            await JSRuntime.InvokeVoidAsync(JsFunctions.SaveStream, String.Format(CultureInfo.InvariantCulture, ArchiveFileNameFormat, DateTime.Now), archive);
+            await JSRuntime.InvokeVoidAsync(SaveStream, String.Format(CultureInfo.InvariantCulture, ArchiveFileNameFormat, DateTime.Now), archive);
         }
         catch (Exception ex)
         {

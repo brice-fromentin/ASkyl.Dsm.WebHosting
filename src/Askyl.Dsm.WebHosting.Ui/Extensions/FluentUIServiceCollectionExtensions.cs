@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.FluentUI.AspNetCore.Components;
 
@@ -9,6 +8,11 @@ namespace Askyl.Dsm.WebHosting.Ui.Extensions;
 /// </summary>
 public static class FluentUIServiceCollectionExtensions
 {
+    /// <summary>
+    /// FluentStack's item gap: FluentUI 4 applied it by default, FluentUI 5 applies none.
+    /// </summary>
+    internal const string StackGap = "10px";
+
     extension(IServiceCollection services)
     {
         /// <summary>
@@ -18,8 +22,8 @@ public static class FluentUIServiceCollectionExtensions
         public IServiceCollection AddFluentUIComponentsWithDefaults()
             => services.AddFluentUIComponents(configuration =>
             {
-                configuration.DefaultValues.For<FluentStack>().Set(stack => stack.HorizontalGap, LayoutConstants.StackGap);
-                configuration.DefaultValues.For<FluentStack>().Set(stack => stack.VerticalGap, LayoutConstants.StackGap);
+                configuration.DefaultValues.For<FluentStack>().Set(stack => stack.HorizontalGap, StackGap);
+                configuration.DefaultValues.For<FluentStack>().Set(stack => stack.VerticalGap, StackGap);
                 // No 12px margin of a labelled field's own: added to a stack's gap around fields only, it spaced a form unevenly.
                 // Every form's stacks do all its spacing (LayoutConstants.FieldGap and SectionGap)
                 configuration.DefaultStyles.FluentFieldClass = String.Empty;

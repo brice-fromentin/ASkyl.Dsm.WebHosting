@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -61,10 +60,10 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Theory]
-    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR", GlobalizationConstants.TextDirectionLtr)]
-    [InlineData("fr", "fr-FR", GlobalizationConstants.TextDirectionLtr)]
-    [InlineData("de-CH", "de", GlobalizationConstants.TextDirectionLtr)]
-    [InlineData("he-IL", "he", GlobalizationConstants.TextDirectionRtl)]
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR", App.TextDirectionLtr)]
+    [InlineData("fr", "fr-FR", App.TextDirectionLtr)]
+    [InlineData("de-CH", "de", App.TextDirectionLtr)]
+    [InlineData("he-IL", "he", App.TextDirectionRtl)]
     public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang, string expectedDir)
     {
         // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language, matched to a supported culture when there is one

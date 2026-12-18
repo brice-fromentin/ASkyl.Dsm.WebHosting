@@ -6,6 +6,8 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
+    internal static readonly JsonSerializerOptions IndentedJsonOptions = new(JsonOptionsCache.Options) { WriteIndented = true };
+
     internal const string ConfigurationFileName = "websites.json";
 
     /// <summary>
@@ -59,7 +61,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
                 return new();
             }
 
-            var collection = JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, JsonOptionsCache.WriteIndented);
+            var collection = JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, IndentedJsonOptions);
 
             if (collection is null)
             {
@@ -90,7 +92,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
 
         try
         {
-            var jsonContent = JsonSerializer.Serialize(collection, JsonOptionsCache.WriteIndented);
+            var jsonContent = JsonSerializer.Serialize(collection, IndentedJsonOptions);
 
             await File.WriteAllTextAsync(tempPath, jsonContent, cancellationToken);
             File.Move(tempPath, _configurationFilePath, true);

@@ -45,7 +45,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - **Result Pattern:** Strongly-typed success/failure results instead of exceptions for control flow
 - **C# Records (init setters):** DSM API model classes converted from source-generated clone methods to immutable records,
   all but three
-- **Centralized Constants:** All magic strings/numbers extracted to the dedicated `Constants/` folder
+- **Named Constants:** every magic string or number is named, as a constant of its only user or, when classes share
+  it, in the `Constants/` folder
 - **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, force kill fallback)
 - **Process Termination:** `ProcessTerminator` sends SIGTERM (P/Invoke `libc.kill`; Linux on the NAS, Linux or macOS locally) — enables ~1-3 second graceful drain
 
@@ -85,7 +86,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 Askyl.Dsm.WebHosting.slnx
 ├── Askyl.Dsm.WebHosting.Tests              # Unit tests (xUnit, Moq), referencing Ui only
 └── Askyl.Dsm.WebHosting.Ui                 # Blazor app: host page, components, session, services
-    ├── Constants/                          # Centralized constants & enums
+    ├── Constants/                          # Shared constants & enums
     ├── Data/                               # Core data layer, API definitions, services
     ├── Globalization/                      # Localization resources and keys, localizer, validators
     └── Tools/                              # Utility tools & DSM API client
@@ -221,25 +222,29 @@ rest of that project.
 
 ### 1. Askyl.Dsm.WebHosting.Constants
 
-**Purpose:** Centralized constants, defaults, and enums for the entire solution. Eliminates magic strings and numbers across the code.
+**Purpose:** The constants and enums that two or more classes share. A value one class uses is a constant of that
+class instead (`private const`, `internal const` when tests read it; `Program.cs` keeps its own in a `partial class
+Program`), so a reader finds it beside its use. Every literal still has a name.
 
 **Organization by domain:**
 
-- **Application/** — app paths, URLs, the DSM HTTP client's name, the Blazor hub's path, session constants (cookie
-  names, token size, ticket lifetime, cache key prefixes, the rotation route), rate limits, security headers,
-  validation limits and path-traversal literals (the messages live in Globalization resources), website lifecycle defaults
-- **DSM/API/** — DSM API names, methods, version ranges, error codes, PHP→.NET format token mappings, serialization formats (Form/Json enum)
-- **DSM/FileStation/** — FileStation listing defaults, sorting, file type enum (File/Directory)
-- **DSM/System/** — DSM 3-letter language code data; the synoinfo.conf and DSM.json paths and their override keys; the
-  loopback address, the `/proc/net/tcp` constants and DSM's default HTTPS port (5001)
-- **Globalization/** — default culture, text direction (LTR/RTL), FluentUI resource prefix
+- **Application/** — the routes several components and endpoints share (path base, home, login, not-found, the Blazor
+  hub's relative path), the DSM HTTP client's name and login budget, the channel setting's key, the session and device
+  cookie names, the rotation route and its form field, the rate-limit policy names and the unknown-client partition
+  (`ApplicationConstants`); the logs folder (`LogConstants`); the site process timeouts, the default HTTPS public port
+  and the reserved port range (`WebSiteConstants`)
+- **DSM/API/** — the DSM API names and methods more than one parameters class uses, serialization formats (Form/Json
+  enum)
+- **DSM/FileStation/** — the separator of DSM share paths
+- **DSM/System/** — `def`, the language code with which DSM follows the browser
+- **Globalization/** — default culture
 - **JSON/** — static `JsonSerializerOptions` cache (camelCase, ignore nulls)
-- **Network/** — cookie headers, localhost addresses, MIME types, protocol type enum (HTTP/HTTPS)
-- **Runtime/** — .NET framework type strings, architecture identifiers (x64/arm/arm64), OS identifiers (linux/osx/windows)
-- **UI/** — dialog dimensions, layout spacing, byte calculation constants (KiB/MiB/GiB), the JavaScript functions the
-  components call (`JsFunctions`)
+- **Network/** — protocol type enum (HTTP/HTTPS)
+- **Runtime/** — .NET framework type strings
+- **UI/** — the releases dialog's width, the form spacing steps, `location.replace` (`JsFunctions`)
 
-**Rule:** Any hardcoded string or number used in more than one place belongs here. New domain? Add a subdirectory.
+**Rule:** A literal one class uses is a named constant of that class; one that several classes use lives here. New
+domain? Add a subdirectory.
 
 ### 2. Askyl.Dsm.WebHosting.Data
 
@@ -455,7 +460,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP, where the
   server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; one sentence says every field is required, Fluent's own
   `Required` mark adding a message that doubled the validator's; an `AddressInUse` refusal shows under the host name; editing
-  shows the assigned internal port, and both modes the public address. A fixed 640px, `DialogConstants.WidthWebsite`:
+  shows the assigned internal port, and both modes the public address. A fixed 640px, `Home`'s `WidthWebsite`:
   a share of the window stretched a port or a timeout across the screen. Short fields share a row, and spacing comes
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, the
@@ -490,8 +495,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 navigation after a folder double-click; the login page posts the sign-in ticket through `adwhSession.rotate`
 (`session.js`); the home page saves the log archive the circuit streams (`DotNetStreamReference`) through
 `adwhFiles.save` (`files.js`); `CircuitActivityGate` sends the browser's own `location.replace` towards the login page
-when it refuses an activity. The names live in `Constants/UI/JsFunctions`. The `lang` and `dir` attributes are
-rendered by `App.razor`; no script sets them.
+when it refuses an activity. Each name is a constant of its caller, but `location.replace`, which two use, in
+`Constants/UI/JsFunctions`. The `lang` and `dir` attributes are rendered by `App.razor`; no script sets them.
 
 **Middleware pipeline:** DSM system culture read at startup → path base `/adwh` → forwarded headers → session
 capture (`SessionContext`) → request localization → error handling/HSTS (non-dev) → status
@@ -960,8 +965,8 @@ compiles. What the move established, for whoever touches the UI or the next majo
     sections and buttons (the site dialog and the login page, measured). `EveryForm_LeavesTheSpacingToTheStacks`
     refuses any margin class or inline margin on their fields.
 - **Dialogs.**
-  - A `Width` of `"auto"` makes a dialog fill the screen; without a width it is 600px. Fixed widths live in
-    `DialogConstants`.
+  - A `Width` of `"auto"` makes a dialog fill the screen; without a width it is 600px. Fixed widths are constants of
+    the component that opens the dialog; `DialogConstants` keeps the one two components share.
   - `ShowDialogAsync` completes when the dialog closes. In bUnit, start it from a statement lambda, or the
     test awaits a dialog that never closes.
 - **Overlay.** Without `FullScreen`, `FluentOverlay` centres its content on its parent, which inside a dialog
@@ -976,7 +981,7 @@ compiles. What the move established, for whoever touches the UI or the next majo
   close result, yet a page's overlay was gone while its error toast still showed, in bUnit and in Chrome.
 - **Tabs.** `fluent-tab` reserves the width of its bold label from `--textContent`. It reads that value
   before Blazor inserts the label, so the dialog sets it through `HeaderStyle`
-  (`LayoutConstants.TabLabelProperty`).
+  (`LicensesDialog.TabLabelProperty`).
 - **Grid.** `FluentDataGrid` restores its column order by key. A column without `ColumnId` is keyed by its
   localized title, so changing the language reordered the columns.
 - **Built-in strings** (confirmation buttons, validation, grid states) ship in English only.

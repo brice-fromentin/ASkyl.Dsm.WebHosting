@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Microsoft.Deployment.DotNet.Releases;
@@ -12,6 +11,34 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// </summary>
 public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
 {
+    private const string ArchitectureX64 = "x64";
+
+    private const string ArchitectureArm = "arm";
+
+    private const string ArchitectureArm64 = "arm64";
+
+    private const string OsLinux = "linux";
+
+    private const string OsOsx = "osx";
+
+    private const string OsWindows = "windows";
+
+    private const string UnableToRetrieveProductsErrorMessage = "Unable to retrieve products";
+
+    private const string NoProductsReturnedErrorMessage = "No products returned by ProductCollection";
+
+    private const string UnableToRetrieveReleasesErrorMessage = "Unable to retrieve releases";
+
+    private const string ReleaseLookupTimedOutErrorMessage = "Microsoft's release index did not answer in time";
+
+    private const string AspNetCoreRuntimeVersionNotFoundErrorMessage = "ASP.NET Core runtime version {0} not found.";
+
+    private const string ProductVersionNotFoundErrorMessage = "Product Version {0} not found.";
+
+    private const string ConfiguredProductVersionNotFoundErrorMessage = "Configured product Version {0} not found.";
+
+    private const string NoReleaseFileForRuntimeIdentifierErrorMessage = "No release file found for runtime identifier {0}.";
+
     /// <summary>
     /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
     /// the page's own wait, so the user hears why rather than watching a spinner.
@@ -91,18 +118,18 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw new HttpRequestException(RuntimeConstants.ReleaseLookupTimedOutErrorMessage, new TimeoutException());
+            throw new HttpRequestException(ReleaseLookupTimedOutErrorMessage, new TimeoutException());
         }
     }
 
     private async Task<ProductCollection> GetProductsAsync(CancellationToken cancellationToken)
     {
         var products = await (ReleasesIndex is null ? ProductCollection.GetAsync() : ProductCollection.GetAsync(ReleasesIndex)).WaitAsync(cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveProductsErrorMessage);
+            ?? throw new InvalidOperationException(UnableToRetrieveProductsErrorMessage);
 
         if (products.Count == 0)
         {
-            throw new InvalidOperationException(RuntimeConstants.NoProductsReturnedErrorMessage);
+            throw new InvalidOperationException(NoProductsReturnedErrorMessage);
         }
 
         return products;
@@ -114,7 +141,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
 
         if (!String.IsNullOrWhiteSpace(desiredChannelVersion))
         {
-            if (TryGetProductByVersion(products, desiredChannelVersion, strictWhenConfigured, String.Format(RuntimeConstants.ProductVersionNotFoundErrorMessage, desiredChannelVersion), out var result))
+            if (TryGetProductByVersion(products, desiredChannelVersion, strictWhenConfigured, String.Format(ProductVersionNotFoundErrorMessage, desiredChannelVersion), out var result))
             {
                 return result!;
             }
@@ -124,7 +151,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
 
         if (!String.IsNullOrWhiteSpace(configured) && !String.Equals(configured, desiredChannelVersion, StringComparison.OrdinalIgnoreCase))
         {
-            if (TryGetProductByVersion(products, configured, strictWhenConfigured, String.Format(RuntimeConstants.ConfiguredProductVersionNotFoundErrorMessage, configured), out var result))
+            if (TryGetProductByVersion(products, configured, strictWhenConfigured, String.Format(ConfiguredProductVersionNotFoundErrorMessage, configured), out var result))
             {
                 return result!;
             }
@@ -141,11 +168,11 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
 
         if (releases is null || releases.Count == 0)
         {
-            throw new InvalidOperationException(RuntimeConstants.UnableToRetrieveReleasesErrorMessage);
+            throw new InvalidOperationException(UnableToRetrieveReleasesErrorMessage);
         }
 
         var release = releases.FirstOrDefault(r => r.AspNetCoreRuntime is not null &&
-                                                   String.Equals(r.AspNetCoreRuntime.Version.ToString(), version, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException(String.Format(RuntimeConstants.AspNetCoreRuntimeVersionNotFoundErrorMessage, version));
+                                                   String.Equals(r.AspNetCoreRuntime.Version.ToString(), version, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException(String.Format(AspNetCoreRuntimeVersionNotFoundErrorMessage, version));
 
         return release;
     }
@@ -155,7 +182,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
         cancellationToken.ThrowIfCancellationRequested();
 
         var rid = DetectRuntimeIdentifier();
-        var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(RuntimeConstants.NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
+        var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
 
         var fullDestinationPath = GetDownloadPath(destinationPath, file.FileName);
         logger.GettingFullPath(fullDestinationPath);
@@ -197,9 +224,9 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
     {
         var architecture = RuntimeInformation.OSArchitecture switch
         {
-            Architecture.X64 => RuntimeConstants.ArchitectureX64,
-            Architecture.Arm => RuntimeConstants.ArchitectureArm,
-            Architecture.Arm64 => RuntimeConstants.ArchitectureArm64,
+            Architecture.X64 => ArchitectureX64,
+            Architecture.Arm => ArchitectureArm,
+            Architecture.Arm64 => ArchitectureArm64,
             var other => throw new NotSupportedException($"Architecture {other} is not supported")
         };
 
@@ -219,18 +246,18 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
     {
         if (OperatingSystem.IsLinux())
         {
-            return RuntimeConstants.OsLinux;
+            return OsLinux;
         }
 
 #if DEBUG
         if (OperatingSystem.IsMacOS())
         {
-            return RuntimeConstants.OsOsx;
+            return OsOsx;
         }
 
         if (OperatingSystem.IsWindows())
         {
-            return RuntimeConstants.OsWindows;
+            return OsWindows;
         }
 #endif
 

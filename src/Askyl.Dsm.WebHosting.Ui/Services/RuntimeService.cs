@@ -16,6 +16,20 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILocalizer localizer, IConfiguration configuration, IDownloaderService downloader)
 {
+    /// <summary>
+    /// Under the runtimes root: one folder per framework, holding one folder per installed version.
+    /// </summary>
+    internal const string SharedFrameworksFolder = "shared";
+
+    internal const string NetCoreFrameworkName = "Microsoft.NETCore.App";
+
+    internal const string AspNetCoreFrameworkName = "Microsoft.AspNetCore.App";
+
+    /// <summary>
+    /// Under the runtimes root: the host resolver, one folder per installed version.
+    /// </summary>
+    internal const string HostFxrFolder = "host/fxr";
+
     private const string SettingsFileName = "appsettings.json";
 
     private const string RuntimesRootPath = "../runtimes";
@@ -27,8 +41,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// </summary>
     private static readonly (string Type, string Folder)[] Frameworks =
     [
-        (DotNetFrameworkTypes.Runtime, RuntimeConstants.NetCoreFrameworkName),
-        (DotNetFrameworkTypes.AspNetCore, RuntimeConstants.AspNetCoreFrameworkName)
+        (DotNetFrameworkTypes.Runtime, NetCoreFrameworkName),
+        (DotNetFrameworkTypes.AspNetCore, AspNetCoreFrameworkName)
     ];
 
     /// <summary>
@@ -36,15 +50,25 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// </summary>
     private static readonly string[] VersionParentFolders =
     [
-        RuntimeConstants.HostFxrFolder,
-        Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.AspNetCoreFrameworkName),
-        Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.NetCoreFrameworkName)
+        HostFxrFolder,
+        Path.Combine(SharedFrameworksFolder, AspNetCoreFrameworkName),
+        Path.Combine(SharedFrameworksFolder, NetCoreFrameworkName)
     ];
 
-    [GeneratedRegex(RuntimeConstants.VersionPattern)]
+    /// <summary>
+    /// major.minor[.patch] with an optional prerelease suffix such as <c>-rc.2.26504.105</c>.
+    /// </summary>
+    /// <remarks>
+    /// Guards the uninstall's recursive deletes, which build paths from it: no separator, dot-only segment or whitespace
+    /// passes, and <c>\z</c> because <c>$</c> also matches before a final newline.
+    /// </remarks>
+    [GeneratedRegex(@"^\d+\.\d+(\.\d+)?(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z")]
     private static partial Regex VersionPattern();
 
-    [GeneratedRegex(RuntimeConstants.InstalledVersionFolderPattern)]
+    /// <summary>
+    /// A version folder's name as the .NET host lists it: three numeric parts and an optional prerelease suffix.
+    /// </summary>
+    [GeneratedRegex(@"^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z")]
     private static partial Regex VersionFolderRegex();
 
     /// <summary>
@@ -368,7 +392,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// </summary>
     private List<FrameworkInfo> ListFrameworks()
     {
-        var sharedPath = Path.Combine(RuntimesRoot, RuntimeConstants.SharedFrameworksFolder);
+        var sharedPath = Path.Combine(RuntimesRoot, SharedFrameworksFolder);
 
         return [.. Frameworks.SelectMany(framework => ListVersions(Path.Combine(sharedPath, framework.Folder))
                                                        .Select(version => new FrameworkInfo(framework.Type, version)))];

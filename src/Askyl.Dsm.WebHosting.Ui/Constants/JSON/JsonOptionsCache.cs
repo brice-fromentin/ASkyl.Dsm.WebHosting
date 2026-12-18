@@ -13,6 +13,4 @@ public static class JsonOptionsCache
         ReadCommentHandling = JsonCommentHandling.Skip,
         MaxDepth = 64
     };
-
-    public static readonly JsonSerializerOptions WriteIndented = new(Options) { WriteIndented = true };
 }

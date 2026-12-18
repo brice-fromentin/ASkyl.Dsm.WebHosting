@@ -5,7 +5,6 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Microsoft.Extensions.Configuration;
 
@@ -16,6 +15,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 internal static class TestCertificates
 {
+    /// <summary>
+    /// The only name the certificate covers, which the tests connect to.
+    /// </summary>
+    internal const string HostName = "localhost";
+
     internal const string Subject = "CN=localhost";
 
     internal static X509Certificate2 CreateCertificate(DateTimeOffset notBefore, DateTimeOffset notAfter)
@@ -24,7 +28,7 @@ internal static class TestCertificates
         var request = new CertificateRequest(Subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
 
-        names.AddDnsName(NetworkConstants.Localhost);
+        names.AddDnsName(HostName);
         request.CertificateExtensions.Add(names.Build());
 
         using var ephemeral = request.CreateSelfSigned(notBefore, notAfter);

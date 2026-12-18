@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.JSON;
-using Askyl.Dsm.WebHosting.Constants.Network;
 
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 
@@ -14,6 +13,8 @@ namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 /// </summary>
 public abstract class ApiParametersBase<T> : IApiParameters where T : class, new()
 {
+    private const string ApplicationFormUrlEncoded = "application/x-www-form-urlencoded";
+
     private ApiParametersBase() => throw new NotImplementedException();
 
     protected ApiParametersBase(T? entry = null)
@@ -59,7 +60,7 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
     {
         var content = BuildForm().ToString();
 
-        return new(content, Encoding.UTF8, NetworkConstants.ApplicationFormUrlEncoded);
+        return new(content, Encoding.UTF8, ApplicationFormUrlEncoded);
     }
 
     public StringContent ToJson()
@@ -75,7 +76,7 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
 
         var content = builder.ToString();
 
-        return new(content, Encoding.UTF8, NetworkConstants.ApplicationFormUrlEncoded);
+        return new(content, Encoding.UTF8, ApplicationFormUrlEncoded);
     }
 
     private StringBuilder BuildForm(bool skipParameters = false)

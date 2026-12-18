@@ -1,5 +1,4 @@
 @using System.Collections.Immutable
-@using Askyl.Dsm.WebHosting.Constants.UI
 @using Askyl.Dsm.WebHosting.Data.Domain.FileSystem
 @using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization
@@ -78,6 +77,25 @@
 
 @code
 {
+    private const long BytesPerKibibyte = 1024L;
+
+    private const long BytesPerMebibyte = BytesPerKibibyte * 1024L;
+
+    private const long BytesPerGibibyte = BytesPerMebibyte * 1024L;
+
+    private const string BytesSuffix = "B";
+
+    private const string KibibytesSuffix = "KiB";
+
+    private const string MebibytesSuffix = "MiB";
+
+    private const string GibibytesSuffix = "GiB";
+
+    /// <summary>
+    /// Culture-aware, with thousands grouping.
+    /// </summary>
+    private const string DecimalFormat = "N2";
+
     #region Parameters
 
     [CascadingParameter]
@@ -324,22 +342,22 @@
 
         var bytes = file.Size.Value;
 
-        if (bytes < FileSizeConstants.BytesPerKibibyte)
+        if (bytes < BytesPerKibibyte)
         {
-            return $"{bytes} {FileSizeConstants.BytesSuffix}";
+            return $"{bytes} {BytesSuffix}";
         }
 
-        if (bytes < FileSizeConstants.BytesPerMebibyte)
+        if (bytes < BytesPerMebibyte)
         {
-            return $"{((double)bytes / FileSizeConstants.BytesPerKibibyte).ToString(FileSizeConstants.DecimalFormat)} {FileSizeConstants.KibibytesSuffix}";
+            return $"{((double)bytes / BytesPerKibibyte).ToString(DecimalFormat)} {KibibytesSuffix}";
         }
 
-        if (bytes < FileSizeConstants.BytesPerGibibyte)
+        if (bytes < BytesPerGibibyte)
         {
-            return $"{((double)bytes / FileSizeConstants.BytesPerMebibyte).ToString(FileSizeConstants.DecimalFormat)} {FileSizeConstants.MebibytesSuffix}";
+            return $"{((double)bytes / BytesPerMebibyte).ToString(DecimalFormat)} {MebibytesSuffix}";
         }
 
-        return $"{((double)bytes / FileSizeConstants.BytesPerGibibyte).ToString(FileSizeConstants.DecimalFormat)} {FileSizeConstants.GibibytesSuffix}";
+        return $"{((double)bytes / BytesPerGibibyte).ToString(DecimalFormat)} {GibibytesSuffix}";
     }
 
     private static string GetFileType(FsEntry file, ILocalizer localizer) => file.IsDirectory ? localizer[LK.FileSelection.Directory] : localizer[LK.FileSelection.File];

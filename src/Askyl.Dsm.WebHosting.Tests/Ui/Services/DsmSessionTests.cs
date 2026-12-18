@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
@@ -206,7 +205,7 @@ public class DsmSessionTests : IDisposable
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .Callback<HttpRequestMessage, CancellationToken>((request, _) => sent.Add((
                 request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? String.Empty,
-                request.Headers.TryGetValues(NetworkConstants.CookieHeader, out var values) ? String.Join("; ", values) : null)))
+                request.Headers.TryGetValues(DsmApiClient.CookieHeader, out var values) ? String.Join("; ", values) : null)))
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers.Dequeue()) });
 
         AnswerTheHandshake();
@@ -221,7 +220,7 @@ public class DsmSessionTests : IDisposable
         Assert.Equal(ApiErrorCode.Forbidden, result.ErrorCode);
         Assert.Null(result.Value);
         Assert.Contains(sent, request => request.Body.Contains($"method={new AuthLogoutParameters().Method}", StringComparison.Ordinal)
-            && request.Cookie == NetworkConstants.SessionCookiePrefix + "test-sid");
+            && request.Cookie == DsmApiClient.SessionCookiePrefix + "test-sid");
     }
 
     [Fact]
@@ -258,7 +257,7 @@ public class DsmSessionTests : IDisposable
 
         // Assert — the login request, the one carrying the password
         var login = SentRequests().Single(request => request.Content is not null && !request.RequestUri!.AbsolutePath.Contains($"/{DsmApiClient.Handshake}/", StringComparison.Ordinal));
-        var cookies = login.Headers.TryGetValues(NetworkConstants.CookieHeader, out var values) ? String.Join("; ", values) : null;
+        var cookies = login.Headers.TryGetValues(DsmApiClient.CookieHeader, out var values) ? String.Join("; ", values) : null;
 
         Assert.Equal(expectedCookie, cookies);
     }

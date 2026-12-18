@@ -41,7 +41,7 @@
                     <FluentText As="TextTag.H3" Size="TextSize.Size400" Weight="TextWeight.Semibold" Class="form-heading">@localizer[LK.WebsiteConfig.AppSettingsSection]</FluentText>
                     @* Read-only: the file browser alone knows the file's real path, which the server needs. The label sits above the
                        row, so the button lines up with the field; the field carries the same name for screen readers *@
-                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.LabelGap">
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LabelGap">
                         <FluentLabel>@localizer[LK.WebsiteConfig.AppPathLabel]</FluentLabel>
                         <FluentStack Orientation="Orientation.Horizontal">
                             <RealTimeTextField @bind-Value="Configuration.ApplicationPath" AriaLabel="@localizer[LK.WebsiteConfig.AppPathLabel]" Class="flex-full-width" ReadOnly="true" />
@@ -116,6 +116,13 @@
 
 @code
 {
+    private const string WidthLarge = "80%";
+
+    /// <summary>
+    /// Between a label placed apart and its field: the gap a FluentUI field keeps between its own label and input.
+    /// </summary>
+    private const string LabelGap = "var(--spacingVerticalXXS)";
+
     /// <summary>
     /// The public port proposed for HTTP, as <see cref="WebSiteConstants.DefaultPublicPort"/> is for HTTPS.
     /// </summary>
@@ -219,7 +226,7 @@
 
     private async Task SelectApplicationPath()
     {
-        var options = new DialogOptions { Width = DialogConstants.WidthLarge, Modal = true, Header = { CloseAction = { Visible = true } } };
+        var options = new DialogOptions { Width = WidthLarge, Modal = true, Header = { CloseAction = { Visible = true } } };
         var result = await DialogService.ShowDialogAsync<FileSelectionDialog>(options);
 
         if (result.Cancelled || result.Value is not FsEntry selectedFile)

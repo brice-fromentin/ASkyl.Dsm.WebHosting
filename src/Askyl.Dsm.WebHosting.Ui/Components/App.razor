@@ -1,7 +1,6 @@
 ﻿@using Microsoft.AspNetCore.Http.Connections
 @using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Data.Contracts
-@using Askyl.Dsm.WebHosting.Constants.Globalization
 @using Askyl.Dsm.WebHosting.Ui.Authorization
 @using Askyl.Dsm.WebHosting.Ui.Services
 
@@ -10,7 +9,7 @@
 @inject NavigationManager Navigation
 
 <!DOCTYPE html>
-<html lang="@Culture.Current.Name" dir="@(Culture.Current.TextInfo.IsRightToLeft ? GlobalizationConstants.TextDirectionRtl : GlobalizationConstants.TextDirectionLtr)">
+<html lang="@Culture.Current.Name" dir="@(Culture.Current.TextInfo.IsRightToLeft ? TextDirectionRtl : TextDirectionLtr)">
 
 <head>
     <meta charset="utf-8" />
@@ -53,6 +52,10 @@
 
 @code
 {
+    internal const string TextDirectionLtr = "ltr";
+
+    internal const string TextDirectionRtl = "rtl";
+
     // No prerendering, as before: no page runs twice
     private static readonly IComponentRenderMode ServerRenderMode = new InteractiveServerRenderMode(prerender: false);
 

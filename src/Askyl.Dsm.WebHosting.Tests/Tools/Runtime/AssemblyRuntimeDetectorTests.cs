@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
@@ -30,7 +29,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
     }
 
     private void InstallAspNetCore(string version)
-        => Directory.CreateDirectory(Path.Combine(_tempDir, "runtimes", RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.AspNetCoreFrameworkName, version));
+        => Directory.CreateDirectory(Path.Combine(_tempDir, "runtimes", RuntimeService.SharedFrameworksFolder, RuntimeService.AspNetCoreFrameworkName, version));
 
     private void WriteRuntimeConfig(string assemblyPath, string frameworkVersion, string? tfm = null)
     {

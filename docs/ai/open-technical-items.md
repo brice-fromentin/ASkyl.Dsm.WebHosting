@@ -181,7 +181,8 @@ that method in the name of symmetry with install.** It is the first of two thing
 
 Measured, both layers:
 
-- `IsValidVersionFormat` is `RuntimeConstants.VersionPattern`, shared by server and client since 0.8.0.
+- `IsValidVersionFormat` is `RuntimeService`'s `VersionPattern`, which server and client shared from 0.8.0 until
+  0.8.7 left only the server.
   - **Accepts** `10.0`, `10.0.1` and a prerelease suffix of dot-separated `[0-9A-Za-z-]` identifiers. The
     previous `^\d+\.\d+(\.\d+)?$` refused previews and release candidates, which made them impossible to
     install since #67 and to uninstall ever.

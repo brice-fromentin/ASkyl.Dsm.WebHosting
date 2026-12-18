@@ -11,21 +11,4 @@ public static class GlobalizationConstants
     public static readonly CultureInfo DefaultCultureInfo = new(DefaultCulture);
 
     #endregion
-
-    #region FluentUI
-
-    /// <summary>
-    /// SharedResource's <c>FluentUI_MessageBox_Error</c> translates FluentUI's own <c>MessageBox_Error</c>.
-    /// </summary>
-    public const string FluentUIResourcePrefix = "FluentUI_";
-
-    #endregion
-
-    #region Text Direction
-
-    public const string TextDirectionLtr = "ltr";
-
-    public const string TextDirectionRtl = "rtl";
-
-    #endregion
 }

@@ -59,6 +59,11 @@
 
 @code
 {
+    /// <summary>
+    /// Posts a sign-in ticket to the rotation endpoint (session.js).
+    /// </summary>
+    internal const string SessionRotate = "adwhSession.rotate";
+
     private LoginCredentials Model = new();
 
     // Null until read or when reading failed: the form then shows
@@ -140,7 +145,7 @@
 
             // A circuit cannot set a cookie: the browser redeems the ticket over HTTP, which also reloads the page in the
             // user's language
-            await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.Value);
+            await JSRuntime.InvokeVoidAsync(SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.Value);
             redirecting = true;
         }
         finally

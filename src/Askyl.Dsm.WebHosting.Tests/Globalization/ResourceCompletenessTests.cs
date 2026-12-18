@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Resources;
 using System.Runtime.Versioning;
-using Askyl.Dsm.WebHosting.Constants.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Tests.Globalization;
@@ -122,8 +122,8 @@ public class ResourceCompletenessTests
         var localizationKeys = CollectLocalizationKeys(keysType);
 
         // FluentUILocalizer reads FluentUI_<key> entries under FluentUI's own key: referenced when FluentUI has that key
-        var fluentUIKeys = resxKeys.Where(key => key.StartsWith(GlobalizationConstants.FluentUIResourcePrefix, StringComparison.Ordinal)
-            && IsFluentUIKey(key[GlobalizationConstants.FluentUIResourcePrefix.Length..]));
+        var fluentUIKeys = resxKeys.Where(key => key.StartsWith(FluentUILocalizer.FluentUIResourcePrefix, StringComparison.Ordinal)
+            && IsFluentUIKey(key[FluentUILocalizer.FluentUIResourcePrefix.Length..]));
 
         // Assert — every key in .resx should be referenced by LK.cs (no orphaned translations)
         var orphaned = resxKeys.Except(localizationKeys).Except(fluentUIKeys).OrderBy(k => k).ToList();

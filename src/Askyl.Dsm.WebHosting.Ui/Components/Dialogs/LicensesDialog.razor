@@ -1,4 +1,3 @@
-@using Askyl.Dsm.WebHosting.Constants.UI
 @using Askyl.Dsm.WebHosting.Data.Domain.Licensing
 @using Askyl.Dsm.WebHosting.Globalization
 
@@ -20,8 +19,8 @@
             <FluentTabs Orientation="Orientation.Vertical" Class="licenses-tabs">
                 @foreach (var license in _licenses)
                 {
-                    @* Per-tab data, so inline: the value fluent-tab misses, see LayoutConstants.TabLabelProperty *@
-                    <FluentTab Header="@license.Name" HeaderStyle="@($"{LayoutConstants.TabLabelProperty}: '{license.Name}'")">
+                    @* Per-tab data, so inline: the value fluent-tab misses, see TabLabelProperty *@
+                    <FluentTab Header="@license.Name" HeaderStyle="@($"{TabLabelProperty}: '{license.Name}'")">
                         <pre>@license.Content</pre>
                     </FluentTab>
                 }
@@ -39,6 +38,12 @@
 
 @code
 {
+    /// <summary>
+    /// A fluent-tab reserves its bold label width from it, filled on connect before Blazor inserts the label: left empty,
+    /// selecting the widest tab widens the tab list.
+    /// </summary>
+    internal const string TabLabelProperty = "--textContent";
+
     [CascadingParameter]
     public IDialogInstance Dialog { get; set; } = default!;
 

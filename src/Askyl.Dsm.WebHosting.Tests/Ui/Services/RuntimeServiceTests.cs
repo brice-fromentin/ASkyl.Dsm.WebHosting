@@ -24,8 +24,8 @@ public sealed class RuntimeServiceTests : IDisposable
 {
     const string ArchiveName = "aspnetcore-runtime.tar.gz";
 
-    static readonly string AspNetCore = Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.AspNetCoreFrameworkName);
-    static readonly string NetCore = Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.NetCoreFrameworkName);
+    static readonly string AspNetCore = Path.Combine(RuntimeService.SharedFrameworksFolder, RuntimeService.AspNetCoreFrameworkName);
+    static readonly string NetCore = Path.Combine(RuntimeService.SharedFrameworksFolder, RuntimeService.NetCoreFrameworkName);
 
     readonly string _work = Directory.CreateTempSubdirectory("adwh-runtimes-").FullName;
     readonly Mock<IDownloaderService> _downloader = new();
@@ -332,7 +332,7 @@ public sealed class RuntimeServiceTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal("Installation completed", result.Message);
-        Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder, "8.0.5")));
+        Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.5")));
         Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
         _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", Downloads, It.IsAny<CancellationToken>()), Times.Once);
 
@@ -428,7 +428,7 @@ public sealed class RuntimeServiceTests : IDisposable
     public async Task UninstallFrameworkAsync_SkipsAFolderThatIsMissing()
     {
         Install("8.0.3", "8.0.5");
-        Directory.Delete(Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder, "8.0.3"));
+        Directory.Delete(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.3"));
 
         var result = await CreateService().UninstallFrameworkAsync("8.0.3");
 
@@ -459,7 +459,7 @@ public sealed class RuntimeServiceTests : IDisposable
             var result = await CreateService().UninstallFrameworkAsync("8.0.5");
 
             Assert.False(result.Success);
-            Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder, "8.0.5")));
+            Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.5")));
             Assert.True(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
         });
     }
@@ -481,7 +481,7 @@ public sealed class RuntimeServiceTests : IDisposable
     {
         Install("8.0.3", "8.0.5");
 
-        await WithModeAsync(Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder), UnixFileMode.UserRead | UnixFileMode.UserExecute, async () =>
+        await WithModeAsync(Path.Combine(Runtimes, RuntimeService.HostFxrFolder), UnixFileMode.UserRead | UnixFileMode.UserExecute, async () =>
         {
             var result = await CreateService().UninstallFrameworkAsync("8.0.3");
 
@@ -535,7 +535,7 @@ public sealed class RuntimeServiceTests : IDisposable
     /// The three folders an installed ASP.NET Core version occupies.
     /// </summary>
     string[] VersionFolders(string version)
-        => [Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder, version), Path.Combine(Runtimes, AspNetCore, version), Path.Combine(Runtimes, NetCore, version)];
+        => [Path.Combine(Runtimes, RuntimeService.HostFxrFolder, version), Path.Combine(Runtimes, AspNetCore, version), Path.Combine(Runtimes, NetCore, version)];
 
     void Install(params string[] versions)
     {

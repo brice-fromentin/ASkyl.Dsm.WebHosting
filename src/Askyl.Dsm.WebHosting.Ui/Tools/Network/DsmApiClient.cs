@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
@@ -15,6 +14,22 @@ namespace Askyl.Dsm.WebHosting.Tools.Network;
 public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable
 {
+    internal const string CookieHeader = "Cookie";
+
+    /// <summary>
+    /// DSM's session cookie, the one its login sets. Measured on DSM 7.2.2: a SID sent as a _SSID cookie, as this
+    /// application long did, is ignored (error 119); its calls worked only through the id cookie the HTTP client
+    /// kept from the last login, whichever browser made it.
+    /// </summary>
+    internal const string SessionCookiePrefix = "id=";
+
+    /// <summary>
+    /// DSM's device token cookie: Account Protection trusts a client by the did it gave it.
+    /// </summary>
+    private const string DeviceTokenCookiePrefix = "did=";
+
+    private const string CookieSeparator = "; ";
+
     internal const string Handshake = "query.cgi";
 
     // DSM gives a reason for few of its error codes
@@ -182,17 +197,17 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
         if (sid is { Length: > 0 })
         {
-            cookies.Add(NetworkConstants.SessionCookiePrefix + sid);
+            cookies.Add(SessionCookiePrefix + sid);
         }
 
         if (deviceToken is { Length: > 0 })
         {
-            cookies.Add(NetworkConstants.DeviceTokenCookiePrefix + deviceToken);
+            cookies.Add(DeviceTokenCookiePrefix + deviceToken);
         }
 
         if (cookies.Count != 0)
         {
-            request.Headers.Add(NetworkConstants.CookieHeader, String.Join(NetworkConstants.CookieSeparator, cookies));
+            request.Headers.Add(CookieHeader, String.Join(CookieSeparator, cookies));
         }
 
         // Started before the request, as SendAsync buffers the whole body. It reports after the response is disposed, so it

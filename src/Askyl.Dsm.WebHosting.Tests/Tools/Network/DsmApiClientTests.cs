@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Mime;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
@@ -81,7 +80,7 @@ public partial class DsmApiClientTests : IDisposable
 
         // Assert
         Assert.NotNull(receivedRequest);
-        Assert.True(receivedRequest.Headers.TryGetValues(NetworkConstants.CookieHeader, out var cookies));
+        Assert.True(receivedRequest.Headers.TryGetValues(DsmApiClient.CookieHeader, out var cookies));
         // Written out, not through the constant: the cookie DSM reads, measured; a _SSID cookie alone is refused with 119
         Assert.Contains(cookies, c => c == "id=test-session-id");
     }
@@ -111,7 +110,7 @@ public partial class DsmApiClientTests : IDisposable
 
         // Assert
         Assert.NotNull(receivedRequest);
-        Assert.False(receivedRequest.Headers.TryGetValues(NetworkConstants.CookieHeader, out _));
+        Assert.False(receivedRequest.Headers.TryGetValues(DsmApiClient.CookieHeader, out _));
     }
 
     #endregion

@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -271,7 +270,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
         // Assert - config file exists and is valid JSON
         Assert.True(File.Exists(_configFilePath));
         var jsonContent = File.ReadAllText(_configFilePath);
-        var loadedConfig = System.Text.Json.JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, JsonOptionsCache.WriteIndented);
+        var loadedConfig = System.Text.Json.JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, WebSitesConfigurationService.IndentedJsonOptions);
         Assert.NotNull(loadedConfig);
         Assert.Single(loadedConfig!.Sites);
         Assert.Equal("AtomicTest", loadedConfig.Sites[0].Name);
