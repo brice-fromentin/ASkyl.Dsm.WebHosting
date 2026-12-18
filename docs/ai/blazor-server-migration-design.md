@@ -85,7 +85,8 @@ below).
   failing closed) is unchanged.
 - **Reload, new tab, reconnection** find the same entry.
 - **Sign-out** revokes the SID on DSM, removes the entry (every tab loses it at its next activity) and reloads the
-  login page. The remaining cookie maps to nothing and is overwritten at the next sign-in.
+  login page. The remaining cookie maps to nothing and is overwritten at the next sign-in. The signing-out circuit is
+  marked signed out, so what it still receives before the reload runs nothing and is not refused as an attack would be.
 - **Removed:** `ADWH.Binding` and the binding logic; the rotation at sign-in replaces it.
 - **Concurrency.**
 

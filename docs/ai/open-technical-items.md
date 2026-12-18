@@ -264,14 +264,6 @@ not measured:
   before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
   back and forward buttons can start a second navigation.
 
-### Cosmetic: signing out logs one or two refused circuit activities
-
-Since 0.8.7 a sign-out removes the session, then reloads the page; the circuit's next inbound activities (the forced
-reload's interop answer, a render acknowledgement) arrive with no session behind them and are refused as designed,
-each logging `CircuitActivityRefused` (event 2900012, Warning, `CircuitActivityGate`), once or twice per sign-out
-(seen in the migration's acceptance on the Virtual DSM). Harmless, but `compare-logs.sh` reports them among the
-warnings after a deployment: read them as this, not as an attack, when they follow a sign-out from the same address.
-
 ### Long polling is refused, by design
 
 Since 0.8.7 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
