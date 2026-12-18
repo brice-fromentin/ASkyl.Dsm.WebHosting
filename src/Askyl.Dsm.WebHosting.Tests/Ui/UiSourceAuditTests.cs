@@ -80,6 +80,9 @@ public partial class UiSourceAuditTests
     [GeneratedRegex(@"\.Log(Trace|Debug|Information|Warning|Error|Critical)?\s*[<(]")]
     private static partial Regex DirectLoggerCall();
 
+    [GeneratedRegex(@"public sealed class (?<name>[A-Za-z0-9]+)\(\) : Icon\(")]
+    private static partial Regex GeneratedIcon();
+
     /// <summary>
     /// FluentUI 4 design tokens, which FluentUI 5 defines nowhere and aliases to nothing, and the elements and
     /// classes of FluentUI 4 components that no longer render. Comments are not matched: only <c>var(...)</c> uses.
@@ -383,6 +386,23 @@ public partial class UiSourceAuditTests
         var dependencies = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, $"{typeof(UiSourceAuditTests).Assembly.GetName().Name}.deps.json"));
 
         Assert.DoesNotContain(IconPackage, dependencies, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryGeneratedIcon_IsUsed()
+    {
+        // The generator writes the icons the sources name; one left behind is a stale run, and a run now would drop it
+        var iconsFolder = Path.Combine(SourceRoot(), AuditedProjects[0], "Icons", "Regular");
+        var usages = String.Concat(SourceFiles("*.razor").Concat(SourceFiles("*.cs"))
+            .Where(path => !path.StartsWith(iconsFolder, StringComparison.Ordinal))
+            .Select(File.ReadAllText));
+
+        string[] unused = [.. Directory.GetFiles(iconsFolder, "Size*.cs")
+            .SelectMany(path => GeneratedIcon().Matches(File.ReadAllText(path)).Select(match => (Size: Path.GetFileNameWithoutExtension(path)[4..], Name: match.Groups["name"].Value)))
+            .Where(icon => !Regex.IsMatch(usages, $@"\b(IconsRegular{icon.Size}|Icons\.Regular\.Size{icon.Size})\.{icon.Name}\b"))
+            .Select(icon => $"Size{icon.Size}.{icon.Name}")];
+
+        AssertNone(unused);
     }
 
     [Fact]
