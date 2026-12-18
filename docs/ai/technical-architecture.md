@@ -1055,7 +1055,10 @@ guarded the Web API.
    browser event, JS-to-.NET call, navigation): on a page `PageAccess` does not list as public, the activity runs only
    if `ValidateSessionAsync()` confirms the session within `DsmLoginTimeoutSeconds`. Any failure is a refusal: the
    gate sends `location.replace` towards the login page without awaiting it (the browser's answer would be one more
-   activity, refused in turn), then throws, which tears the circuit down. Fail closed. Blazor also rejects events for
+   activity, refused in turn), then throws, which tears the circuit down. Fail closed. One exception: a circuit whose
+   own user signed out (`SessionContext.SignedOut`) runs nothing either but neither logs nor throws, and sends
+   `location.replace` once, in case the sign-out's reload was lost with the connection; a client that ignores both
+   keeps an inert circuit until its connection closes, as an open login page does. Blazor also rejects events for
    handlers it has not rendered, so a protected service is reachable only through a component rendered on a
    protected page, past this gate
 
@@ -1083,8 +1086,8 @@ navigates through the checks.
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes. The signing-out circuit itself is marked signed
   out (`SessionContext.SignedOut`): what it still receives before the reload (that reload's interop answer, a render
-  acknowledgement) runs nothing, without the refusal's exception and warning. Before, a debugger stopped on that
-  exception at every sign-out, and each sign-out logged one or two `CircuitActivityRefused` warnings
+  acknowledgement) runs nothing, without the refusal's exception and warning (step 3 above). Before, a debugger
+  stopped on that exception at every sign-out, and each sign-out logged one or two `CircuitActivityRefused` warnings
 - **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
   state-changing HTTP endpoint, opts out: its one-shot ticket, secret and seconds long, is its CSRF token. Every other
   action runs inside a circuit, whose session comes from the `SameSite=Strict` cookie of the connection that opened it

@@ -28,6 +28,9 @@ public sealed class CircuitActivityGate(
     TimeProvider timeProvider,
     ILogger<ILogDsmSession> logger) : CircuitHandler
 {
+    // Whether this circuit, signed out by its user, already sent the browser to the login page itself
+    private bool _signedOutRedirectSent;
+
     /// <inheritdoc/>
     public override Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken)
     {
@@ -61,6 +64,10 @@ public sealed class CircuitActivityGate(
         }
     }
 
+    // Not awaited: the browser's answer would be one more inbound activity
+    private void SendBrowserToLogin()
+        => _ = jsRuntime.InvokeVoidAsync(JsFunctions.LocationReplace, navigation.ToAbsoluteUri(ApplicationConstants.LoginPagePath).ToString()).AsTask();
+
     /// <inheritdoc/>
     public override Func<CircuitInboundActivityContext, Task> CreateInboundActivityHandler(Func<CircuitInboundActivityContext, Task> next)
         => async activity =>
@@ -80,17 +87,24 @@ public sealed class CircuitActivityGate(
             }
 
             // Signed out by its user, the reload already asked for: what still arrives (that reload's interop answer, a
-            // render acknowledgement) runs nothing, and is no refusal to log or tear down with an exception
+            // render acknowledgement) runs nothing, and is no refusal to log or tear down with an exception. One request
+            // to leave, should that reload have been lost with the connection; not more, or each answer would bring another
             if (sessionContext.SignedOut)
             {
+                if (!_signedOutRedirectSent)
+                {
+                    _signedOutRedirectSent = true;
+                    SendBrowserToLogin();
+                }
+
                 return;
             }
 
             logger.CircuitActivityRefused(sessionContext.ClientAddress);
 
-            // Not awaited: the browser's answer would be one more inbound activity, refused in turn. Sent before the
-            // exception tears the circuit down, so the browser leaves for the login page instead of an error bar
-            _ = jsRuntime.InvokeVoidAsync(JsFunctions.LocationReplace, navigation.ToAbsoluteUri(ApplicationConstants.LoginPagePath).ToString()).AsTask();
+            // Its answer would be refused in turn. Sent before the exception tears the circuit down, so the browser leaves
+            // for the login page instead of an error bar
+            SendBrowserToLogin();
 
             throw new UnauthorizedAccessException("The circuit has no valid DSM session.");
         };

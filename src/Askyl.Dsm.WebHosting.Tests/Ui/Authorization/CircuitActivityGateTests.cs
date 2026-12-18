@@ -76,11 +76,15 @@ public class CircuitActivityGateTests
         // is gone: still nothing runs, but it is no refusal, so neither the exception a debugger stops on nor the warning
         _sessionContext.MarkSignedOut();
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var gate = CreateGate(ApplicationConstants.HomePagePath);
 
-        Assert.False(await RunAsync(CreateGate(ApplicationConstants.HomePagePath)));
+        // The reload's answer, then a click, as after a reload lost with the connection
+        Assert.False(await RunAsync(gate));
+        Assert.False(await RunAsync(gate));
 
         Assert.DoesNotContain(2900012, _logger.EventIds);
-        _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.IsAny<object?[]>()), Times.Never);
+        // One request to leave, not one per activity: each answer would bring another
+        _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.Is<object?[]>(a => (string?)a[0] == BaseUri + ApplicationConstants.LoginPagePath)), Times.Once);
     }
 
     [Fact]
