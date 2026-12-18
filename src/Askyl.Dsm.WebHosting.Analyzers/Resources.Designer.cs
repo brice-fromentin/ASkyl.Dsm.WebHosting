@@ -47,7 +47,4 @@ internal static class Resources
     internal static string ADWH02001_Title => ResourceManager.GetString(nameof(ADWH02001_Title), Culture)!;
     internal static string ADWH02001_Message => ResourceManager.GetString(nameof(ADWH02001_Message), Culture)!;
     internal static string ADWH02001_Description => ResourceManager.GetString(nameof(ADWH02001_Description), Culture)!;
-    internal static string ADWH03001_Title => ResourceManager.GetString(nameof(ADWH03001_Title), Culture)!;
-    internal static string ADWH03001_Message => ResourceManager.GetString(nameof(ADWH03001_Message), Culture)!;
-    internal static string ADWH03001_Description => ResourceManager.GetString(nameof(ADWH03001_Description), Culture)!;
 }

@@ -103,13 +103,4 @@
   <data name="ADWH02001_Description" xml:space="preserve">
     <value>Static members of the String type must use the PascalCase 'String.' prefix (e.g., String.Equals, String.IsNullOrWhiteSpace) rather than the lowercase 'string.' keyword.</value>
   </data>
-  <data name="ADWH03001_Title" xml:space="preserve">
-    <value>Do not call ILogger.LogXxx methods directly</value>
-  </data>
-  <data name="ADWH03001_Message" xml:space="preserve">
-    <value>Do not call 'ILogger.{0}' directly; use a [LoggerMessage] source-generated extension method instead</value>
-  </data>
-  <data name="ADWH03001_Description" xml:space="preserve">
-    <value>All logging must use [LoggerMessage] source-generated extension methods. Direct calls to ILogger.LogInformation(), ILogger.LogError(), ILogger.LogWarning(), ILogger.LogDebug(), ILogger.LogCritical(), and ILogger.Log() are forbidden.</value>
-  </data>
 </root>

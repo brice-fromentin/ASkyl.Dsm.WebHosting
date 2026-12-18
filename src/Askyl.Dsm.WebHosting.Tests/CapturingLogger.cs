@@ -6,7 +6,7 @@ namespace Askyl.Dsm.WebHosting.Tests;
 /// Records the messages a service logs, so a test can assert on what a log reader would see.
 /// </summary>
 /// <remarks>
-/// Not a mock: verifying <c>ILogger.Log</c> trips ADWH03001, and a mock's <c>IsEnabled</c> is false, so nothing is logged.
+/// Not a mock: verifying <c>ILogger.Log</c> trips CA1848, and a mock's <c>IsEnabled</c> is false, so nothing is logged.
 /// </remarks>
 public sealed class CapturingLogger<T> : ILogger<T>
 {

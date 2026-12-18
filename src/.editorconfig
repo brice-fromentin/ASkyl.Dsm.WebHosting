@@ -148,6 +148,8 @@ dotnet_diagnostic.CA1051.severity = none
 dotnet_diagnostic.CA1303.severity = warning
 dotnet_diagnostic.CA1309.severity = warning
 dotnet_diagnostic.CA1826.severity = warning
+# Logging through [LoggerMessage] only: a direct logger.LogInformation(...) fails the build
+dotnet_diagnostic.CA1848.severity = error
 dotnet_diagnostic.CA1861.severity = suggestion
 
 # ============================================================================

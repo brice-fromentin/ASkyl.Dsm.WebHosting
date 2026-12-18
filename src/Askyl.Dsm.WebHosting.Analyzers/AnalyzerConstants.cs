@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Askyl.Dsm.WebHosting.Analyzers;
 
 static class AnalyzerConstants
@@ -9,11 +7,6 @@ static class AnalyzerConstants
 
     public const string StringKeyword = "string";
     public const string StringTypeName = "System.String";
-    public const string ILoggerFullName = "Microsoft.Extensions.Logging.ILogger";
-
-    public static readonly ImmutableHashSet<string> ForbiddenLoggerMethods =
-        ["Log", "LogInformation", "LogDebug", "LogWarning", "LogError", "LogCritical"];
-
     public const string KeywordIf = "if";
     public const string KeywordWhile = "while";
     public const string KeywordDo = "do";

@@ -227,10 +227,13 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 | `BlankLineAnalyzer` | ADWH01001/01002 | Error | Missing blank line before/after control flow | ✅ |
 | `BlankLineAnalyzer` | ADWH01003/01004 | Error | Extra blank line before `else` / `catch` | ✅ |
 | `StringStaticMemberAnalyzer` | ADWH02001 | Error | `String.` for static, `string` for types | ✅ |
-| `LoggerDirectCallAnalyzer` | ADWH03001 | Error | No direct `ILogger.LogXxx()` calls | ❌ |
+
+No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at error in `src/.editorconfig`. The custom ADWH03001 it
+replaced never fired on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of
+`ILogger`, and its tests passed on a stub `ILogger` that declared them.
 
 **Files:** `AnalyzerConstants.cs`, `BlankLineAnalyzer.cs`, `BlankLineCodeFixProvider.cs`,
-`StringStaticMemberAnalyzer.cs`, `StringStaticMemberCodeFixProvider.cs`, `LoggerDirectCallAnalyzer.cs`,
+`StringStaticMemberAnalyzer.cs`, `StringStaticMemberCodeFixProvider.cs`,
 `Askyl.Dsm.WebHosting.Analyzers.cs` (assembly definition), `Resources.resx` + `Resources.Designer.cs`
 
 ### 2. Askyl.Dsm.WebHosting.Constants
@@ -535,7 +538,7 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
 
 **Purpose:** Logging extensions with source-generated `[LoggerMessage]` logger methods.
 
-Enforced by `LoggerDirectCallAnalyzer` (ADWH03001) — no direct `ILogger.LogXxx()` calls allowed.
+Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed.
 
 **Key features:** compile-time message validation, zero-allocation logging for performance-critical paths,  
 namespace-level category interfaces (`ILogAuthenticationService`, etc.) for `ILogger<T>` categorization,  
