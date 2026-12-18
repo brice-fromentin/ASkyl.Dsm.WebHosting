@@ -80,22 +80,25 @@ public partial class UiSourceAuditTests
     private static partial Regex FluentUi4OnlyReference();
 
     /// <summary>
-    /// What holds no colour value: comments, strings and <c>url(...)</c>.
+    /// What holds no colour value: comments, strings (escapes included, so a quoted <c>url("a)b.png")</c> ends where it
+    /// should) and unquoted <c>url(...)</c>.
     /// </summary>
-    [GeneratedRegex(@"/\*.*?\*/|""[^""]*""|'[^']*'|url\([^)]*\)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"/\*.*?\*/|""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|url\(\s*[^""'\s)][^)]*\)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex CssNoise();
 
     /// <summary>
-    /// A declaration and its value, wherever it starts (a line, after <c>;</c> or <c>{</c>), custom properties and
-    /// values over several lines included; a selector such as <c>button:not(.red) {</c> ends with <c>{</c> instead.
+    /// A declaration and its value, wherever it starts (a line, after <c>;</c> or <c>{</c>), custom and vendor-prefixed
+    /// properties and values over several lines included; a selector such as <c>button:not(.red) {</c> ends with
+    /// <c>{</c> instead.
     /// </summary>
-    [GeneratedRegex(@"(?:^|[;{])\s*(?:--)?[A-Za-z][\w-]*\s*:(?<value>[^;{}]+)(?=[;}])", RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?:^|[;{])\s*-{0,2}[A-Za-z_][\w-]*\s*:(?<value>[^;{}]+)(?=[;}])", RegexOptions.Multiline)]
     private static partial Regex Declaration();
 
     /// <summary>
-    /// A colour written as a value: hexadecimal, or a colour function.
+    /// A colour written as a value: hexadecimal, a colour function, or <c>light-dark()</c>, which follows
+    /// <c>color-scheme</c> as the system colours do.
     /// </summary>
-    [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(", RegexOptions.IgnoreCase)]
     private static partial Regex LiteralColour();
 
     /// <summary>
@@ -371,6 +374,11 @@ public partial class UiSourceAuditTests
     [InlineData("a {\n    color: CanvasText;\n}")]
     [InlineData("a {\n    box-shadow: 0 0 2px\n        rgba(0, 0, 0, 0.3);\n}")]
     [InlineData("a {\n    color: var(--colorNeutralForeground1, #000);\n}")]
+    [InlineData("a {\n    -webkit-text-fill-color: #333;\n}")]
+    [InlineData(":root {\n    --_surface: #fff;\n}")]
+    [InlineData("a {\n    color: light-dark(var(--colorNeutralForeground1), var(--colorNeutralForeground2));\n}")]
+    [InlineData("a {\n    background-image: url(\"a)b.png\");\n    color: red;\n}\nb::after {\n    content: \"x\";\n}")]
+    [InlineData("a::after {\n    content: \"a\\\"b\";\n    color: red;\n}\nb::after {\n    content: \"x\";\n}")]
     public void TheColourAudit_RejectsAColourWrittenAnyWay(string css) => Assert.Single(LiteralColours(css));
 
     [Theory]
