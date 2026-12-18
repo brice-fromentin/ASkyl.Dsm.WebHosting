@@ -2,11 +2,13 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
+using AngleSharp.Dom;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
+using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
@@ -75,6 +77,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     const string MessageBoxYesKey = "MessageBox_ButtonYes";
 
     const string MessageBoxNoKey = "MessageBox_ButtonNo";
+
+    const string MessageBoxOkKey = "MessageBox_ButtonOk";
 
     const string FrenchCulture = "fr-FR";
 
@@ -1064,18 +1068,62 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // The error box waits for its OK: the dialog behind it must not stay busy meanwhile, or its Close stays disabled
         _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
+        var cut = await OpenReleasesDialogAsync();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(cut.FindAll(MessageBoxTextSelector));
+            Assert.False(ReleasesDialogClose(cut).HasAttribute("disabled"));
+        });
+    }
+
+    [Fact]
+    public async Task ReleasesDialog_CanBeClosed_WhileItsReleasesErrorShows()
+    {
+        // The releases' load ends its working state before its own error box as well
+        _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([AspNetCoreReleaseInfo.CreateChannel(MissingChannel, true, AspNetCoreReleaseType.LTS)]);
+        _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
+        var cut = await OpenReleasesDialogAsync();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(cut.FindAll(MessageBoxTextSelector));
+            Assert.False(ReleasesDialogClose(cut).HasAttribute("disabled"));
+        });
+    }
+
+    [Fact]
+    public async Task ReleasesDialog_ShowsNoChannel_AfterARefreshFails()
+    {
+        // The channels a first load listed must not outlive a refresh that failed, once its error box is closed
+        _downloader.SetupSequence(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([AspNetCoreReleaseInfo.CreateChannel(MissingChannel, true, AspNetCoreReleaseType.LTS)])
+            .ThrowsAsync(new HttpRequestException());
+        _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        var cut = await OpenReleasesDialogAsync();
+        var dialog = cut.FindComponent<AspNetReleasesDialog>();
+
+        // The first load shows its channel: an empty list here would make the last check prove nothing
+        cut.WaitForAssertion(() => Assert.NotEmpty(dialog.FindAll("fluent-option")));
+        dialog.FindAll("fluent-button").Single(button => button.GetAttribute("title") == _localizer[LK.Common.Refresh]).Click();
+        cut.WaitForAssertion(() => cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxOkKey)).Click());
+
+        cut.WaitForAssertion(() => Assert.Empty(dialog.FindAll("fluent-option")));
+    }
+
+    async Task<IRenderedComponent<FluentDialogProvider>> OpenReleasesDialogAsync()
+    {
         var cut = _ctx.Render<FluentDialogProvider>();
         var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
 
         await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<AspNetReleasesDialog>(options => options.Parameters[nameof(AspNetReleasesDialog.Content)] = MissingChannel); });
 
-        cut.WaitForAssertion(() =>
-        {
-            Assert.NotEmpty(cut.FindAll(MessageBoxTextSelector));
-            var close = cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]);
-            Assert.False(close.HasAttribute("disabled"));
-        });
+        return cut;
     }
+
+    IElement ReleasesDialogClose(IRenderedComponent<FluentDialogProvider> cut)
+        => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]);
 
     [Fact]
     public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
