@@ -6,7 +6,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Extensions;
 
@@ -83,7 +82,7 @@ public partial class ReverseProxyManagerService(
         var allProxies = await GetAllReverseProxiesAsync(cancellationToken, required: true);
         var proxy = FindByCompositeKey(allProxies, previous)
             ?? FindByCompositeKey(allProxies, config)
-            ?? throw new ReverseProxyNotFoundException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
+            ?? throw new InvalidOperationException($"Reverse proxy not found for site '{config.Name}'. You may need to recreate it.");
 
         var updatedProxy = proxy with
         {

@@ -11,7 +11,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
-using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Logging;
@@ -333,7 +332,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (response?.Success != true || response.Data?.Shares is null)
         {
-            throw new FileStationApiException($"FileStation list share operation failed: Success={response?.Success}, ErrorCode={response?.Error?.Code}", response?.Success, response?.Error?.Code);
+            throw new InvalidOperationException($"FileStation list share operation failed: Success={response?.Success}, ErrorCode={response?.Error?.Code}");
         }
 
         return response.Data.Shares;
@@ -357,7 +356,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (response?.Success != true || response.Data?.Files is null)
         {
-            throw new FileStationApiException($"Failed to retrieve directory contents for {path}: Success={response?.Success}, ErrorCode={response?.Error?.Code}", response?.Success, response?.Error?.Code, path);
+            throw new InvalidOperationException($"Failed to retrieve directory contents for {path}: Success={response?.Success}, ErrorCode={response?.Error?.Code}");
         }
 
         return response.Data.Files;

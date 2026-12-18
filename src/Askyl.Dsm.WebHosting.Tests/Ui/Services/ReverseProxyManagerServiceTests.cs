@@ -8,7 +8,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -400,7 +399,8 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [] } });
 
         // Act & Assert
-        await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => service.UpdateAsync(site, site));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateAsync(site, site));
+        Assert.Contains("not found", exception.Message, StringComparison.Ordinal);
 
         // Assert - no update call should be made
         _dsmSession.Verify(
@@ -488,7 +488,8 @@ public class ReverseProxyManagerServiceTests
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
 
-        await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => CreateService().UpdateAsync(CreateSite(), site));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().UpdateAsync(CreateSite(), site));
+        Assert.Contains("not found", exception.Message, StringComparison.Ordinal);
 
         _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
     }

@@ -292,7 +292,6 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
   Saving a site succeeds once it is saved, whatever its runtime: `WebSiteInstanceResult.RuntimeWarning` then says what
   that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never the
   message, which the dialog used to test as a flag.
-- **Exceptions/** — 4 custom exception types for unrecoverable failures: FileStationApiException, LastReleaseUninstallException, MissingChannelConfigurationException, ReverseProxyNotFoundException
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 

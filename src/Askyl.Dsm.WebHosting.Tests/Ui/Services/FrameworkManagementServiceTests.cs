@@ -285,6 +285,7 @@ public class FrameworkManagementServiceTests : IDisposable
         // Assert
         Assert.False(result.Success);
         Assert.Equal("Operation failed", result.Message);
+        _fileManager.Verify(f => f.DeleteDirectory(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]

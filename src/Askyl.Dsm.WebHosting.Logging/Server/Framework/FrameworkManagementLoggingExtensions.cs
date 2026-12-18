@@ -38,10 +38,10 @@ public static partial class FrameworkManagementLoggingExtensions
     public static partial void FrameworkUninstalled(this ILogger<ILogFrameworkManagementService> logger, string version);
 
     /// <summary>
-    /// Logs an uninstall failure with specific error message.
+    /// Logs an uninstall refused because the version is its channel's only installed release.
     /// </summary>
-    [LoggerMessage(EventId = 1400006, Level = LogLevel.Warning, Message = "Uninstall failed")]
-    public static partial void UninstallFailed(this ILogger<ILogFrameworkManagementService> logger, Exception exception);
+    [LoggerMessage(EventId = 1400006, Level = LogLevel.Warning, Message = "Cannot uninstall ASP.NET Core {Version}: it is the only installed release of channel {Channel}")]
+    public static partial void LastReleaseUninstallRefused(this ILogger<ILogFrameworkManagementService> logger, string version, string channel);
 
     /// <summary>
     /// Logs an error during ASP.NET Core uninstallation.

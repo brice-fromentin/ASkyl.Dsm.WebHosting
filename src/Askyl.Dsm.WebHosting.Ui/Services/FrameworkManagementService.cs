@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Logging;
@@ -90,7 +89,11 @@ public class FrameworkManagementService(
 
         try
         {
-            await EnsureUninstallAllowedForChannelAsync(version, cancellationToken);
+            if (await IsLastReleaseOfChannelAsync(version, cancellationToken))
+            {
+                logger.LastReleaseUninstallRefused(version, platformInfo.ChannelVersion);
+                return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
 
             fileManager.DeleteDirectory($"host/fxr/{version}");
             fileManager.DeleteDirectory($"shared/Microsoft.AspNetCore.App/{version}");
@@ -98,16 +101,6 @@ public class FrameworkManagementService(
 
             logger.FrameworkUninstalled(version);
             return InstallationResult.CreateSuccess(version, localizer[LK.Success.UninstallationCompleted]);
-        }
-        catch (LastReleaseUninstallException ex)
-        {
-            logger.UninstallFailed(ex);
-            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
-        }
-        catch (MissingChannelConfigurationException ex)
-        {
-            logger.UninstallFailed(ex);
-            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -120,14 +113,13 @@ public class FrameworkManagementService(
         }
     }
 
-    private async Task EnsureUninstallAllowedForChannelAsync(string version, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether the version is the only installed release of the configured channel, which the package itself runs on.
+    /// The channel is never blank: <see cref="PlatformInfoService"/> refuses to start without it.
+    /// </summary>
+    private async Task<bool> IsLastReleaseOfChannelAsync(string version, CancellationToken cancellationToken)
     {
         var configuredChannel = platformInfo.ChannelVersion;
-
-        if (String.IsNullOrWhiteSpace(configuredChannel))
-        {
-            throw new MissingChannelConfigurationException();
-        }
 
         var installedResult = await dotnetVersionService.GetInstalledVersionsAsync(cancellationToken);
         var installed = installedResult.Value ?? [];
@@ -139,9 +131,6 @@ public class FrameworkManagementService(
                                       .Distinct(StringComparer.OrdinalIgnoreCase)
                                       .ToList();
 
-        if (releasesInChannel.Count <= 1 && releasesInChannel.Contains(version, StringComparer.OrdinalIgnoreCase))
-        {
-            throw new LastReleaseUninstallException(version, configuredChannel);
-        }
+        return releasesInChannel.Count <= 1 && releasesInChannel.Contains(version, StringComparer.OrdinalIgnoreCase);
     }
 }
