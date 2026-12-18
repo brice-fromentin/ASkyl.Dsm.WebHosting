@@ -127,10 +127,11 @@ public class FrameworkManagementServiceTests : IDisposable
     [Fact]
     public async Task InstallFrameworkAsync_Success_DownloadsExtractsAndRefreshes()
     {
-        // Arrange
+        // Arrange: a path nothing holds, since the service deletes the archive once extracted
+        var archive = Path.Combine(Path.GetTempPath(), $"adwh-{Guid.NewGuid():N}.tar.gz");
         _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
         _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("/tmp/dotnet-8.0.5.tar.gz");
+            .ReturnsAsync(archive);
 
         var service = CreateService();
 
@@ -142,7 +143,7 @@ public class FrameworkManagementServiceTests : IDisposable
         Assert.Equal("Installation completed", result.Message);
         Assert.Equal("8.0.5", result.Version);
         _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<CancellationToken>()), Times.Once);
-        _archiveExtractor.Verify(a => a.Decompress("/tmp/dotnet-8.0.5.tar.gz"), Times.Once);
+        _archiveExtractor.Verify(a => a.Decompress(archive), Times.Once);
         _dotnetVersionService.Verify(d => d.RefreshCacheAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 

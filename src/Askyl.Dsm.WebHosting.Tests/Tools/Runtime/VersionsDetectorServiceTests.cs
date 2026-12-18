@@ -38,6 +38,8 @@ public class VersionsDetectorServiceTests
         var service = new VersionsDetectorService(logger);
         var dotnet = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ApplicationConstants.RuntimesRootPath, WebSiteConstants.DotnetExecutable));
 
+        Assert.False(File.Exists(dotnet), $"This test needs no runtime beside the test binaries: {dotnet}");
+
         await service.RefreshCacheAsync();
         await service.GetInstalledVersionsAsync();
 

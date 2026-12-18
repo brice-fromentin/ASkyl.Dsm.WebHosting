@@ -378,10 +378,11 @@ public partial class UiSourceAuditTests
     public void TheUi_ShipsNoIconPackage()
     {
         // The icons the interface shows are classes generated from the package (src/scripts/generate-icons.cs): a new icon
-        // is one more run of the script, not the package back
-        var project = File.ReadAllText(Path.Combine(SourceRoot(), AuditedProjects[0], $"{AuditedProjects[0]}.csproj"));
+        // is one more run of the script, not the package back. The resolved graph, not a csproj: any project the UI
+        // references would ship it too
+        var dependencies = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, $"{typeof(UiSourceAuditTests).Assembly.GetName().Name}.deps.json"));
 
-        Assert.DoesNotContain(IconPackage, project, StringComparison.Ordinal);
+        Assert.DoesNotContain(IconPackage, dependencies, StringComparison.Ordinal);
     }
 
     [Fact]
