@@ -1060,6 +1060,24 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReleasesDialog_CanBeClosed_WhileItsChannelsErrorShows()
+    {
+        // The error box waits for its OK: the dialog behind it must not stay busy meanwhile, or its Close stays disabled
+        _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<AspNetReleasesDialog>(options => options.Parameters[nameof(AspNetReleasesDialog.Content)] = MissingChannel); });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(cut.FindAll(MessageBoxTextSelector));
+            var close = cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]);
+            Assert.False(close.HasAttribute("disabled"));
+        });
+    }
+
+    [Fact]
     public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
     {
         // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word

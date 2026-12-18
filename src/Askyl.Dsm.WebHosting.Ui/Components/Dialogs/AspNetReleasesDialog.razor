@@ -131,9 +131,14 @@
     {
         try
         {
-            using var worker = this.CreateWorkingState(localizer[LK.Loading.Channels]);
+            ApiResult<List<AspNetCoreReleaseInfo>> channelsResult;
 
-            var channelsResult = await RuntimeService.GetChannelsAsync();
+            // Ends before any message box, which waits for its OK: the dialog would stay busy, its Close disabled, behind
+            // it. The releases' own load runs after it too, with its own working state
+            using (this.CreateWorkingState(localizer[LK.Loading.Channels]))
+            {
+                channelsResult = await RuntimeService.GetChannelsAsync();
+            }
 
             if (!channelsResult.Success)
             {
@@ -171,9 +176,13 @@
 
         try
         {
-            using var worker = this.CreateWorkingState(localizer[LK.Loading.Releases]);
+            ApiResult<List<AspNetRelease>> releasesResult;
 
-            var releasesResult = await RuntimeService.GetReleasesWithStatusAsync(channel.ProductVersion);
+            // Ends before the message box, for the same reason as the channels'
+            using (this.CreateWorkingState(localizer[LK.Loading.Releases]))
+            {
+                releasesResult = await RuntimeService.GetReleasesWithStatusAsync(channel.ProductVersion);
+            }
 
             if (!releasesResult.Success)
             {
