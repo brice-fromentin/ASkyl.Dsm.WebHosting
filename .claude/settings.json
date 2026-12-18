@@ -36,8 +36,7 @@
       "Bash(git status)",
       "Bash(grep *)",
       "Bash(ls *)",
-      "Bash(markdownlint *)",
-      "Bash(rm -rf *)"
+      "Bash(markdownlint *)"
     ],
     "ask": [
       "Bash(gh pr merge *)",
