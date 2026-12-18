@@ -478,7 +478,7 @@ public class FileSystemServiceTests
             _sequences[typeof(T).Name] = new Queue<object?>(responses.Cast<object?>());
         }
 
-        public Task<SessionTicketResult> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(SessionTicketResult.CreateFailure(ApiErrorCode.Failure));
+        public Task<ApiResult<string>> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(ApiResult<string>.CreateFailure(null, ApiErrorCode.Failure));
         public Task<bool> ValidateSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
         public bool HasSession => true;
         public void Disconnect() { }

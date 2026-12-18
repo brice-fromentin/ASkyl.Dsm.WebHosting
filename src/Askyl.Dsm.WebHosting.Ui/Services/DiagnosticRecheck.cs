@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -21,14 +22,14 @@ public sealed class DiagnosticRecheck(
     /// <summary>
     /// Re-checks the connection, unless this client address re-checked too often; a refusal keeps any earlier report.
     /// </summary>
-    public async Task<DsmConnectionReportResult> RecheckAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiResult<DsmConnectionReport>> RecheckAsync(CancellationToken cancellationToken = default)
     {
         using var lease = limiter.AttemptAcquire(sessionContext.ClientAddress);
 
         if (!lease.IsAcquired)
         {
             logger.DiagnosticRecheckThrottled(sessionContext.ClientAddress);
-            return DsmConnectionReportResult.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
+            return ApiResult<DsmConnectionReport>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
         return await diagnosticService.RecheckAsync(cancellationToken);

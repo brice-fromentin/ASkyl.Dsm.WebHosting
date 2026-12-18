@@ -965,7 +965,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var service = CreateService();
         var ports = new HashSet<int>();
-        WebSiteInstanceResult result;
+        ApiResult<WebSiteInstance> result;
 
         // Fills the range: a port another program holds on this machine only ends it sooner
         do
@@ -1193,7 +1193,7 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
         Assert.Equal("8.0", result.Value!.RequiredFramework);
-        Assert.Equal(RuntimeWarning.None, result.RuntimeWarning);
+        Assert.Equal(RuntimeWarning.None, result.Value!.RuntimeWarning);
     }
 
     [Fact]
@@ -1215,7 +1215,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(result.Success, result.Message);
         Assert.Null(result.Value!.RequiredFramework);
-        Assert.Equal(RuntimeWarning.DetectionFailed, result.RuntimeWarning);
+        Assert.Equal(RuntimeWarning.DetectionFailed, result.Value!.RuntimeWarning);
     }
 
     [Fact]
@@ -1242,7 +1242,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // Assert: a success, since the site is saved, with the warning the dialog acts on
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
-        Assert.Equal(RuntimeWarning.FrameworkMissing, result.RuntimeWarning);
+        Assert.Equal(RuntimeWarning.FrameworkMissing, result.Value!.RuntimeWarning);
         Assert.Null(result.Message);
     }
 

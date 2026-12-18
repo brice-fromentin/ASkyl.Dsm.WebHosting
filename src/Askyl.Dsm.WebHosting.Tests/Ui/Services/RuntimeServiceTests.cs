@@ -332,7 +332,6 @@ public sealed class RuntimeServiceTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal("Installation completed", result.Message);
-        Assert.Equal("8.0.5", result.Version);
         Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeConstants.HostFxrFolder, "8.0.5")));
         Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
         _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", Downloads, It.IsAny<CancellationToken>()), Times.Once);
@@ -421,7 +420,6 @@ public sealed class RuntimeServiceTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal("Uninstallation completed", result.Message);
-        Assert.Equal("8.0.3", result.Version);
         Assert.Equal([false, false, false], VersionFolders("8.0.3").Select(Directory.Exists));
         Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
     }

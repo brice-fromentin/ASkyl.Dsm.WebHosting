@@ -1,6 +1,7 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
@@ -18,7 +19,7 @@ public class DiagnosticRecheckTests
     public async Task RecheckAsync_RefusesTheSixthFromOneAddress_WithoutRunningTheChecks()
     {
         var diagnostic = new Mock<IDsmConnectionDiagnosticService>();
-        diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DsmConnectionReportResult.CreateFailure("down"));
+        diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<DsmConnectionReport>.CreateFailure("down"));
         using var limiter = LoginRateLimitPolicy.CreateLimiter();
         var recheck = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.1"), limiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>());
 

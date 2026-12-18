@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 
 namespace Askyl.Dsm.WebHosting.Data.Contracts;
@@ -11,10 +12,10 @@ public interface IDsmConnectionDiagnosticService
     /// <summary>
     /// Returns the latest report, running the checks only when none exists yet.
     /// </summary>
-    Task<DsmConnectionReportResult> GetReportAsync(CancellationToken cancellationToken = default);
+    Task<ApiResult<DsmConnectionReport>> GetReportAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Re-reads the DSM settings and runs the checks again.
     /// </summary>
-    Task<DsmConnectionReportResult> RecheckAsync(CancellationToken cancellationToken = default);
+    Task<ApiResult<DsmConnectionReport>> RecheckAsync(CancellationToken cancellationToken = default);
 }

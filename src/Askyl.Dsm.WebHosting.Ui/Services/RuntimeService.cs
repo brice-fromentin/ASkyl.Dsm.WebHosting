@@ -69,16 +69,16 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// <summary>
     /// The installed frameworks, read from their version folders on every call.
     /// </summary>
-    public Task<InstalledVersionsResult> GetInstalledVersionsAsync()
+    public Task<ApiResult<List<FrameworkInfo>>> GetInstalledVersionsAsync()
     {
         try
         {
-            return Task.FromResult(InstalledVersionsResult.CreateSuccess(ListFrameworks()));
+            return Task.FromResult(ApiResult<List<FrameworkInfo>>.CreateSuccess(ListFrameworks()));
         }
         catch (Exception ex)
         {
             logger.FailedToGetInstalledVersions(ex);
-            return Task.FromResult(InstalledVersionsResult.CreateFailure(localizer[LK.Error.OperationFailed]));
+            return Task.FromResult(ApiResult<List<FrameworkInfo>>.CreateFailure(localizer[LK.Error.OperationFailed]));
         }
     }
 
@@ -91,7 +91,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// <summary>
     /// The available ASP.NET Core channels.
     /// </summary>
-    public async Task<ChannelsResult> GetChannelsAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<AspNetCoreReleaseInfo>>> GetChannelsAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -100,7 +100,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             var channels = await downloader.GetAspNetCoreChannelsAsync(cancellationToken);
 
             var channelList = channels.ToList();
-            return ChannelsResult.CreateSuccess(channelList);
+            return ApiResult<List<AspNetCoreReleaseInfo>>.CreateSuccess(channelList);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -110,19 +110,19 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
             logger.FailedToGetChannels(ex);
-            return ChannelsResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
+            return ApiResult<List<AspNetCoreReleaseInfo>>.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
         }
         catch (Exception ex)
         {
             logger.FailedToGetChannels(ex);
-            return ChannelsResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult<List<AspNetCoreReleaseInfo>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
     /// <summary>
     /// A channel's ASP.NET Core releases, each with whether it is installed.
     /// </summary>
-    public async Task<ReleasesResult> GetReleasesWithStatusAsync(string channel, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<AspNetRelease>>> GetReleasesWithStatusAsync(string channel, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -135,7 +135,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
                                             .Select(framework => framework.Version)
                                             .ToHashSet(StringComparer.Ordinal);
 
-            return ReleasesResult.CreateSuccess([.. releases.Select(release => AspNetRelease.Create(release, installed.Contains(release.Version)))]);
+            return ApiResult<List<AspNetRelease>>.CreateSuccess([.. releases.Select(release => AspNetRelease.Create(release, installed.Contains(release.Version)))]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -145,30 +145,30 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
             logger.FailedToGetReleases(ex, channel);
-            return ReleasesResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
+            return ApiResult<List<AspNetRelease>>.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
         }
         catch (Exception ex)
         {
             logger.FailedToGetReleases(ex, channel);
-            return ReleasesResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult<List<AspNetRelease>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
     /// <summary>
     /// Downloads an ASP.NET Core version (e.g. "8.0.1") of a channel (e.g. "8.0") and extracts it into the runtimes folder.
     /// </summary>
-    public async Task<InstallationResult> InstallFrameworkAsync(string version, string channel, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> InstallFrameworkAsync(string version, string channel, CancellationToken cancellationToken = default)
     {
         if (String.IsNullOrEmpty(version))
         {
             logger.InstallFailedVersionRequired();
-            return InstallationResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
+            return ApiResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
         }
 
         // Checked here, or a malformed version fails later as a generic error instead of saying what is wrong
         if (!IsValidVersionFormat(version))
         {
-            return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
+            return ApiResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
 
         string? archive = null;
@@ -180,7 +180,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             Extract(archive);
 
             logger.FrameworkInstalled(version);
-            return InstallationResult.CreateSuccess(version, localizer[LK.Success.InstallationCompleted]);
+            return ApiResult.CreateSuccess(localizer[LK.Success.InstallationCompleted]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -189,7 +189,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         catch (Exception ex)
         {
             logger.FrameworkInstallError(ex, version);
-            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
         finally
         {
@@ -201,17 +201,17 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// <summary>
     /// Deletes an ASP.NET Core version's folders, unless it is the configured channel's only installed release.
     /// </summary>
-    public async Task<InstallationResult> UninstallFrameworkAsync(string version, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> UninstallFrameworkAsync(string version, CancellationToken cancellationToken = default)
     {
         if (String.IsNullOrEmpty(version))
         {
             logger.UninstallFailedVersionRequired();
-            return InstallationResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
+            return ApiResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
         }
 
         if (!IsValidVersionFormat(version))
         {
-            return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
+            return ApiResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
 
         try
@@ -219,13 +219,13 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             if (await IsLastReleaseOfChannelAsync(version))
             {
                 logger.LastReleaseUninstallRefused(version, ConfiguredChannel);
-                return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
 
             DeleteVersionFolders(version);
 
             logger.FrameworkUninstalled(version);
-            return InstallationResult.CreateSuccess(version, localizer[LK.Success.UninstallationCompleted]);
+            return ApiResult.CreateSuccess(localizer[LK.Success.UninstallationCompleted]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -234,7 +234,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         catch (Exception ex)
         {
             logger.FrameworkUninstallError(ex, version);
-            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 

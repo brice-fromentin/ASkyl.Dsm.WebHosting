@@ -11,12 +11,12 @@ public interface IFileSystemService
     /// <summary>
     /// Gets DSM's shared folders.
     /// </summary>
-    Task<SharedFoldersResult> GetSharedFoldersAsync(CancellationToken cancellationToken = default);
+    Task<ApiResult<List<FsEntry>>> GetSharedFoldersAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets a directory's contents, or only its subdirectories with <paramref name="directoryOnly"/>.
     /// </summary>
-    Task<DirectoryContentsResult> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default);
+    Task<ApiResult<List<FsEntry>>> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gives DSM's http group Read on the application's folder and passage only through each folder up to its share, keeping

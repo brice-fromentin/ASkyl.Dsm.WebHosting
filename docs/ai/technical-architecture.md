@@ -123,7 +123,7 @@ AngleSharp.
 **Test organization by subsystem:**
 
 Tests mirror source structure: Data/Domain (model classes),
-Data/Results (result types + serialization), Globalization (culture management, localization, validators),
+Data/Results (the two result types), Globalization (culture management, localization, validators),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading),
 Ui (startup, the HTTP redirect, the hub's transport, the DSM client's TLS wiring, component rendering, the UI source
@@ -288,11 +288,12 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
     includes `Core/AppPortal/ReverseProxy/` (proxy list response) and, at the root, `ApiInformationResponse`
     (API info response).
-- **Results/** — strongly-typed success/failure types replacing exceptions for control flow.  
-  Generic variants (`ApiResultData<T>`, `ApiResultItems<T>`) and domain-specific results (InstallationResult, WebSiteInstanceResult, etc.).
-  Saving a site succeeds once it is saved, whatever its runtime: `WebSiteInstanceResult.RuntimeWarning` then says what
-  that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never the
-  message, which the dialog used to test as a flag.
+- **Results/** — success/failure types replacing exceptions for control flow: `ApiResult` (success, message, error
+  code) and `ApiResult<T>`, which adds the value (a sign-in's is its session ticket). No named subclasses, and nothing
+  deserializes them.
+  Saving a site succeeds once it is saved, whatever its runtime: the saved `WebSiteInstance.RuntimeWarning` then says
+  what that runtime lacks (`FrameworkMissing`: the dialog offers the installation; `DetectionFailed`: it warns), never
+  the message, which the dialog used to test as a flag.
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 
@@ -752,7 +753,7 @@ is no HTTP timeout between the page and the service any more (0.8.7). The naviga
 one that escaped it read to Blazor as a cancelled task, which `ComponentBase` drops, so the Router rendered the page
 anyway (measured in Chrome on the WebAssembly client, the home page shown to a visitor who never signed in).
 
-`ConnectAsync` returns a `SessionTicketResult` rather than a bool so the caller can distinguish invalid credentials
+`ConnectAsync` returns an `ApiResult<string>` (the ticket) rather than a bool so the caller can distinguish invalid credentials
 (`ApiErrorCode.Unauthorized`) from a valid non-administrator (`ApiErrorCode.Forbidden`) and localize each.
 
 #### Session Validation

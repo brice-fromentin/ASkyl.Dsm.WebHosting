@@ -48,7 +48,7 @@ public sealed class AuthenticationServiceTests : IDisposable
 
     void DiagnosticReports(bool isHealthy)
         => _diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>()))
-                      .ReturnsAsync(DsmConnectionReportResult.CreateSuccess(new DsmConnectionReport(isHealthy, DateTimeOffset.UtcNow, 0, [])));
+                      .ReturnsAsync(ApiResult<DsmConnectionReport>.CreateSuccess(new DsmConnectionReport(isHealthy, DateTimeOffset.UtcNow, 0, [])));
 
     [Fact]
     public async Task LoginAsync_WhenDsmCannotBeReached_SaysSoInsteadOfThrowing()
@@ -93,7 +93,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             .Returns(() =>
             {
                 cancellation.Cancel();
-                return Task.FromException<SessionTicketResult>(new OperationCanceledException(cancellation.Token));
+                return Task.FromException<ApiResult<string>>(new OperationCanceledException(cancellation.Token));
             });
 
         // Act & Assert
@@ -110,7 +110,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             .Returns(async (LoginCredentials _, CancellationToken token) =>
             {
                 await Task.Delay(Timeout.Infinite, token);
-                return SessionTicketResult.CreateSuccess("ticket");
+                return ApiResult<string>.CreateSuccess("ticket");
             });
         DiagnosticReports(isHealthy: false);
 
@@ -180,7 +180,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     {
         // Arrange
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SessionTicketResult.CreateSuccess("ticket"));
+            .ReturnsAsync(ApiResult<string>.CreateSuccess("ticket"));
 
         var service = CreateService();
 
@@ -189,8 +189,7 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         // Assert
         Assert.True(result.Success);
-        Assert.True(result.IsAuthenticated);
-        Assert.Equal("ticket", result.SessionTicket);
+        Assert.Equal("ticket", result.Value);
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -214,7 +213,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     {
         // Arrange
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
+            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
 
         var service = CreateService();
 
@@ -223,7 +222,6 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.False(result.IsAuthenticated);
         Assert.Equal("Authentication failed", result.Message);
     }
 
@@ -232,7 +230,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     {
         // Arrange — valid credentials without administrator rights get a distinct message, not the generic failure.
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Forbidden));
+            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Forbidden));
 
         var service = CreateService();
 
@@ -241,7 +239,6 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.False(result.IsAuthenticated);
         Assert.Equal("Administrators only", result.Message);
     }
 
@@ -254,7 +251,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             .Returns((LoginCredentials credentials, CancellationToken ct) =>
             {
                 capturedCredentials = credentials;
-                return Task.FromResult(SessionTicketResult.CreateSuccess("ticket"));
+                return Task.FromResult(ApiResult<string>.CreateSuccess("ticket"));
             });
 
         var service = CreateService();
@@ -273,7 +270,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     public async Task LoginAsync_RefusesTheSixthAttemptFromOneAddress_WithoutContactingDsm()
     {
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
+            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
         var service = CreateService();
 
         for (var i = 0; i < ApplicationConstants.LoginRateLimitPermitLimit; i++)
@@ -308,7 +305,7 @@ public sealed class AuthenticationServiceTests : IDisposable
         if (failure == "refused")
         {
             _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized));
+                .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
         }
         else if (failure == "transport")
         {

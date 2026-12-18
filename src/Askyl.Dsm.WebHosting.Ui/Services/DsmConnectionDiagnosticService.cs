@@ -28,12 +28,12 @@ public sealed class DsmConnectionDiagnosticService(
     public void Dispose() => _lock.Dispose();
 
     /// <inheritdoc/>
-    public async Task<DsmConnectionReportResult> GetReportAsync(CancellationToken cancellationToken = default)
-        => DsmConnectionReportResult.CreateSuccess(ForAnonymousVisitor(_report ?? await RunAsync(reuseAnyReport: true)));
+    public async Task<ApiResult<DsmConnectionReport>> GetReportAsync(CancellationToken cancellationToken = default)
+        => ApiResult<DsmConnectionReport>.CreateSuccess(ForAnonymousVisitor(_report ?? await RunAsync(reuseAnyReport: true)));
 
     /// <inheritdoc/>
-    public async Task<DsmConnectionReportResult> RecheckAsync(CancellationToken cancellationToken = default)
-        => DsmConnectionReportResult.CreateSuccess(ForAnonymousVisitor(await RunAsync(reuseAnyReport: false)));
+    public async Task<ApiResult<DsmConnectionReport>> RecheckAsync(CancellationToken cancellationToken = default)
+        => ApiResult<DsmConnectionReport>.CreateSuccess(ForAnonymousVisitor(await RunAsync(reuseAnyReport: false)));
 
     /// <summary>
     /// A healthy DSM needs no explanation, so an anonymous visitor learns nothing about it.

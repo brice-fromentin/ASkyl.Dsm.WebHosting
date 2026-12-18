@@ -19,7 +19,7 @@ public interface IDsmSession
     /// Signs in to DSM, rejects non-administrators, and returns the one-shot ticket that opens the session.
     /// </summary>
     /// <returns>On failure <see cref="ApiErrorCode.Unauthorized"/> or <see cref="ApiErrorCode.Forbidden"/>, without a message: the caller localizes it.</returns>
-    Task<SessionTicketResult> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default);
+    Task<ApiResult<string>> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Validates whether the current DSM session is still active on the server.

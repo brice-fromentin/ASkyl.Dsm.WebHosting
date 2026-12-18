@@ -28,7 +28,7 @@ public class AuthenticationService(
     static readonly TimeSpan DsmTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);
 
     /// <inheritdoc/>
-    public async Task<AuthenticationResult> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<string>> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default)
     {
         var model = new LoginCredentials(login, password, otpCode);
 
@@ -41,7 +41,7 @@ public class AuthenticationService(
         if (!lease.IsAcquired)
         {
             logger.LoginThrottled(clientAddress);
-            return AuthenticationResult.CreateNotAuthenticated(localizer[LK.Error.RateLimitExceeded]);
+            return ApiResult<string>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
         // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
@@ -50,10 +50,10 @@ public class AuthenticationService(
         if (!validation.IsValid)
         {
             logger.LoginFailed(clientAddress);
-            return AuthenticationResult.CreateNotAuthenticated(validation.ToMessage());
+            return ApiResult<string>.CreateFailure(validation.ToMessage());
         }
 
-        SessionTicketResult connection;
+        ApiResult<string> connection;
 
         try
         {
@@ -71,8 +71,8 @@ public class AuthenticationService(
             var report = await diagnosticService.RecheckAsync(CancellationToken.None);
 
             return report.Value is { IsHealthy: false }
-                ? AuthenticationResult.CreateDsmUnreachable(localizer[LK.Diagnostic.DsmUnreachable])
-                : AuthenticationResult.CreateNotAuthenticated(localizer[LK.Error.AuthenticationFailed]);
+                ? ApiResult<string>.CreateFailure(localizer[LK.Diagnostic.DsmUnreachable], ApiErrorCode.DsmUnreachable)
+                : ApiResult<string>.CreateFailure(localizer[LK.Error.AuthenticationFailed]);
         }
 
         if (!connection.Success)
@@ -83,11 +83,11 @@ public class AuthenticationService(
                 ? LK.Error.AdministratorRequired
                 : LK.Error.AuthenticationFailed;
 
-            return AuthenticationResult.CreateNotAuthenticated(localizer[reason]);
+            return ApiResult<string>.CreateFailure(localizer[reason]);
         }
 
         logger.LoginSuccessful(login);
-        return AuthenticationResult.CreateAuthenticated(connection.Value!);
+        return ApiResult<string>.CreateSuccess(connection.Value!);
     }
 
     /// <inheritdoc/>
@@ -102,7 +102,7 @@ public class AuthenticationService(
     }
 
     /// <inheritdoc/>
-    public async Task<ApiResultBool> IsAuthenticatedAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiResult<bool>> IsAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
         // Captured before validating: a caller who never signed in has no failed session to report
         var hadSession = dsmSession.HasSession;
@@ -132,10 +132,10 @@ public class AuthenticationService(
                 logger.SessionInvalidated();
             }
 
-            return ApiResultBool.CreateSuccess(false, localizer[LK.Error.SessionExpired]);
+            return ApiResult<bool>.CreateSuccess(false, localizer[LK.Error.SessionExpired]);
         }
 
         logger.SessionValidationSuccess();
-        return ApiResultBool.CreateSuccess(true);
+        return ApiResult<bool>.CreateSuccess(true);
     }
 }

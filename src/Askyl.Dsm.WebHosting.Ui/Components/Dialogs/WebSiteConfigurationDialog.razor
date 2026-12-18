@@ -273,7 +273,7 @@
                 return;
             }
 
-            if (result.RuntimeWarning == RuntimeWarning.FrameworkMissing && result.Value?.RequiredFramework is string channel)
+            if (result.Value?.RuntimeWarning == RuntimeWarning.FrameworkMissing && result.Value.RequiredFramework is string channel)
             {
                 var confirmMessage = localizer[LK.WebsiteConfig.FrameworkNotInstalled, channel];
                 var confirmResult = await DialogService.ShowConfirmationTextAsync(confirmMessage);
@@ -284,7 +284,7 @@
                     await StartSavedSiteAsync(result.Value);
                 }
             }
-            else if (result.RuntimeWarning == RuntimeWarning.DetectionFailed)
+            else if (result.Value?.RuntimeWarning == RuntimeWarning.DetectionFailed)
             {
                 await DialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.RuntimeUndetectable]);
             }
@@ -300,7 +300,7 @@
 
     private async Task CancelAsync() => await Dialog.CancelAsync();
 
-    private async Task<WebSiteInstanceResult> SaveAsync()
+    private async Task<ApiResult<WebSiteInstance>> SaveAsync()
     {
         // Ends before any message box, which the overlay would cover once its counter shows
         using (this.CreateWorkingState(localizer[IsEditMode ? LK.Loading.UpdatingWebsite : LK.Loading.CreatingWebsite, Configuration.Name]))

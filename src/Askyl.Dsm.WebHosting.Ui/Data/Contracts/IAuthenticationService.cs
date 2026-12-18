@@ -10,7 +10,8 @@ public interface IAuthenticationService
     /// <summary>
     /// Signs in to DSM and stores the SID in the server-side session.
     /// </summary>
-    Task<AuthenticationResult> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default);
+    /// <returns>On success, the one-shot ticket the browser redeems for its session cookie.</returns>
+    Task<ApiResult<string>> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Logs out the current user and clears session state.
@@ -20,5 +21,5 @@ public interface IAuthenticationService
     /// <summary>
     /// Validates the session against DSM, cached for the validation TTL; an invalid session is cleared locally.
     /// </summary>
-    Task<ApiResultBool> IsAuthenticatedAsync(CancellationToken cancellationToken = default);
+    Task<ApiResult<bool>> IsAuthenticatedAsync(CancellationToken cancellationToken = default);
 }

@@ -211,7 +211,7 @@
 
         try
         {
-            InstallationResult result;
+            ApiResult result;
 
             // Ends before the message box, which the overlay would cover once its counter shows
             using (this.CreateWorkingState(localizer[LK.Loading.Installing]))
@@ -252,7 +252,7 @@
 
         try
         {
-            InstallationResult uninstallResult;
+            ApiResult uninstallResult;
 
             // Ends before the message box, as for an installation
             using (this.CreateWorkingState(localizer[LK.Loading.Uninstalling]))

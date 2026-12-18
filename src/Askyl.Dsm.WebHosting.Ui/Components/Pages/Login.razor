@@ -120,7 +120,7 @@
         {
             var result = await authService.LoginAsync(Model.Login, Model.Password, Model.OtpCode);
 
-            if (!result.Success || !result.IsAuthenticated)
+            if (!result.Success)
             {
                 if (result.ErrorCode == ApiErrorCode.DsmUnreachable)
                 {
@@ -140,7 +140,7 @@
 
             // A circuit cannot set a cookie: the browser redeems the ticket over HTTP, which also reloads the page in the
             // user's language
-            await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.SessionTicket);
+            await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.Value);
             redirecting = true;
         }
         finally

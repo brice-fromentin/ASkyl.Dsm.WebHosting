@@ -34,7 +34,7 @@ public class TreeContentServiceTests
             new("/path/dir2", "dir2", true, "/path/dir2", 0, DateTime.UtcNow),
         };
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess(contents));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess(contents));
         var service = CreateService();
 
         // Act
@@ -55,7 +55,7 @@ public class TreeContentServiceTests
     {
         // Arrange
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/empty", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess([]));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess([]));
         var service = CreateService();
 
         // Act
@@ -74,7 +74,7 @@ public class TreeContentServiceTests
     {
         // Arrange
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateFailure("API error"));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateFailure("API error"));
         bool errorHandlerCalled = false;
         var service = CreateService();
 
@@ -120,7 +120,7 @@ public class TreeContentServiceTests
             new("/path/dir1", "dir1", true, "/path/dir1", 0, DateTime.UtcNow),
         };
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess(contents));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess(contents));
 
         List<string> expandedItems = [];
         var loadChildren = new Func<string, Task<List<TreeViewItem>>>(async id =>

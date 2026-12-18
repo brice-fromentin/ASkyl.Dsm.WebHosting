@@ -105,10 +105,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new MemoryStream([1, 2, 3]));
         // No channel: the releases dialog opens on an empty list, without an error box keeping it busy
         _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResultBool.CreateSuccess(false));
+        _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<bool>.CreateSuccess(false));
         _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: true));
         _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([new() { Configuration = new() { Name = SiteName } }]));
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([new() { Configuration = new() { Name = SiteName } }]));
 
         _localizer = _ctx.Services.GetRequiredService<ILocalizer>();
     }
@@ -190,7 +190,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void Login_HidesTheForm_UntilItsInitialCheckEnds()
     {
-        var pending = new TaskCompletionSource<DsmConnectionReportResult>();
+        var pending = new TaskCompletionSource<ApiResult<DsmConnectionReport>>();
 
         _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).Returns(pending.Task);
 
@@ -240,7 +240,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             .ReturnsAsync(Report(isHealthy: true))
             .ReturnsAsync(Report(isHealthy: false));
         _authService.Setup(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(AuthenticationResult.CreateDsmUnreachable("unreachable"));
+            .ReturnsAsync(ApiResult<string>.CreateFailure("unreachable", ApiErrorCode.DsmUnreachable));
 
         var cut = _ctx.Render<Login>();
 
@@ -257,7 +257,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void Login_AfterASuccessfulSignIn_PostsTheTicketToTheRotationEndpoint()
     {
         _authService.Setup(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(AuthenticationResult.CreateAuthenticated("ticket"));
+            .ReturnsAsync(ApiResult<string>.CreateSuccess("ticket"));
 
         var cut = _ctx.Render<Login>();
 
@@ -285,7 +285,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void Login_KeepsTheFailureKeptFromEarlier_WhenItsReCheckIsRefused()
     {
         _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: false));
-        _diagnosticService.Setup(service => service.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(DsmConnectionReportResult.CreateFailure("throttled"));
+        _diagnosticService.Setup(service => service.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<DsmConnectionReport>.CreateFailure("throttled"));
 
         var cut = _ctx.Render<Login>();
 
@@ -371,8 +371,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         Assert.Single(cut.FindAll("fluent-button[appearance=primary]"));
     }
 
-    static DsmConnectionReportResult Report(bool isHealthy)
-        => DsmConnectionReportResult.CreateSuccess(isHealthy
+    static ApiResult<DsmConnectionReport> Report(bool isHealthy)
+        => ApiResult<DsmConnectionReport>.CreateSuccess(isHealthy
             ? new DsmConnectionReport(true, DateTimeOffset.UtcNow, 0, [])
             : new DsmConnectionReport(false, DateTimeOffset.UtcNow, DsmPort,
             [
@@ -451,7 +451,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void Routes_CoversThePageUntilTheServerSaysWhoIsSignedIn()
     {
         // The guard asks the server before any page renders: the overlay must cover that wait
-        var check = new TaskCompletionSource<ApiResultBool>();
+        var check = new TaskCompletionSource<ApiResult<bool>>();
         _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).Returns(check.Task);
         var navigation = (BunitNavigationManager)_ctx.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("notfound");
@@ -463,7 +463,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         Assert.True(cut.Instance.IsWorking);
         Assert.Contains(_localizer[LK.Loading.Page], WebUtility.HtmlDecode(cut.Find("fluent-overlay").TextContent), StringComparison.Ordinal);
 
-        check.SetResult(ApiResultBool.CreateSuccess(true));
+        check.SetResult(ApiResult<bool>.CreateSuccess(true));
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.NotFound.Content], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.Instance.IsWorking);
@@ -498,14 +498,14 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         AnyException,
     }
 
-    static Task<ApiResultBool> Answer(Refusal refusal) => refusal switch
+    static Task<ApiResult<bool>> Answer(Refusal refusal) => refusal switch
     {
-        Refusal.SignedOut => Task.FromResult(ApiResultBool.CreateSuccess(false)),
-        Refusal.CheckFailed => Task.FromResult(ApiResultBool.CreateFailure("Session expired")),
+        Refusal.SignedOut => Task.FromResult(ApiResult<bool>.CreateSuccess(false)),
+        Refusal.CheckFailed => Task.FromResult(ApiResult<bool>.CreateFailure("Session expired")),
         // Uncaught, Blazor would read the timeout as a cancelled navigation and render the page anyway
-        Refusal.NoAnswer => Task.FromException<ApiResultBool>(new TaskCanceledException(null, new TimeoutException())),
-        Refusal.Unreachable => Task.FromException<ApiResultBool>(new HttpRequestException()),
-        _ => Task.FromException<ApiResultBool>(new InvalidOperationException()),
+        Refusal.NoAnswer => Task.FromException<ApiResult<bool>>(new TaskCanceledException(null, new TimeoutException())),
+        Refusal.Unreachable => Task.FromException<ApiResult<bool>>(new HttpRequestException()),
+        _ => Task.FromException<ApiResult<bool>>(new InvalidOperationException()),
     };
 
     [Theory]
@@ -521,7 +521,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // client that ignores the reload would get whatever the router renders. bUnit's own manager raises
         // LocationChanged even for a forced load, which cancels the refused navigation and hides exactly that
         _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .ReturnsAsync(ApiResult<bool>.CreateSuccess(false))
             .Returns(Answer(refusal));
         var navigation = new BrowserNavigationManager();
         await using var ctx = new BunitContext();
@@ -541,10 +541,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // A newer navigation cancels the pending one, and the router then renders the new location before that one's
         // guard has run: the login page's own answer must not count for it, nor the cancelled check's, however late
-        var first = new TaskCompletionSource<ApiResultBool>();
-        var second = new TaskCompletionSource<ApiResultBool>();
+        var first = new TaskCompletionSource<ApiResult<bool>>();
+        var second = new TaskCompletionSource<ApiResult<bool>>();
         _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .ReturnsAsync(ApiResult<bool>.CreateSuccess(false))
             .Returns(first.Task)
             .Returns(second.Task);
         var navigation = new BrowserNavigationManager();
@@ -557,8 +557,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[name=username]")));
         Assert.Empty(cut.FindComponents<Home>());
 
-        await cut.InvokeAsync(() => second.SetResult(ApiResultBool.CreateSuccess(false)));
-        await cut.InvokeAsync(() => first.SetResult(ApiResultBool.CreateSuccess(true)));
+        await cut.InvokeAsync(() => second.SetResult(ApiResult<bool>.CreateSuccess(false)));
+        await cut.InvokeAsync(() => first.SetResult(ApiResult<bool>.CreateSuccess(true)));
         cut.Render();
 
         Assert.Empty(cut.FindComponents<Home>());
@@ -571,10 +571,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // Two navigations arriving while a first one waits on its guard both queue behind it, then both run: the last one's
         // cancellation went to the first one's source, not to the second's, so the public page's answer still counts while
         // the home page is the current location. An answer remembered as a yes/no would let the home page render for it
-        var first = new TaskCompletionSource<ApiResultBool>();
-        var last = new TaskCompletionSource<ApiResultBool>();
+        var first = new TaskCompletionSource<ApiResult<bool>>();
+        var last = new TaskCompletionSource<ApiResult<bool>>();
         _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .ReturnsAsync(ApiResult<bool>.CreateSuccess(false))
             .Returns(first.Task)
             .Returns(last.Task);
         var navigation = new BrowserNavigationManager();
@@ -587,13 +587,13 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             navigation.BrowserNavigatesTo(ApplicationConstants.LoginPagePath);
             navigation.BrowserNavigatesTo(ApplicationConstants.HomePagePath);
         });
-        await cut.InvokeAsync(() => first.SetResult(ApiResultBool.CreateSuccess(false)));
+        await cut.InvokeAsync(() => first.SetResult(ApiResult<bool>.CreateSuccess(false)));
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[name=username]")));
         Assert.Empty(cut.FindComponents<Home>());
         _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
 
-        await cut.InvokeAsync(() => last.SetResult(ApiResultBool.CreateSuccess(false)));
+        await cut.InvokeAsync(() => last.SetResult(ApiResult<bool>.CreateSuccess(false)));
         cut.Render();
 
         Assert.Empty(cut.FindComponents<Home>());
@@ -964,7 +964,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel }, RuntimeWarning.FrameworkMissing));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(new WebSiteInstance { RequiredFramework = MissingChannel, RuntimeWarning = RuntimeWarning.FrameworkMissing }));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -1033,11 +1033,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     async Task<(IRenderedComponent<FluentDialogProvider> Cut, Guid Id)> SaveThroughTheFrameworkDialogAsync(bool edit, bool autoStart, bool wasRunning)
     {
         var id = Guid.NewGuid();
-        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel, RuntimeWarning = RuntimeWarning.FrameworkMissing };
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.FrameworkMissing));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
         _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.FrameworkMissing));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Id = edit ? id : Guid.Empty,
@@ -1064,9 +1064,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
     {
         // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word
-        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
+        var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName }) { RuntimeWarning = RuntimeWarning.DetectionFailed };
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(saved, RuntimeWarning.DetectionFailed));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(saved));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -1108,8 +1108,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var id = Guid.NewGuid();
         WebSiteInstance Site(string hostName) => new(new WebSiteConfiguration { Id = id, Name = SiteName, HostName = hostName });
         _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("before.example")]))
-            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([Site("after.example")]));
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([Site("before.example")]))
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([Site("after.example")]));
         var provider = _ctx.Render<FluentDialogProvider>();
         var home = _ctx.Render<Home>();
 
@@ -1127,8 +1127,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // A failed reload must still update the selection, or Edit stays on the site as it was before
         _hostingService.SetupSequence(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstancesResult.CreateSuccess([new(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName })]))
-            .ReturnsAsync(WebSiteInstancesResult.CreateFailure(SiteName));
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([new(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName })]))
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateFailure(SiteName));
         CaptureToasts();
         var home = _ctx.Render<Home>();
 
@@ -1155,10 +1155,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
     async Task<IRenderedComponent<FluentDialogProvider>> SubmitUnreadableSiteAsync()
     {
-        var refused = new WebSiteInstanceResult(false, _localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], null, ApiErrorCode.ApplicationNotReadable);
+        var refused = ApiResult<WebSiteInstance>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], ApiErrorCode.ApplicationNotReadable);
         _hostingService.SetupSequence(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(refused)
-            .ReturnsAsync(WebSiteInstanceResult.CreateSuccess(new WebSiteInstance()));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateSuccess(new WebSiteInstance()));
         var cut = _ctx.Render<FluentDialogProvider>();
         var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
 
@@ -1192,7 +1192,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // At a share's root the folder is the share itself; under a home folder the real path does not end with the
         // share path, which the grant requires: no question may promise what the server would refuse
-        var refused = new WebSiteInstanceResult(false, _localizer[LK.Error.ApplicationNotReadable, applicationPath], null, ApiErrorCode.ApplicationNotReadable);
+        var refused = ApiResult<WebSiteInstance>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, applicationPath], ApiErrorCode.ApplicationNotReadable);
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(refused);
         var site = UnreadableSite();
         site.Configuration.ApplicationPath = applicationPath;
@@ -1382,7 +1382,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         const string taken = "Site 'beta' has the same address";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WebSiteInstanceResult(false, taken, null, ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1400,7 +1400,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         const string taken = "Site 'beta' has the same address";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WebSiteInstanceResult(false, taken, null, ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1416,7 +1416,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // The other site may be gone since: the server judges the address again, the refusal coming back if it still holds
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new WebSiteInstanceResult(false, "taken", null, ApiErrorCode.AddressInUse));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure("taken", ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();
@@ -1433,7 +1433,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // "Operation failed, see the logs" before the reason only delayed it
         const string reason = "Every port from 64001 to 64099 is taken";
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(WebSiteInstanceResult.CreateFailure(reason));
+            .ReturnsAsync(ApiResult<WebSiteInstance>.CreateFailure(reason));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
         cut.Find("form").Submit();

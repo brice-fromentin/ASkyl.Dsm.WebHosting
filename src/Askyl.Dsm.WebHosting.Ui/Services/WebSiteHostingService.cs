@@ -54,7 +54,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// All sites, with their current runtime state.
     /// </summary>
-    public async Task<WebSiteInstancesResult> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<WebSiteInstance>>> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
     {
         var instances = new List<WebSiteInstance>();
 
@@ -67,13 +67,13 @@ public class WebSiteHostingService(
             instances.Add(entry.Instance);
         }
 
-        return WebSiteInstancesResult.CreateSuccess(instances);
+        return ApiResult<List<WebSiteInstance>>.CreateSuccess(instances);
     }
 
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    public async Task<WebSiteInstanceResult> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<WebSiteInstance>> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
@@ -116,7 +116,7 @@ public class WebSiteHostingService(
                 if (configuration.InternalPort == 0)
                 {
                     logger.NoFreeInternalPort(configuration.Name);
-                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+                    return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
                 var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
@@ -124,7 +124,7 @@ public class WebSiteHostingService(
                 if (!proxyResult.Success)
                 {
                     logger.ReverseProxyCreationFailedAdd(configuration.Name);
-                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                    return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
                 }
 
                 try
@@ -156,7 +156,7 @@ public class WebSiteHostingService(
             catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
             {
                 logger.ErrorAddingWebsite(ex, configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+                return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
         }
         finally
@@ -168,7 +168,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    public async Task<WebSiteInstanceResult> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<WebSiteInstance>> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
@@ -177,7 +177,7 @@ public class WebSiteHostingService(
             if (!_sites.TryGetValue(configuration.Id, out var entry))
             {
                 logger.InstanceNotFoundUpdate(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
+                return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.InstanceNotFound]);
             }
 
             var existingInstance = entry.Instance;
@@ -217,7 +217,7 @@ public class WebSiteHostingService(
                 if (!proxyResult.Success)
                 {
                     logger.ReverseProxyUpdateFailed(configuration.Name);
-                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                    return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
                 }
 
                 try
@@ -243,7 +243,7 @@ public class WebSiteHostingService(
             catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
             {
                 logger.ErrorUpdatingWebsite(ex, configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+                return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
         }
         finally
@@ -585,7 +585,7 @@ public class WebSiteHostingService(
     /// Creates a reverse proxy rule for the specified website configuration.
     /// </summary>
     /// <returns>On success, whether the rule was created rather than found in place.</returns>
-    private async Task<ApiResultBool> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<bool>> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         try
         {
@@ -593,7 +593,7 @@ public class WebSiteHostingService(
             var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
             var created = await reverseProxyManager.CreateAsync(configuration, cancellationToken);
             logger.ReverseProxyRuleCreated(configuration.Name);
-            return ApiResultBool.CreateSuccess(created);
+            return ApiResult<bool>.CreateSuccess(created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -602,7 +602,7 @@ public class WebSiteHostingService(
         catch (Exception ex)
         {
             logger.FailedToCreateReverseProxyRule(ex, configuration.Name);
-            return ApiResultBool.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult<bool>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
@@ -662,31 +662,31 @@ public class WebSiteHostingService(
     /// Detects the required .NET runtime from the assembly. A success whatever it finds: the site is saved by then, and
     /// a failure would tell the dialog to save it again.
     /// </summary>
-    private WebSiteInstanceResult AttachRuntimeInfo(WebSiteInstance instance, string applicationPath)
+    private ApiResult<WebSiteInstance> AttachRuntimeInfo(WebSiteInstance instance, string applicationPath)
     {
         var runtimeInfo = assemblyRuntimeDetector.Detect(applicationPath);
 
         // Also when undetectable: an edit's previous channel would make the dialog offer a framework nothing needs
         instance.RequiredFramework = runtimeInfo?.Channel;
 
-        var warning = runtimeInfo switch
+        instance.RuntimeWarning = runtimeInfo switch
         {
             null => RuntimeWarning.DetectionFailed,
             { IsCompatible: false } => RuntimeWarning.FrameworkMissing,
             _ => RuntimeWarning.None
         };
 
-        return WebSiteInstanceResult.CreateSuccess(instance, warning);
+        return ApiResult<WebSiteInstance>.CreateSuccess(instance);
     }
 
     /// <summary>
     /// Runs the shared validation rules; null when the configuration is valid.
     /// </summary>
-    private async Task<WebSiteInstanceResult?> ValidateConfigurationAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<WebSiteInstance>?> ValidateConfigurationAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         var validation = await configurationValidator.ValidateAsync(configuration, cancellationToken);
 
-        return validation.IsValid ? ValidateApplicationReadable(configuration) : WebSiteInstanceResult.CreateFailure(validation.ToMessage());
+        return validation.IsValid ? ValidateApplicationReadable(configuration) : ApiResult<WebSiteInstance>.CreateFailure(validation.ToMessage());
     }
 
     /// <summary>
@@ -694,18 +694,18 @@ public class WebSiteHostingService(
     /// rules by that address alone.
     /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
-    private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
+    private ApiResult<WebSiteInstance>? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
     {
         var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
-        return other is null ? null : new(false, localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], null, ApiErrorCode.AddressInUse);
+        return other is null ? null : ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], ApiErrorCode.AddressInUse);
     }
 
     /// <summary>
     /// Refuses an add while the configuration holds sites this process never loaded, being unreadable at startup or
     /// repaired since: their addresses and ports are unknown here, so the add could take one of their rules over.
     /// </summary>
-    private async Task<WebSiteInstanceResult?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<WebSiteInstance>?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         Exception? failure = null;
 
@@ -724,7 +724,7 @@ public class WebSiteHostingService(
         }
 
         logger.SitesNotLoaded(failure, configuration.Name);
-        return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
+        return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
     }
 
     private static bool HasSameAddress(WebSiteConfiguration first, WebSiteConfiguration second)
@@ -758,7 +758,7 @@ public class WebSiteHostingService(
     /// Refuses an application this process cannot open: its sites run under the same account. Opening the file measures
     /// the real access (ACL, share traversal, Linux mode) without reimplementing DSM's rules.
     /// </summary>
-    private WebSiteInstanceResult? ValidateApplicationReadable(WebSiteConfiguration configuration)
+    private ApiResult<WebSiteInstance>? ValidateApplicationReadable(WebSiteConfiguration configuration)
     {
         if (String.IsNullOrEmpty(configuration.ApplicationRealPath))
         {
@@ -772,7 +772,7 @@ public class WebSiteHostingService(
         catch (UnauthorizedAccessException)
         {
             logger.ApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
-            return new(false, localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], null, ApiErrorCode.ApplicationNotReadable);
+            return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], ApiErrorCode.ApplicationNotReadable);
         }
         catch (IOException)
         {
@@ -785,7 +785,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Bounds environment variable keys and values; null when they are valid.
     /// </summary>
-    private WebSiteInstanceResult? ValidateEnvironmentVariables(Dictionary<string, string> environmentVariables)
+    private ApiResult<WebSiteInstance>? ValidateEnvironmentVariables(Dictionary<string, string> environmentVariables)
     {
         if (environmentVariables is null || environmentVariables.Count == 0)
         {
@@ -796,12 +796,12 @@ public class WebSiteHostingService(
         {
             if (String.IsNullOrWhiteSpace(kvp.Key) || kvp.Key.Length > ValidationConstants.EnvVarKeyMaxLength)
             {
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, ValidationConstants.EnvVarKeyMaxLength]);
+                return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, ValidationConstants.EnvVarKeyMaxLength]);
             }
 
             if (kvp.Value?.Length > ValidationConstants.EnvVarValueMaxLength)
             {
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, ValidationConstants.EnvVarValueMaxLength]);
+                return ApiResult<WebSiteInstance>.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, ValidationConstants.EnvVarValueMaxLength]);
             }
         }
 

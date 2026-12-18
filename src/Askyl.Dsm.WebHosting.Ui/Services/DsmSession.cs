@@ -43,13 +43,13 @@ public sealed partial class DsmSession(
     /// <summary>
     /// Signs in to DSM, rejects users without administrator rights, and returns the ticket that opens the session.
     /// </summary>
-    public async Task<SessionTicketResult> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<string>> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default)
     {
         var (sid, deviceToken) = await AuthenticateAsync(model, cancellationToken);
 
         if (sid is null)
         {
-            return SessionTicketResult.CreateFailure(ApiErrorCode.Unauthorized);
+            return ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized);
         }
 
         // A cached entry for a recycled SID must never skip the administrator check below
@@ -61,12 +61,12 @@ public sealed partial class DsmSession(
             // The SID is live: revoke it rather than leave a usable session on the NAS
             logger.NotAnAdministrator(model.Login);
             await RevokeSessionAsync(sid, cancellationToken);
-            return SessionTicketResult.CreateFailure(ApiErrorCode.Forbidden);
+            return ApiResult<string>.CreateFailure(null, ApiErrorCode.Forbidden);
         }
 
         var entry = await FetchUserPreferencesAsync(new(sid, model.Login, null, null, null), cancellationToken);
 
-        return SessionTicketResult.CreateSuccess(store.IssueTicket(entry, deviceToken));
+        return ApiResult<string>.CreateSuccess(store.IssueTicket(entry, deviceToken));
     }
 
     /// <summary>

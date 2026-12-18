@@ -21,7 +21,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
-    public async Task<SharedFoldersResult> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<FsEntry>>> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
     {
         logger.RetrievingSharedFolders();
 
@@ -31,7 +31,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
             logger.RetrievedSharedFolders(sharedFolders.Count);
 
-            return SharedFoldersResult.CreateSuccess([.. sharedFolders.Select(CreateFsEntry)]);
+            return ApiResult<List<FsEntry>>.CreateSuccess([.. sharedFolders.Select(CreateFsEntry)]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -40,16 +40,16 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
         catch (Exception ex)
         {
             logger.ErrorRetrievingSharedFolders(ex);
-            return SharedFoldersResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
-    public async Task<DirectoryContentsResult> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<FsEntry>>> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default)
     {
         if (!IsPathValid(path))
         {
             logger.PathValidationFailed(path);
-            return DirectoryContentsResult.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
         }
 
         logger.RetrievingDirectoryContents(path, directoryOnly);
@@ -62,7 +62,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
                 logger.RetrievedDirectories(directoryFiles.Count, path);
 
-                return DirectoryContentsResult.CreateSuccess([.. directoryFiles.Select(CreateFsEntry)]);
+                return ApiResult<List<FsEntry>>.CreateSuccess([.. directoryFiles.Select(CreateFsEntry)]);
             }
 
             // Two listings in parallel: directories and files take different patterns
@@ -77,7 +77,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
             logger.RetrievedDirectoriesAndFiles(directories.Count, files.Count, path);
 
-            return DirectoryContentsResult.CreateSuccess(allContents);
+            return ApiResult<List<FsEntry>>.CreateSuccess(allContents);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -86,7 +86,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
         catch (Exception ex)
         {
             logger.ErrorRetrievingDirectory(ex, path);
-            return DirectoryContentsResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
