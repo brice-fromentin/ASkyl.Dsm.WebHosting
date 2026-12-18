@@ -19,6 +19,11 @@
     display: block;
 }
 
+/* The countdown replaces the first attempt's message: Blazor keeps both classes on while it retries */
+#components-reconnect-modal.components-reconnect-retrying .components-reconnect-first-attempt-visible {
+    display: none;
+}
+
 
 /* FluentUI's own dialog tokens, so the dialog follows the light and dark themes */
 #components-reconnect-modal {
