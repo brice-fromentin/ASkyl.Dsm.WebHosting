@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -14,6 +13,25 @@ public partial class ReverseProxyManagerService(
     ILogger<ReverseProxyManagerService> logger,
     IDsmSession dsmSession) : IReverseProxyManagerService
 {
+    /// <summary>
+    /// Marks the rules this package manages.
+    /// </summary>
+    internal const string DescriptionPrefix = "ADWH - ";
+
+    /// <summary>
+    /// DSM's WebSocket pair, as its rule editor adds it (this and the next three); DSM's nginx.conf maps
+    /// $connection_upgrade to "close" for a request asking for no upgrade.
+    /// </summary>
+    private const string UpgradeHeaderName = "Upgrade";
+
+    private const string UpgradeHeaderValue = "$http_upgrade";
+
+    private const string ConnectionHeaderName = "Connection";
+
+    private const string ConnectionHeaderValue = "$connection_upgrade";
+
+    internal const int ErrorCodeNotFound = 404;
+
     #region Public API
 
     /// <summary>
@@ -188,8 +206,8 @@ public partial class ReverseProxyManagerService(
 
     private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
     [
-        new() { Name = ReverseProxyConstants.UpgradeHeaderName, Value = ReverseProxyConstants.UpgradeHeaderValue },
-        new() { Name = ReverseProxyConstants.ConnectionHeaderName, Value = ReverseProxyConstants.ConnectionHeaderValue }
+        new() { Name = UpgradeHeaderName, Value = UpgradeHeaderValue },
+        new() { Name = ConnectionHeaderName, Value = ConnectionHeaderValue }
     ];
 
     /// <summary>
@@ -198,7 +216,7 @@ public partial class ReverseProxyManagerService(
     private static bool SendsHsts(WebSiteConfiguration config) => config.EnableHSTS && config.Protocol == ProtocolType.HTTPS;
 
     private static bool IsPackageRule(ReverseProxy proxy)
-        => proxy.Description?.StartsWith(ReverseProxyConstants.DescriptionPrefix, StringComparison.Ordinal) == true;
+        => proxy.Description?.StartsWith(DescriptionPrefix, StringComparison.Ordinal) == true;
 
     private static bool IsAtAddress(ReverseProxy proxy, WebSiteConfiguration config)
         => String.Equals(proxy.Frontend.Fqdn, config.HostName, StringComparison.OrdinalIgnoreCase)
@@ -241,7 +259,7 @@ public partial class ReverseProxyManagerService(
 
         if (!deleteResponse.IsValid())
         {
-            if (deleteResponse?.Error?.Code == ReverseProxyConstants.ErrorCodeNotFound)
+            if (deleteResponse?.Error?.Code == ErrorCodeNotFound)
             {
                 logger.ReverseProxyAlreadyDeleted(siteName);
                 return;
@@ -256,7 +274,7 @@ public partial class ReverseProxyManagerService(
     /// <summary>
     /// Gets the description for a reverse proxy entry.
     /// </summary>
-    private static string GetDescription(string siteName) => $"{ReverseProxyConstants.DescriptionPrefix}{siteName}";
+    private static string GetDescription(string siteName) => $"{DescriptionPrefix}{siteName}";
 
     #endregion
 }

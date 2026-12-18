@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
@@ -90,7 +89,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         var settings = withDevelopersNas.Services.GetRequiredService<IDsmSettingsService>();
 
-        Assert.Equal(SystemDefaults.LoopbackAddress, settings.Server);
+        Assert.Equal(DsmSettingsService.LoopbackAddress, settings.Server);
     }
 
     /// <summary>
@@ -123,7 +122,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         Assert.NotNull(result?.Value);
         Assert.False(result.Value.IsHealthy);
         // The report does not name the address: the host's own settings say where it checked
-        Assert.Equal(SystemDefaults.LoopbackAddress, loopback.Services.GetRequiredService<IDsmSettingsService>().Server);
+        Assert.Equal(DsmSettingsService.LoopbackAddress, loopback.Services.GetRequiredService<IDsmSettingsService>().Server);
         Assert.Equal(port, result.Value.Port);
         Assert.Equal(new DsmConnectionCheckResult(DsmConnectionCheck.PortAnswers, DsmCheckStatus.Failed, DsmCheckFailure.PortRefused), result.Value.Checks[0]);
         Assert.All(result.Value.Checks.Skip(1), check => Assert.Equal(DsmCheckStatus.Skipped, check.Status));

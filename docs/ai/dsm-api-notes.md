@@ -281,7 +281,7 @@ the inquiry on file; the questions went unanswered.
 
 ## Error codes
 
-Shared codes live in `Constants/DSM/API/DsmConstants.cs`:
+Codes shared by several APIs:
 
 - `-4` — authentication failed (invalid or expired SID). Any API can return it.
 - `105` — insufficient privilege. Returned by administrator-only APIs such as `SYNO.Core.User`.

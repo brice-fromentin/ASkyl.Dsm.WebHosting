@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -23,9 +22,9 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
 {
     #region Constants
 
-    internal const string ConfigPathSettingKey = SystemDefaults.ConfigKeySynoInfoPath;
+    internal const string ConfigPathSettingKey = DsmSettingsService.ConfigKeySynoInfoPath;
 
-    internal const string WebConfigPathSettingKey = SystemDefaults.ConfigKeyWebConfigPath;
+    internal const string WebConfigPathSettingKey = DsmSettingsService.ConfigKeyWebConfigPath;
 
     #endregion
 
@@ -45,7 +44,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     /// <summary>
     /// Absolute path of the synthetic DSM settings file this factory writes for the host to read.
     /// </summary>
-    public string SynoInfoPath => Path.Combine(_stateDirectory, Path.GetFileName(SystemDefaults.SynoInfoConfPath));
+    public string SynoInfoPath => Path.Combine(_stateDirectory, Path.GetFileName(DsmSettingsService.SynoInfoConfPath));
 
     #endregion
 
@@ -81,7 +80,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     {
         Directory.CreateDirectory(_stateDirectory);
 
-        File.WriteAllLines(SynoInfoPath, [$"{SystemDefaults.KeyLanguage}=\"{FakeDsmSettings.Language}\""]);
+        File.WriteAllLines(SynoInfoPath, [$"{DsmSettingsService.KeyLanguage}=\"{FakeDsmSettings.Language}\""]);
     }
 
     #endregion

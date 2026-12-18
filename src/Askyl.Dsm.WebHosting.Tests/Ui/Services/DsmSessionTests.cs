@@ -7,6 +7,7 @@ using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
@@ -219,7 +220,7 @@ public class DsmSessionTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal(ApiErrorCode.Forbidden, result.ErrorCode);
         Assert.Null(result.Value);
-        Assert.Contains(sent, request => request.Body.Contains($"method={ApiConstants.MethodLogout}", StringComparison.Ordinal)
+        Assert.Contains(sent, request => request.Body.Contains($"method={new AuthLogoutParameters().Method}", StringComparison.Ordinal)
             && request.Cookie == NetworkConstants.SessionCookiePrefix + "test-sid");
     }
 
@@ -256,7 +257,7 @@ public class DsmSessionTests : IDisposable
         await CreateSession().ConnectAsync(new LoginCredentials("admin", "password", null));
 
         // Assert — the login request, the one carrying the password
-        var login = SentRequests().Single(request => request.Content is not null && !request.RequestUri!.AbsolutePath.Contains($"/{ApiConstants.Handshake}/", StringComparison.Ordinal));
+        var login = SentRequests().Single(request => request.Content is not null && !request.RequestUri!.AbsolutePath.Contains($"/{DsmApiClient.Handshake}/", StringComparison.Ordinal));
         var cookies = login.Headers.TryGetValues(NetworkConstants.CookieHeader, out var values) ? String.Join("; ", values) : null;
 
         Assert.Equal(expectedCookie, cookies);
@@ -333,7 +334,7 @@ public class DsmSessionTests : IDisposable
 
         // Assert — the SID must actually be revoked on the NAS, not merely forgotten here.
         Assert.NotNull(requestBody.Value);
-        Assert.Contains($"method={ApiConstants.MethodLogout}", requestBody.Value);
+        Assert.Contains($"method={new AuthLogoutParameters().Method}", requestBody.Value);
         Assert.Contains($"api={ApiConstants.Auth}", requestBody.Value);
         Assert.False(CreateSession().HasSession);
     }
@@ -520,7 +521,7 @@ public class DsmSessionTests : IDisposable
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>(
                 "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(request => request.RequestUri!.AbsolutePath.Contains($"/{ApiConstants.Handshake}/", StringComparison.Ordinal)),
+                ItExpr.Is<HttpRequestMessage>(request => request.RequestUri!.AbsolutePath.Contains($"/{DsmApiClient.Handshake}/", StringComparison.Ordinal)),
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(HandshakeJson) });
     }

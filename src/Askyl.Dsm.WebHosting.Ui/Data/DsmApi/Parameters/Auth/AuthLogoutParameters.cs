@@ -14,7 +14,7 @@ public class AuthLogoutParameters()
 
     public override int Version => 6;
 
-    public override string Method => ApiConstants.MethodLogout;
+    public override string Method => "logout";
 
     public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }

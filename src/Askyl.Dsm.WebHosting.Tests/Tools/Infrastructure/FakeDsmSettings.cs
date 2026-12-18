@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -22,8 +21,8 @@ internal static class FakeDsmSettings
     internal static DsmSettingsService Create()
     {
         var fileReader = new Mock<IFileReader>();
-        fileReader.Setup(f => f.FileExists(SystemDefaults.SynoInfoConfPath)).Returns(true);
-        fileReader.Setup(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath)).Returns([$"{SystemDefaults.KeyLanguage}=\"{Language}\""]);
+        fileReader.Setup(f => f.FileExists(DsmSettingsService.SynoInfoConfPath)).Returns(true);
+        fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath)).Returns([$"{DsmSettingsService.KeyLanguage}=\"{Language}\""]);
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [DsmSettingsService.DsmUrlEnvironmentVariable] = $"https://{Server}:{Port}" })

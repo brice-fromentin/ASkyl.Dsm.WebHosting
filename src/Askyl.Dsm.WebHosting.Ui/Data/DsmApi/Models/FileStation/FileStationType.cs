@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
+namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
 
 public enum FileStationType
 {

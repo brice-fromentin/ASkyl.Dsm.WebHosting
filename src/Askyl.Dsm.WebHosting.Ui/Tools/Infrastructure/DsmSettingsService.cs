@@ -11,6 +11,45 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
+    internal const string SynoInfoConfPath = "/etc/synoinfo.conf";
+
+    /// <summary>
+    /// Holds DSM's HTTPS port.
+    /// </summary>
+    internal const string DsmWebConfigPath = "/usr/syno/etc/www/DSM.json";
+
+    /// <summary>
+    /// A DSM language code, or <see cref="SystemDefaults.DefaultLanguage"/> to follow the browser.
+    /// </summary>
+    internal const string KeyLanguage = "language";
+
+    /// <summary>
+    /// Object holding the HTTPS settings in DSM.json.
+    /// </summary>
+    private const string KeyDsmWebConfigSsl = "ssl";
+
+    private const string KeyDsmWebConfigPort = "port";
+
+    /// <summary>
+    /// Configuration key overriding <see cref="DsmWebConfigPath"/>.
+    /// </summary>
+    internal const string ConfigKeyWebConfigPath = "DsmSettings:WebConfigPath";
+
+    /// <summary>
+    /// Configuration key overriding <see cref="SynoInfoConfPath"/>.
+    /// </summary>
+    internal const string ConfigKeySynoInfoPath = "DsmSettings:ConfigPath";
+
+    /// <summary>
+    /// Address of DSM on the NAS itself, where nothing on the network can intercept the traffic.
+    /// </summary>
+    internal const string LoopbackAddress = "127.0.0.1";
+
+    /// <summary>
+    /// DSM's documented default, used when DSM.json gives none.
+    /// </summary>
+    private const int DefaultHttpsPort = 5001;
+
     /// <summary>
     /// DSM's URL for local debugging; unset on the NAS, which reaches DSM over loopback.
     /// </summary>
@@ -46,7 +85,7 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
     /// <summary>
     /// The path of DSM's web configuration (DSM.json), or the override in DsmSettings:WebConfigPath.
     /// </summary>
-    public static string WebConfigPath(IConfiguration configuration) => configuration.GetValue<string>(SystemDefaults.ConfigKeyWebConfigPath) ?? SystemDefaults.DsmWebConfigPath;
+    public static string WebConfigPath(IConfiguration configuration) => configuration.GetValue<string>(ConfigKeyWebConfigPath) ?? DsmWebConfigPath;
 
     static Preferences ReadSettings(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration, string? knownLanguage = null)
     {
@@ -72,13 +111,13 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
 
         logger.ReachingDsmOverLoopback(port);
 
-        return new(SystemDefaults.LoopbackAddress, port, language);
+        return new(LoopbackAddress, port, language);
     }
 
     static string ReadLanguage(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration)
     {
-        var configuredPath = configuration.GetValue<string>(SystemDefaults.ConfigKeySynoInfoPath);
-        var configPath = configuredPath ?? SystemDefaults.SynoInfoConfPath;
+        var configuredPath = configuration.GetValue<string>(ConfigKeySynoInfoPath);
+        var configPath = configuredPath ?? SynoInfoConfPath;
 
         logger.ResolvingConfigPath(configPath, configuredPath != null);
 
@@ -97,7 +136,7 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
 
             logger.ConfigurationLoaded(settings.Count);
 
-            return settings.TryGetValue(SystemDefaults.KeyLanguage, out var language) && language.Length > 0 ? language : SystemDefaults.DefaultLanguage;
+            return settings.TryGetValue(KeyLanguage, out var language) && language.Length > 0 ? language : SystemDefaults.DefaultLanguage;
         }
         catch (Exception ex)
         {
@@ -119,8 +158,8 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
             {
                 using var document = JsonDocument.Parse(String.Join('\n', fileReader.ReadAllLines(path)));
 
-                if (document.RootElement.TryGetProperty(SystemDefaults.KeyDsmWebConfigSsl, out var ssl)
-                    && ssl.TryGetProperty(SystemDefaults.KeyDsmWebConfigPort, out var port)
+                if (document.RootElement.TryGetProperty(KeyDsmWebConfigSsl, out var ssl)
+                    && ssl.TryGetProperty(KeyDsmWebConfigPort, out var port)
                     && port.TryGetInt32(out var value)
                     && value is > IPEndPoint.MinPort and <= IPEndPoint.MaxPort)
                 {
@@ -133,8 +172,8 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
             failure = ex;
         }
 
-        logger.WebConfigurationUnreadable(SystemDefaults.DefaultHttpsPort, path, failure);
+        logger.WebConfigurationUnreadable(DefaultHttpsPort, path, failure);
 
-        return SystemDefaults.DefaultHttpsPort;
+        return DefaultHttpsPort;
     }
 }

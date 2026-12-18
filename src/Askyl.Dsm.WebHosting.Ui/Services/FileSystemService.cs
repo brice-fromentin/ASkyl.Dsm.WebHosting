@@ -20,6 +20,51 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
+    internal const string AclPermissionTypeAllow = "allow";
+
+    internal const string AclOwnerTypeGroup = "group";
+
+    /// <summary>
+    /// DSM's web services group, which the package's account belongs to.
+    /// </summary>
+    internal const string AclOwnerNameHttp = "http";
+
+    /// <summary>
+    /// The <c>type</c> of a <c>get</c> that returns explicit and inherited entries alike.
+    /// </summary>
+    private const string AclGetTypeAll = "all";
+
+    /// <summary>
+    /// The <c>level</c> of an entry set on the path itself; inherited entries count the folders above.
+    /// </summary>
+    private const int AclExplicitLevel = 0;
+
+    /// <summary>
+    /// Between two <c>status</c> calls on a <c>set</c> task; DSM finished in 0.2 s on the Virtual DSM.
+    /// </summary>
+    private const int AclTaskPollIntervalMilliseconds = 200;
+
+    /// <summary>
+    /// How long a <c>set</c> task may run before the grant is reported as failed.
+    /// </summary>
+    private const int AclTaskTimeoutSeconds = 10;
+
+    private const string AdditionalPathSizeTimeFields = "[\"real_path\", \"size\", \"time\"]";
+
+    private const string PatternAll = "*";
+
+    private const string PatternDllsExes = "*.dll,*.exe";
+
+    private const string SortByName = "name";
+
+    private const string SortDirectionAsc = "asc";
+
+    private const string TypeAll = "all";
+
+    private const string TypeDirectory = "dir";
+
+    private const string TypeFile = "file";
+
     private const string PathTraversalLiteral = "..";
 
     private const string PathTraversalEncodedDot = "%2e";
@@ -73,7 +118,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
         {
             if (directoryOnly)
             {
-                var directoryFiles = await ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
+                var directoryFiles = await ExecuteFileStationListAsync(path, PatternAll, TypeDirectory, cancellationToken);
 
                 logger.RetrievedDirectories(directoryFiles.Count, path);
 
@@ -81,8 +126,8 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
             }
 
             // Two listings in parallel: directories and files take different patterns
-            var dirsTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
-            var filesTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternDllsExes, FileStationDefaults.TypeFile, cancellationToken);
+            var dirsTask = ExecuteFileStationListAsync(path, PatternAll, TypeDirectory, cancellationToken);
+            var filesTask = ExecuteFileStationListAsync(path, PatternDllsExes, TypeFile, cancellationToken);
 
             var allResults = await Task.WhenAll(dirsTask, filesTask);
             var directories = allResults[0];
@@ -187,7 +232,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
         foreach (var (realPath, sharePath) in paths)
         {
-            var current = await dsmSession.ExecuteAsync<CoreAclGetResponse>(new CoreAclGetParameters(new() { FilePath = realPath, Type = AclConstants.GetTypeAll, IncludeNonameRules = true }), cancellationToken);
+            var current = await dsmSession.ExecuteAsync<CoreAclGetResponse>(new CoreAclGetParameters(new() { FilePath = realPath, Type = AclGetTypeAll, IncludeNonameRules = true }), cancellationToken);
 
             if (current?.Success != true || current.Data is null)
             {
@@ -235,9 +280,9 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
     private static readonly CoreAclRule HttpTraverseRule = new()
     {
-        OwnerType = AclConstants.OwnerTypeGroup,
-        OwnerName = AclConstants.OwnerNameHttp,
-        PermissionType = AclConstants.PermissionTypeAllow,
+        OwnerType = AclOwnerTypeGroup,
+        OwnerName = AclOwnerNameHttp,
+        PermissionType = AclPermissionTypeAllow,
         Permission = new() { ExeFile = true },
         Inherit = new() { ThisFolder = true }
     };
@@ -255,8 +300,8 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
     private async Task<bool> GrantHttpAccessAsync(SiteFolder folder, bool isSiteFolder, CancellationToken cancellationToken)
     {
         var (realPath, sharePath, current) = folder;
-        List<CoreAclRule> explicitRules = [.. current.Acl.Where(r => r.Level == AclConstants.ExplicitLevel).Select(r => r with { Level = null })];
-        var httpRule = explicitRules.FirstOrDefault(r => r.OwnerType == AclConstants.OwnerTypeGroup && r.OwnerName == AclConstants.OwnerNameHttp);
+        List<CoreAclRule> explicitRules = [.. current.Acl.Where(r => r.Level == AclExplicitLevel).Select(r => r with { Level = null })];
+        var httpRule = explicitRules.FirstOrDefault(r => r.OwnerType == AclOwnerTypeGroup && r.OwnerName == AclOwnerNameHttp);
 
         // An http entry someone set is theirs: replacing it could take away what they gave, or lift what they denied.
         // The exception is this method's own passage-only entry, on a folder that now holds a site and needs Read
@@ -290,7 +335,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
         if (!await WaitForAclTaskAsync(response.Data.TaskId, cancellationToken))
         {
-            logger.AclTaskTimedOut(sharePath, AclConstants.TaskTimeoutSeconds);
+            logger.AclTaskTimedOut(sharePath, AclTaskTimeoutSeconds);
             return false;
         }
 
@@ -307,14 +352,14 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
         var started = Stopwatch.GetTimestamp();
         var finished = false;
 
-        while (!finished && Stopwatch.GetElapsedTime(started).TotalSeconds < AclConstants.TaskTimeoutSeconds)
+        while (!finished && Stopwatch.GetElapsedTime(started).TotalSeconds < AclTaskTimeoutSeconds)
         {
             var status = await dsmSession.ExecuteAsync<CoreAclStatusResponse>(new CoreAclStatusParameters(task), cancellationToken);
             finished = status?.Data?.Finished == true;
 
             if (!finished)
             {
-                await Task.Delay(AclConstants.TaskPollIntervalMilliseconds, cancellationToken);
+                await Task.Delay(AclTaskPollIntervalMilliseconds, cancellationToken);
             }
         }
 
@@ -335,9 +380,9 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
     {
         var entry = new FileStationListShare
         {
-            Additional = FileStationDefaults.AdditionalPathSizeTimeFields,
-            SortBy = FileStationDefaults.SortByName,
-            SortDirection = FileStationDefaults.SortDirectionAsc
+            Additional = AdditionalPathSizeTimeFields,
+            SortBy = SortByName,
+            SortDirection = SortDirectionAsc
         };
 
         var parameters = new FileStationListShareParameters(entry);
@@ -357,11 +402,11 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
         var entry = new FileStationList
         {
             FolderPath = path,
-            Additional = FileStationDefaults.AdditionalPathSizeTimeFields,
-            SortBy = FileStationDefaults.SortByName,
-            SortDirection = FileStationDefaults.SortDirectionAsc,
-            Pattern = !String.IsNullOrEmpty(pattern) ? pattern : FileStationDefaults.PatternAll,
-            FileType = !String.IsNullOrEmpty(fileType) ? fileType : FileStationDefaults.TypeAll
+            Additional = AdditionalPathSizeTimeFields,
+            SortBy = SortByName,
+            SortDirection = SortDirectionAsc,
+            Pattern = !String.IsNullOrEmpty(pattern) ? pattern : PatternAll,
+            FileType = !String.IsNullOrEmpty(fileType) ? fileType : TypeAll
         };
 
         var parameters = new FileStationListParameters(entry);

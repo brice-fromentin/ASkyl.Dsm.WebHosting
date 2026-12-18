@@ -1,5 +1,4 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -60,7 +59,7 @@ public class ReverseProxyManagerServiceTests
         return new ReverseProxy
         {
             UUID = uuid ?? Guid.NewGuid(),
-            Description = $"{ReverseProxyConstants.DescriptionPrefix}TestSite",
+            Description = $"{ReverseProxyManagerService.DescriptionPrefix}TestSite",
             Frontend = new ReverseProxyFrontend("test.local", 443, (int)ProtocolType.HTTPS, new ReverseProxyHttps(false)) { Acl = AccessControlProfile },
             Backend = new ReverseProxyBackend(NetworkConstants.Localhost, 5001, (int)ProtocolType.HTTP)
         };
@@ -136,7 +135,7 @@ public class ReverseProxyManagerServiceTests
         _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
         Assert.NotNull(sent);
         Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
-        Assert.Equal($"{ReverseProxyConstants.DescriptionPrefix}Recreated", sent.Parameters.Description);
+        Assert.Equal($"{ReverseProxyManagerService.DescriptionPrefix}Recreated", sent.Parameters.Description);
         Assert.True(sent.Parameters.Frontend.Https!.Hsts);
     }
 
@@ -609,7 +608,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ApiResponseBase<object>
             {
                 Success = false,
-                Error = new ApiError { Code = ReverseProxyConstants.ErrorCodeNotFound }
+                Error = new ApiError { Code = ReverseProxyManagerService.ErrorCodeNotFound }
             });
 
         // Act - should not throw

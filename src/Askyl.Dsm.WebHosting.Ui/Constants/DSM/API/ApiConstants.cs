@@ -4,7 +4,6 @@ public static class ApiConstants
 {
     #region API Names — Core
 
-    public const string Handshake = "query.cgi";
     public const string Info = "SYNO.API.Info";
     public const string Auth = "SYNO.API.Auth";
 
@@ -33,26 +32,8 @@ public static class ApiConstants
     #region Methods
 
     public const string MethodGet = "get";
-    public const string MethodCreate = "create";
     public const string MethodList = "list";
-    public const string MethodListShare = "list_share";
-    public const string MethodLogin = "login";
-    public const string MethodLogout = "logout";
-    public const string MethodQuery = "query";
     public const string MethodSet = "set";
-    public const string MethodUpdate = "update";
-    public const string MethodDelete = "delete";
-    public const string MethodStatus = "status";
-    public const string MethodStop = "stop";
-
-    #endregion
-
-    #region Composite
-
-    /// <summary>
-    /// Queried together in the SYNO.API.Info handshake.
-    /// </summary>
-    public static readonly string RequiredApisJoined = $"{Auth},{FileStationList},{CoreAcl},{CoreUser},{CoreUserSettings},{AppPortalReverseProxy}";
 
     #endregion
 }

@@ -1,5 +1,4 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
@@ -21,6 +20,16 @@ public interface IRootListenerProbe
 /// </summary>
 public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootListenerProbe
 {
+    /// <summary>
+    /// Kernel table of IPv4 TCP sockets, readable by any user.
+    /// </summary>
+    internal const string ProcNetTcpPath = "/proc/net/tcp";
+
+    /// <summary>
+    /// State column of a listening socket in /proc/net/tcp (hexadecimal TCP_LISTEN).
+    /// </summary>
+    private const string ProcNetListenState = "0A";
+
     // Columns of a row: sl, local_address, rem_address, st, queues, timer, retransmits, uid
     const int LocalAddressColumn = 1;
 
@@ -34,7 +43,7 @@ public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootL
     {
         try
         {
-            if (!fileReader.FileExists(SystemDefaults.ProcNetTcpPath))
+            if (!fileReader.FileExists(ProcNetTcpPath))
             {
                 return false;
             }
@@ -44,8 +53,8 @@ public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootL
             var exact = Convert.ToHexString([.. bytes.Chunk(4).SelectMany(word => word.Reverse())]);
             var portHex = port.ToString("X4");
 
-            return fileReader.ReadAllLines(SystemDefaults.ProcNetTcpPath).Any(row => row.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > UidColumn } columns
-                && columns[StateColumn] == SystemDefaults.ProcNetListenState
+            return fileReader.ReadAllLines(ProcNetTcpPath).Any(row => row.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > UidColumn } columns
+                && columns[StateColumn] == ProcNetListenState
                 && columns[UidColumn] == RootUid
                 && columns[LocalAddressColumn].Split(':') is [var address, var listenPort]
                 && listenPort == portHex

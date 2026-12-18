@@ -10,7 +10,7 @@ public class CoreAclStopParameters(CoreAclTask? entry = null)
 
     public override int Version => 1;
 
-    public override string Method => ApiConstants.MethodStop;
+    public override string Method => "stop";
 
     public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }

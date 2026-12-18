@@ -15,6 +15,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Network;
 public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable
 {
+    internal const string Handshake = "query.cgi";
+
     // DSM gives a reason for few of its error codes
     private const string NoReasonGiven = "no reason given";
 
@@ -45,7 +47,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         await EnsureInitializedAsync(cancellationToken);
 
         var path = (parameters.Name == ApiConstants.Info)
-            ? ApiConstants.Handshake
+            ? Handshake
             : ApiInformations.Get(parameters.Name)?.Path
                 ?? throw new InvalidOperationException($"Unknown API: {parameters.Name}");
 
@@ -72,7 +74,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     public async Task<(bool Answered, int StatusCode)> ProbeAsync(CancellationToken cancellationToken)
     {
         var parameters = new InformationsQueryParameters();
-        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, ApiConstants.Handshake);
+        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = parameters.ToForm() };
         using var response = await _httpClient.SendAsync(request, cancellationToken);
@@ -143,7 +145,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     private async Task HandShakeAsync(CancellationToken cancellationToken)
     {
         var parameters = new InformationsQueryParameters();
-        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, ApiConstants.Handshake);
+        var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
 
         var result = await ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToForm(), cancellationToken);
 

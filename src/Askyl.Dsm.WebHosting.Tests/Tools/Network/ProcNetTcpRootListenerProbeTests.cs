@@ -1,5 +1,4 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Moq;
@@ -21,8 +20,8 @@ public class ProcNetTcpRootListenerProbeTests
 
         if (tcp is not null)
         {
-            reader.Setup(f => f.FileExists(SystemDefaults.ProcNetTcpPath)).Returns(true);
-            reader.Setup(f => f.ReadAllLines(SystemDefaults.ProcNetTcpPath)).Returns([Header, .. tcp.Split('\n')]);
+            reader.Setup(f => f.FileExists(ProcNetTcpRootListenerProbe.ProcNetTcpPath)).Returns(true);
+            reader.Setup(f => f.ReadAllLines(ProcNetTcpRootListenerProbe.ProcNetTcpPath)).Returns([Header, .. tcp.Split('\n')]);
         }
 
         return new(reader.Object);

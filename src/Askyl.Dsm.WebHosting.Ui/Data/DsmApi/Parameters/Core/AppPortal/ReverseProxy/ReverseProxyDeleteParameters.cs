@@ -12,7 +12,7 @@ public class ReverseProxyDeleteParameters()
 
     public override int Version => 1;
 
-    public override string Method => ApiConstants.MethodDelete;
+    public override string Method => "delete";
 
     public override SerializationFormats SerializationFormat => SerializationFormats.Json;
 }

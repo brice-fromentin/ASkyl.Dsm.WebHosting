@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
@@ -250,10 +249,10 @@ public class FileSystemServiceTests
 
     static CoreAclRule Entry(string owner, int level, bool readData = true) => new()
     {
-        OwnerType = AclConstants.OwnerTypeGroup,
+        OwnerType = FileSystemService.AclOwnerTypeGroup,
         OwnerName = owner,
         OwnerId = 101,
-        PermissionType = AclConstants.PermissionTypeAllow,
+        PermissionType = FileSystemService.AclPermissionTypeAllow,
         Permission = new() { ReadData = readData, ExeFile = true },
         Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true },
         Level = level
@@ -329,7 +328,7 @@ public class FileSystemServiceTests
     {
         // An http entry someone set is theirs: replacing it could lift a deny or take away what they gave
         var service = CreateService();
-        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), Entry(AclConstants.OwnerNameHttp, 0)), Acl(isInherited: true));
+        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), Entry(FileSystemService.AclOwnerNameHttp, 0)), Acl(isInherited: true));
 
         var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
@@ -344,10 +343,10 @@ public class FileSystemServiceTests
         var service = CreateService();
         CoreAclRule passage = new()
         {
-            OwnerType = AclConstants.OwnerTypeGroup,
-            OwnerName = AclConstants.OwnerNameHttp,
+            OwnerType = FileSystemService.AclOwnerTypeGroup,
+            OwnerName = FileSystemService.AclOwnerNameHttp,
             OwnerId = 1023,
-            PermissionType = AclConstants.PermissionTypeAllow,
+            PermissionType = FileSystemService.AclPermissionTypeAllow,
             Permission = new() { ExeFile = true },
             Inherit = new() { ThisFolder = true },
             Level = 0

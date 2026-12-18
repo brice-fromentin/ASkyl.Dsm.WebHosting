@@ -1,10 +1,19 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 
 public record ReverseProxy
 {
+    /// <summary>
+    /// For connect, read and send alike.
+    /// </summary>
+    private const int DefaultProxyTimeoutSeconds = 60;
+
+    /// <summary>
+    /// 1 means HTTP/1.1.
+    /// </summary>
+    private const int DefaultProxyHttpVersion = 1;
+
     [JsonPropertyName("UUID")]
     public Guid? UUID { get; init; }
 
@@ -24,17 +33,17 @@ public record ReverseProxy
     public ReverseProxyFrontend Frontend { get; init; } = default!;
 
     [JsonPropertyName("proxy_connect_timeout")]
-    public int ProxyConnectTimeout { get; init; } = ReverseProxyConstants.DefaultProxyTimeoutSeconds;
+    public int ProxyConnectTimeout { get; init; } = DefaultProxyTimeoutSeconds;
 
     [JsonPropertyName("proxy_http_version")]
-    public int ProxyHttpVersion { get; init; } = ReverseProxyConstants.DefaultProxyHttpVersion;
+    public int ProxyHttpVersion { get; init; } = DefaultProxyHttpVersion;
 
     [JsonPropertyName("proxy_intercept_errors")]
     public bool ProxyInterceptErrors { get; init; } = false;
 
     [JsonPropertyName("proxy_read_timeout")]
-    public int ProxyReadTimeout { get; init; } = ReverseProxyConstants.DefaultProxyTimeoutSeconds;
+    public int ProxyReadTimeout { get; init; } = DefaultProxyTimeoutSeconds;
 
     [JsonPropertyName("proxy_send_timeout")]
-    public int ProxySendTimeout { get; init; } = ReverseProxyConstants.DefaultProxyTimeoutSeconds;
+    public int ProxySendTimeout { get; init; } = DefaultProxyTimeoutSeconds;
 }

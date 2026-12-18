@@ -1,5 +1,5 @@
+using System.Collections.Immutable;
 using System.Text;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 
 namespace Askyl.Dsm.WebHosting.Tools.Converters;
 
@@ -12,6 +12,51 @@ namespace Askyl.Dsm.WebHosting.Tools.Converters;
 /// </remarks>
 public static class PhpFormatToDotNetConverter
 {
+    /// <summary>
+    /// PHP date/time format tokens and their .NET custom format equivalents. Left unmapped, having no .NET equivalent:
+    /// e, T, O, I, Z, w, N, S and the compounds c, r, u.
+    /// </summary>
+    private static readonly ImmutableDictionary<char, string> Tokens = new Dictionary<char, string>()
+    {
+        // Year
+        ['Y'] = "yyyy",
+        ['y'] = "yy",
+
+        // Month
+        ['m'] = "MM",
+        ['n'] = "M",
+        ['M'] = "MMM",
+        ['F'] = "MMMM",
+
+        // Day
+        ['d'] = "dd",
+        ['j'] = "d",
+        ['l'] = "dddd",
+        ['D'] = "ddd",
+
+        // Day of year — PHP 'z' (0-365) vs .NET %j (1-366) — offset differs by 1
+        ['z'] = "%j",
+
+        // 24-hour
+        ['H'] = "HH",
+        ['G'] = "H",
+
+        // 12-hour
+        ['h'] = "hh",
+        ['g'] = "h",
+
+        // Minutes / Seconds
+        ['i'] = "mm",
+        ['s'] = "ss",
+
+        // AM/PM
+        ['a'] = "tt",
+        ['A'] = "tt",
+
+        // Timezone
+        ['P'] = "zzz",
+    }.ToImmutableDictionary();
+
     /// <summary>
     /// The .NET format, or null for a blank one.
     /// </summary>
@@ -39,7 +84,7 @@ public static class PhpFormatToDotNetConverter
                 continue;
             }
 
-            if (PhpDotNetFormatTokens.All.TryGetValue(ch, out var replacement))
+            if (Tokens.TryGetValue(ch, out var replacement))
             {
                 result.Append(replacement);
             }

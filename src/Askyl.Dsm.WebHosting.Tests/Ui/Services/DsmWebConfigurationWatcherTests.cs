@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -20,7 +19,7 @@ public sealed class DsmWebConfigurationWatcherTests : IDisposable
 
     IConfiguration Configuration(string webConfigPath) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
-        [SystemDefaults.ConfigKeyWebConfigPath] = webConfigPath,
+        [DsmSettingsService.ConfigKeyWebConfigPath] = webConfigPath,
         [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(_directory, "synoinfo.conf")
     }).Build();
 
