@@ -7,11 +7,13 @@ source "$(dirname "$0")/common-functions.sh"
 
 start_log "postuninst"
 
-# Left there, the next upgrade after a reinstall would restore the sites and runtimes this uninstall removed. An upgrade
-# runs the old package's postuninst too, with UPGRADE: the backup is then the one postupgrade restores
+# DSM keeps var on an uninstall: Synology's guide gives it no removal time, and the package's logs outlived one on
+# DSM 7.2.2 (measured). So the uninstall empties it: the runtimes installed from the application, hundreds of MB, the
+# sites, the logs, this script's own included. An upgrade runs the old package's postuninst too, with UPGRADE: var is
+# then what the new package keeps
 if [ "${SYNOPKG_PKG_STATUS:-}" = "UNINSTALL" ]; then
-    rm -rf "$BACKUP_DIR"
-    log_info "Removed the upgrade backup"
+    rm -rf "${VAR_DIR:?}"/*
+    exit 0
 fi
 
 log_info "Finished postuninst script"

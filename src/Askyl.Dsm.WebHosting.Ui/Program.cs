@@ -25,8 +25,12 @@ using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The package's var folder on the NAS, null elsewhere
+var varDirectory = builder.Configuration[ApplicationConstants.VarDirectoryVariable];
+
 // A local run logs more, to a file of its own and to the console too
 var isDevelopment = builder.Environment.IsDevelopment();
+var logFilePath = isDevelopment ? DevelopmentLogFilePath : ApplicationLogFilePath;
 var logging = new LoggerConfiguration()
     .MinimumLevel.Is(isDevelopment ? LogEventLevel.Debug : LogEventLevel.Information)
     .MinimumLevel.Override(MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
@@ -34,7 +38,7 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
     .Enrich.FromLogContext()
     .WriteTo.File(
-        isDevelopment ? DevelopmentLogFilePath : ApplicationLogFilePath,
+        varDirectory is null ? logFilePath : Path.Combine(varDirectory, logFilePath),
         outputTemplate: LogOutputTemplate,
         fileSizeLimitBytes: LogFileSizeLimitBytes,
         rollingInterval: RollingInterval.Day,
@@ -126,7 +130,7 @@ builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 builder.Services.AddScoped<ILogDownloadService, LogDownloadService>();
 
 builder.Services.AddScoped<IReverseProxyManagerService, ReverseProxyManagerService>();
-builder.Services.AddSingleton<WebSitesConfigurationService>();
+builder.Services.AddSingleton(provider => new WebSitesConfigurationService(provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), varDirectory));
 builder.Services.AddSingleton<IWebSiteHostingService, WebSiteHostingService>();
 builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSiteHostingService>());
 
@@ -267,7 +271,8 @@ public partial class Program
     internal const string BlazorHubPath = "/" + ApplicationConstants.BlazorHubRelativePath;
 
     /// <summary>
-    /// Relative to the working directory, the package's folder on the NAS; the date goes before the extension.
+    /// Under the package's var folder on the NAS, beside the scripts' logs; else relative to the working directory. The
+    /// date goes before the extension.
     /// </summary>
     private const string ApplicationLogFilePath = LogConstants.LogsDirectoryName + "/adwh-.txt";
 

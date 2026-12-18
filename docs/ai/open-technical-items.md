@@ -98,40 +98,6 @@ the rules out of step with the sites, reported in the log alone (`FailedToCreate
 Adding the site again at the same address takes a leftover rule over, and editing it to the address DSM holds heals the
 third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
 
-### A failed upgrade's runtime copy is lost at the next attempt
-
-The copy in `var/upgrade-backup/runtimes` outlives `target` in two cases, and is then the only one left of the runtimes
-installed from the application:
-
-- The new bundled runtime cannot be installed: `postinst`, the first to extract it during an upgrade, or `postupgrade`
-  exits before `restore_runtimes`. A volume the copy has just filled is the likeliest cause.
-- `restore_runtimes` fails to move a version folder back. It logs the error and keeps the copy, and the upgrade
-  succeeds without a word in Package Center: failing `postupgrade` there would leave a package without its own
-  runtime, for a rename within one volume. A version can come back incomplete. Its ASP.NET Core part is then left
-  out with its .NET runtime, since roll-forward would pick it and fail every start, the interface's own included
-  when it is a newer patch of the bundled channel: the interface does not list that version, and installing it again
-  from the interface completes it.
-
-The next upgrade's `preupgrade` deletes that copy first (`backup_runtimes`, `common-functions.sh`), so that a copy left
-by an interrupted upgrade never comes back after an uninstall: those runtimes are lost, as every upgrade lost them
-before 0.8.4, and can be installed again from the interface. Since 0.8.5 `postuninst` clears the backup on an
-uninstall (`SYNOPKG_PKG_STATUS`), so a copy found by `preupgrade` comes from a failed upgrade, or from an uninstall of
-0.8.4 or older (next entry). Moving a failed upgrade's copy back into `target` would need telling the two apart.
-`postinst` clears nothing, on purpose: which status DSM gives a repair of a failed upgrade, or a reinstall over it, is
-not measured, and with `INSTALL` a clear there would erase the only `websites.json` left. Kept is not restored: only
-`postupgrade` restores, so that file comes back at the next upgrade, and only if no site is saved before it, since the
-next `preupgrade` would overwrite it. Copying it into `target/admin-ui/` with the package stopped restores it at its
-next start: the file is read once, at startup, so a copy made while the package runs is not seen, and the next add,
-edit or removal writes the list loaded at startup over it.
-
-### An uninstall of 0.8.4 or older leaves its upgrade backup
-
-Those versions' `postuninst` clears nothing, so after a reinstall the first upgrade restores the old `websites.json`
-if no site was saved since: deleted sites come back as entries. 0.8.5 and later clear the backup on an uninstall.
-Clearing it in `postinst` on a fresh install was built, measured on DSM 7.2.2 and dropped: it cannot tell that backup
-from a failed upgrade's (above). Only installations from before the first release are concerned; removing
-`/var/packages/AskylWebHosting/var/upgrade-backup` by hand before the first upgrade avoids it.
-
 ### A port of the package's range taken after the fact
 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
@@ -408,7 +374,12 @@ id, hosted sites' `fail:` and `warn:` lines and the package scripts' own logs, w
 archives on 2026-12-16, every section reported.
 
 It still lists and never explains. A real review opens each section-3 id with its exception and the lines before it,
-checks the arguments of log lines against reality, and reads `package-logs/` around any script error it counts.
+checks the arguments of log lines against reality, and reads the scripts' logs around any script error it counts.
+
+Since the logs moved to the package's var folder (0.8.7), an upgrade keeps them: an archive downloaded after one also
+holds the previous build's days, up to the 7 files kept, so its count changes and vanished ids mix both builds.
+Reasoned, not measured. Trimming each set to the lines after its build's `ApplicationStarting` (3000001) would remove
+the overlap.
 
 ### FluentUI 5: what the tests cannot see
 

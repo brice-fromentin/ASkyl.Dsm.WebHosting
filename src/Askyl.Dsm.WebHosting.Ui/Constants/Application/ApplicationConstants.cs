@@ -9,6 +9,12 @@ public static class ApplicationConstants
 
     public const string ChannelVersionKey = "Download:ChannelVersion";
 
+    /// <summary>
+    /// The package's var folder, which DSM keeps across upgrades: start-stop-status exports it, and websites.json and the
+    /// logs live there. Unset in a local run and in the tests, which keep them beside the application.
+    /// </summary>
+    public const string VarDirectoryVariable = "ADWH_VAR_DIR";
+
     #endregion
 
     #region HTTP Client

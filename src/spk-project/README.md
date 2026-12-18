@@ -25,8 +25,8 @@ spk-project/
 │   ├── postinst                    # Post-installation script
 │   ├── preuninst                   # Pre-uninstallation script
 │   ├── postuninst                  # Post-uninstallation script
-│   ├── preupgrade                  # Pre-upgrade script: stop, configuration and runtimes backup
-│   ├── postupgrade                 # Post-upgrade script: restore, port registration refresh
+│   ├── preupgrade                  # Pre-upgrade script: stop, port check
+│   ├── postupgrade                 # Post-upgrade script: port registration refresh
 │   ├── start-stop-status           # Service control script
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
@@ -39,7 +39,8 @@ spk-project/
 │   ├── ui/                         # DSM main menu entry (dsmuidir)
 │   │   ├── config                  # Menu entry: title, icon, URL
 │   │   └── images/icon.png         # Menu icon
-│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build)
+│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build); postinst replaces
+│   │                               # runtimes/ with a link to var/runtimes once the matching one is extracted
 │   └── admin-ui/                   # Published .NET application files
 ├── PACKAGE_ICON.PNG                # 72x72 package icon
 ├── PACKAGE_ICON_256.PNG            # 256x256 high-res icon
@@ -126,7 +127,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Default Value | Usage |
 |----------|-------------|---------------|-------|
 | `PACKAGE_DIR` | Package installation directory | `$SYNOPKG_PKGDEST` or `/var/packages/AskylWebHosting/target` | Application files location |
-| `VAR_DIR` | Package variable data directory | `$SYNOPKG_PKGVAR` or `/var/packages/AskylWebHosting/var` | Runtime data, logs, PID files |
+| `VAR_DIR` | Package variable data directory | `$SYNOPKG_PKGVAR` or `/var/packages/AskylWebHosting/var` | `websites.json`, runtimes, logs, PID file: kept by an upgrade, emptied by an uninstall |
 | `LOG_FILE` | Default log file path | `$VAR_DIR/logs/install.log` | Installation and upgrade logs |
 
 ### Application-Specific Variables
@@ -134,6 +135,7 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
 | `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:$ADMIN_UI_PORT` (64000) | Loopback only, behind nginx's `/adwh` |
+| `ADWH_VAR_DIR` | The application's state folder | `$VAR_DIR` | `websites.json` and the Serilog logs, kept across upgrades |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |
 | `PID_FILE` | Service process ID file | `$VAR_DIR/admin-ui.pid` | Process management |

@@ -553,7 +553,8 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 - Configured in code at the top of `Program.cs`, with only the packages it uses: `Serilog.Extensions.Hosting`,
   `Serilog.Sinks.File` and `Serilog.Sinks.Console`; no `appsettings*.json` carries a `Serilog` section, so a level
   can no longer be changed by editing a file or setting an environment variable
-- Production and Testing: `logs/adwh-.txt`, relative to the working directory, rolled daily and at 10 MiB, 7 files
+- Production and Testing: `logs/adwh-.txt` under the var folder `ADWH_VAR_DIR` names (_Data Persistence_; the test
+  host names its throwaway directory), else relative to the working directory, rolled daily and at 10 MiB, 7 files
   kept, flushed to disk every second; `Information` by default, `Microsoft` and `System` from `Warning`, `Askyl.Dsm`
   from `Debug`. Development: `logs/log-.txt` with the same rolling, `Debug` by default, `Microsoft` from
   `Information`, and the console from `Information` as well
@@ -563,9 +564,9 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
   after every hosted service, the sites included, has stopped: a flush on `ApplicationStopping`, which fires before
   any hosted service stops, once lost every site-stop line. No static `Log.Logger`: test hosts run in parallel, and
   one stopping closed the logger the others shared
-- In `Testing` the file sink runs `shared`: a test class's host and a test's own write the same day's file in one
-  process, and two plain sinks interleaved lines in it (measured: 2 in 518 lines over three runs, none after). On the
-  NAS one host writes alone, unshared
+- In `Testing` the file sink runs `shared`: a test class's host and those its tests derive from it
+  (`WithWebHostBuilder`) write the same day's file in one process, and two plain sinks interleaved lines in it
+  (measured: 2 in 518 lines over three runs, none after). On the NAS one host writes alone, unshared
 - Activity correlation: not rendered. The only enricher is `FromLogContext` (three enrichers no referenced package
   provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
 - Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
@@ -1243,10 +1244,11 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
 
 The SPK is a fat package containing runtimes for all three architectures. At install time, `postinst` (through
 `install_dotnet_runtime` in `common-functions.sh`) detects the NAS architecture, extracts only the matching runtime
-into `runtimes/` and records its version in `runtimes/bundled-version`. Once the package is installed, at the end of a
-fresh `postinst` or of `postupgrade`, the three source archives and the release metadata are dropped: 144 MB
-(137.5 MiB) the package kept until 0.8.6, measured on 10.0.16. Only those names go: the application downloads into the
-same `runtimes/downloads/`.
+into `var/runtimes/` and records its version in `var/runtimes/bundled-version`. It then replaces the package's
+`target/runtimes/` folder, which holds the three source archives in `downloads/`, with a link to `var/runtimes/`: DSM's
+`usr-local-linker` (`runtimes/dotnet` in `conf/resource`) and the application (`../runtimes` from its own folder) go
+through it. The archives, 144 MB (137.5 MiB) the package kept until 0.8.6, measured on 10.0.16, go with that folder.
+The application downloads into `var/runtimes/downloads/` and deletes each archive once it is extracted.
 
 ### Nginx Reverse Proxy Integration
 
@@ -1284,30 +1286,29 @@ answered 404.
 
 ### Data Persistence
 
-Package-level state resides under `/var/packages/AskylWebHosting/var/`: the lifecycle log (`logs/install.log`), the
-service log (`logs/service.log`), the application's console output (`logs/application.log`), the PID file, and
-`upgrade-backup/`.
+Everything the package keeps lives under `/var/packages/AskylWebHosting/var/` (`SYNOPKG_PKGVAR`), which DSM keeps
+across upgrades: the logs (`logs/`: the scripts' `install.log` and `service.log`, the application's console output
+`application.log`, and its Serilog files `adwh-*.txt`), the PID file, `websites.json`, and the .NET runtimes
+(`runtimes/`, linked from `target/runtimes`, _Runtime Selection Strategy_). `target`, which every upgrade replaces,
+holds only what the package ships. `start-stop-status` gives the application the folder in `ADWH_VAR_DIR`
+(`ApplicationConstants.VarDirectoryVariable`, read through `IConfiguration` in `Program.cs`). A local run has none: it
+keeps `websites.json` beside the binaries and its log relative to the working directory. The test host names its
+throwaway directory, so its hosts go through the same registrations as the package's.
 
-Application data lives in the package target instead: `websites.json` and the Serilog rolling files (`logs/`) beside
-the binaries in `target/admin-ui/`, and the .NET runtimes in `target/runtimes/`. The target is replaced on upgrade,
-which is why `preupgrade` backs up `websites.json` and `postupgrade` restores it. Nothing backs up the Serilog
-rolling files.
+An upgrade copies nothing. `preupgrade` stops the service and checks the port; the new package's `postinst` extracts
+its bundled runtime into `var/runtimes/` and removes the previous bundled one, read from `bundled-version`, when the
+new one is a later patch of the same channel: from another channel it stays, since its sites still need it. The
+runtimes installed from the application stay where they are. Earlier versions, which kept this state in `target`, are
+not migrated: an upgrade from one starts with no site and only the bundled runtime.
 
-The runtimes take the same path: `preupgrade` copies `runtimes/host` and `runtimes/shared` into
-`upgrade-backup/runtimes/`, first deleting any copy an interrupted upgrade left there, and records the version the old
-package bundled, read from `runtimes/bundled-version`, or from its archive in `runtimes/downloads/` for a package that
-kept it (0.8.5 and older). An incomplete copy is deleted and refuses the upgrade,
-with a message in Package Center: the old package is still in place, every runtime with it, whereas a partial copy
-would come back as a broken runtime. `cp`'s reason goes to `install.log`, where that message sends the user. The copy
-takes real space: DSM 7.2.2 ships GNU coreutils 8.30, whose `cp` shares no btrfs blocks by default (measured), so an
-upgrade needs room for the runtimes, or it is refused: 103 to 119 MB for the bundled one alone, depending on the
-architecture (10.0.14: arm 103, x64 110, arm64 119). `postupgrade` extracts the new bundled runtime, then
-moves back every version directory of `host/fxr`, `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` the new
-package does not ship, `Microsoft.NETCore.App` before `Microsoft.AspNetCore.App`, except an ASP.NET Core version whose .NET runtime failed
-to come back (roll-forward would pick it and fail every start, the interface's own included) and the old bundled one
-when the new package bundles a patch of the same channel: from another channel it stays, since its sites still need
-it. Without either the old bundled runtime is kept too, one runtime too many rather than one too few.
-`UpgradeScriptsTests` runs the real scripts over a fake package.
+An uninstall empties the folder (`postuninst`, on `SYNOPKG_PKG_STATUS` `UNINSTALL` only). DSM keeps it: Synology's
+developer guide gives `var` no removal time, and the package's logs outlived an uninstall on DSM 7.2.2 (measured). The
+runtimes installed from the application take hundreds of MB; `websites.json` went with `target` before, and the logs
+left behind carried earlier installs' errors into a reinstall's archive. An upgrade runs the old package's
+`postuninst` with `UPGRADE`, which leaves the folder alone.
+
+The log archive (`LogDownloadService`) holds `var/logs/` as `logs/`; a local run's holds the `logs/` beside the
+binaries. `UpgradeScriptsTests` runs the real scripts over a fake package and var folder.
 
 ### Port Configuration
 
@@ -1343,13 +1344,13 @@ still alive at the deadline counts as started, a slow NAS's.
 | Script | Purpose |
 |--------|---------|
 | `preinst` | Refuses a fresh install while another service holds port 64000 |
-| `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
-| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
-| `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |
+| `postinst` | On an install and an upgrade alike: extracts the bundled .NET runtime for the architecture reported by `uname -m` into `var/runtimes/`, removes the previous bundled one when superseded by a patch of its channel, links `target/runtimes` to it, verifies it |
+| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000 |
+| `postupgrade` | Port registration refresh; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
-| `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), clears `upgrade-backup/`, so a later reinstall's first upgrade restores nothing removed with it |
-| `start-stop-status` | Service lifecycle management with PID tracking. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
-| `common-functions.sh` | Shared utilities: logging, runtime install/verify and its version record, the archives' removal, runtime carry-over, port registration refresh, the admin UI's port and its checks |
+| `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), empties `var`: runtimes, sites and logs |
+| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `common-functions.sh` | Shared utilities: logging, runtime install/verify, its version record and the superseded runtime's removal, port registration refresh, the admin UI's port and its checks |
 
 Every script runs under `set -euo pipefail` (0.8.6): a failing command stops it unless it says otherwise. Logging is
 best effort (`preinst` runs before anything created `var/logs`), DSM's optional variables are read with a default,

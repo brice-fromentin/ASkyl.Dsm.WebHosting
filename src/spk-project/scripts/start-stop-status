@@ -8,6 +8,8 @@ source "$(dirname "$0")/common-functions.sh"
 # Environment variables; ASP.NET Core runs as Production when none names an environment
 # Loopback only: nginx's /adwh alias, where TLS ends, is the only way in
 export ASPNETCORE_URLS="http://127.0.0.1:$ADMIN_UI_PORT"
+# Where the application keeps websites.json and its logs: var, which upgrades keep (ApplicationConstants.VarDirectoryVariable)
+export ADWH_VAR_DIR="$VAR_DIR"
 
 # Application specific variables
 APP_DIR="$PACKAGE_DIR/admin-ui"

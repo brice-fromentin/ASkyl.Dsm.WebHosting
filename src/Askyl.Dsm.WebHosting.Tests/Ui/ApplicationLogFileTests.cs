@@ -8,34 +8,36 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// <summary>
 /// The application log as compare-logs.sh and the log download read it: where the host writes it, and the line format.
 /// </summary>
-public partial class ApplicationLogFileTests
+public partial class ApplicationLogFileTests : IDisposable
 {
     /// <summary>
-    /// Relative to the working directory, as on the NAS, where start-stop-status starts the host from its folder.
+    /// Under the package's var folder, beside the scripts' logs, as on the NAS.
     /// </summary>
     const string LogsFolder = "logs";
 
     const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff zzz";
 
-    [Fact]
-    public async Task Host_WritesTheDailyLogFile_InTheFormatTheLogReviewParses()
-    {
-        var now = DateTimeOffset.Now;
-        var started = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMillisecond));
+    /// <summary>
+    /// A var folder of the test's own, which outlives the host, unlike the factory's.
+    /// </summary>
+    readonly string _varDirectory = Directory.CreateTempSubdirectory("adwh-var-").FullName;
 
-        // A host of its own: the fixture's may have started before this test
-        await using (var host = new ApplicationHostFactory())
+    public void Dispose() => Directory.Delete(_varDirectory, true);
+
+    [Fact]
+    public async Task Host_WritesTheDailyLogFile_InTheVarFolder_InTheFormatTheLogReviewParses()
+    {
+        // Beside the binaries, the log went with target at every upgrade
+        await using (var host = new ApplicationHostFactory().WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
         {
             await host.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
         }
 
-        // Other hosts of this run share the file, in the same format: only lines written since this test began count
-        var lines = Directory.GetFiles(Path.Combine(Environment.CurrentDirectory, LogsFolder))
+        var lines = Directory.GetFiles(Path.Combine(_varDirectory, LogsFolder))
             .SelectMany(path => ReadShared(path).Select(line => (File: Path.GetFileName(path), Line: line)))
             .Select(entry => (entry.File, entry.Line, Match: LogLine().Match(entry.Line)))
             .Where(entry => entry.Match.Success)
             .Select(entry => (entry.File, entry.Line, Time: DateTimeOffset.ParseExact(entry.Match.Groups["time"].Value, TimestampFormat, CultureInfo.InvariantCulture)))
-            .Where(entry => entry.Time >= started)
             .ToList();
 
         var expectedStart = $"[INF] [EventId:{{ Id: 3000001, Name: \"ApplicationStarting\" }}] Application starting, version {ApplicationVersion.Current}";

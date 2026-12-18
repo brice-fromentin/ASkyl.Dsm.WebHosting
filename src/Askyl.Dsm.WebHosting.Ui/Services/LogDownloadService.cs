@@ -5,33 +5,26 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Builds the log archive: package logs and the application logs.
+/// Builds the log archive: on the NAS, every log is in the package's var folder, the scripts' and the application's
+/// alike; elsewhere the application's own, beside it.
 /// </summary>
-public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
+public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader, IConfiguration configuration) : Data.Contracts.ILogDownloadService
 {
-    private const string PackageLogDirectoryPath = "/var/packages/AskylWebHosting/var/logs";
+    private const string LogArchivePrefix = "logs";
 
-    private const string LogArchivePackagePrefix = "package-logs";
-
-    private const string LogArchivePackageDisplayName = "Package logs";
-
-    private const string LogArchiveAppPrefix = "application-logs";
-
-    private const string LogArchiveAppDisplayName = "Application logs";
+    private const string LogArchiveDisplayName = "Logs";
 
     public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
     {
         var baseDirectory = AppContext.BaseDirectory;
         logger.CreatingLogArchiveStream(baseDirectory);
 
+        var logsPath = Path.Combine(configuration[ApplicationConstants.VarDirectoryVariable] ?? baseDirectory, LogConstants.LogsDirectoryName);
         var memoryStream = new MemoryStream();
 
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
         {
-            await TryAddDirectoryToArchiveAsync(archive, PackageLogDirectoryPath, LogArchivePackagePrefix, LogArchivePackageDisplayName, baseDirectory, cancellationToken);
-
-            var logsPath = Path.Combine(baseDirectory, LogConstants.LogsDirectoryName);
-            await TryAddDirectoryToArchiveAsync(archive, logsPath, LogArchiveAppPrefix, LogArchiveAppDisplayName, baseDirectory, cancellationToken);
+            await TryAddDirectoryToArchiveAsync(archive, logsPath, LogArchivePrefix, LogArchiveDisplayName, baseDirectory, cancellationToken);
         }
 
         memoryStream.Position = 0;

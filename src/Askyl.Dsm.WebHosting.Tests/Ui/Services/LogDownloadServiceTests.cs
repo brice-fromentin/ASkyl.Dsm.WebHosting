@@ -1,6 +1,8 @@
 using System.IO.Compression;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -17,8 +19,9 @@ public class LogDownloadServiceTests
         _fileReader = new Mock<IFileReader>();
     }
 
-    LogDownloadService CreateService()
-        => new(_logger.Object, _fileReader.Object);
+    LogDownloadService CreateService(string? varDirectory = null)
+        => new(_logger.Object, _fileReader.Object, new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [ApplicationConstants.VarDirectoryVariable] = varDirectory }).Build());
 
     #region Archive Creation - No Files
 
@@ -69,6 +72,27 @@ public class LogDownloadServiceTests
         stream.Position = 0;
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
         Assert.Equal(2, archive.Entries.Count);
+    }
+
+    [Fact]
+    public async Task CreateLogZipStreamAsync_OnTheNas_ArchivesTheLogsOfTheVarFolder()
+    {
+        // The application's logs went with target at every upgrade; in var, they sit beside the scripts' own
+        var varDirectory = Path.Combine(Path.GetTempPath(), "package-var");
+        var logDir = Path.Combine(varDirectory, LogConstants.LogsDirectoryName);
+        var scriptLog = Path.Combine(logDir, "install.log");
+        var applicationLog = Path.Combine(logDir, "adwh-20261218.txt");
+
+        _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
+        _fileReader.Setup(f => f.DirectoryExists(logDir)).Returns(true);
+        _fileReader.Setup(f => f.GetFiles(logDir, "*", true)).Returns([scriptLog, applicationLog]);
+        _fileReader.Setup(f => f.OpenRead(scriptLog)).Returns(new MemoryStream("install"u8.ToArray()));
+        _fileReader.Setup(f => f.OpenRead(applicationLog)).Returns(new MemoryStream("application"u8.ToArray()));
+
+        using var stream = await CreateService(varDirectory).CreateLogZipStreamAsync();
+
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        Assert.Equal(["logs/adwh-20261218.txt", "logs/install.log"], archive.Entries.Select(entry => entry.FullName).Order());
     }
 
     #endregion

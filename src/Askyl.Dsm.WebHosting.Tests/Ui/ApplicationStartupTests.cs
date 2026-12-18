@@ -4,8 +4,10 @@ using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -45,6 +47,18 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         var options = factory.Services.GetRequiredService<IOptions<HostOptions>>().Value;
 
         Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + Program.HostShutdownMarginSeconds), options.ShutdownTimeout);
+    }
+
+    [Fact]
+    public async Task Host_KeepsTheSiteList_InTheVarFolder()
+    {
+        // Beside the binaries, the list went with target at every upgrade. A host of its own: a site added to the
+        // fixture's would stay in its cache for the other tests
+        await using var host = new ApplicationHostFactory();
+
+        await host.Services.GetRequiredService<WebSitesConfigurationService>().AddSiteAsync(new WebSiteConfiguration { Name = nameof(Host_KeepsTheSiteList_InTheVarFolder) });
+
+        Assert.Contains(nameof(Host_KeepsTheSiteList_InTheVarFolder), await File.ReadAllTextAsync(Path.Combine(host.StateDirectory, WebSitesConfigurationService.ConfigurationFileName)), StringComparison.Ordinal);
     }
 
     [Fact]

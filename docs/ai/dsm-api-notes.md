@@ -204,7 +204,7 @@ HTTP client kept from the last login (Transport, above), so DSM counted them aga
 ## The new package's `postinst` runs with `UPGRADE`
 
 On an upgrade from 0.8.5 to 0.8.6 on the Virtual DSM 7.2.2 (2026-12-16), the new package's `postinst` and
-`postupgrade` both ran, and the bundled archives, which `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
+`postupgrade` both ran, and the bundled archives, which 0.8.6's `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
 were dropped once, by `postupgrade`.
 
 ## A rule's WebSockets need DSM's pair in `customize_headers`

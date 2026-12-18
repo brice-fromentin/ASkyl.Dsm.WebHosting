@@ -42,11 +42,6 @@ if ! verify_dotnet_runtime; then
 fi
 log_info ".NET runtime verification step completed."
 
-# An upgrade's postupgrade extracts the runtime again: it drops the archives once done with them
-if [ "${SYNOPKG_PKG_STATUS:-}" != "UPGRADE" ]; then
-    drop_runtime_archives
-fi
-
 # -----------------------------------------------------------------------------
 # Finalization
 # -----------------------------------------------------------------------------

@@ -1,13 +1,10 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
-using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -56,6 +53,11 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
 
         builder.UseEnvironment(Program.TestingEnvironmentName);
 
+        // The package's var folder, read before the host is built: websites.json and the logs go to the throwaway
+        // directory through the real registrations. Empty, so the hosted WebSiteHostingService has no site to start and
+        // spawns no real process.
+        builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _stateDirectory);
+
         // Added last, so it wins over appsettings.json (/etc/synoinfo.conf) and over a developer's ADWH_DSM_URL, which
         // names a real NAS: null hides it, so the host runs in loopback mode as on the NAS.
         builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
@@ -66,14 +68,6 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
                 [WebConfigPathSettingKey] = Path.Combine(_stateDirectory, "DSM.json"),
                 [DsmSettingsService.DsmUrlEnvironmentVariable] = null
             }));
-
-        builder.ConfigureServices(services =>
-        {
-            // An empty directory, so the hosted WebSiteHostingService has no site to start and spawns no real process.
-            services.RemoveAll<WebSitesConfigurationService>();
-            services.AddSingleton(provider => new WebSitesConfigurationService(
-                provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), _stateDirectory));
-        });
     }
 
     void WriteSyntheticDsmSettings()
