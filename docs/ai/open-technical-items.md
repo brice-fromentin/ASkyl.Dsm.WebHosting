@@ -480,37 +480,13 @@ parity — which undercuts the "drop in a `.resx`, zero code changes" story.
 
 ## Prerequisite for a roadmap feature
 
-### Harden `ArchiveExtractorService` before it extracts anything user-supplied
+### Extract a user-supplied archive into a folder of its own
 
-**Not a defect today. Do not fix it as one.** The weaknesses below are unreachable under the current
-threat model, and recording them as security findings would misrepresent the risk.
-
-`Tools/Infrastructure/ArchiveExtractorService.cs:49` has three:
-
-- The zip-slip guard is `absoluteTargetPath.StartsWith(targetDirectory)` with **no trailing separator**,
-  and `FileManagerService.GetDirectory("")` returns `Path.GetFullPath(...)`, which never ends in one.
-- Only `TarEntryType.Directory` is special-cased; symlink and hardlink entries fall through to
-  `ExtractToFile`, which creates the link without validating its target.
-- `Tools/Runtime/DownloaderService.cs` verifies no hash, and `install_dotnet_runtime`
-  (`common-functions.sh:212`) simply untars. SHA512 is checked only at build time by `build-spk.sh`.
-
-Why none of it is currently exploitable:
-
-1. Extraction targets `AppContext.BaseDirectory/../runtimes` — a **sibling** of `admin-ui`, not the
-   application folder. The prefix flaw therefore only admits paths beginning `…/AskylWebHosting/runtimes`,
-   which means creating siblings named `runtimes*` under the package root. It cannot reach `admin-ui/`,
-   `/etc`, or the hosted sites.
-2. Exploiting any of them requires **controlling the archive** — and whoever controls the archive already
-   gets to write into the legitimate `runtimes/` tree, which supplies the `dotnet` host binary this
-   application executes. The escape is strictly weaker than the sanctioned write it guards, so it grants
-   an attacker nothing they do not already have.
-3. There is one caller, `FrameworkManagementService.cs:42`, fed by `DownloaderService` from Microsoft over
-   HTTPS with certificate validation and no bypass anywhere in the solution.
-
-**When this changes:** the README roadmap includes *"Deployment Pipelines: Support direct application
-deployment from compressed packages (.zip/.tar.gz)"*. If that reuses this service, the archives become
-user-supplied, premise 2 collapses, and all three become live vulnerabilities at once. Harden the
-extractor as part of that work, not before.
+The README roadmap includes deploying an application from a compressed package. `ArchiveExtractorService` extracts
+runtimes with `TarFile.ExtractToDirectory`, which refuses an entry or a link that would leave the target, but stops at
+the refused entry and leaves every entry extracted before it on disk. Measured on .NET 10 during the review of the
+fix (2026-12-18). A user-supplied archive should therefore go into a fresh folder that is deleted when extraction
+fails, never straight into a site's folder.
 
 ## Notes
 
