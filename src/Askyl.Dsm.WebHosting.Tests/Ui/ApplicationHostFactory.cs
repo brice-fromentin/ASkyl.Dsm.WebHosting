@@ -24,11 +24,6 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
 {
     #region Constants
 
-    /// <summary>
-    /// Not Development: that branch skips the exception handler the tests exercise.
-    /// </summary>
-    const string TestingEnvironmentName = "Testing";
-
     internal const string ConfigPathSettingKey = SystemDefaults.ConfigKeySynoInfoPath;
 
     internal const string WebConfigPathSettingKey = SystemDefaults.ConfigKeyWebConfigPath;
@@ -61,7 +56,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     {
         WriteSyntheticDsmSettings();
 
-        builder.UseEnvironment(TestingEnvironmentName);
+        builder.UseEnvironment(ApplicationConstants.TestingEnvironmentName);
 
         // Added last, so it wins over appsettings.json (/etc/synoinfo.conf) and over a developer's ADWH_DSM_URL, which
         // names a real NAS: null hides it, so the host runs in loopback mode as on the NAS.

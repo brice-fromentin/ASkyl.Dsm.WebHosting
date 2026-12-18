@@ -572,6 +572,9 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
   after every hosted service, the sites included, has stopped: a flush on `ApplicationStopping`, which fires before
   any hosted service stops, once lost every site-stop line. No static `Log.Logger`: test hosts run in parallel, and
   one stopping closed the logger the others shared
+- In `Testing` the file sink runs `shared`: a test class's host and a test's own write the same day's file in one
+  process, and two plain sinks interleaved lines in it (measured: 2 in 518 lines over three runs, none after). On the
+  NAS one host writes alone, unshared
 - Activity correlation: not rendered. The only enricher is `FromLogContext` (three enrichers no referenced package
   provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
 - Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then

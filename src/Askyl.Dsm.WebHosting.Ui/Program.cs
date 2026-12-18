@@ -40,7 +40,10 @@ var logging = new LoggerConfiguration()
         rollingInterval: RollingInterval.Day,
         rollOnFileSizeLimit: true,
         retainedFileCountLimit: LogConstants.RetainedLogFileCount,
-        flushToDiskInterval: TimeSpan.FromSeconds(LogConstants.LogFlushIntervalSeconds));
+        flushToDiskInterval: TimeSpan.FromSeconds(LogConstants.LogFlushIntervalSeconds),
+        // Test hosts share the day's file within one process, a class's host beside a test's own: there they write one
+        // whole line at a time, or their lines interleave. On the NAS one host writes alone
+        shared: builder.Environment.IsEnvironment(ApplicationConstants.TestingEnvironmentName));
 
 if (isDevelopment)
 {

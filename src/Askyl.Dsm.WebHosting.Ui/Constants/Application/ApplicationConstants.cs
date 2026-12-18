@@ -11,6 +11,11 @@ public static class ApplicationConstants
 
     public const string ChannelVersionKey = "Download:ChannelVersion";
 
+    /// <summary>
+    /// The environment the test host runs in: not Development, whose branch skips the exception handler under test.
+    /// </summary>
+    public const string TestingEnvironmentName = "Testing";
+
     #endregion
 
     #region HTTP Client
