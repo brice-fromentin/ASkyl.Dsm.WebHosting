@@ -22,6 +22,10 @@ on:
 # `release` gates on these jobs, and a skipped dependency would skip the release with it. So every job
 # a release depends on must also run on tags — see the condition on `vulnerable`.
 
+# Read-only token by default: only `release` writes, to create the release and attach the SPK
+permissions:
+  contents: read
+
 jobs:
   format:
     runs-on: ubuntu-latest
@@ -142,6 +146,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [format, build-test, lint, vulnerable]
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
