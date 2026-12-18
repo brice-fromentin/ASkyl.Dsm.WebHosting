@@ -76,9 +76,9 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 * [ ] **Submit to Synology Package Center:** Get the package reviewed and listed in the official Synology repository.
   On hold: Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
   technical support to existing development partners only. Its developer program, which leads to Package Center,
-  starts with that application, so, as we read it, a new package has no way in for now. Its guideline would also reject a package
-  using an API outside its Dev Center, and publishing sites, the administrator check and folder grants rely on
-  unpublished `SYNO.Core` APIs.
+  starts with that application, so, as we read it, a new package has no way in for now. Its guideline would also
+  reject a package using an API outside its Dev Center, and publishing sites, the administrator check and folder
+  grants rely on unpublished `SYNO.Core` APIs.
 
 ### 🐛 Micro & Edge Cases
 
