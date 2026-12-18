@@ -123,8 +123,7 @@ AngleSharp.
 
 **Test organization by subsystem:**
 
-Tests mirror source structure: Data/Domain (model classes),
-Data/Results (the two result types), Globalization (culture management, localization, validators),
+Tests mirror source structure: Data/Domain (model classes), Globalization (culture management, localization, validators),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading),
 Ui (startup, the HTTP redirect, the hub's transport, the DSM client's TLS wiring, component rendering, the UI source
