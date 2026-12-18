@@ -102,7 +102,7 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 
 // The components run here: the UI-level services the WebAssembly client registered, one set per circuit
 builder.Services.AddScoped<CircuitCulture>();
-builder.Services.AddScoped<ITreeContentService, TreeContentService>();
+builder.Services.AddScoped<TreeContentService>();
 builder.Services.AddSingleton<ILicenseService, LicenseFileService>();
 
 // Per circuit, so a moved DSM port is followed by the next page

@@ -1,16 +1,17 @@
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Implementation of ITreeContentService that loads directory content from the server.
+/// Loads directory content from the server as TreeViewItem objects, with lazy loading support.
 /// </summary>
-public class TreeContentService(IFileSystemService fileSystemService, ILocalizer localizer) : ITreeContentService
+public class TreeContentService(IFileSystemService fileSystemService, ILocalizer localizer)
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// Loads a path's child directories as tree items whose own children load on expand.
+    /// </summary>
     public async Task<List<TreeViewItem>> LoadChildDirectoriesAsync(string path, Func<string, Task> errorHandler, Func<string, Task<List<TreeViewItem>>> loadChildrenAsync)
     {
         try

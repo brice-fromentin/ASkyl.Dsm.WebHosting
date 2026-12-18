@@ -261,9 +261,9 @@ rest of that project.
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |
 | **IDsmConnectionDiagnosticService** | GetReportAsync(), RecheckAsync() | Ui.Services (Singleton) |
 
-Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService** (`GetLicensesAsync()`, implemented by
-`LicenseFileService`, which reads `wwwroot/licenses` on the server) and **ITreeContentService**
-(`LoadChildDirectoriesAsync()`, `TreeContentService`), both in `Ui/Services`.
+One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService** (`GetLicensesAsync()`, implemented by
+`LicenseFileService` in `Ui/Services`, which reads `wwwroot/licenses` on the server). `TreeContentService`
+(`LoadChildDirectoriesAsync()`, also in `Ui/Services`) is injected as a class: no test replaces it.
 
 **Structure:**
 
@@ -422,8 +422,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   extensions below.
 - **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction;
   `LoginRateLimitPolicy`: the per-address limiter both throttles use, and the client address they are keyed by.
-- **Interfaces/** — UI-only service interfaces: `ILicenseService` (GetLicensesAsync),
-  `ITreeContentService` (LoadChildDirectoriesAsync for FluentTreeView lazy loading).
+- **Interfaces/** — the UI-only service interface `ILicenseService` (GetLicensesAsync).
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
   cookies, address and languages), `SessionContextAccessor` (the ambient one, for scopes a singleton creates),
   `SessionEntry`, `RedeemedTicket`.
@@ -479,7 +478,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 - **UI-level services** (in `Services/`, Scoped, so one set per circuit): `CircuitCulture` (the circuit's culture,
   see _Globalization & Localization_), `DiagnosticRecheck` (the login page's DSM re-check, throttled per client
   address), `DsmHttpsEndpoint` (whether the page came over plain HTTP on a host that drops Secure cookies, and its
-  HTTPS URL on DSM's port, read per circuit so a moved port is followed by the next page), `TreeContentService`;
+  HTTPS URL on DSM's port, read per circuit so a moved port is followed by the next page), `TreeContentService`
+  (LoadChildDirectoriesAsync for FluentTreeView lazy loading);
   `LicenseFileService` (Singleton, the license texts from `wwwroot/licenses`) and `FluentUILocalizer` (FluentUI's
   built-in strings from SharedResource `FluentUI_*` entries, English fallback).
 - **Routes.razor** — Router with OnNavigateAsync auth guard, a private check of its own. The guard's wait shows a
