@@ -6,6 +6,8 @@ namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
 public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteConfiguration>
 {
+    internal const int MaxNameLength = 100;
+
     internal const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
 
     /// <summary>
@@ -32,7 +34,7 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
 
         RuleFor(x => x.Name)
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.NameRequired)
-            .Length(1, 100).WithLocalizedMessage(LK.WebSiteConfiguration.NameLength);
+            .Length(1, MaxNameLength).WithLocalizedMessage(LK.WebSiteConfiguration.NameLength);
 
         RuleFor(x => x.ApplicationPath)
             .NotEmpty().WithLocalizedMessage(LK.WebSiteConfiguration.ApplicationPathRequired)

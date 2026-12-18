@@ -6,9 +6,6 @@ namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.WebSites;
 
 public class WebSiteConfigurationTests
 {
-    // The validator writes this one as a literal, not a constant a test could read
-    private const int NameMaxLength = 100;
-
     #region Clone
 
     [Fact]
@@ -73,8 +70,8 @@ public class WebSiteConfigurationTests
     }
 
     [Theory]
-    [InlineData(NameMaxLength, true)]
-    [InlineData(NameMaxLength + 1, false)]
+    [InlineData(WebSiteConfigurationValidator.MaxNameLength, true)]
+    [InlineData(WebSiteConfigurationValidator.MaxNameLength + 1, false)]
     public void Validate_Name_IsAcceptedUpToItsMaximumLength(int length, bool accepted)
     {
         var config = CreateValidConfig();
