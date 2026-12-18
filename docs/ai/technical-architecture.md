@@ -929,10 +929,19 @@ cancellation token, so a dropped circuit cannot cancel a stop half way: `WebSite
 reload shows the real state.
 
 **Reconnection.** Blazor's own behaviour stays: the reconnection dialog (`ReconnectModal`, from the .NET 10
-template, its texts translated), retries, and a reload once the server rejects the circuit, as after a package
-restart. Measured on the spike with Blazor's default dialog: a restart with a page open showed the dialog after 1 s
-and, after the automatic reload, the login page after 8 s; 0.8.6 showed nothing until the next click landed on the
-login page.
+template, its texts translated, one message at a time: the countdown replaces the first attempt's message, since
+Blazor keeps both classes on while it retries), retries, and a reload once the server rejects the circuit, as after a
+package restart. Measured on the spike with Blazor's default dialog: a restart with a page open showed the dialog
+after 1 s and, after the automatic reload, the login page after 8 s; 0.8.6 showed nothing until the next click landed
+on the login page.
+
+A stopping server answers 503 on the hub's path, its negotiation included. SignalR closes every circuit as the stop
+begins and the browser reconnects at once; a negotiation the stopping server still accepted ended in a refused
+WebSocket, which Blazor shows as its error bar, since blazor.web.js stays quiet only when the negotiation itself fails
+(`BlazorHubTransportTests` negotiates during a stop). Measured on the Virtual DSM, ten package stops with the login
+page open: the error bar in five before, every stop that took 2 s (the other five took 32 s, an accepted WebSocket
+holding the shutdown), and in none after, every stop then taking 2 to 3 s. A restart with a signed-in page still
+shows no bar and lands on the login page after 7 s.
 
 ### Component Hierarchy
 
