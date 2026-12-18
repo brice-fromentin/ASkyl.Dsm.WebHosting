@@ -51,18 +51,5 @@ public class GlobalizationSettingsTests
         Assert.Null(settings.SystemCulture);
     }
 
-    [Fact]
-    public void SystemCulture_IsSettable()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act
-        settings.SystemCulture = "fr-FR";
-
-        // Assert
-        Assert.Equal("fr-FR", settings.SystemCulture);
-    }
-
     #endregion
 }

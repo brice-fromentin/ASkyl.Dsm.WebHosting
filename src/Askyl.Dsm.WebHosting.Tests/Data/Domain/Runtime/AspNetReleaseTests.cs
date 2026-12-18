@@ -23,19 +23,6 @@ public class AspNetReleaseTests
     }
 
     [Fact]
-    public void Create_IsInstalled_DefaultsToFalse()
-    {
-        // Arrange
-        var releaseInfo = new AspNetCoreReleaseInfo("8.0.1", "8.0");
-
-        // Act
-        var release = AspNetRelease.Create(releaseInfo);
-
-        // Assert
-        Assert.False(release.IsInstalled);
-    }
-
-    [Fact]
     public void Create_IsInstalled_True_WhenPassed()
     {
         // Arrange

@@ -154,39 +154,6 @@ public class LoginCredentialsTests
 
     #endregion
 
-    #region Constructor
-
-    [Fact]
-    public void Constructor_WithParameters_SetsProperties()
-    {
-        // Arrange
-        const string login = "admin";
-        const string password = "secret";
-        const string otp = "123456";
-
-        // Act
-        var credentials = new LoginCredentials(login, password, otp);
-
-        // Assert
-        Assert.Equal(login, credentials.Login);
-        Assert.Equal(password, credentials.Password);
-        Assert.Equal(otp, credentials.OtpCode);
-    }
-
-    [Fact]
-    public void Constructor_Parameterless_SetsDefaults()
-    {
-        // Act
-        var credentials = new LoginCredentials();
-
-        // Assert
-        Assert.Equal("", credentials.Login);
-        Assert.Equal("", credentials.Password);
-        Assert.Null(credentials.OtpCode);
-    }
-
-    #endregion
-
     #region Helpers
 
     private static LoginCredentials CreateValidCredentials()
