@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
@@ -15,7 +17,7 @@ using Moq.Protected;
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 
 [Trait("Category", "FileSystem")]
-public class DsmApiClientTests : IDisposable
+public partial class DsmApiClientTests : IDisposable
 {
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
@@ -409,6 +411,57 @@ public class DsmApiClientTests : IDisposable
 
         Assert.False(answered);
     }
+
+    #endregion
+
+    #region Request Log
+
+    [Fact]
+    public async Task ExecuteAsync_LogsEveryCallInTheShapeCompareLogsReads()
+    {
+        // compare-logs.sh ranks the slowest DSM calls from this line: a status and whole milliseconds, a failed send included
+        var logger = new CapturingLogger<ILogDsmApiClient>();
+        var calls = 0;
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async () =>
+            {
+                if (++calls > 1)
+                {
+                    throw new HttpRequestException("Connection refused");
+                }
+
+                await Task.Delay(20);
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") };
+            });
+
+        var client = CreateClient(logger);
+
+        // Bounded by a reference started first: the logged duration cannot exceed it, while a wrong unit would
+        var reference = Stopwatch.StartNew();
+        await client.ExecuteAsync<TestResponse>(null, new TestFormParameters());
+        var referenceMilliseconds = reference.ElapsedMilliseconds;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.ExecuteAsync<TestResponse>(null, new TestFormParameters()));
+
+        var lines = logger.Messages.Where(message => message.StartsWith("DSM API request: ", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, lines.Count);
+
+        var answered = RequestLogLine().Match(lines[0]);
+        var failed = RequestLogLine().Match(lines[1]);
+
+        Assert.True(answered.Success && failed.Success, String.Join(Environment.NewLine, lines));
+        Assert.Equal("500", answered.Groups[1].Value);
+        Assert.InRange(Int64.Parse(answered.Groups[2].Value), 20L, referenceMilliseconds);
+        Assert.Equal("0", failed.Groups[1].Value);
+    }
+
+    /// <summary>
+    /// The part of the line compare-logs.sh parses: status, then whole milliseconds.
+    /// </summary>
+    [GeneratedRegex(@"^DSM API request: POST \S+/test - Status (\d+) \((\d+)ms\)$")]
+    private static partial Regex RequestLogLine();
 
     #endregion
 

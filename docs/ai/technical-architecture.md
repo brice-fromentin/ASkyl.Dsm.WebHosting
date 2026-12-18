@@ -375,8 +375,7 @@ apply every rule either way.
 - **Network/** — `DsmApiClient`: centralized HTTP client for all DSM API calls;  
   singleton with lazy-initialized `ApiInformations`,  
   compile-time generic constraints, Form vs JSON serialization strategy.
-- **Diagnostics/** — `OperationTimer`: disposable scope timer (`struct`) that fires callback on Dispose (success or exception);  
-  used only by `DsmApiClient`, to time each DSM request.
+- **Diagnostics/** — `ApplicationVersion`: the version this build carries, for the UI and the logs.
 - **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
   request), version detection from the runtimes folders (singleton), assembly runtime detection from `*.runtimeconfig.json`
@@ -709,23 +708,11 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 - `Form` → `ExecuteFormAsync<R>`
 - `Json` → `ExecuteJsonAsync<R>`
 
-### 6. Disposable Scope Pattern (OperationTimer)
+### 6. Request Timing
 
-`OperationTimer` — value-type (`struct`) disposable timer in `Tools/Diagnostics/OperationTimer.cs`.
-
-```csharp
-var statusCode = 0;
-
-using var timer = new OperationTimer(elapsed => logger.ApiRequest(request.Method.Method, url, statusCode, elapsed));
-
-using var response = await _httpClient.SendAsync(request, cancellationToken);
-
-statusCode = (int)response.StatusCode;
-// ... callback fires on Dispose (success or exception)
-```
-
-**Usage:** `DsmApiClient` only. The callback reads a captured status rather than the response, because the
-response is disposed first.
+`DsmApiClient` times each DSM request with `Stopwatch.GetTimestamp()` and logs it (`ApiRequest`, event 2000001)
+in a `finally`, success or exception, in whole milliseconds as `compare-logs.sh` reads them. The log reads a
+captured status rather than the response, because the response is disposed first.
 
 ---
 

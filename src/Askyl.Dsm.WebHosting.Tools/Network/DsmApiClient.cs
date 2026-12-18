@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
@@ -9,7 +10,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Logging;
-using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
@@ -201,21 +201,28 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         // Started before the request, as SendAsync buffers the whole body. It reports after the response is disposed, so it
         // reads a captured status: dereferencing the response would replace a failed send's exception with a NullReferenceException
         var statusCode = 0;
+        var started = Stopwatch.GetTimestamp();
 
-        using var timer = new OperationTimer(elapsed => logger.ApiRequest(request.Method.Method, url, statusCode, elapsed));
-
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
-
-        statusCode = (int)response.StatusCode;
-
-        var text = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (response.StatusCode != HttpStatusCode.OK)
+        try
         {
-            return default;
-        }
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
 
-        return JsonSerializer.Deserialize<R>(text);
+            statusCode = (int)response.StatusCode;
+
+            var text = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return default;
+            }
+
+            return JsonSerializer.Deserialize<R>(text);
+        }
+        finally
+        {
+            // Whole milliseconds, as compare-logs.sh reads them
+            logger.ApiRequest(request.Method.Method, url, statusCode, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
     }
 
     #endregion
