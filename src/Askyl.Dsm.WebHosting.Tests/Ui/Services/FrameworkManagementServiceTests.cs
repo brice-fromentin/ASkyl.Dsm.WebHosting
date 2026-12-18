@@ -289,6 +289,24 @@ public class FrameworkManagementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UninstallFrameworkAsync_ReturnsFailure_WhenTheInstalledReleasesCannotBeListed()
+    {
+        // Arrange: an unreadable runtimes folder, where the release may well be the channel's last
+        _dotnetVersionService.Setup(d => d.IsValidVersionFormat("8.0.5")).Returns(true);
+        _dotnetVersionService.Setup(d => d.GetInstalledVersionsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(InstalledVersionsResult.CreateFailure("Operation failed"));
+
+        var service = CreateService();
+
+        // Act
+        var result = await service.UninstallFrameworkAsync("8.0.5");
+
+        // Assert
+        Assert.False(result.Success);
+        _fileManager.Verify(f => f.DeleteDirectory(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task UninstallFrameworkAsync_ReturnsFailure_WhenExceptionThrown()
     {
         // Arrange

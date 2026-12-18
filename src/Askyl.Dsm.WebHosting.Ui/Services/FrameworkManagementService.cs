@@ -122,7 +122,12 @@ public class FrameworkManagementService(
         var configuredChannel = platformInfo.ChannelVersion;
 
         var installedResult = await dotnetVersionService.GetInstalledVersionsAsync(cancellationToken);
-        var installed = installedResult.Value ?? [];
+
+        // Fails closed: a runtimes folder that cannot be read must not let the package's own last runtime go
+        if (!installedResult.Success || installedResult.Value is not { } installed)
+        {
+            return true;
+        }
 
         var channelPrefix = $"{configuredChannel}.";
 
