@@ -229,7 +229,13 @@ create_spk_package() {
     tar -cf - . | pigz -2 > ../package.tgz
     cd ..
 
-    # The packaged INFO is the tracked one plus the version, kept out of the source tree
+    # The packaged INFO is the tracked one plus the version, kept out of the source tree: a version line come back in it,
+    # by a merge for instance, would ship two
+    if grep -q '^version=' INFO; then
+        printf "❌ Error: %s/INFO must carry no version= line, the build adds it\n" "$SPK_DIR" >&2
+        exit 1
+    fi
+
     mkdir -p "$BUILD_DIR/info"
     { echo "version=\"$VERSION\""; cat INFO; } > "$BUILD_DIR/info/INFO"
 
@@ -291,8 +297,8 @@ mkdir -p "$BUILD_DIR"
 # <Version> in Directory.Build.props is the only version; the tracked INFO carries none and gets it here
 VERSION=$(dotnet msbuild "$UI_PROJECT_DIR" -getProperty:Version | tr -d '[:space:]')
 
-if [ -z "$VERSION" ]; then
-    printf "❌ Error: MSBuild returned no Version for %s\n" "$UI_PROJECT_DIR" >&2
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf "❌ Error: MSBuild returned no x.y.z Version for %s: '%s'\n" "$UI_PROJECT_DIR" "$VERSION" >&2
     exit 1
 fi
 
