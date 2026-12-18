@@ -20,8 +20,9 @@ HTTP client kept cookies: DSM's login sets `id` and `did`, and the one container
 sent the last login's to everyone's calls. The client keeps none since 0.8.6 (`UseCookies = false` in
 `DsmCertificatePolicy`). Whether that mixed two administrators' sessions in practice was not measured.
 
-Each `IApiParameters` implementation picks its own body encoding, `Form` or `Json`. The choice is not
-cosmetic: DSM rejects the wrong one. Established by working code, per API below.
+Each `IApiParameters` implementation builds its own body (`ToContent()`), `Form` or `Json`: both are form-encoded,
+`Json` sending the payload as one URL-encoded JSON field (`entry` or `uuids`). The choice is not cosmetic: DSM rejects
+the wrong one. Established by working code, per API below.
 
 ## APIs in use
 

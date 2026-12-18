@@ -12,6 +12,4 @@ public class ReverseProxyUpdateParameters(Models.ReverseProxy.ReverseProxy proxy
     public override int Version => 1;
 
     public override string Method => "update";
-
-    public override SerializationFormats SerializationFormat => SerializationFormats.Json;
 }

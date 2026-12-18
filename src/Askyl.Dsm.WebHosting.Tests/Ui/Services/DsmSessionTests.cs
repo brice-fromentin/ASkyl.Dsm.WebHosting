@@ -598,12 +598,10 @@ public class DsmSessionTests : IDisposable
         public string Name => "test";
         public int Version => 1;
         public string Method => "test";
-        public SerializationFormats SerializationFormat => SerializationFormats.Form;
 
         public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
 
-        public StringContent ToForm() => new("test");
-        public StringContent ToJson() => new("{}");
+        public HttpContent ToContent() => new StringContent("test");
     }
 
     sealed class TestResponse : IApiResponse

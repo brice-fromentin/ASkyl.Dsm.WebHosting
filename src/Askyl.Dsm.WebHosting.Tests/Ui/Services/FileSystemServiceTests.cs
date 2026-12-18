@@ -317,7 +317,7 @@ public class FileSystemServiceTests
 
         await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
-        var form = Uri.UnescapeDataString(await _dsmSession.Parameters.OfType<CoreAclSetParameters>().First().ToForm().ReadAsStringAsync());
+        var form = Uri.UnescapeDataString(await _dsmSession.Parameters.OfType<CoreAclSetParameters>().First().ToContent().ReadAsStringAsync());
         Assert.Contains("\"owner_id\":101", form, StringComparison.Ordinal);
         Assert.Contains("\"write_data\":false", form, StringComparison.Ordinal);
         Assert.DoesNotContain("\"level\"", form, StringComparison.Ordinal);

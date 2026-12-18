@@ -1,5 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 
 public interface IApiParameters
@@ -10,11 +8,10 @@ public interface IApiParameters
 
     public string Method { get; }
 
-    public SerializationFormats SerializationFormat { get; }
-
     public string BuildUrl(string server, int port, string path);
 
-    public StringContent ToForm();
-
-    public StringContent ToJson();
+    /// <summary>
+    /// The request body, in the encoding this API accepts: DSM refuses the other one.
+    /// </summary>
+    public HttpContent ToContent();
 }

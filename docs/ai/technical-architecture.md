@@ -289,7 +289,8 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
     via `Replace()`) for the `SYNO.API.Info` handshake, and `ReverseProxyUuids` (derives from `List<Guid>`)
   - **Parameters/** — request parameter classes mirroring Models structure; inherit from `ApiParametersBase` or implement
     `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params);
-    serialization format determined by `SerializationFormat` property (Form vs Json strategy pattern)
+    `ToContent()` builds the request body: a form field per property, or the whole payload as one JSON field for a
+    class that names it in `JsonParameterName` (the proxy's create, update and delete)
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
     includes `Core/AppPortal/ReverseProxy/` (proxy list response) and, at the root, `ApiInformationResponse`
     (API info response).
@@ -357,7 +358,7 @@ apply every rule either way.
   DSM settings service (DSM endpoint from `DSM.json` or `ADWH_DSM_URL`, language from `/etc/synoinfo.conf`).
 - **Network/** — `DsmApiClient`: centralized HTTP client for all DSM API calls;  
   singleton with lazy-initialized `ApiInformations`,  
-  compile-time generic constraints, Form vs JSON serialization strategy.
+  compile-time generic constraints, a body each parameter class builds (`ToContent()`).
 - **Diagnostics/** — `ApplicationVersion`: the version this build carries, for the UI and the logs.
 - **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
@@ -377,7 +378,7 @@ apply every rule either way.
 
 - Singleton, a private `SemaphoreSlim` for thread-safe lazy `ApiInformations` initialization
 - `ExecuteAsync<R>` with compile-time `where R : IApiResponse` constraint (no reflection)
-- Strategy pattern for Form vs JSON serialization
+- Sends the body `IApiParameters.ToContent()` builds, without knowing its encoding
 - Structured logging: request timing, auth failures, API errors via `[LoggerMessage]` extensions. A refused call
   (`ApiError`, 2000002) is logged at Debug with the API's name: each caller reports the outcome at the level it
   deserves, since a wrong password, a non-administrator or an expired session is expected. Logged as an error, every
@@ -669,12 +670,12 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 └── Thread-safe via Channel-based command queue (eliminates TOCTOU races)
 ```
 
-### 5. Strategy Pattern (Serialization)
+### 5. Request Body
 
-`DsmApiClient.ExecuteAsync<R>` dispatches on `IApiParameters.SerializationFormat`:
-
-- `Form` → `ExecuteFormAsync<R>`
-- `Json` → `ExecuteJsonAsync<R>`
+`DsmApiClient.ExecuteAsync<R>` posts whatever `IApiParameters.ToContent()` returns. `ApiParametersBase` always sends
+`application/x-www-form-urlencoded` with `api`, `version` and `method` first; the payload follows as a field per
+property, or as one URL-encoded JSON field when the class sets `JsonParameterName` (`DsmRequestWireFormatTests` pins
+the bytes of every class).
 
 ### 6. Request Timing
 

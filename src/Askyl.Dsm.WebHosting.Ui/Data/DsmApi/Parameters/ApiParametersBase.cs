@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 
 namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
@@ -47,36 +46,33 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
 
     public abstract string Method { get; }
 
-    public abstract SerializationFormats SerializationFormat { get; }
-
     public T Parameters { get; }
 
-    protected virtual string JsonParameterName => throw new NotImplementedException();
+    /// <summary>
+    /// Set by an API that takes its payload as this one JSON field rather than a form field per property.
+    /// </summary>
+    protected virtual string? JsonParameterName => null;
 
     public string BuildUrl(string server, int port, string path)
         => $"https://{server}:{port}/webapi/{path}/{Name}";
 
-    public StringContent ToForm()
+    public HttpContent ToContent()
     {
-        var content = BuildForm().ToString();
+        var jsonParameterName = JsonParameterName;
+        var builder = BuildForm(jsonParameterName is not null);
 
-        return new(content, Encoding.UTF8, ApplicationFormUrlEncoded);
-    }
+        if (jsonParameterName is not null)
+        {
+            var serialized = JsonSerializer.Serialize(Parameters, JsonOptionsCache.Options);
+            var encoded = Uri.EscapeDataString(serialized);
 
-    public StringContent ToJson()
-    {
-        var builder = BuildForm(true);
-        var serialized = JsonSerializer.Serialize(Parameters, JsonOptionsCache.Options);
-        var encoded = Uri.EscapeDataString(serialized);
+            builder.Append('&');
+            builder.Append(jsonParameterName);
+            builder.Append('=');
+            builder.Append(encoded);
+        }
 
-        builder.Append('&');
-        builder.Append(JsonParameterName);
-        builder.Append('=');
-        builder.Append(encoded);
-
-        var content = builder.ToString();
-
-        return new(content, Encoding.UTF8, ApplicationFormUrlEncoded);
+        return new StringContent(builder.ToString(), Encoding.UTF8, ApplicationFormUrlEncoded);
     }
 
     private StringBuilder BuildForm(bool skipParameters = false)

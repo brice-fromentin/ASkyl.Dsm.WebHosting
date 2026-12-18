@@ -68,15 +68,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, path);
 
-        var result = parameters.SerializationFormat switch
-        {
-            SerializationFormats.Form
-                => await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToForm(), cancellationToken),
-            SerializationFormats.Json
-                => await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToJson(), cancellationToken),
-            _
-                => throw new NotSupportedException($"SerializationFormat : {parameters.SerializationFormat} not supported.")
-        };
+        var result = await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToContent(), cancellationToken);
 
         LogApiErrorIfFailed(result, parameters.Name, logger);
 
@@ -91,7 +83,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         var parameters = new InformationsQueryParameters();
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = parameters.ToForm() };
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = parameters.ToContent() };
         using var response = await _httpClient.SendAsync(request, cancellationToken);
 
         var statusCode = (int)response.StatusCode;
@@ -162,7 +154,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         var parameters = new InformationsQueryParameters();
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
 
-        var result = await ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToForm(), cancellationToken);
+        var result = await ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToContent(), cancellationToken);
 
         if (result?.Success != true || result.Data is null || result.Data.Count == 0)
         {
@@ -188,7 +180,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     }
 
     private async Task<R?> ExecutePostAsync<R>(
-        string? sid, string? deviceToken, string url, StringContent content, CancellationToken cancellationToken)
+        string? sid, string? deviceToken, string url, HttpContent content, CancellationToken cancellationToken)
         where R : IApiResponse
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };

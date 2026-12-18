@@ -11,6 +11,4 @@ public class CoreAclGetParameters(CoreAclGet? entry = null)
     public override int Version => 1;
 
     public override string Method => ApiConstants.MethodGet;
-
-    public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }

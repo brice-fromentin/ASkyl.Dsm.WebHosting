@@ -11,6 +11,4 @@ public class AuthLoginParameters(AuthenticateLogin? entry = null)
     public override int Version => 6;
 
     public override string Method => "login";
-
-    public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }

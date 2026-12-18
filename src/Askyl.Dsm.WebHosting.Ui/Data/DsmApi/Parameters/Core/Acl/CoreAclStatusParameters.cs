@@ -11,6 +11,4 @@ public class CoreAclStatusParameters(CoreAclTask? entry = null)
     public override int Version => 1;
 
     public override string Method => "status";
-
-    public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Mime;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
@@ -73,7 +72,7 @@ public partial class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>("test-session-id", parameters);
@@ -103,7 +102,7 @@ public partial class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>(null, parameters);
@@ -111,64 +110,6 @@ public partial class DsmApiClientTests : IDisposable
         // Assert
         Assert.NotNull(receivedRequest);
         Assert.False(receivedRequest.Headers.TryGetValues(DsmApiClient.CookieHeader, out _));
-    }
-
-    #endregion
-
-    #region Serialization Strategy
-
-    [Fact]
-    public async Task ExecuteAsync_FormSerialization_UsesToForm()
-    {
-        // Arrange
-        var receivedContent = String.Empty;
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync((HttpRequestMessage req, CancellationToken _) =>
-            {
-                receivedContent = req.Content?.ReadAsStringAsync().Result ?? String.Empty;
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
-            })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestFormParameters();
-
-        // Act
-        await client.ExecuteAsync<TestResponse>(null, parameters);
-
-        // Assert
-        Assert.NotEmpty(receivedContent);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_JsonSerialization_UsesToJson()
-    {
-        // Arrange
-        var receivedContentType = String.Empty;
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync((HttpRequestMessage req, CancellationToken _) =>
-            {
-                receivedContentType = req.Content?.Headers.ContentType?.MediaType ?? String.Empty;
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
-            })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestJsonParameters();
-
-        // Act
-        await client.ExecuteAsync<TestResponse>(null, parameters);
-
-        // Assert
-        Assert.Equal(MediaTypeNames.Application.Json, receivedContentType);
     }
 
     #endregion
@@ -188,7 +129,7 @@ public partial class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         var result = await client.ExecuteAsync<TestResponse>(null, parameters);
@@ -219,7 +160,7 @@ public partial class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>(null, parameters);
@@ -252,7 +193,7 @@ public partial class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act — 10 concurrent requests with different SIDs
         var tasks = Enumerable.Range(0, 10)
@@ -278,7 +219,7 @@ public partial class DsmApiClientTests : IDisposable
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"success":false,"error":{"code":400}}""") });
 
-        var result = await CreateClient(recorder).ExecuteAsync<ApiResponseBase<object>>(null, new TestFormParameters());
+        var result = await CreateClient(recorder).ExecuteAsync<ApiResponseBase<object>>(null, new TestParameters());
 
         Assert.False(result?.Success);
         Assert.DoesNotContain(recorder.Entries, entry => entry.Level >= LogLevel.Warning);
@@ -300,7 +241,7 @@ public partial class DsmApiClientTests : IDisposable
             .ThrowsAsync(new HttpRequestException("network down"));
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<HttpRequestException>(
@@ -331,7 +272,7 @@ public partial class DsmApiClientTests : IDisposable
 
         // Act & Assert — WaitAsync turns a token that never reaches the handshake into a failure, not a hang
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => client.ExecuteAsync<TestResponse>(null, new TestFormParameters(), caller.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+            () => client.ExecuteAsync<TestResponse>(null, new TestParameters(), caller.Token).WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     #endregion
@@ -414,10 +355,10 @@ public partial class DsmApiClientTests : IDisposable
         // Bounded by a reference started first: the logged duration cannot exceed it, while a wrong unit would. The lower
         // bound is half the delay, as a timer may end a tick early and the log truncates to whole milliseconds
         var reference = Stopwatch.StartNew();
-        await client.ExecuteAsync<TestResponse>(null, new TestFormParameters());
+        await client.ExecuteAsync<TestResponse>(null, new TestParameters());
         var referenceMilliseconds = reference.ElapsedMilliseconds;
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.ExecuteAsync<TestResponse>(null, new TestFormParameters()));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.ExecuteAsync<TestResponse>(null, new TestParameters()));
 
         var lines = logger.Messages.Where(message => message.StartsWith("DSM API request: ", StringComparison.Ordinal)).ToList();
 
@@ -442,30 +383,15 @@ public partial class DsmApiClientTests : IDisposable
 
     #region Test Helpers
 
-    sealed class TestFormParameters : IApiParameters
+    sealed class TestParameters : IApiParameters
     {
         public string Name => "test";
         public int Version => 1;
         public string Method => "test";
-        public SerializationFormats SerializationFormat => SerializationFormats.Form;
 
         public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
 
-        public StringContent ToForm() => new("api=test&version=1&method=test");
-        public StringContent ToJson() => new("{}");
-    }
-
-    sealed class TestJsonParameters : IApiParameters
-    {
-        public string Name => "test";
-        public int Version => 1;
-        public string Method => "test";
-        public SerializationFormats SerializationFormat => SerializationFormats.Json;
-
-        public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
-
-        public StringContent ToForm() => new("api=test&version=1&method=test");
-        public StringContent ToJson() => new("{}", System.Text.Encoding.UTF8, MediaTypeNames.Application.Json);
+        public HttpContent ToContent() => new StringContent("api=test&version=1&method=test");
     }
 
     sealed class TestResponse : IApiResponse

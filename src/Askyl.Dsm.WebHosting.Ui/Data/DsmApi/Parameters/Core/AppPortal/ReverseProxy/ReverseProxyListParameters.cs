@@ -10,6 +10,4 @@ public class ReverseProxyListParameters()
     public override int Version => 1;
 
     public override string Method => ApiConstants.MethodList;
-
-    public override SerializationFormats SerializationFormat => SerializationFormats.Form;
 }
