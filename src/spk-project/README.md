@@ -133,7 +133,6 @@ The package scripts use various environment variables for configuration and Syno
 
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
-| `ASPNETCORE_ENVIRONMENT` | .NET environment mode | `Production` | Application configuration |
 | `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:$ADMIN_UI_PORT` (64000) | Loopback only, behind nginx's `/adwh` |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |

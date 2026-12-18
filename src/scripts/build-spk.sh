@@ -279,12 +279,8 @@ create_spk_package() {
     # Create package.tgz from package/ directory content
     echo "Creating package.tgz..."
     cd package
-    # Use pigz if available, otherwise fall back to gzip
-    if command -v pigz &> /dev/null; then
-        tar -cf - . | pigz -2 > ../package.tgz
-    else
-        tar -cf - . | gzip -n > ../package.tgz
-    fi
+    # pigz is a required dependency (check_dependencies)
+    tar -cf - . | pigz -2 > ../package.tgz
     cd ..
 
     # Create SPK file
@@ -321,7 +317,6 @@ readonly PACKAGE_NAME="AskylDsmWebHosting"
 readonly UI_PROJECT_DIR="$PROJECT_DIR/src/Askyl.Dsm.WebHosting.Ui"
 readonly UI_PUBLISH_DIR="$SPK_DIR/package/admin-ui"
 readonly RUNTIMES_DOWNLOAD_DIR="$SPK_DIR/package/runtimes/downloads"
-readonly SRC_DIR="$PROJECT_DIR/src"
 
 # -----------------------------------------------------------------------------
 # Pre-flight Checks (Fail-Fast)
@@ -355,11 +350,8 @@ echo "⏰ Build timestamp: $TIMESTAMP"
 SPK_FILENAME="${PACKAGE_NAME}-v${VERSION}-${TIMESTAMP}.spk"
 echo "📦 SPK filename: $SPK_FILENAME"
 
-# Extract .NET Channel Version
+# Extract .NET Channel Version; under set -e a failure stops the script here
 DOTNET_CHANNEL_VERSION=$(extract_dotnet_channel_version)
-if [ $? -ne 0 ]; then
-    exit 1
-fi
 echo "Found .NET Channel Version: $DOTNET_CHANNEL_VERSION"
 
 # Clean and prepare UI directory in package
@@ -377,17 +369,10 @@ echo "🏗️  Building and publishing UI project..."
 cd "$UI_PROJECT_DIR"
 dotnet publish -c Release -o "$UI_PUBLISH_DIR" --self-contained false /nr:false
 
-# Remove debug files to reduce package size
-echo "🧹 Cleaning debug files..."
-find "$UI_PUBLISH_DIR" -name "*.pdb" -delete
-
 # Remove development-only files from publish output
 echo "🧹 Removing development artifacts..."
 # The trailing * also takes the client's precompressed .br and .gz copies
 find "$UI_PUBLISH_DIR" -name "*Development.json*" -delete 2>/dev/null || true
-
-# Clean package artifacts
-clean_package_artifacts "$SPK_DIR/package"
 
 echo "✅ UI project published to: $UI_PUBLISH_DIR"
 
