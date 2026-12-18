@@ -25,7 +25,7 @@ set -eu
 export LC_ALL=C
 
 REVIEW_DIR="${LOG_REVIEW_DIR:-logs-review}"
-EVENT_ID_REGISTRY="src/Askyl.Dsm.WebHosting.Constants/Logging/LogEventIds.cs"
+EVENT_ID_REGISTRY="src/Askyl.Dsm.WebHosting.Ui/Constants/Logging/LogEventIds.cs"
 SLOWEST_COUNT=10
 BOOT_DIFF_LIMIT=40
 DELTA_ROWS=12
