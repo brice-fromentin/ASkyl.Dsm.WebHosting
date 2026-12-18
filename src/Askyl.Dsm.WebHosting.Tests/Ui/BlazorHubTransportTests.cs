@@ -8,7 +8,8 @@ using Microsoft.Extensions.Hosting;
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
 /// <summary>
-/// The circuit runs over WebSockets only: long polling is refused at the hub's path, the paths below it stay reachable.
+/// The circuit runs over WebSockets only: long polling is refused at the hub's path, the paths below it stay reachable,
+/// and a stopping server refuses the hub.
 /// </summary>
 public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
@@ -41,7 +42,7 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public void Hub_RefusesItsNegotiation_OnceTheServerIsStopping()
+    public async Task Hub_RefusesItsNegotiation_OnceTheServerIsStopping()
     {
         // SignalR closes every circuit as a stop begins and the browser reconnects at once: a negotiation the stopping
         // server accepted ended in a refused WebSocket, which Blazor shows as its error bar. A host of its own, since a
@@ -50,18 +51,26 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         using var stopping = new ApplicationHostFactory();
         using var client = stopping.CreateClient();
         var lifetime = stopping.Services.GetRequiredService<IHostApplicationLifetime>();
-        HttpStatusCode? status = null;
+        Task<HttpStatusCode>? negotiation = null;
 
-        using (lifetime.ApplicationStopping.Register(() => status = Task.Run(async () =>
+        using (lifetime.ApplicationStopping.Register(() =>
         {
-            using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
-            return response.StatusCode;
-        }).GetAwaiter().GetResult()))
+            negotiation = Task.Run(async () =>
+            {
+                using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
+                return response.StatusCode;
+            });
+
+            // Waited here, so the request runs while the stop does; WaitAny throws nothing, so a failed request reaches
+            // the assertion with its own exception rather than a null the stop swallowed
+            Task.WaitAny(negotiation);
+        }))
         {
             lifetime.StopApplication();
         }
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.NotNull(negotiation);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await negotiation);
     }
 
     [Fact]

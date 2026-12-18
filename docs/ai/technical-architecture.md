@@ -112,7 +112,7 @@ headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, a sta
 language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the anonymous diagnostic over loopback. Two
 more classes go through the same host: `AppRedirectTests` (the HTTP redirect to the login page, and the circuit gate
 registered for every circuit) and `BlazorHubTransportTests` (long polling refused on the hub's path, its negotiation
-and a WebSocket without negotiation still served).
+and a WebSocket without negotiation still served, the negotiation refused once the server is stopping).
 
 **Frameworks:** xUnit, Moq, coverlet (code coverage), bunit (BunitContext), Microsoft.AspNetCore.Mvc.Testing,
 AngleSharp. Analyzer testing via Microsoft.CodeAnalysis.Analyzer.Testing ecosystem.

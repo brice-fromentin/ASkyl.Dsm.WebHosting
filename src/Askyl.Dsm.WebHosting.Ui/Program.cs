@@ -194,7 +194,7 @@ app.Use((context, next) =>
     return next();
 });
 
-// Sets the WebSocket feature for the check below; the hub's own pipeline finds it already set
+// Sets the WebSocket feature for the long-polling check below; the hub's own pipeline finds it already set
 app.UseWebSockets();
 
 // A stopping server refuses the hub: SignalR closes every circuit as the stop begins and the browser reconnects at once.
