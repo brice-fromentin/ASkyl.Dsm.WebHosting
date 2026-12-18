@@ -283,19 +283,23 @@ create_spk_package() {
     tar -cf - . | pigz -2 > ../package.tgz
     cd ..
 
+    # The packaged INFO is the tracked one plus the version, kept out of the source tree
+    mkdir -p "$BUILD_DIR/info"
+    { echo "version=\"$VERSION\""; cat INFO; } > "$BUILD_DIR/info/INFO"
+
     # Create SPK file
     echo "Creating SPK file: $SPK_FILENAME"
     tar -cf "$BUILD_DIR/${SPK_FILENAME}" \
-    INFO \
-    package.tgz \
+    -C "$BUILD_DIR/info" INFO \
+    -C "$SPK_DIR" package.tgz \
     scripts \
     conf \
     PACKAGE_ICON.PNG \
     PACKAGE_ICON_256.PNG \
     LICENSE
 
-    # Clean up temporary archive
-    rm -f package.tgz
+    # Clean up temporary archive and generated INFO
+    rm -rf package.tgz "$BUILD_DIR/info"
 
     local spk_path="$BUILD_DIR/${SPK_FILENAME}"
     local spk_size_mib
@@ -338,8 +342,14 @@ echo "🧹 Cleaning dist directory..."
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
-# Extract version from INFO file
-VERSION=$(grep '^version=' "$SPK_DIR/INFO" | cut -d'"' -f2)
+# <Version> in Directory.Build.props is the only version; the tracked INFO carries none and gets it here
+VERSION=$(dotnet msbuild "$UI_PROJECT_DIR" -getProperty:Version | tr -d '[:space:]')
+
+if [ -z "$VERSION" ]; then
+    printf "❌ Error: MSBuild returned no Version for %s\n" "$UI_PROJECT_DIR" >&2
+    exit 1
+fi
+
 echo "📋 Package version: $VERSION"
 
 # Generate timestamp

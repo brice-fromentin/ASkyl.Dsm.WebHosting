@@ -1233,7 +1233,7 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
    releases metadata, downloads aspnetcore-runtime for `linux-arm`, `linux-arm64`, `linux-x64`
    with SHA512 verification; the build fails if the release lists no file for any of them
 3. **Application Publish:** Framework-dependent publish (`--self-contained false`) to `spk-project/package/admin-ui/`
-4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO`, `package.tgz`, lifecycle scripts, configuration, and icons
+4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO` (the tracked file plus the generated `version=` line), `package.tgz`, lifecycle scripts, configuration, and icons
 
 ### Runtime Selection Strategy
 
@@ -1353,13 +1353,10 @@ and no pipeline stops reading early, since a writer's SIGPIPE fails it under `pi
 
 ### Version Management
 
-Dual sources of truth require manual synchronization:
-
-- **`Directory.Build.props`:** Controls .NET assembly version and informational version
-- **`spk-project/INFO`:** Controls SPK package version displayed in Package Center
-
-Use `scripts/update-version.sh` to synchronize both simultaneously; `update-version.sh x.y.z` runs it
-unattended. Every pull request that changes the shipped package bumps it (AGENTS.md §12).
+`<Version>` in `Directory.Build.props` is the only place a version is edited: it sets the .NET assembly and
+informational versions. The tracked `spk-project/INFO` carries no `version=` line; `build-spk.sh` reads `<Version>` from
+MSBuild (`dotnet msbuild -getProperty:Version`) and writes it into the INFO it packages, so Package Center always shows
+the build's number. Every pull request that changes the shipped package bumps it by hand (AGENTS.md §12).
 
 The number alone names every build made between two bumps, so the application reports the full informational
 version instead: the SDK appends the commit it was built from (`0.7.0+<sha>`, Source Link default).

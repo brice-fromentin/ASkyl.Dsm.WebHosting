@@ -96,7 +96,7 @@ The generated `.spk` file will be available in the `dist/` directory.
 
 ### INFO
 
-Contains package metadata, port configuration, and DSM integration settings.
+Contains package metadata, port configuration, and DSM integration settings. It has no `version=` line: `build-spk.sh` adds the `<Version>` of `Directory.Build.props` to the INFO it packages.
 
 ### conf/resource
 

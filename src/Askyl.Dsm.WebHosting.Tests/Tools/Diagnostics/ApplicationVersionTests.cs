@@ -11,7 +11,7 @@ public partial class ApplicationVersionTests
     [Fact]
     public void Current_NamesTheVersionNumberAndTheCommit()
     {
-        // Arrange — the number is what update-version.sh writes; the commit is what tells two builds of one number apart.
+        // Arrange — the number is <Version> in Directory.Build.props; the commit is what tells two builds of one number apart.
         var number = typeof(ApplicationVersion).Assembly.GetName().Version!;
 
         // Act
