@@ -20,12 +20,6 @@
     [Parameter]
     public Expression<Func<int>>? ValueExpression { get; set; }
 
-    /// <summary>
-    /// Runs after the value is bound.
-    /// </summary>
-    [Parameter]
-    public Action? AfterCallback { get; set; }
-
     [Parameter]
     public string? Label { get; set; }
 
@@ -60,8 +54,6 @@
         {
             await ValueChanged.InvokeAsync(newValue);
 
-            AfterCallback?.Invoke();
-
             // An error already shown follows the typing and goes once the value is right
             FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: true);
         }
@@ -75,8 +67,6 @@
         if (args.Value is string valueString && int.TryParse(valueString, out int newValue) && newValue != Value)
         {
             await ValueChanged.InvokeAsync(newValue);
-
-            AfterCallback?.Invoke();
         }
 
         FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: false);

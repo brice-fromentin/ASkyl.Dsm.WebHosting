@@ -18,12 +18,6 @@
     [Parameter]
     public Expression<Func<string?>>? ValueExpression { get; set; }
 
-    /// <summary>
-    /// Runs after the value is bound, e.g. to turn an empty string into null.
-    /// </summary>
-    [Parameter]
-    public Action? AfterCallback { get; set; }
-
     [Parameter]
     public string? Label { get; set; }
 
@@ -73,8 +67,6 @@
         {
             await ValueChanged.InvokeAsync(newValue);
 
-            AfterCallback?.Invoke();
-
             // An error already shown follows the typing and goes once the value is right; a new one waits for the field
             // to be left
             FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: true);
@@ -89,8 +81,6 @@
         if (args.Value is string newValue && newValue != Value)
         {
             await ValueChanged.InvokeAsync(newValue);
-
-            AfterCallback?.Invoke();
         }
 
         FieldValidation.Notify(EditContext, ValueExpression, onlyWhenShowingErrors: false);
