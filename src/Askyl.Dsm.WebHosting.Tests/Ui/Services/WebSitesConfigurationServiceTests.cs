@@ -380,6 +380,21 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Equal(damaged, File.ReadAllText(_configFilePath));
     }
 
+    [Fact]
+    public async Task GetAllSitesAsync_AfterAFailedLoad_AnswersOnceTheFileIsFixed()
+    {
+        // The load runs under the lock: a throw that kept it would hang every later call, the repaired file never read
+        File.WriteAllText(_configFilePath, "{ this is not json");
+
+        var service = CreateService();
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.GetAllSitesAsync());
+
+        File.Delete(_configFilePath);
+
+        Assert.Empty(await service.GetAllSitesAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     #endregion
 
     #region Failed Save

@@ -3,19 +3,14 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Logging;
-using Askyl.Dsm.WebHosting.Tools.Threading;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
-public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationService> logger, string? configurationDirectory = null) : ISemaphoreOwner
+public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
-    #region ISemaphoreOwner Implementation
-
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
-
-    #endregion
-
     #region Fields
+
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
     private readonly string _configurationFilePath = Path.Combine(configurationDirectory ?? AppContext.BaseDirectory, WebSiteConstants.ConfigurationFileName);
 
@@ -28,7 +23,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
     #region Initialization
 
     /// <summary>
-    /// Initializes the service and loads the configuration once; runs under the semaphore.
+    /// Initializes the service and loads the configuration once; runs under <c>_lock</c>.
     /// </summary>
     private async Task EnsureInitializedAndLoadedAsync(CancellationToken cancellationToken)
     {
@@ -155,17 +150,31 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
     public async Task<WebSiteConfiguration?> GetSiteAsync(Guid siteId, CancellationToken cancellationToken = default)
     {
-        using (await SemaphoreLock.AcquireAsync(this, () => EnsureInitializedAndLoadedAsync(cancellationToken), cancellationToken))
+        await _lock.WaitAsync(cancellationToken);
+
+        try
         {
+            await EnsureInitializedAndLoadedAsync(cancellationToken);
             return _cachedConfiguration!.Sites.FirstOrDefault(s => s.Id == siteId);
+        }
+        finally
+        {
+            _lock.Release();
         }
     }
 
     public async Task<IEnumerable<WebSiteConfiguration>> GetAllSitesAsync(CancellationToken cancellationToken = default)
     {
-        using (await SemaphoreLock.AcquireAsync(this, () => EnsureInitializedAndLoadedAsync(cancellationToken), cancellationToken))
+        await _lock.WaitAsync(cancellationToken);
+
+        try
         {
+            await EnsureInitializedAndLoadedAsync(cancellationToken);
             return [.. _cachedConfiguration!.Sites];
+        }
+        finally
+        {
+            _lock.Release();
         }
     }
 
@@ -175,8 +184,12 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
     public async Task AddSiteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        using (await SemaphoreLock.AcquireAsync(this, () => EnsureInitializedAndLoadedAsync(cancellationToken), cancellationToken))
+        await _lock.WaitAsync(cancellationToken);
+
+        try
         {
+            await EnsureInitializedAndLoadedAsync(cancellationToken);
+
             if (_cachedConfiguration!.Sites.Any(s => s.Name == site.Name))
             {
                 throw new InvalidOperationException($"Site with name '{site.Name}' already exists");
@@ -196,12 +209,19 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
                 throw;
             }
         }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     public async Task UpdateSiteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        using (await SemaphoreLock.AcquireAsync(this, () => EnsureInitializedAndLoadedAsync(cancellationToken), cancellationToken))
+        await _lock.WaitAsync(cancellationToken);
+
+        try
         {
+            await EnsureInitializedAndLoadedAsync(cancellationToken);
             var existingSiteIndex = _cachedConfiguration!.Sites.FindIndex(s => s.Id == site.Id);
 
             if (existingSiteIndex == -1)
@@ -229,12 +249,19 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
                 throw;
             }
         }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     public async Task RemoveSiteAsync(Guid siteId, CancellationToken cancellationToken = default)
     {
-        using (await SemaphoreLock.AcquireAsync(this, () => EnsureInitializedAndLoadedAsync(cancellationToken), cancellationToken))
+        await _lock.WaitAsync(cancellationToken);
+
+        try
         {
+            await EnsureInitializedAndLoadedAsync(cancellationToken);
             var siteIndex = _cachedConfiguration!.Sites.FindIndex(s => s.Id == siteId);
 
             if (siteIndex < 0)
@@ -256,6 +283,10 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
                 throw;
             }
+        }
+        finally
+        {
+            _lock.Release();
         }
     }
 

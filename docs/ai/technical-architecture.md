@@ -380,7 +380,6 @@ apply every rule either way.
 - **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
   request), version detection from the runtimes folders (singleton), assembly runtime detection from `*.runtimeconfig.json`
-- **Threading/** — `SemaphoreLock`: semaphore-based async locking utility for thread-safe lazy initialization
 
 **Infrastructure Services:**
 
@@ -397,7 +396,7 @@ apply every rule either way.
 
 **DsmApiClient Key Features:**
 
-- Singleton, implements `ISemaphoreOwner` for thread-safe lazy `ApiInformations` initialization
+- Singleton, a private `SemaphoreSlim` for thread-safe lazy `ApiInformations` initialization
 - `ExecuteAsync<R>` with compile-time `where R : IApiResponse` constraint (no reflection)
 - Strategy pattern for Form vs JSON serialization
 - Structured logging: request timing, auth failures, API errors via `[LoggerMessage]` extensions. A refused call
@@ -620,7 +619,7 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 
 `DsmApiClient` is a pure HTTP client with no per-session state (SID passed per-call via `HttpRequestMessage` cookie). Singleton because:
 
-1. **Shared `ApiInformations`:** API metadata cached via lazy-init with `SemaphoreLock` — fetched lazily, and again before
+1. **Shared `ApiInformations`:** API metadata cached via lazy-init under a private `SemaphoreSlim` — fetched lazily, and again before
    every login (`ConfirmDsmAsync`)
 2. **`HttpClient` reuse:** Named client with connection pooling
 3. **`BackgroundService` anchor:** `WebSiteHostingService` (Singleton) depends on services using `DsmApiClient`
@@ -767,7 +766,7 @@ the browser redeems over HTTP for the session cookie (0.8.7).
    once at startup. Endpoint: 127.0.0.1 on
    the HTTPS port of DSM.json (default 5001), or the host and port of ADWH_DSM_URL when set; the language from
    DsmSettings:ConfigPath (default /etc/synoinfo.conf), falling back to the default when the file is missing
-3. DsmApiClient.ConfirmDsmAsync() → SYNO.API.Info re-run before every login under SemaphoreLock (other calls use the
+3. DsmApiClient.ConfirmDsmAsync() → SYNO.API.Info re-run before every login under its lock (other calls use the
    lazy EnsureInitializedAsync())
 4. DsmSession.AuthenticateAsync() → auth.login API call, presenting the browser's `ADWH.Device` cookie (copied by
    SessionContext), once checked to be base64 text, as DSM's `did` cookie: DSM's Account Protection trusts a client
@@ -1235,7 +1234,7 @@ supported culture → the browser language's neutral culture → `en-US`
 
 ### Caching Strategy
 
-- **ApiInformations Cache:** Lazy-init with `SemaphoreLock` double-checked locking in `DsmApiClient`; fetched again before
+- **ApiInformations Cache:** Lazy-init with double-checked locking on a private `SemaphoreSlim` in `DsmApiClient`; fetched again before
   every login, so a listener that took DSM's port never receives a password
 - **Session Validation Cache:** 1-minute absolute TTL, held in `IMemoryCache` keyed by SID. It must be
   shared, not instance state: `IDsmSession` is Scoped, so fields reset with every scope (each request, until 0.8.7,

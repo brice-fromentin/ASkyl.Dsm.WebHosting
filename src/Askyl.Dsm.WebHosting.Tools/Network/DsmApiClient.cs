@@ -10,26 +10,28 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
-using Askyl.Dsm.WebHosting.Tools.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
 public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<ILogDsmApiClient> logger)
-    : ISemaphoreOwner, IAsyncDisposable
+    : IAsyncDisposable
 {
     // DSM gives a reason for few of its error codes
     private const string NoReasonGiven = "no reason given";
 
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.DsmHttpClientName);
 
-    public ApiInformationCollection ApiInformations { get; } = new();
+    /// <summary>
+    /// Serializes the handshakes that fill <see cref="ApiInformations"/>.
+    /// </summary>
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
+    public ApiInformationCollection ApiInformations { get; } = new();
 
     public ValueTask DisposeAsync()
     {
-        Semaphore.Dispose();
+        _lock.Dispose();
         return default;
     }
 
@@ -108,14 +110,21 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         }
 
         // The caller's token, so a DSM that never answers cannot hold a login past its budget
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+        await _lock.WaitAsync(cancellationToken);
 
-        if (ApiInformations.Get(ApiConstants.Auth) is not null)
+        try
         {
-            return;
-        }
+            if (ApiInformations.Get(ApiConstants.Auth) is not null)
+            {
+                return;
+            }
 
-        await HandShakeAsync(cancellationToken);
+            await HandShakeAsync(cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     /// <summary>
@@ -124,9 +133,16 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     /// </summary>
     public async Task ConfirmDsmAsync(CancellationToken cancellationToken)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+        await _lock.WaitAsync(cancellationToken);
 
-        await HandShakeAsync(cancellationToken);
+        try
+        {
+            await HandShakeAsync(cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     private async Task HandShakeAsync(CancellationToken cancellationToken)

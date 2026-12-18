@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
-using Askyl.Dsm.WebHosting.Tools.Threading;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Diagnostics;
 
@@ -220,40 +219,6 @@ public class OperationTimerTests
 
         // Assert — callback should still be invoked on exception with elapsed time
         Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
-    }
-
-    #endregion
-
-    #region Combining with SemaphoreLock
-
-    [Fact]
-    public async Task OperationTimer_WithSemaphoreLock_BothExecuteCorrectly()
-    {
-        // Arrange
-        var owner = new TestSemaphoreOwner(1);
-        long capturedDuration = -1;
-
-        // Act
-        var reference = Stopwatch.StartNew();
-
-        using (new OperationTimer(elapsed => capturedDuration = elapsed))
-        using (await SemaphoreLock.AcquireAsync(owner))
-        {
-            Thread.Sleep(5);
-        }
-
-        // Assert
-        Assert.InRange(capturedDuration, 5L, reference.ElapsedMilliseconds);
-        Assert.Equal(1, owner.Semaphore.CurrentCount); // Semaphore released
-    }
-
-    #endregion
-
-    #region Test Fixture
-
-    private class TestSemaphoreOwner(int initialCount) : ISemaphoreOwner
-    {
-        public SemaphoreSlim Semaphore { get; } = new(initialCount, initialCount);
     }
 
     #endregion

@@ -9,7 +9,6 @@ using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Threading;
 using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -25,7 +24,7 @@ public class WebSiteHostingService(
     IServiceScopeFactory scopeFactory,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     IValidator<WebSiteConfiguration> configurationValidator,
-    ILocalizer localizer) : BackgroundService, IWebSiteHostingService, ISemaphoreOwner
+    ILocalizer localizer) : BackgroundService, IWebSiteHostingService
 {
     #region Fields
 
@@ -34,7 +33,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Serializes adds, edits and removals: two of them at once could claim one address or lose a rule being moved.
     /// </summary>
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
     #endregion
 
@@ -77,86 +76,93 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<WebSiteInstanceResult> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
-
-        // Before the readability check, which may have the user grant folder access for nothing
-        var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
-
-        if (unloadedResult is not null)
-        {
-            return unloadedResult;
-        }
-
-        var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
-        }
-
-        var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
-
-        if (validationResult is not null)
-        {
-            return validationResult;
-        }
-
-        var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-        if (envVarResult is not null)
-        {
-            return envVarResult;
-        }
+        await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            // Assigned here, never taken from the client: the rule created next points at it
-            configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
+            // Before the readability check, which may have the user grant folder access for nothing
+            var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
 
-            if (configuration.InternalPort == 0)
+            if (unloadedResult is not null)
             {
-                logger.NoFreeInternalPort(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+                return unloadedResult;
             }
 
-            var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
+            var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
 
-            if (!proxyResult.Success)
+            if (sharedRuleResult is not null)
             {
-                logger.ReverseProxyCreationFailedAdd(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                return sharedRuleResult;
+            }
+
+            var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
+
+            if (validationResult is not null)
+            {
+                return validationResult;
+            }
+
+            var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
+
+            if (envVarResult is not null)
+            {
+                return envVarResult;
             }
 
             try
             {
-                await configService.AddSiteAsync(configuration, cancellationToken);
-            }
-            catch
-            {
-                // Remove the rule created above, or it stays in DSM unseen; not one found in place, which may be another
-                // site's. Token None: the cleanup must run even when the caller cancelled.
-                if (proxyResult.Value == true)
+                // Assigned here, never taken from the client: the rule created next points at it
+                configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
+
+                if (configuration.InternalPort == 0)
                 {
-                    await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                    logger.NoFreeInternalPort(configuration.Name);
+                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
+                var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
+
+                if (!proxyResult.Success)
+                {
+                    logger.ReverseProxyCreationFailedAdd(configuration.Name);
+                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                }
+
+                try
+                {
+                    await configService.AddSiteAsync(configuration, cancellationToken);
+                }
+                catch
+                {
+                    // Remove the rule created above, or it stays in DSM unseen; not one found in place, which may be another
+                    // site's. Token None: the cleanup must run even when the caller cancelled.
+                    if (proxyResult.Value == true)
+                    {
+                        await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                    }
+
+                    throw;
+                }
+
+                var instance = await AddInstanceAsync(configuration);
+
+                var result = AttachRuntimeInfo(instance, configuration.ApplicationRealPath);
+
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
                 throw;
             }
-
-            var instance = await AddInstanceAsync(configuration);
-
-            var result = AttachRuntimeInfo(instance, configuration.ApplicationRealPath);
-
-            return result;
+            catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
+            {
+                logger.ErrorAddingWebsite(ex, configuration.Name);
+                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
-        {
-            logger.ErrorAddingWebsite(ex, configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            _lock.Release();
         }
     }
 
@@ -165,78 +171,85 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<WebSiteInstanceResult> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
-
-        if (!_sites.TryGetValue(configuration.Id, out var entry))
-        {
-            logger.InstanceNotFoundUpdate(configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
-        }
-
-        var existingInstance = entry.Instance;
-
-        // What DSM's rule is found by, and restored to if saving fails
-        var previousConfiguration = existingInstance.Configuration;
-
-        // Assigned when the site was added, and kept: the client has no say in it
-        configuration.InternalPort = previousConfiguration.InternalPort;
-
-        // Before the readability check, which may have the user grant folder access for nothing
-        var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
-        }
-
-        var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
-
-        if (validationResult is not null)
-        {
-            return validationResult;
-        }
-
-        var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-        if (envVarResult is not null)
-        {
-            return envVarResult;
-        }
+        await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, cancellationToken);
-
-            if (!proxyResult.Success)
+            if (!_sites.TryGetValue(configuration.Id, out var entry))
             {
-                logger.ReverseProxyUpdateFailed(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                logger.InstanceNotFoundUpdate(configuration.Name);
+                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
+            }
+
+            var existingInstance = entry.Instance;
+
+            // What DSM's rule is found by, and restored to if saving fails
+            var previousConfiguration = existingInstance.Configuration;
+
+            // Assigned when the site was added, and kept: the client has no say in it
+            configuration.InternalPort = previousConfiguration.InternalPort;
+
+            // Before the readability check, which may have the user grant folder access for nothing
+            var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
+
+            if (sharedRuleResult is not null)
+            {
+                return sharedRuleResult;
+            }
+
+            var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
+
+            if (validationResult is not null)
+            {
+                return validationResult;
+            }
+
+            var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
+
+            if (envVarResult is not null)
+            {
+                return envVarResult;
             }
 
             try
             {
-                await configService.UpdateSiteAsync(configuration, cancellationToken);
-            }
-            catch
-            {
-                // DSM already follows the new configuration: point it back to the one on disk
-                await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, CancellationToken.None);
+                var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, cancellationToken);
 
+                if (!proxyResult.Success)
+                {
+                    logger.ReverseProxyUpdateFailed(configuration.Name);
+                    return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                }
+
+                try
+                {
+                    await configService.UpdateSiteAsync(configuration, cancellationToken);
+                }
+                catch
+                {
+                    // DSM already follows the new configuration: point it back to the one on disk
+                    await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, CancellationToken.None);
+
+                    throw;
+                }
+
+                await UpdateInstanceAsync(entry, configuration);
+
+                return AttachRuntimeInfo(existingInstance, configuration.ApplicationRealPath);
+            }
+            catch (OperationCanceledException)
+            {
                 throw;
             }
-
-            await UpdateInstanceAsync(entry, configuration);
-
-            return AttachRuntimeInfo(existingInstance, configuration.ApplicationRealPath);
+            catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
+            {
+                logger.ErrorUpdatingWebsite(ex, configuration.Name);
+                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
-        {
-            logger.ErrorUpdatingWebsite(ex, configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            _lock.Release();
         }
     }
 
@@ -245,9 +258,16 @@ public class WebSiteHostingService(
     /// </summary>
     public async Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+        await _lock.WaitAsync(cancellationToken);
 
-        return await RemoveInstanceAsync(id, cancellationToken);
+        try
+        {
+            return await RemoveInstanceAsync(id, cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     /// <summary>

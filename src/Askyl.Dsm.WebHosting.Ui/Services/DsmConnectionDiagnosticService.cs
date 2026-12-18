@@ -4,7 +4,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Network;
-using Askyl.Dsm.WebHosting.Tools.Threading;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
@@ -16,7 +15,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <param name="certificatePolicy">The certificate policy of the DSM HTTP client, so the checklist decides as it does.</param>
 public sealed class DsmConnectionDiagnosticService(
     IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<ILogDsmConnectionDiagnosticService> logger)
-    : IDsmConnectionDiagnosticService, ISemaphoreOwner, IDisposable
+    : IDsmConnectionDiagnosticService, IDisposable
 {
     static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmDiagnosticStepTimeoutSeconds);
 
@@ -25,9 +24,9 @@ public sealed class DsmConnectionDiagnosticService(
 
     private int _runsStarted;
 
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public void Dispose() => Semaphore.Dispose();
+    public void Dispose() => _lock.Dispose();
 
     /// <inheritdoc/>
     public async Task<DsmConnectionReportResult> GetReportAsync(CancellationToken cancellationToken = default)
@@ -48,22 +47,29 @@ public sealed class DsmConnectionDiagnosticService(
         var runsBeforeWaiting = Volatile.Read(ref _runsStarted);
 
         // Not the caller's token: closing a tab must not cancel a run another visitor awaits; StepTimeout bounds each step
-        using var @lock = await SemaphoreLock.AcquireAsync(this);
+        await _lock.WaitAsync();
 
-        // A run that started after this caller asked read the same file this caller would read
-        if (_report is { } current && (reuseAnyReport || _runsStarted > runsBeforeWaiting))
+        try
         {
-            return current;
+            // A run that started after this caller asked read the same file this caller would read
+            if (_report is { } current && (reuseAnyReport || _runsStarted > runsBeforeWaiting))
+            {
+                return current;
+            }
+
+            _runsStarted++;
+
+            var report = await RunChecksAsync();
+
+            LogOutcome(report);
+            _report = report;
+
+            return report;
         }
-
-        _runsStarted++;
-
-        var report = await RunChecksAsync();
-
-        LogOutcome(report);
-        _report = report;
-
-        return report;
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     async Task<DsmConnectionReport> RunChecksAsync()
