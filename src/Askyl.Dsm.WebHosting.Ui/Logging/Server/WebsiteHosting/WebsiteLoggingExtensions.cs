@@ -1,0 +1,214 @@
+namespace Askyl.Dsm.WebHosting.Logging;
+
+/// <summary>Category marker for ILogger&lt;T&gt; — no implementation required.</summary>
+public interface ILogWebSiteHostingService { }
+
+public static partial class WebsiteLoggingExtensions
+{
+    #region Add website
+
+    /// <summary>
+    /// Logs reverse proxy creation failure during website addition; the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800002, Level = LogLevel.Error, Message = "Reverse proxy creation failed for '{SiteName}'")]
+    public static partial void ReverseProxyCreationFailedAdd(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error during website addition.
+    /// </summary>
+    [LoggerMessage(EventId = 1800003, Level = LogLevel.Error, Message = "Error adding website: {SiteName}")]
+    public static partial void ErrorAddingWebsite(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+
+    #endregion
+
+    #region Update website
+
+    /// <summary>
+    /// Logs that no instance was found for site during update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800004, Level = LogLevel.Error, Message = "Instance not found for site: {SiteName}")]
+    public static partial void InstanceNotFoundUpdate(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs reverse proxy update failure during website update; the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800006, Level = LogLevel.Error, Message = "Reverse proxy update failed for '{SiteName}'")]
+    public static partial void ReverseProxyUpdateFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error during website update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800007, Level = LogLevel.Error, Message = "Error updating website: {SiteName}")]
+    public static partial void ErrorUpdatingWebsite(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+
+    #endregion
+
+    #region Start/stop site
+
+    /// <summary>
+    /// Logs that site cannot be started (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800008, Level = LogLevel.Warning, Message = "Cannot start site: site with ID {InstanceId} not found")]
+    public static partial void CannotStartSiteNotFound(this ILogger<ILogWebSiteHostingService> logger, Guid instanceId);
+
+    /// <summary>
+    /// Logs that site cannot be stopped (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800009, Level = LogLevel.Warning, Message = "Cannot stop site: site with ID {InstanceId} not found")]
+    public static partial void CannotStopSiteNotFound(this ILogger<ILogWebSiteHostingService> logger, Guid instanceId);
+
+    #endregion
+
+    #region Service lifecycle
+
+    /// <summary>
+    /// Logs that the WebSite hosting service has started.
+    /// </summary>
+    [LoggerMessage(EventId = 1800010, Level = LogLevel.Information, Message = "WebSite hosting service started")]
+    public static partial void HostingServiceStarted(this ILogger<ILogWebSiteHostingService> logger);
+
+    /// <summary>
+    /// Logs stopping of all websites.
+    /// </summary>
+    [LoggerMessage(EventId = 1800011, Level = LogLevel.Information, Message = "Stopping all websites")]
+    public static partial void StoppingAllWebsites(this ILogger<ILogWebSiteHostingService> logger);
+
+    #endregion
+
+    #region Instance management
+
+    /// <summary>
+    /// Logs instance creation for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800012, Level = LogLevel.Information, Message = "Instance created for site: {SiteName}")]
+    public static partial void InstanceCreated(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs total instances initialized.
+    /// </summary>
+    [LoggerMessage(EventId = 1800013, Level = LogLevel.Information, Message = "All instances initialized: {Count} sites")]
+    public static partial void AllInstancesInitialized(this ILogger<ILogWebSiteHostingService> logger, int count);
+
+    /// <summary>
+    /// Logs the sites autostart could not start, by name; each cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800014, Level = LogLevel.Warning, Message = "{Count} site(s) failed to start: {SiteNames}")]
+    public static partial void SitesFailedToStart(this ILogger<ILogWebSiteHostingService> logger, int count, string siteNames);
+
+    /// <summary>
+    /// Logs instance addition for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800015, Level = LogLevel.Information, Message = "Instance added for site: {SiteName}")]
+    public static partial void InstanceAdded(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs site stopping due to disable or restart requirement.
+    /// </summary>
+    [LoggerMessage(EventId = 1800016, Level = LogLevel.Information, Message = "Stopping site: {SiteName} (disabled or restart required)")]
+    public static partial void StoppingSiteDisabledOrRestart(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs instance update for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800017, Level = LogLevel.Information, Message = "Instance updated for site: {SiteName}")]
+    public static partial void InstanceUpdated(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    #endregion
+
+    #region Remove website
+
+    /// <summary>
+    /// Logs that instance cannot be removed (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800018, Level = LogLevel.Warning, Message = "Cannot remove instance: instance {InstanceId} not found")]
+    public static partial void CannotRemoveInstanceNotFound(this ILogger<ILogWebSiteHostingService> logger, Guid instanceId);
+
+    /// <summary>
+    /// Logs failure to stop a site before its deletion; the cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800019, Level = LogLevel.Warning, Message = "Failed to stop site '{SiteName}' before deletion")]
+    public static partial void FailedToStopBeforeDeletion(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs reverse proxy deletion failure (non-blocking); the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800020, Level = LogLevel.Warning, Message = "Reverse proxy deletion failed for '{SiteName}' (site will be removed anyway)")]
+    public static partial void ReverseProxyDeletionFailed(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs instance removal for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800021, Level = LogLevel.Information, Message = "Instance removed for site: {SiteName}")]
+    public static partial void InstanceRemoved(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error during site removal.
+    /// </summary>
+    [LoggerMessage(EventId = 1800022, Level = LogLevel.Error, Message = "Failed to remove site: {SiteName}")]
+    public static partial void FailedToRemoveSite(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+
+    #endregion
+
+    #region Reverse proxy rules
+
+    /// <summary>
+    /// Logs successful reverse proxy rule creation.
+    /// </summary>
+    [LoggerMessage(EventId = 1800025, Level = LogLevel.Information, Message = "Reverse proxy rule created for site '{SiteName}'")]
+    public static partial void ReverseProxyRuleCreated(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error creating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800026, Level = LogLevel.Error, Message = "Failed to create reverse proxy rule for '{SiteName}'")]
+    public static partial void FailedToCreateReverseProxyRule(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800027, Level = LogLevel.Information, Message = "Reverse proxy rule updated for '{SiteName}'")]
+    public static partial void ReverseProxyRuleUpdated(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error updating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800028, Level = LogLevel.Error, Message = "Failed to update reverse proxy rule for '{SiteName}'")]
+    public static partial void FailedToUpdateReverseProxyRule(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule deletion.
+    /// </summary>
+    [LoggerMessage(EventId = 1800029, Level = LogLevel.Information, Message = "Reverse proxy rule deleted for site '{SiteName}'")]
+    public static partial void ReverseProxyRuleDeleted(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs error deleting reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800030, Level = LogLevel.Error, Message = "Failed to delete reverse proxy rule for '{SiteName}'")]
+    public static partial void FailedToDeleteReverseProxyRule(this ILogger<ILogWebSiteHostingService> logger, Exception ex, string siteName);
+    /// <summary>
+    /// Logs that no instance could be initialized because the configuration could not be read.
+    /// </summary>
+    [LoggerMessage(EventId = 1800031, Level = LogLevel.Error, Message = "No website was initialized: the configuration could not be read. The host starts so the interface and logs stay reachable, and no write is attempted over an unreadable file")]
+    public static partial void InstanceInitializationSkipped(this ILogger<ILogWebSiteHostingService> logger, Exception ex);
+
+    /// <summary>
+    /// Logs a site refused because this process, which its process would run as, cannot read its application.
+    /// </summary>
+    [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: this process cannot read {Path}, so the site could not start from it")]
+    public static partial void ApplicationNotReadable(this ILogger<ILogWebSiteHostingService> logger, string siteName, string path);
+
+    /// <summary>
+    /// Logs a site refused because every port of the package's range is held by a site or a listening process.
+    /// </summary>
+    [LoggerMessage(EventId = 1800033, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: every port of the package's range is taken")]
+    public static partial void NoFreeInternalPort(this ILogger<ILogWebSiteHostingService> logger, string siteName);
+
+    /// <summary>
+    /// Logs a site refused because the configuration holds sites this process did not load at startup.
+    /// </summary>
+    [LoggerMessage(EventId = 1800034, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: the configuration holds sites this process did not load at startup; restart the package once it is readable")]
+    public static partial void SitesNotLoaded(this ILogger<ILogWebSiteHostingService> logger, Exception? exception, string siteName);
+
+    #endregion
+}
