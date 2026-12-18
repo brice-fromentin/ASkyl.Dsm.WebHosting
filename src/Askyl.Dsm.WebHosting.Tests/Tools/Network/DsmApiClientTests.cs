@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -390,27 +389,6 @@ public partial class DsmApiClientTests : IDisposable
     /// </summary>
     [GeneratedRegex(@"^DSM API request: POST \S+/test - Status (\d+) \((\d+)ms\)$")]
     private static partial Regex RequestLogLine();
-
-    #endregion
-
-    #region Test Helpers
-
-    sealed class TestParameters : IApiParameters
-    {
-        public string Name => "test";
-        public int Version => 1;
-        public string Method => "test";
-
-        public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
-
-        public HttpContent ToContent() => new StringContent("api=test&version=1&method=test");
-    }
-
-    sealed class TestResponse : IApiResponse
-    {
-        public bool Success => true;
-        public ApiError? Error => null;
-    }
 
     #endregion
 }

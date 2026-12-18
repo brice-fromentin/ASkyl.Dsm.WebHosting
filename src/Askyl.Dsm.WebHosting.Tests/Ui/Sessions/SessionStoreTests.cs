@@ -8,7 +8,7 @@ public sealed class SessionStoreTests : IDisposable
     static readonly SessionEntry Entry = new("sid-1", "admin", "enu", null, null);
 
     readonly MemoryCache _cache = new(new MemoryCacheOptions());
-    readonly ManualClock _clock = new();
+    readonly ManualTimeProvider _clock = new();
 
     public void Dispose() => _cache.Dispose();
 
@@ -88,15 +88,6 @@ public sealed class SessionStoreTests : IDisposable
         store.Remove(sessionId);
 
         Assert.Null(store.Find(sessionId));
-    }
-
-    sealed class ManualClock : TimeProvider
-    {
-        DateTimeOffset _now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan by) => _now += by;
     }
 
     /// <summary>

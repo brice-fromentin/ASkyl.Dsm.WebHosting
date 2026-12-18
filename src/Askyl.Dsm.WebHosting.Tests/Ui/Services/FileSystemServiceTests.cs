@@ -6,7 +6,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
-using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -19,13 +18,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 public class FileSystemServiceTests
 {
-    readonly FakeDsmSession _dsmSession;
+    // The only APIs FileSystemService may call: its setups answer no other
+    static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
+
+    readonly Mock<IDsmSession> _dsmSession;
     readonly Mock<ILogger<FileSystemService>> _logger;
     readonly Mock<ILocalizer> _localizer;
 
     public FileSystemServiceTests()
     {
-        _dsmSession = new FakeDsmSession();
+        _dsmSession = new Mock<IDsmSession>();
         _logger = new Mock<ILogger<FileSystemService>>();
         _localizer = new Mock<ILocalizer>();
         _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
@@ -34,8 +36,23 @@ public class FileSystemServiceTests
 
     FileSystemService CreateService()
     {
-        return new FileSystemService(_dsmSession, _logger.Object, _localizer.Object);
+        return new FileSystemService(_dsmSession.Object, _logger.Object, _localizer.Object);
     }
+
+    void Answer<T>(T? response) where T : IApiResponse
+        => _dsmSession.Setup(s => s.ExecuteAsync<T>(It.Is<IApiParameters>(p => AllowedApis.Contains(p.Name)), It.IsAny<CancellationToken>())).ReturnsAsync(response);
+
+    void AnswerInTurn<T>(params T?[] responses) where T : IApiResponse
+    {
+        var sequence = _dsmSession.SetupSequence(s => s.ExecuteAsync<T>(It.Is<IApiParameters>(p => AllowedApis.Contains(p.Name)), It.IsAny<CancellationToken>()));
+
+        foreach (var response in responses)
+        {
+            sequence = sequence.ReturnsAsync(response);
+        }
+    }
+
+    List<IApiParameters> Sent() => [.. _dsmSession.Invocations.Select(invocation => invocation.Arguments[0]).OfType<IApiParameters>()];
 
     static FileStationShareAdditional CreateShareAdditional(string realPath)
     {
@@ -77,7 +94,7 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteAsync<FileStationListShareResponse>(new FileStationListShareResponse { Success = true, Data = shares });
+        Answer(new FileStationListShareResponse { Success = true, Data = shares });
 
         // Act
         var result = await service.GetSharedFoldersAsync();
@@ -87,7 +104,7 @@ public class FileSystemServiceTests
         Assert.NotNull(result.Value);
         Assert.Single(result.Value);
         Assert.Equal("test", result.Value[0].Name);
-        Assert.Single(_dsmSession.ExecuteCalls);
+        Assert.Single(_dsmSession.Invocations);
     }
 
     [Fact]
@@ -95,7 +112,7 @@ public class FileSystemServiceTests
     {
         // Arrange
         var service = CreateService();
-        _dsmSession.SetupExecuteAsync<FileStationListShareResponse>(null);
+        Answer<FileStationListShareResponse>(null);
 
         // Act
         var result = await service.GetSharedFoldersAsync();
@@ -127,7 +144,7 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteAsync<FileStationListResponse>(new FileStationListResponse { Success = true, Data = files });
+        Answer(new FileStationListResponse { Success = true, Data = files });
 
         // Act
         var result = await service.GetDirectoryContentsAsync("/test", directoryOnly: true);
@@ -171,12 +188,10 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteSequenceAsync<FileStationListResponse>(
-        [
+        AnswerInTurn(
             new FileStationListResponse { Success = true, Data = dirs },
             new FileStationListResponse { Success = true, Data = dirs },
-            new FileStationListResponse { Success = true, Data = fileFiles },
-        ]);
+            new FileStationListResponse { Success = true, Data = fileFiles });
 
         // Act
         var result = await service.GetDirectoryContentsAsync("/test", directoryOnly: false);
@@ -198,7 +213,7 @@ public class FileSystemServiceTests
 
         // Assert
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     [Fact]
@@ -212,7 +227,7 @@ public class FileSystemServiceTests
 
         // Assert
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     [Fact]
@@ -226,7 +241,7 @@ public class FileSystemServiceTests
 
         // Assert
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     [Fact]
@@ -240,7 +255,7 @@ public class FileSystemServiceTests
 
         // Assert
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     #endregion
@@ -263,14 +278,14 @@ public class FileSystemServiceTests
 
     void SetupAcls(params CoreAclGetResponse[] folders)
     {
-        _dsmSession.SetupExecuteSequenceAsync(folders);
-        _dsmSession.SetupExecuteAsync(new CoreAclSetResponse { Success = true, Data = new() { TaskId = "task" } });
-        _dsmSession.SetupExecuteAsync(new CoreAclStatusResponse { Success = true, Data = new() { Finished = true } });
+        AnswerInTurn(folders);
+        Answer(new CoreAclSetResponse { Success = true, Data = new() { TaskId = "task" } });
+        Answer(new CoreAclStatusResponse { Success = true, Data = new() { Finished = true } });
         _localizer.Setup(l => l[LK.Error.SiteAccessGrantFailed, It.IsAny<object>()]).Returns("Grant failed");
         _localizer.Setup(l => l[LK.Error.SiteFolderNotAcl, It.IsAny<object>()]).Returns("Linux permissions");
     }
 
-    List<CoreAclSet> SetCalls() => [.. _dsmSession.Parameters.OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
+    List<CoreAclSet> SetCalls() => [.. Sent().OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
 
     [Fact]
     public async Task GrantSiteAccessAsync_PassesThroughEachFolderAbove_ReadsTheSiteFolder_AndKeepsTheirEntries()
@@ -317,7 +332,7 @@ public class FileSystemServiceTests
 
         await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
-        var form = Uri.UnescapeDataString(await _dsmSession.Parameters.OfType<CoreAclSetParameters>().First().ToContent().ReadAsStringAsync());
+        var form = Uri.UnescapeDataString(await Sent().OfType<CoreAclSetParameters>().First().ToContent().ReadAsStringAsync());
         Assert.Contains("\"owner_id\":101", form, StringComparison.Ordinal);
         Assert.Contains("\"write_data\":false", form, StringComparison.Ordinal);
         Assert.DoesNotContain("\"level\"", form, StringComparison.Ordinal);
@@ -417,7 +432,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/App.dll", "/volume1/data/App.dll"));
 
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     [Fact]
@@ -425,7 +440,7 @@ public class FileSystemServiceTests
     {
         var service = CreateService();
         SetupAcls(Acl(isInherited: false), Acl(isInherited: true));
-        _dsmSession.SetupExecuteAsync(new CoreAclSetResponse { Success = false });
+        Answer(new CoreAclSetResponse { Success = false });
 
         var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
@@ -448,66 +463,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new(applicationPath, realPath));
 
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
-    }
-
-    #endregion
-
-    #region FakeDsmSession
-
-    /// <summary>
-    /// Fake implementation of IDsmSession that avoids Moq's generic method handling issues.
-    /// </summary>
-    sealed class FakeDsmSession : IDsmSession
-    {
-#pragma warning disable IDE0028 // Collection initialization can be simplified
-        readonly Dictionary<string, object?> _responses = new();
-        readonly Dictionary<string, Queue<object?>> _sequences = new();
-#pragma warning restore IDE0028
-        public List<string> ExecuteCalls { get; } = [];
-        public List<IApiParameters> Parameters { get; } = [];
-
-        public void SetupExecuteAsync<T>(T? response) where T : IApiResponse
-        {
-            _responses[typeof(T).Name] = response;
-        }
-
-        public void SetupExecuteSequenceAsync<T>(IEnumerable<T?> responses) where T : IApiResponse
-        {
-            _sequences[typeof(T).Name] = new Queue<object?>(responses.Cast<object?>());
-        }
-
-        public Task<ApiResult<string>> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(ApiResult<string>.CreateFailure(null, ApiErrorCode.Failure));
-        public Task<bool> ValidateSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public bool HasSession => true;
-        public void Disconnect() { }
-        public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<R?> ExecuteAsync<R>(IApiParameters parameters, CancellationToken cancellationToken = default) where R : IApiResponse
-        {
-            var allowedNames = new[] { "SYNO.FileStation.List", "SYNO.Core.ACL" };
-
-            if (!allowedNames.Contains(parameters.Name))
-            {
-                throw new ArgumentException($"Unexpected API name: {parameters.Name}", nameof(parameters));
-            }
-
-            var key = typeof(R).Name;
-            ExecuteCalls.Add($"{parameters.Name}/{parameters.Method}");
-            Parameters.Add(parameters);
-
-            if (_sequences.TryGetValue(key, out var queue) && queue!.Count > 0)
-            {
-                return Task.FromResult((R?)queue!.Dequeue());
-            }
-
-            if (_responses.TryGetValue(key, out var response))
-            {
-                return Task.FromResult((R?)response);
-            }
-
-            return Task.FromResult<R?>(default!);
-        }
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     #endregion

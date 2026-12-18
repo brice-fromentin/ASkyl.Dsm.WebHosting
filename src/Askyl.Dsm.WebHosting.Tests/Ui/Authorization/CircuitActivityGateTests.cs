@@ -22,7 +22,7 @@ public class CircuitActivityGateTests
     readonly Mock<IDsmSession> _dsmSession = new();
     readonly Mock<IJSRuntime> _jsRuntime = new();
     readonly Mock<IHttpContextAccessor> _httpContextAccessor = new();
-    readonly RecordingLogger _logger = new();
+    readonly CapturingLogger<CircuitActivityGate> _logger = new();
     readonly SessionContext _sessionContext = new();
 
     CircuitActivityGate CreateGate(string page, string? culture = null)
@@ -136,17 +136,6 @@ public class CircuitActivityGateTests
 
         Assert.Null(_sessionContext.SessionId);
         Assert.Contains(2900013, _logger.EventIds);
-    }
-
-    sealed class RecordingLogger : ILogger<CircuitActivityGate>
-    {
-        public List<int> EventIds { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => EventIds.Add(eventId.Id);
     }
 
     sealed class FixedNavigationManager : NavigationManager

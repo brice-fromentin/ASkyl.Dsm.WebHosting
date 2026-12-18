@@ -63,13 +63,4 @@ public sealed class DownloaderServiceTests : IDisposable
     {
         Assert.ThrowsAny<ArgumentException>(() => DownloaderService.GetDownloadPath("downloads", fileName));
     }
-
-    /// <summary>
-    /// Starts every timer already due: the lookup's deadline has passed before the index is asked.
-    /// </summary>
-    sealed class ExpiredTimeProvider : TimeProvider
-    {
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-            => TimeProvider.System.CreateTimer(callback, state, TimeSpan.Zero, period);
-    }
 }

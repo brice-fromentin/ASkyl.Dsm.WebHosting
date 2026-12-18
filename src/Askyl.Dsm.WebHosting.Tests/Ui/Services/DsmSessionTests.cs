@@ -5,9 +5,7 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -591,24 +589,6 @@ public class DsmSessionTests : IDisposable
         }
 
         AnswerTheHandshake();
-    }
-
-    sealed class TestParameters : IApiParameters
-    {
-        public string Name => "test";
-        public int Version => 1;
-        public string Method => "test";
-
-        public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
-
-        public HttpContent ToContent() => new StringContent("test");
-    }
-
-    sealed class TestResponse : IApiResponse
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("success")]
-        public bool Success { get; set; }
-        public ApiError? Error => null;
     }
 
     #endregion

@@ -161,15 +161,6 @@ public sealed class AuthenticationServiceTests : IDisposable
         _diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    /// <summary>
-    /// Starts every timer already due: the login's DSM budget is spent before the call begins.
-    /// </summary>
-    sealed class ExpiredTimeProvider : TimeProvider
-    {
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-            => TimeProvider.System.CreateTimer(callback, state, TimeSpan.Zero, period);
-    }
-
     #endregion
 
     #region LoginAsync

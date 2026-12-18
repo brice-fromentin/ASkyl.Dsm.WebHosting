@@ -11,14 +11,16 @@ namespace Askyl.Dsm.WebHosting.Tests;
 public sealed class CapturingLogger<T> : ILogger<T>
 {
     // The level too: a log review counts severities
-    public List<(LogLevel Level, string Message)> Entries { get; } = [];
+    public List<(LogLevel Level, int EventId, string Message)> Entries { get; } = [];
 
     public List<string> Messages => [.. Entries.Select(entry => entry.Message)];
+
+    public List<int> EventIds => [.. Entries.Select(entry => entry.EventId)];
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
     public bool IsEnabled(LogLevel logLevel) => true;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        => Entries.Add((logLevel, formatter(state, exception)));
+        => Entries.Add((logLevel, eventId.Id, formatter(state, exception)));
 }
