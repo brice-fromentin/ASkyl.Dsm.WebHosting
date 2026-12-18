@@ -30,6 +30,21 @@ public class VersionsDetectorServiceTests
         Assert.Contains(logger.Messages, message => message.Contains(expected, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task RefreshCache_SparesTheNextReadARunOfDotnet()
+    {
+        // Startup refreshes the cache; the first read after it must reuse that refresh, not run dotnet --info a second time
+        var logger = new CapturingLogger<ILogVersionsDetectorService>();
+        var service = new VersionsDetectorService(logger);
+        var dotnet = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ApplicationConstants.RuntimesRootPath, WebSiteConstants.DotnetExecutable));
+
+        await service.RefreshCacheAsync();
+        await service.GetInstalledVersionsAsync();
+
+        // One lookup of the executable per refresh: two means dotnet --info would have run twice
+        Assert.Single(logger.Messages, message => message.Contains(dotnet, StringComparison.Ordinal));
+    }
+
     #region ParseDotnetInfo - Section Detection
 
     [Fact]

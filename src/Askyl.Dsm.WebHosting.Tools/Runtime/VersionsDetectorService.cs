@@ -80,6 +80,9 @@ public sealed partial class VersionsDetectorService(ILogger<ILogVersionsDetector
         using (await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken))
         {
             await RefreshCacheInternalAsync();
+
+            // Initialized as a first read would: otherwise that read runs dotnet --info a second time
+            Volatile.Write(ref _cacheInitialized, true);
         }
     }
 
