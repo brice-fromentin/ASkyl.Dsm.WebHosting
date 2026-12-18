@@ -112,7 +112,8 @@ Three checks, one source of truth: `CircuitSession` (entry present, SID confirme
 1. **HTTP, before any circuit.** `App.razor` redirects any non-public page to `/login` when the cookie maps to no
    valid session; a session DSM refuses is removed from the table on the way.
 2. **Router guard, on every internal navigation's destination**, before the page renders: the existing
-   `AuthenticationNavigationGuard`, which now denies on any exception, not only on no answer.
+   `AuthenticationNavigationGuard`, which now denies on any exception, not only on no answer; since folded into
+   `Routes.razor` as a private check.
 3. **Circuit gate, on every inbound activity** (first render, browser event, JS-to-.NET call, navigation), through
    `CircuitHandler.CreateInboundActivityHandler`: on a non-public page, an invalid session is refused.
 

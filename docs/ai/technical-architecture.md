@@ -442,8 +442,6 @@ Interactive Server, the server-side session, and the services implementing the D
   login page only). See _Authentication & Session Management_.
 - **Components/** — `App.razor` (the statically rendered host page, which also runs the first access check),
   `Routes.razor`, and the folders below.
-- **Contracts/** — `INavigationGuard`: router navigation guard interface; its async auth check, before component
-  render, answers whether the router may render the page.
 - **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` with JSON vs HTML content
   negotiation; `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
 - **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
@@ -508,16 +506,15 @@ Interactive Server, the server-side session, and the services implementing the D
   which restores FluentUI 4's 10px `FluentStack` gap; and the `Show*TextAsync` message boxes. FluentUI 5 renders a
   message box's text as sanitized HTML and throws on an angle bracket, so the helpers encode it and every call goes
   through them (enforced by `UiSourceAuditTests`).
-- **UI-level services** (in `Services/`, Scoped, so one set per circuit): `AuthenticationNavigationGuard` (Router
-  OnNavigateAsync guard), `CircuitCulture` (the circuit's culture, see _Globalization & Localization_),
-  `DiagnosticRecheck` (the login page's DSM re-check, throttled per client address), `DsmHttpsEndpoint` (whether the
-  page came over plain HTTP on a host that drops Secure cookies, and its HTTPS URL on DSM's port, read per circuit so
-  a moved port is followed by the next page), `TreeContentService`; `LicenseFileService` (Singleton, the license texts
-  from `wwwroot/licenses`) and `FluentUILocalizer` (FluentUI's built-in strings from SharedResource `FluentUI_*`
-  entries, English fallback).
-- **Routes.razor** — Router with OnNavigateAsync auth guard. The guard's wait shows a `LoadingOverlay` placed
-  outside the layout: the Router's own `Navigating` content replaces `MainLayout`, and with it the toast
-  provider, so a toast raised just before a navigation would vanish
+- **UI-level services** (in `Services/`, Scoped, so one set per circuit): `CircuitCulture` (the circuit's culture,
+  see _Globalization & Localization_), `DiagnosticRecheck` (the login page's DSM re-check, throttled per client
+  address), `DsmHttpsEndpoint` (whether the page came over plain HTTP on a host that drops Secure cookies, and its
+  HTTPS URL on DSM's port, read per circuit so a moved port is followed by the next page), `TreeContentService`;
+  `LicenseFileService` (Singleton, the license texts from `wwwroot/licenses`) and `FluentUILocalizer` (FluentUI's
+  built-in strings from SharedResource `FluentUI_*` entries, English fallback).
+- **Routes.razor** — Router with OnNavigateAsync auth guard, a private check of its own. The guard's wait shows a
+  `LoadingOverlay` placed outside the layout: the Router's own `Navigating` content replaces `MainLayout`, and with it
+  the toast provider, so a toast raised just before a navigation would vanish
 
 **JavaScript interop:** FileSelectionDialog calls `selectChildItem` (`wwwroot/js/tree-navigation.js`) for tree
 navigation after a folder double-click; the login page posts the sign-in ticket through `adwhSession.rotate`
@@ -1052,9 +1049,9 @@ guarded the Web API.
 1. **HTTP, before any circuit** — `App.razor`, rendered per request, redirects any page but the public ones to
    `/login` when `IsAuthenticatedAsync()` fails; a session DSM refuses is removed from the store on the way
    (`AppRedirectTests`)
-2. **Router guard, on every internal navigation's destination** — `AuthenticationNavigationGuard`, through
-   `<Router OnNavigateAsync>`, checks before the page renders, denies on any exception, and sends a refusal to the
-   login page with a forced reload. `Routes.razor` then renders nothing: on the server a forced reload only asks the
+2. **Router guard, on every internal navigation's destination** — `Routes.razor`'s own check, through
+   `<Router OnNavigateAsync>`, runs before the page renders, denies on any exception, and sends a refusal to the
+   login page with a forced reload. The router then renders nothing: on the server a forced reload only asks the
    browser and cancels nothing, so the router would still render the refused page, and a client ignoring the reload
    would receive it. A verdict counts only for the location it was given for, and a cancelled navigation's is
    dropped, because the router renders the new location before that one's guard has run; and when two navigations

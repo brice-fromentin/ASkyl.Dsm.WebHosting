@@ -1,7 +1,9 @@
 ﻿@inherits WorkingStateBase
 
+@using Askyl.Dsm.WebHosting.Constants.Application
+@using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization
-@using Askyl.Dsm.WebHosting.Ui.Contracts
+@using Askyl.Dsm.WebHosting.Ui.Authorization
 
 @inject ILocalizer localizer
 
@@ -20,7 +22,7 @@
 
 @code
 {
-    [Inject] private INavigationGuard AuthGuard { get; set; } = default!;
+    [Inject] private IAuthenticationService AuthService { get; set; } = default!;
 
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
@@ -35,12 +37,39 @@
     private async Task OnNavigateAsync(NavigationContext context)
     {
         using var worker = this.CreateWorkingState(localizer[LK.Loading.Page]);
-        var allowed = await AuthGuard.OnNavigateAsync(context);
+        var allowed = await IsAllowedAsync(context.Path);
 
         // A navigation the router has cancelled since is not the one being rendered
         if (!context.CancellationToken.IsCancellationRequested)
         {
             _allowedPath = allowed ? context.Path : null;
+        }
+    }
+
+    // False once it has sent the browser to the login page, and the router must then render nothing: on the server a
+    // forced reload cancels nothing, so the refused page would still render and reach a client that ignores the reload
+    private async Task<bool> IsAllowedAsync(string path)
+    {
+        if (PageAccess.IsPublic(path) || await IsSignedInAsync())
+        {
+            return true;
+        }
+
+        Navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
+        return false;
+    }
+
+    // Denies on any failure: uncaught, it reads as a cancelled navigation and Blazor renders the page anyway
+    private async Task<bool> IsSignedInAsync()
+    {
+        try
+        {
+            var result = await AuthService.IsAuthenticatedAsync();
+            return result.Success && result.Value == true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }

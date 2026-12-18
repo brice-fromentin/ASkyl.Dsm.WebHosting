@@ -10,7 +10,6 @@ using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Components;
-using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
@@ -79,7 +78,6 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 
 // The components run here: the UI-level services the WebAssembly client registered, one set per circuit
 builder.Services.AddScoped<CircuitCulture>();
-builder.Services.AddScoped<INavigationGuard, AuthenticationNavigationGuard>();
 builder.Services.AddScoped<ITreeContentService, TreeContentService>();
 builder.Services.AddSingleton<ILicenseService, LicenseFileService>();
 

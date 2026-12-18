@@ -19,7 +19,6 @@ using Askyl.Dsm.WebHosting.Ui.Components.Controls;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 using Askyl.Dsm.WebHosting.Ui.Components.Pages;
 using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState;
-using Askyl.Dsm.WebHosting.Ui.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
@@ -29,7 +28,6 @@ using Bunit;
 using Bunit.TestDoubles;
 using FluentValidation;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -95,7 +93,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly Mock<IFileSystemService> _fileSystemService = new();
     readonly Mock<ILicenseService> _licenseService = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
-    readonly Mock<INavigationGuard> _navigationGuard = new();
     readonly Mock<ILogDownloadService> _logDownloadService = new();
     readonly PartitionedRateLimiter<string> _recheckLimiter = LoginRateLimitPolicy.CreateLimiter();
     readonly ManualTimeProvider _time = new();
@@ -126,7 +123,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_fileSystemService.Object);
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
-        ctx.Services.AddSingleton(_navigationGuard.Object);
         ctx.Services.AddSingleton(_logDownloadService.Object);
         ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<ILogDsmConnectionDiagnosticService>>(), Mock.Of<ILocalizer>()));
         // The framework dialog the site dialog opens
@@ -511,9 +507,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void Routes_CoversThePageUntilTheServerSaysWhoIsSignedIn()
     {
         // The guard asks the server before any page renders: the overlay must cover that wait
-        var check = new TaskCompletionSource<bool>();
-        _navigationGuard.Setup(guard => guard.OnNavigateAsync(It.IsAny<NavigationContext>())).Returns(check.Task);
-        _ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("notfound");
+        var check = new TaskCompletionSource<ApiResultBool>();
+        _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).Returns(check.Task);
+        var navigation = (BunitNavigationManager)_ctx.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("notfound");
 
         var cut = _ctx.Render<Routes>();
 
@@ -522,19 +519,66 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         Assert.True(cut.Instance.IsWorking);
         Assert.Contains(_localizer[LK.Loading.Page], WebUtility.HtmlDecode(cut.Find("fluent-overlay").TextContent), StringComparison.Ordinal);
 
-        check.SetResult(true);
+        check.SetResult(ApiResultBool.CreateSuccess(true));
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.NotFound.Content], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.Instance.IsWorking);
+        Assert.DoesNotContain(navigation.History, entry => entry.Options.ForceLoad);
     }
 
     [Fact]
-    public async Task Routes_RendersNoPage_ForANavigationTheGuardRefused()
+    public async Task Routes_LetsThePublicPageThrough_WithoutAskingTheServer()
+    {
+        // The login page's own check is the only one: the guard lets the public page through, whatever its case
+        var navigation = new BrowserNavigationManager();
+        await using var ctx = new BunitContext();
+        var cut = RenderRoutesOnTheLoginPage(ctx, navigation);
+
+        await cut.InvokeAsync(() => navigation.BrowserNavigatesTo(ApplicationConstants.LoginPagePath.ToUpperInvariant()));
+        cut.Render();
+
+        Assert.Single(cut.FindAll("[name=username]"));
+        Assert.Empty(navigation.Requests);
+        _authService.Verify(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// Every answer the guard must take as a refusal.
+    /// </summary>
+    public enum Refusal
+    {
+        SignedOut,
+        CheckFailed,
+        NoAnswer,
+        Unreachable,
+        AnyException,
+    }
+
+    static Task<ApiResultBool> Answer(Refusal refusal) => refusal switch
+    {
+        Refusal.SignedOut => Task.FromResult(ApiResultBool.CreateSuccess(false)),
+        Refusal.CheckFailed => Task.FromResult(ApiResultBool.CreateFailure("Session expired")),
+        // Uncaught, Blazor would read the timeout as a cancelled navigation and render the page anyway
+        Refusal.NoAnswer => Task.FromException<ApiResultBool>(new TaskCanceledException(null, new TimeoutException())),
+        Refusal.Unreachable => Task.FromException<ApiResultBool>(new HttpRequestException()),
+        _ => Task.FromException<ApiResultBool>(new InvalidOperationException()),
+    };
+
+    [Theory]
+    [InlineData(Refusal.SignedOut)]
+    [InlineData(Refusal.CheckFailed)]
+    [InlineData(Refusal.NoAnswer)]
+    [InlineData(Refusal.Unreachable)]
+    [InlineData(Refusal.AnyException)]
+    public async Task Routes_RendersNoPage_ForANavigationTheGuardRefused(Refusal refusal)
     {
         // A circuit opened on the login page asks for the home page in-circuit (Blazor.navigateTo, or any SignalR
         // client). On the server the guard's forced reload only asks the browser, so nothing cancels the navigation, and a
         // client that ignores the reload would get whatever the router renders. bUnit's own manager raises
         // LocationChanged even for a forced load, which cancels the refused navigation and hides exactly that
+        _authService.SetupSequence(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResultBool.CreateSuccess(false))
+            .Returns(Answer(refusal));
         var navigation = new BrowserNavigationManager();
         await using var ctx = new BunitContext();
         var cut = RenderRoutesOnTheLoginPage(ctx, navigation);
@@ -612,12 +656,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // The real guard over a manager that navigates as the server's does, which a context of its own must replace
+    // The router over a manager that navigates as the server's does, which a context of its own must replace
     IRenderedComponent<Routes> RenderRoutesOnTheLoginPage(BunitContext ctx, BrowserNavigationManager navigation)
     {
         AddServices(ctx);
         ctx.Services.AddSingleton<NavigationManager>(navigation);
-        ctx.Services.AddScoped<INavigationGuard, AuthenticationNavigationGuard>();
 
         var cut = ctx.Render<Routes>();
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[name=username]")));

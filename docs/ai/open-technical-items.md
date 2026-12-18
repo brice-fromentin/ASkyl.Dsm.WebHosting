@@ -467,9 +467,9 @@ DSM with the real packages before shipping.
 
 `ProcessHandle`, `ProcessTerminator` and `RequestTrackingMiddleware` have no tests, and `DownloaderService` only for
 its lookup deadline. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
-checks that replace the attribute are tested (`AppRedirectTests`, `AuthenticationNavigationGuardTests`,
-`CircuitActivityGateTests`), and so is the router rendering nothing for a navigation the guard refused
-(`Routes_RendersNoPage_*` in `ComponentRenderingTests`). The two FluentValidation validators are
+checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
+`CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
+(`Routes_RendersNoPage_*`). The two FluentValidation validators are
 exercised indirectly through service tests but not directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login, Home, NotFound, the website and
 licenses dialogs, and the message boxes. FileSelection, DotnetVersions and AspNetReleases are not rendered by
