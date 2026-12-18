@@ -485,6 +485,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         var logout = new TaskCompletionSource<ApiResult>();
         _authService.Setup(service => service.LogoutAsync(It.IsAny<CancellationToken>())).Returns(logout.Task);
+        // Never answered, as the signed-out circuit's gate drops the answer: a sign-out awaiting it would hang
+        _ctx.JSInterop.SetupVoid(JsFunctions.LocationReplace, _ => true);
 
         var cut = _ctx.Render<Home>();
         cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Markup, StringComparison.Ordinal));
