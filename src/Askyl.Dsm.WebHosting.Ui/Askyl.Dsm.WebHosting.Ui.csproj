@@ -7,6 +7,7 @@
     <RootNamespace>Askyl.Dsm.WebHosting.Ui</RootNamespace>
     <AssemblyName>$(AssemblyName.Replace(' ', '_'))</AssemblyName>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,7 @@
 
   <ItemGroup>
     <PackageReference Include="Blazilla" Version="3.0.1" />
+    <PackageReference Include="Microsoft.Deployment.DotNet.Releases" Version="1.0.2" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -39,7 +41,6 @@
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Data/Askyl.Dsm.WebHosting.Data.csproj" />
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Globalization/Askyl.Dsm.WebHosting.Globalization.csproj" />
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Logging/Askyl.Dsm.WebHosting.Logging.csproj" />
-    <ProjectReference Include="../Askyl.Dsm.WebHosting.Tools/Askyl.Dsm.WebHosting.Tools.csproj" />
   </ItemGroup>
 
 </Project>

@@ -5,7 +5,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Deployment.DotNet.Releases;
-using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 

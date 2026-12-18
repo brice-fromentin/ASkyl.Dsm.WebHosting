@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Askyl.Dsm.WebHosting.Logging;
-using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
