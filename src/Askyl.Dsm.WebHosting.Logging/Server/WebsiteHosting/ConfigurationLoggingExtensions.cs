@@ -14,12 +14,6 @@ public static partial class ConfigurationLoggingExtensions
     public static partial void ConfigurationLoadedAndCached(this ILogger<ILogWebSitesConfigurationService> logger, int siteCount);
 
     /// <summary>
-    /// Logs successful service initialization with base directory.
-    /// </summary>
-    [LoggerMessage(EventId = 1900002, Level = LogLevel.Debug, Message = "Service initialization completed successfully. Base directory: {BaseDirectory}")]
-    public static partial void ServiceInitializationCompleted(this ILogger<ILogWebSitesConfigurationService> logger, string baseDirectory);
-
-    /// <summary>
     /// Logs that configuration file was not found and empty collection created.
     /// </summary>
     [LoggerMessage(EventId = 1900003, Level = LogLevel.Information, Message = "Configuration file not found, creating empty collection")]

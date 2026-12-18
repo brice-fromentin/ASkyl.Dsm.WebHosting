@@ -16,55 +16,20 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
     private WebSitesConfiguration? _cachedConfiguration;
 
-    private volatile bool _initialized = false;
-
     #endregion
 
     #region Initialization
 
     /// <summary>
-    /// Initializes the service and loads the configuration once; runs under <c>_lock</c>.
+    /// Loads the configuration once; runs under <c>_lock</c>. An unwritable folder surfaces at the first save.
     /// </summary>
-    private async Task EnsureInitializedAndLoadedAsync(CancellationToken cancellationToken)
+    private async Task EnsureLoadedAsync(CancellationToken cancellationToken)
     {
-        if (!_initialized)
-        {
-            await EnsureServiceInitializationAsync();
-        }
-
         if (_cachedConfiguration == null)
         {
             _cachedConfiguration = await LoadConfigurationAsync(cancellationToken);
             logger.ConfigurationLoadedAndCached(_cachedConfiguration.Sites.Count);
         }
-    }
-
-    /// <summary>
-    /// Validates critical paths and initializes the service.
-    /// </summary>
-    private async Task EnsureServiceInitializationAsync()
-    {
-        var baseDirectory = AppContext.BaseDirectory;
-
-        if (!Directory.Exists(baseDirectory))
-        {
-            throw new DirectoryNotFoundException($"Application base directory does not exist: {baseDirectory}");
-        }
-
-        // The configuration file is saved here
-        try
-        {
-            var testPath = Path.Combine(baseDirectory, ApplicationConstants.WriteTestFileName);
-            File.WriteAllText(testPath, "");
-            File.Delete(testPath);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            throw new UnauthorizedAccessException($"Insufficient permissions to write to application directory: {baseDirectory}", ex);
-        }
-
-        logger.ServiceInitializationCompleted(baseDirectory);
-        _initialized = true;
     }
 
     #endregion
@@ -153,7 +118,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
         try
         {
-            await EnsureInitializedAndLoadedAsync(cancellationToken);
+            await EnsureLoadedAsync(cancellationToken);
             return [.. _cachedConfiguration!.Sites];
         }
         finally
@@ -172,7 +137,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
         try
         {
-            await EnsureInitializedAndLoadedAsync(cancellationToken);
+            await EnsureLoadedAsync(cancellationToken);
 
             if (_cachedConfiguration!.Sites.Any(s => s.Name == site.Name))
             {
@@ -184,7 +149,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
             try
             {
-                await SaveConfigurationAsync((WebSitesConfiguration)_cachedConfiguration, cancellationToken);
+                await SaveConfigurationAsync(_cachedConfiguration, cancellationToken);
             }
             catch
             {
@@ -205,7 +170,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
         try
         {
-            await EnsureInitializedAndLoadedAsync(cancellationToken);
+            await EnsureLoadedAsync(cancellationToken);
             var existingSiteIndex = _cachedConfiguration!.Sites.FindIndex(s => s.Id == site.Id);
 
             if (existingSiteIndex == -1)
@@ -224,7 +189,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
             try
             {
-                await SaveConfigurationAsync((WebSitesConfiguration)_cachedConfiguration, cancellationToken);
+                await SaveConfigurationAsync(_cachedConfiguration, cancellationToken);
             }
             catch
             {
@@ -245,7 +210,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
         try
         {
-            await EnsureInitializedAndLoadedAsync(cancellationToken);
+            await EnsureLoadedAsync(cancellationToken);
             var siteIndex = _cachedConfiguration!.Sites.FindIndex(s => s.Id == siteId);
 
             if (siteIndex < 0)
@@ -259,7 +224,7 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
             try
             {
-                await SaveConfigurationAsync((WebSitesConfiguration)_cachedConfiguration, cancellationToken);
+                await SaveConfigurationAsync(_cachedConfiguration, cancellationToken);
             }
             catch
             {

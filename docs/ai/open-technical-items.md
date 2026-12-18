@@ -219,13 +219,6 @@ Check first that a preview's archive declares its own runtime there: that means 
 first. Withdrawing previews from the installer was the other option, not taken. `dotnet-core-uninstall` is no way out:
 Windows and macOS only, and it removes only what an installer put down.
 
-### Latent: initialization write-tests the wrong directory
-
-`Ui/Services/WebSitesConfigurationService.cs:20,54`. The configuration path honours the injected
-`configurationDirectory`, but `EnsureServiceInitializationAsync` checks `AppContext.BaseDirectory`
-regardless. Currently harmless — `Program.cs:114` registers the service without a directory, so both
-resolve to the same place — and it only diverges under tests, which do supply one.
-
 ### Signing in over plain HTTP succeeds on the server but the user stays on the login page
 
 Measured on the Virtual DSM on 2026-10-26, with the WebAssembly client: opened as `http://<nas>:5000/adwh/login`, a

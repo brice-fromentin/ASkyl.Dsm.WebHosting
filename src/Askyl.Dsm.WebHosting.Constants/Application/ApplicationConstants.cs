@@ -179,12 +179,6 @@ public static class ApplicationConstants
 
     #endregion
 
-    #region File Operations
-
-    public const string WriteTestFileName = ".write_test";
-
-    #endregion
-
     #region Build Version
 
     /// <summary>
