@@ -54,7 +54,7 @@ public sealed class UpdateVersionScriptTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Info)!);
         var script = Path.Combine(scripts, "update-version.sh");
         File.Copy(Path.Combine(UiSourceAuditTests.SourceRoot(), "scripts", "update-version.sh"), script, true);
-        await File.WriteAllTextAsync(Props, $"<Project><PropertyGroup><Version>{Current}</Version><AssemblyVersion>{Current}.0</AssemblyVersion></PropertyGroup></Project>\n");
+        await File.WriteAllTextAsync(Props, $"<Project><PropertyGroup><Version>{Current}</Version></PropertyGroup></Project>\n");
         await File.WriteAllTextAsync(Info, $"package=\"AskylWebHosting\"\nversion=\"{Current}\"\n");
 
         var startInfo = new ProcessStartInfo("bash") { RedirectStandardError = true, RedirectStandardOutput = true, ArgumentList = { script, version } };

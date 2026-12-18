@@ -113,10 +113,6 @@ fi
 
 # Update version in Directory.Build.props
 sed -i.tmp "s|<Version>.*</Version>|<Version>$NEW_VERSION</Version>|g" "$DIRECTORY_BUILD_PROPS"
-sed -i.tmp "s|<AssemblyVersion>.*</AssemblyVersion>|<AssemblyVersion>$NEW_VERSION.0</AssemblyVersion>|g" "$DIRECTORY_BUILD_PROPS"
-sed -i.tmp "s|<FileVersion>.*</FileVersion>|<FileVersion>$NEW_VERSION.0</FileVersion>|g" "$DIRECTORY_BUILD_PROPS"
-sed -i.tmp "s|<InformationalVersion>.*</InformationalVersion>|<InformationalVersion>$NEW_VERSION</InformationalVersion>|g" "$DIRECTORY_BUILD_PROPS"
-sed -i.tmp "s|<PackageVersion>.*</PackageVersion>|<PackageVersion>$NEW_VERSION</PackageVersion>|g" "$DIRECTORY_BUILD_PROPS"
 
 # Remove temporary file created by sed
 rm "$DIRECTORY_BUILD_PROPS.tmp"
