@@ -13,7 +13,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </remarks>
 public static partial class ProcessHardening
 {
-    // A Linux constant, not application configuration, so it stays out of the Constants project
+    // A Linux constant, not application configuration, so it stays out of Constants
     private const int PrSetDumpable = 4;
 
     /// <summary>

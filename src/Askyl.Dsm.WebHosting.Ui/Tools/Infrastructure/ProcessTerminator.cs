@@ -8,7 +8,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public static partial class ProcessTerminator
 {
-    // A POSIX constant, not application configuration, so it stays out of the Constants project
+    // A POSIX constant, not application configuration, so it stays out of Constants
     private const int SigtermSignal = 15;
 
     [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]

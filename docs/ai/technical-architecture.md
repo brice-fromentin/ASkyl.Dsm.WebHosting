@@ -34,7 +34,7 @@
 - Framework/runtime installation and management
 - Centralized logging with Serilog
 - Immutable C# record types with `init` setters for the DSM API models, except the three classes listed under
-  the Data project's `Models/`
+  `Data/DsmApi/Models/`
 
 The solution follows modern .NET 10 best practices, using a Blazor Web App with the Interactive Server render mode, FluentUI components, and a clean layered architecture pattern.
 
@@ -45,7 +45,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - **Result Pattern:** Strongly-typed success/failure results instead of exceptions for control flow
 - **C# Records (init setters):** DSM API model classes converted from source-generated clone methods to immutable records,
   all but three
-- **Centralized Constants:** All magic strings/numbers extracted to dedicated Constants project
+- **Centralized Constants:** All magic strings/numbers extracted to the dedicated `Constants/` folder
 - **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, force kill fallback)
 - **Process Termination:** `ProcessTerminator` sends SIGTERM (P/Invoke `libc.kill`; Linux on the NAS, Linux or macOS locally) — enables ~1-3 second graceful drain
 
@@ -83,18 +83,22 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 
 ```text
 Askyl.Dsm.WebHosting.slnx
-├── Askyl.Dsm.WebHosting.Constants          # Centralized constants & enums
-├── Askyl.Dsm.WebHosting.Data               # Core data layer, API definitions, services
-├── Askyl.Dsm.WebHosting.Globalization      # Localization resources and keys, localizer, validators
-├── Askyl.Dsm.WebHosting.Logging            # Logging extensions (source-generated log methods)
-├── Askyl.Dsm.WebHosting.Tools              # Utility tools & DSM API client
-├── Askyl.Dsm.WebHosting.Tests              # Unit tests (xUnit, Moq)
+├── Askyl.Dsm.WebHosting.Tests              # Unit tests (xUnit, Moq), referencing Ui only
 └── Askyl.Dsm.WebHosting.Ui                 # Blazor app: host page, components, session, services
+    ├── Constants/                          # Centralized constants & enums
+    ├── Data/                               # Core data layer, API definitions, services
+    ├── Globalization/                      # Localization resources and keys, localizer, validators
+    ├── Logging/                            # Logging extensions (source-generated log methods)
+    └── Tools/                              # Utility tools & DSM API client
 ```
+
+The five folders were projects of their own until 0.8.7, each with a single consumer. They keep their namespaces
+(`Askyl.Dsm.WebHosting.Constants`, `.Data`, `.Globalization`, `.Logging`, `.Tools`): nothing ties a namespace to a
+folder here.
 
 ### Key Characteristics
 
-- **Multi-project solution** with clear separation of concerns
+- **One application project** with clear separation of concerns by folder and namespace, plus the test project
 - **Code standards enforced by tooling**: .NET and Roslynator analyzers configured in `src/.editorconfig` (see
   [Build Configuration](#build-configuration))
 - **Source generators** for reducing boilerplate code (`[LoggerMessage]` methods from Microsoft.Extensions.Logging;
@@ -212,9 +216,12 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 
 ## Project Architecture
 
+Sections 1 to 4 and 6 describe folders of `Askyl.Dsm.WebHosting.Ui`, each named after its namespace; section 5, the
+rest of that project.
+
 ### 1. Askyl.Dsm.WebHosting.Constants
 
-**Purpose:** Centralized constants, defaults, and enums for the entire solution. Eliminates magic strings and numbers across all projects.
+**Purpose:** Centralized constants, defaults, and enums for the entire solution. Eliminates magic strings and numbers across the code.
 
 **Organization by domain:**
 
@@ -302,7 +309,11 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
 
 - **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
   Adding a new culture = dropping a `.resx` file;  
-  SDK auto-generates satellite assemblies; zero code changes needed.
+  SDK auto-generates satellite assemblies; zero code changes needed.  
+  `SharedResource.cs` beside the `.resx` files is load-bearing: the SDK's DependentUpon convention names the
+  resources after its namespace, `Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource`, which `Localizer`
+  asks for, rather than after Ui's root namespace. Each culture's satellite is
+  `<culture>/Askyl.Dsm.WebHosting.Ui.resources.dll`.
 - **Validators/** — FluentValidation shared validators with deferred message resolution  
   (`WithLocalizedMessage()` resolves keys at validation time, not construction).  
   Covers login credentials and website configuration rules.
@@ -403,7 +414,8 @@ both redirects, so the drain must run for every hosted site.
 
 **Purpose:** The application. Entry point, DI registration, middleware pipeline, the Razor components rendered as
 Interactive Server, the server-side session, and the services implementing the Data contracts. The former
-`Askyl.Dsm.WebHosting.Ui.Client` (WebAssembly components and HTTP proxies) was merged into it in 0.8.7.
+`Askyl.Dsm.WebHosting.Ui.Client` (WebAssembly components and HTTP proxies) was merged into it in 0.8.7, and so were
+the five support projects, now the folders of sections 1 to 4 and 6.
 
 **Structure:**
 

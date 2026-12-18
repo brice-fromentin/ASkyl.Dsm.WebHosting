@@ -33,7 +33,7 @@ public class LogEventIdRegistryTests
     }
 
     /// <summary>
-    /// Every EventId the logging assembly actually declares, read from the attribute rather than the source.
+    /// Every EventId the application assembly actually declares, read from the attribute rather than the source.
     /// </summary>
     static IReadOnlyList<(string Method, int EventId)> DeclaredEventIds()
     {
