@@ -79,6 +79,13 @@ public sealed class CircuitActivityGate(
                 return;
             }
 
+            // Signed out by its user, the reload already asked for: what still arrives (that reload's interop answer, a
+            // render acknowledgement) runs nothing, and is no refusal to log or tear down with an exception
+            if (sessionContext.SignedOut)
+            {
+                return;
+            }
+
             logger.CircuitActivityRefused(sessionContext.ClientAddress);
 
             // Not awaited: the browser's answer would be one more inbound activity, refused in turn. Sent before the

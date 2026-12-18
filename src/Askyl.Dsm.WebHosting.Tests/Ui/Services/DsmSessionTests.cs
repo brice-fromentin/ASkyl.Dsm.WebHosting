@@ -336,6 +336,28 @@ public class DsmSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task DisconnectAsync_MarksTheCircuitSignedOut()
+    {
+        SeedAuthenticatedSession("admin");
+        CaptureRequestBody("{\"success\":true}");
+
+        await CreateSession().DisconnectAsync();
+
+        Assert.True(_context.SignedOut);
+    }
+
+    [Fact]
+    public void Disconnect_LeavesTheCircuitNotSignedOut()
+    {
+        // A dead session is no sign-out: the gate must keep refusing what follows, loudly
+        SeedAuthenticatedSession("admin");
+
+        CreateSession().Disconnect();
+
+        Assert.False(_context.SignedOut);
+    }
+
+    [Fact]
     public async Task DisconnectAsync_StillClearsSessionState_WhenDsmRefusesTheLogout()
     {
         // Arrange — an unreachable or unhappy NAS must never leave the user stuck signed in.

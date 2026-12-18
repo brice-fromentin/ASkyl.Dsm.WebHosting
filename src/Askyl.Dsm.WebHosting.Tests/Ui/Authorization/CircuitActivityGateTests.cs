@@ -70,6 +70,20 @@ public class CircuitActivityGateTests
     }
 
     [Fact]
+    public async Task ProtectedPage_AfterTheUserSignedOut_RunsNothing_WithoutRefusing()
+    {
+        // Signing out asks the browser to reload, and its answer to that request reaches the circuit after the session
+        // is gone: still nothing runs, but it is no refusal, so neither the exception a debugger stops on nor the warning
+        _sessionContext.MarkSignedOut();
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        Assert.False(await RunAsync(CreateGate(ApplicationConstants.HomePagePath)));
+
+        Assert.DoesNotContain(2900012, _logger.EventIds);
+        _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.IsAny<object?[]>()), Times.Never);
+    }
+
+    [Fact]
     public async Task EveryActivity_RunsInTheCircuitsCulture_WithoutTouchingTheProcessDefault()
     {
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);

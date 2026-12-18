@@ -18,6 +18,11 @@ public sealed class SessionContext
     public string? AcceptLanguage { get; private set; }
 
     /// <summary>
+    /// Whether this scope's user signed out: what its circuit still receives afterwards is no refusal to report.
+    /// </summary>
+    public bool SignedOut { get; private set; }
+
+    /// <summary>
     /// Copies the browser's session cookies, address and languages; the values stay unvalidated, as the browser sent them.
     /// </summary>
     public void Capture(HttpContext context)
@@ -27,4 +32,10 @@ public sealed class SessionContext
         ClientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
         AcceptLanguage = context.Request.Headers.AcceptLanguage.ToString();
     }
+
+    /// <summary>
+    /// Records that the user ended the session, not that it died: the circuit's gate then lets what still arrives run
+    /// nothing, without the exception and warning of a refusal.
+    /// </summary>
+    public void MarkSignedOut() => SignedOut = true;
 }

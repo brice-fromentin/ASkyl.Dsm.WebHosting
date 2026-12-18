@@ -142,6 +142,7 @@ public sealed partial class DsmSession(
         }
 
         Disconnect();
+        context.MarkSignedOut();
     }
 
     /// <summary>
