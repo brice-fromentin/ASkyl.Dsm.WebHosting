@@ -7,54 +7,18 @@ public class ExtensionMethodsTests
 {
     #region ApiResponseExtensions
 
-    [Fact]
-    public void IsValid_ResponseNull_ReturnsFalse()
+    [Theory]
+    [InlineData(null, false, false, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, true)]
+    public void IsValid_NeedsASuccessfulResponse_AndItsDataWhenAsked(bool? success, bool hasData, bool withData, bool expected)
     {
-        // Arrange
-        ApiResponseBase<object>? response = null;
+        // No success flag stands for no response at all
+        var response = success is { } succeeded ? new ApiResponseBase<object> { Success = succeeded, Data = withData ? new object() : null } : null;
 
-        // Act & Assert
-        Assert.False(response.IsValid());
-    }
-
-    [Fact]
-    public void IsValid_SuccessTrue_NoData_ReturnsTrue()
-    {
-        // Arrange
-        var response = new ApiResponseBase<object> { Success = true };
-
-        // Act & Assert
-        Assert.True(response.IsValid());
-    }
-
-    [Fact]
-    public void IsValid_SuccessFalse_ReturnsFalse()
-    {
-        // Arrange
-        var response = new ApiResponseBase<object> { Success = false };
-
-        // Act & Assert
-        Assert.False(response.IsValid());
-    }
-
-    [Fact]
-    public void IsValid_WithHasDataTrue_NullData_ReturnsFalse()
-    {
-        // Arrange
-        var response = new ApiResponseBase<object> { Success = true, Data = null };
-
-        // Act & Assert
-        Assert.False(response.IsValid(hasData: true));
-    }
-
-    [Fact]
-    public void IsValid_WithHasDataTrue_WithData_ReturnsTrue()
-    {
-        // Arrange
-        var response = new ApiResponseBase<object> { Success = true, Data = new object() };
-
-        // Act & Assert
-        Assert.True(response.IsValid(hasData: true));
+        Assert.Equal(expected, response.IsValid(hasData));
     }
 
     #endregion

@@ -6,18 +6,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.WebSites;
 
 public class WebSiteConfigurationTests
 {
-    private const int PortMin = 1024;
-    private const int PortMax = 65535;
-    private const int PublicPortWellKnownHttp = 80;
-    private const int PublicPortWellKnownHttps = 443;
-    private const int TimeoutMin = 10;
-    private const int TimeoutMax = 120;
+    // The validator writes this one as a literal, not a constant a test could read
     private const int NameMaxLength = 100;
-
-    private static WebSiteConfigurationValidator CreateValidator()
-    {
-        return new();
-    }
 
     #region Clone
 
@@ -30,7 +20,7 @@ public class WebSiteConfigurationTests
             Id = Guid.NewGuid(),
             Name = "Site",
             HostName = "site.example",
-            InternalPort = PortMin + 1,
+            InternalPort = WebSiteConfigurationValidator.MinWebApplicationPort + 1,
             AdditionalEnvironmentVariables = { ["KEY"] = "value" }
         };
 
@@ -57,476 +47,88 @@ public class WebSiteConfigurationTests
 
     #endregion
 
-    #region Name
+    #region Validation
 
     [Fact]
-    public void Validate_Name_Empty_Fails()
+    public void Validate_TheValidConfiguration_Passes()
     {
-        // Arrange
-        var config = new WebSiteConfiguration { Name = "" };
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Name));
-    }
-
-    [Fact]
-    public void Validate_Name_Null_Fails()
-    {
-        // Arrange
-        var config = new WebSiteConfiguration { Name = null! };
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Name));
-    }
-
-    [Fact]
-    public void Validate_Name_Exceeds100Chars_Fails()
-    {
-        // Arrange
-        var config = new WebSiteConfiguration { Name = new string('A', NameMaxLength + 1) };
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Name));
-    }
-
-    [Fact]
-    public void Validate_Name_Exact100Chars_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.Name = new string('A', NameMaxLength);
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Name));
-    }
-
-    [Fact]
-    public void Validate_Name_Valid_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Name));
-    }
-
-    #endregion
-
-    #region ApplicationPath
-
-    [Fact]
-    public void Validate_ApplicationPath_Empty_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ApplicationPath = "";
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ApplicationPath));
-    }
-
-    [Fact]
-    public void Validate_ApplicationPath_Null_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ApplicationPath = null!;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ApplicationPath));
-    }
-
-    [Fact]
-    public void Validate_ApplicationPath_Valid_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ApplicationPath));
-    }
-
-    #endregion
-
-    #region HostName
-
-    [Fact]
-    public void Validate_HostName_Empty_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.HostName = "";
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.HostName));
-    }
-
-    [Fact]
-    public void Validate_HostName_Null_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.HostName = null!;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.HostName));
-    }
-
-    [Fact]
-    public void Validate_HostName_Valid_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.HostName));
-    }
-
-    #endregion
-
-    #region Environment
-
-    [Fact]
-    public void Validate_Environment_Empty_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.Environment = "";
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Environment));
-    }
-
-    [Fact]
-    public void Validate_Environment_Null_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.Environment = null!;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Environment));
-    }
-
-    [Fact]
-    public void Validate_Environment_Valid_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.Environment));
-    }
-
-    #endregion
-
-    #region ProcessTimeoutSeconds
-
-    [Fact]
-    public void Validate_ProcessTimeoutSeconds_BelowMin_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ProcessTimeoutSeconds = TimeoutMin - 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ProcessTimeoutSeconds));
-    }
-
-    [Fact]
-    public void Validate_ProcessTimeoutSeconds_AboveMax_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ProcessTimeoutSeconds = TimeoutMax + 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ProcessTimeoutSeconds));
-    }
-
-    [Fact]
-    public void Validate_ProcessTimeoutSeconds_MinBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ProcessTimeoutSeconds = TimeoutMin;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ProcessTimeoutSeconds));
-    }
-
-    [Fact]
-    public void Validate_ProcessTimeoutSeconds_MaxBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.ProcessTimeoutSeconds = TimeoutMax;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.ProcessTimeoutSeconds));
-    }
-
-    #endregion
-
-    #region PublicPort
-
-    [Fact]
-    public void Validate_PublicPort_Zero_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = 0;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_Negative_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = -1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_WellKnownHttp_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PublicPortWellKnownHttp;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_WellKnownHttps_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PublicPortWellKnownHttps;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_ValidHighPort_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PortMin;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_BelowWellKnown_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_BetweenWellKnownAndHighPort_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = 500; // Between well-known ports (80, 443) and high port range (1024+)
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_AboveMax_Fails()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PortMax + 1;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_MinHighPortBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PortMin;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
-    }
-
-    [Fact]
-    public void Validate_PublicPort_MaxPortBoundary_Passes()
-    {
-        // Arrange
-        var config = CreateValidConfig();
-        config.PublicPort = PortMax;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(config);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort));
+        Assert.True(new WebSiteConfigurationValidator().Validate(CreateValidConfig()).IsValid);
     }
 
     [Theory]
+    [InlineData(nameof(WebSiteConfiguration.Name), "")]
+    [InlineData(nameof(WebSiteConfiguration.Name), null)]
+    [InlineData(nameof(WebSiteConfiguration.ApplicationPath), "")]
+    [InlineData(nameof(WebSiteConfiguration.ApplicationPath), null)]
+    [InlineData(nameof(WebSiteConfiguration.HostName), "")]
+    [InlineData(nameof(WebSiteConfiguration.HostName), null)]
+    [InlineData(nameof(WebSiteConfiguration.Environment), "")]
+    [InlineData(nameof(WebSiteConfiguration.Environment), null)]
+    public void Validate_ARequiredTextLeftEmpty_Fails(string property, string? value)
+    {
+        var config = CreateValidConfig();
+        typeof(WebSiteConfiguration).GetProperty(property)!.SetValue(config, value);
+
+        Assert.False(IsAccepted(config, property));
+    }
+
+    [Theory]
+    [InlineData(NameMaxLength, true)]
+    [InlineData(NameMaxLength + 1, false)]
+    public void Validate_Name_IsAcceptedUpToItsMaximumLength(int length, bool accepted)
+    {
+        var config = CreateValidConfig();
+        config.Name = new string('A', length);
+
+        Assert.Equal(accepted, IsAccepted(config, nameof(WebSiteConfiguration.Name)));
+    }
+
+    [Theory]
+    [InlineData(WebSiteConfigurationValidator.MinProcessTimeoutSeconds - 1, false)]
+    [InlineData(WebSiteConstants.MaxProcessTimeoutSeconds + 1, false)]
+    [InlineData(WebSiteConfigurationValidator.MinProcessTimeoutSeconds, true)]
+    [InlineData(WebSiteConstants.MaxProcessTimeoutSeconds, true)]
+    public void Validate_ProcessTimeoutSeconds_IsAcceptedWithinItsBounds(int seconds, bool accepted)
+    {
+        var config = CreateValidConfig();
+        config.ProcessTimeoutSeconds = seconds;
+
+        Assert.Equal(accepted, IsAccepted(config, nameof(WebSiteConfiguration.ProcessTimeoutSeconds)));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(80, true)]
+    [InlineData(443, true)]
+    [InlineData(1, false)]
+    // Between the well-known ports and the first a web application may use
+    [InlineData(500, false)]
+    [InlineData(WebSiteConfigurationValidator.MinWebApplicationPort, true)]
+    [InlineData(WebSiteConfigurationValidator.MaxWebApplicationPort, true)]
+    [InlineData(WebSiteConfigurationValidator.MaxWebApplicationPort + 1, false)]
+    // DSM refuses a rule listening on the package's declared range, with a code the user cannot act on
     [InlineData(WebSiteConstants.ReservedPortFirst, false)]
     [InlineData(WebSiteConstants.ReservedPortLast, false)]
     [InlineData(WebSiteConstants.ReservedPortFirst - 1, true)]
     [InlineData(WebSiteConstants.ReservedPortLast + 1, true)]
-    public void Validate_PublicPort_IsRefusedOnlyInsideThePackagesRange(int port, bool accepted)
+    public void Validate_PublicPort_IsAcceptedOnlyWhereARuleMayListen(int port, bool accepted)
     {
-        // DSM refuses a rule listening on the declared range, with a code the user cannot act on
         var config = CreateValidConfig();
         config.PublicPort = port;
 
-        var result = CreateValidator().Validate(config);
-
-        Assert.Equal(accepted, !result.Errors.Any(e => e.PropertyName == nameof(WebSiteConfiguration.PublicPort)));
+        Assert.Equal(accepted, IsAccepted(config, nameof(WebSiteConfiguration.PublicPort)));
     }
 
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// Whether the validator leaves <paramref name="property"/> without an error; refused implies an invalid configuration.
+    /// </summary>
+    private static bool IsAccepted(WebSiteConfiguration config, string property)
+        => !new WebSiteConfigurationValidator().Validate(config).Errors.Any(e => e.PropertyName == property);
 
     private static WebSiteConfiguration CreateValidConfig()
     {
@@ -535,7 +137,7 @@ public class WebSiteConfigurationTests
             Name = "TestSite",
             ApplicationPath = "/path/to/app.dll",
             InternalPort = 5000,
-            PublicPort = PublicPortWellKnownHttps,
+            PublicPort = 443,
             HostName = "example.com",
             Environment = "Production",
             ProcessTimeoutSeconds = 30

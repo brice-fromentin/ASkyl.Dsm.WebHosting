@@ -6,7 +6,7 @@ namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
 public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteConfiguration>
 {
-    private const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
+    internal const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
 
     /// <summary>
     /// Allowed as public ports although below <see cref="MinWebApplicationPort"/>.
@@ -16,9 +16,9 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
     /// <summary>
     /// Lower ports belong to system services.
     /// </summary>
-    private const int MinWebApplicationPort = 1024;
+    internal const int MinWebApplicationPort = 1024;
 
-    private const int MaxWebApplicationPort = 65535;
+    internal const int MaxWebApplicationPort = 65535;
 
     /// <summary>
     /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.

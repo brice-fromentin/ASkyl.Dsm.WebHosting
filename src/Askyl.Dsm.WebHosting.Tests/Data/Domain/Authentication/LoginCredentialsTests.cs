@@ -5,161 +5,26 @@ namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Authentication;
 
 public class LoginCredentialsTests
 {
-    private static LoginCredentialsValidator CreateValidator()
+    [Theory]
+    [InlineData("", "password", nameof(LoginCredentials.Login))]
+    [InlineData(null, "password", nameof(LoginCredentials.Login))]
+    [InlineData("admin", "", nameof(LoginCredentials.Password))]
+    [InlineData("admin", null, nameof(LoginCredentials.Password))]
+    public void Validate_AMissingLoginOrPassword_Fails(string? login, string? password, string property)
     {
-        return new();
-    }
+        var result = new LoginCredentialsValidator().Validate(new LoginCredentials(login!, password!, null));
 
-    #region Login
-
-    [Fact]
-    public void Validate_Login_Empty_Fails()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("", "password", null);
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Login));
+        Assert.Contains(result.Errors, e => e.PropertyName == property);
     }
 
-    [Fact]
-    public void Validate_Login_Null_Fails()
+    // The one-time code is optional: only accounts with two-step verification have one
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("123456")]
+    public void Validate_ALoginAndPassword_PassWithOrWithoutOtpCode(string? otpCode)
     {
-        // Arrange
-        var credentials = new LoginCredentials();
-        credentials.Login = null!;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Login));
+        Assert.True(new LoginCredentialsValidator().Validate(new LoginCredentials("admin", "password", otpCode)).IsValid);
     }
-
-    [Fact]
-    public void Validate_Login_Valid_Passes()
-    {
-        // Arrange
-        var credentials = CreateValidCredentials();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Login));
-    }
-
-    #endregion
-
-    #region Password
-
-    [Fact]
-    public void Validate_Password_Empty_Fails()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("admin", "", null);
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Password));
-    }
-
-    [Fact]
-    public void Validate_Password_Null_Fails()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("admin", "password", null);
-        credentials.Password = null!;
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Password));
-    }
-
-    [Fact]
-    public void Validate_Password_Valid_Passes()
-    {
-        // Arrange
-        var credentials = CreateValidCredentials();
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(LoginCredentials.Password));
-    }
-
-    #endregion
-
-    #region OtpCode
-
-    [Fact]
-    public void Validate_OtpCode_Null_Passes()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("admin", "password", null);
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(LoginCredentials.OtpCode));
-    }
-
-    [Fact]
-    public void Validate_OtpCode_Empty_Passes()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("admin", "password", "");
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(LoginCredentials.OtpCode));
-    }
-
-    [Fact]
-    public void Validate_OtpCode_Valid_Passes()
-    {
-        // Arrange
-        var credentials = new LoginCredentials("admin", "password", "123456");
-        var validator = CreateValidator();
-
-        // Act
-        var result = validator.Validate(credentials);
-
-        // Assert
-        Assert.DoesNotContain(result.Errors, e => e.PropertyName == nameof(LoginCredentials.OtpCode));
-    }
-
-    #endregion
-
-    #region Helpers
-
-    private static LoginCredentials CreateValidCredentials()
-    {
-        return new("admin", "password", null);
-    }
-
-    #endregion
 }

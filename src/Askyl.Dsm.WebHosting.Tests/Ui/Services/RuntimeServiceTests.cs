@@ -145,19 +145,14 @@ public sealed class RuntimeServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("invalid")]
     [InlineData("8.0.rc1")]
-    public void IsValidVersionFormat_NotAVersion_ReturnsFalse(string version)
+    public void IsValidVersionFormat_NotAVersion_ReturnsFalse(string? version)
     {
-        Assert.False(RuntimeService.IsValidVersionFormat(version));
-    }
-
-    [Fact]
-    public void IsValidVersionFormat_Null_ReturnsFalse()
-    {
-        Assert.False(RuntimeService.IsValidVersionFormat(null!));
+        Assert.False(RuntimeService.IsValidVersionFormat(version!));
     }
 
     // The check guards the three recursive deletes on uninstall: whatever the prerelease suffix allows, no input
@@ -280,32 +275,17 @@ public sealed class RuntimeServiceTests : IDisposable
 
     #region InstallFrameworkAsync
 
-    [Fact]
-    public async Task InstallFrameworkAsync_ReturnsFailure_WhenVersionEmpty()
+    [Theory]
+    [InlineData("", LK.Validation.VersionRequired)]
+    [InlineData(null, LK.Validation.VersionRequired)]
+    // Install must check the version format as uninstall does, not fail later with a generic "operation failed".
+    [InlineData("invalid", LK.Validation.InvalidVersionFormat)]
+    public async Task InstallFrameworkAsync_RefusesAMissingOrMalformedVersion(string? version, string message)
     {
-        var result = await CreateService().InstallFrameworkAsync(String.Empty, "8.0");
+        var result = await CreateService().InstallFrameworkAsync(version!, "8.0");
 
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
-    }
-
-    [Fact]
-    public async Task InstallFrameworkAsync_ReturnsFailure_WhenVersionNull()
-    {
-        var result = await CreateService().InstallFrameworkAsync(null!, "8.0");
-
-        Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
-    }
-
-    [Fact]
-    public async Task InstallFrameworkAsync_ReturnsFailure_WhenInvalidVersionFormat()
-    {
-        // Install must check the version format as uninstall does, not fail later with a generic "operation failed".
-        var result = await CreateService().InstallFrameworkAsync("invalid", "8.0");
-
-        Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.InvalidVersionFormat], result.Message);
+        Assert.Equal(_localizer[message], result.Message);
 
         // Refusing before any work is what makes the message worth having: the download is not attempted.
         _downloader.Verify(
@@ -383,22 +363,15 @@ public sealed class RuntimeServiceTests : IDisposable
 
     #region UninstallFrameworkAsync
 
-    [Fact]
-    public async Task UninstallFrameworkAsync_ReturnsFailure_WhenVersionEmpty()
+    [Theory]
+    [InlineData("", LK.Validation.VersionRequired)]
+    [InlineData("invalid", LK.Validation.InvalidVersionFormat)]
+    public async Task UninstallFrameworkAsync_RefusesAMissingOrMalformedVersion(string version, string message)
     {
-        var result = await CreateService().UninstallFrameworkAsync(String.Empty);
+        var result = await CreateService().UninstallFrameworkAsync(version);
 
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.VersionRequired], result.Message);
-    }
-
-    [Fact]
-    public async Task UninstallFrameworkAsync_ReturnsFailure_WhenInvalidVersionFormat()
-    {
-        var result = await CreateService().UninstallFrameworkAsync("invalid");
-
-        Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.InvalidVersionFormat], result.Message);
+        Assert.Equal(_localizer[message], result.Message);
     }
 
     [Fact]

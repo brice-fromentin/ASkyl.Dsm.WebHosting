@@ -4,36 +4,19 @@ namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Runtime;
 
 public class AspNetReleaseTests
 {
-    #region Create Factory
-
-    [Fact]
-    public void Create_MapsPropertiesFromReleaseInfo()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Create_CopiesTheReleaseAndTakesTheInstalledState(bool isInstalled)
     {
-        // Arrange
         var releaseDate = DateTimeOffset.UtcNow;
         var releaseInfo = new AspNetCoreReleaseInfo("8.0.1", "8.0", releaseDate, isSecurity: true, isLts: true, AspNetCoreReleaseType.LTS);
 
-        // Act
-        var release = AspNetRelease.Create(releaseInfo);
+        var release = AspNetRelease.Create(releaseInfo, isInstalled);
 
-        // Assert
         Assert.Equal("8.0.1", release.Version);
         Assert.True(release.IsSecurity);
         Assert.Equal(releaseDate, release.ReleaseDate);
+        Assert.Equal(isInstalled, release.IsInstalled);
     }
-
-    [Fact]
-    public void Create_IsInstalled_True_WhenPassed()
-    {
-        // Arrange
-        var releaseInfo = new AspNetCoreReleaseInfo("8.0.1", "8.0");
-
-        // Act
-        var release = AspNetRelease.Create(releaseInfo, isInstalled: true);
-
-        // Assert
-        Assert.True(release.IsInstalled);
-    }
-
-    #endregion
 }

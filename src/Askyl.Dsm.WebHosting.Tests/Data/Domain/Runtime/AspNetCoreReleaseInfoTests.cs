@@ -4,85 +4,28 @@ namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Runtime;
 
 public class AspNetCoreReleaseInfoTests
 {
-    #region Constructor Null Guards
-
-    [Fact]
-    public void Constructor_NullVersion_ThrowsArgumentNullException()
+    [Theory]
+    [InlineData(null, "8.0", "version")]
+    [InlineData("8.0.1", null, "productVersion")]
+    public void Constructor_WithoutAVersion_Throws(string? version, string? productVersion, string parameter)
     {
-        // Arrange & Act
-        var act = () => new AspNetCoreReleaseInfo(null!, "8.0");
+        var exception = Assert.Throws<ArgumentNullException>(() => new AspNetCoreReleaseInfo(version!, productVersion!));
 
-        // Assert
-        var ex = Assert.Throws<ArgumentNullException>(act);
-        Assert.Equal("version", ex.ParamName);
+        Assert.Equal(parameter, exception.ParamName);
     }
 
-    [Fact]
-    public void Constructor_NullProductVersion_ThrowsArgumentNullException()
+    [Theory]
+    [InlineData("8.0", true, AspNetCoreReleaseType.LTS)]
+    [InlineData("9.0", false, AspNetCoreReleaseType.STS)]
+    public void CreateChannel_KeepsTheChannelAndNoRelease(string productVersion, bool isLts, AspNetCoreReleaseType releaseType)
     {
-        // Arrange & Act
-        var act = () => new AspNetCoreReleaseInfo("8.0.1", null!);
+        var info = AspNetCoreReleaseInfo.CreateChannel(productVersion, isLts, releaseType);
 
-        // Assert
-        var ex = Assert.Throws<ArgumentNullException>(act);
-        Assert.Equal("productVersion", ex.ParamName);
-    }
-
-    #endregion
-
-    #region CreateChannel
-
-    [Fact]
-    public void CreateChannel_SetsEmptyVersion()
-    {
-        // Act
-        var info = AspNetCoreReleaseInfo.CreateChannel("8.0", isLts: true, AspNetCoreReleaseType.LTS);
-
-        // Assert
         Assert.Equal("", info.Version);
-    }
-
-    [Fact]
-    public void CreateChannel_SetsProductVersion()
-    {
-        // Act
-        var info = AspNetCoreReleaseInfo.CreateChannel("8.0", isLts: true, AspNetCoreReleaseType.LTS);
-
-        // Assert
-        Assert.Equal("8.0", info.ProductVersion);
-    }
-
-    [Fact]
-    public void CreateChannel_SetsIsLts()
-    {
-        // Act
-        var info = AspNetCoreReleaseInfo.CreateChannel("8.0", isLts: true, AspNetCoreReleaseType.LTS);
-
-        // Assert
-        Assert.True(info.IsLts);
-    }
-
-    [Fact]
-    public void CreateChannel_SetsNonLts()
-    {
-        // Act
-        var info = AspNetCoreReleaseInfo.CreateChannel("9.0", isLts: false, AspNetCoreReleaseType.STS);
-
-        // Assert
-        Assert.False(info.IsLts);
-        Assert.Equal(AspNetCoreReleaseType.STS, info.ReleaseType);
-    }
-
-    [Fact]
-    public void CreateChannel_NullsReleaseDateAndSecurity()
-    {
-        // Act
-        var info = AspNetCoreReleaseInfo.CreateChannel("8.0", isLts: true, AspNetCoreReleaseType.LTS);
-
-        // Assert
+        Assert.Equal(productVersion, info.ProductVersion);
+        Assert.Equal(isLts, info.IsLts);
+        Assert.Equal(releaseType, info.ReleaseType);
         Assert.Null(info.ReleaseDate);
         Assert.False(info.IsSecurity);
     }
-
-    #endregion
 }

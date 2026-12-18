@@ -197,58 +197,16 @@ public class FileSystemServiceTests
         Assert.Equal(2, result.Value.Count);
     }
 
-    [Fact]
-    public async Task GetDirectoryContentsAsync_PathTraversal_ReturnsFailure()
+    [Theory]
+    [InlineData("/test/../etc")]
+    [InlineData("/test/%2e%2e/etc")]
+    [InlineData("/volume1/%252e%252e/etc/passwd")]
+    [InlineData("/volume1/%2e%2e%252f..%252fetc")]
+    public async Task GetDirectoryContentsAsync_APathTraversal_IsRefusedWithoutCallingDsm(string path)
     {
-        // Arrange
-        var service = CreateService();
+        // Plain, encoded, double encoded and mixed
+        var result = await CreateService().GetDirectoryContentsAsync(path, directoryOnly: true);
 
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/test/../etc", directoryOnly: true);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.Invocations);
-    }
-
-    [Fact]
-    public async Task GetDirectoryContentsAsync_EncodedPathTraversal_ReturnsFailure()
-    {
-        // Arrange
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/test/%2e%2e/etc", directoryOnly: true);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.Invocations);
-    }
-
-    [Fact]
-    public async Task GetDirectoryContentsAsync_DoubleEncodedPathTraversal_ReturnsFailure()
-    {
-        // Arrange
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/volume1/%252e%252e/etc/passwd", directoryOnly: true);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.Invocations);
-    }
-
-    [Fact]
-    public async Task GetDirectoryContentsAsync_MixedEncodingPathTraversal_ReturnsFailure()
-    {
-        // Arrange
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/volume1/%2e%2e%252f..%252fetc", directoryOnly: true);
-
-        // Assert
         Assert.False(result.Success);
         Assert.Empty(_dsmSession.Invocations);
     }
