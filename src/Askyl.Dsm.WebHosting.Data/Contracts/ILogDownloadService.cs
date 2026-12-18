@@ -6,7 +6,7 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface ILogDownloadService
 {
     /// <summary>
-    /// Creates a ZIP archive stream containing application logs, package logs, and debug logs.
+    /// Creates a ZIP archive stream containing the application logs and the package logs.
     /// </summary>
     Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default);
 }
