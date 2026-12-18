@@ -23,6 +23,9 @@ vulnerable.json
 # Local development files: they hold local infrastructure or credentials
 /.local/
 
+# Git worktrees Claude Code creates for parallel work: separate checkouts, never content of this one
+/.claude/worktrees/
+
 # Deployment log archives pulled from the NAS for review. They carry hostnames, ports and deployment
 # paths — the exact category section 3 forbids putting in this repository. Never unignore this.
 logs-review/
