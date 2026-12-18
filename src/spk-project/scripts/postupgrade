@@ -11,8 +11,6 @@ source "$(dirname "$0")/common-functions.sh"
 update_progress 0.1 "Initializing upgrade"
 start_log "postupgrade"
 log_info "Starting post-upgrade script..."
-log_debug "Package dir: $PACKAGE_DIR"
-log_debug "Var dir: $VAR_DIR"
 
 # -----------------------------------------------------------------------------
 # Configuration Restore

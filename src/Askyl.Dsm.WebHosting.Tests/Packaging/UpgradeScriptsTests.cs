@@ -521,7 +521,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
     private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null, Dictionary<string, string>? environment = null)
     {
-        // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
+        // A copy of the scripts, so a run leaves nothing beside the package's own files
         var scripts = Path.Combine(_work, "package", "scripts");
 
         if (!Directory.Exists(scripts))

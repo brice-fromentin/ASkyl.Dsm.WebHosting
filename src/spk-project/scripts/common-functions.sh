@@ -46,60 +46,17 @@ log_fatal() {
 
 #endregion
 
-#region Debug Logging (Beta Mode Support)
-
-# Initialize beta mode detection (static-like variable)
-_init_beta_mode() {
-    if [ -z "${_BETA_MODE_INITIALIZED:-}" ]; then
-        local info_file="$(dirname "$(dirname "$0")")/INFO"
-        if [ -f "$info_file" ] && grep -q '^beta="yes"' "$info_file" 2>/dev/null;
-        then
-            _IS_BETA_MODE=true
-        else
-            _IS_BETA_MODE=false
-        fi
-        _BETA_MODE_INITIALIZED=true
-    fi
-}
-
-log_debug() {
-    local message="$1"
-
-    # Initialize beta mode detection only once
-    _init_beta_mode
-
-    if [ "$_IS_BETA_MODE" = "true" ]; then
-        # Beta mode: use separate debug log file
-        { echo "$(date '+%Y-%m-%d %H:%M:%S')	[DBG]	$message" >> /tmp/adwh-debug.log; } 2>/dev/null || true
-    else
-        # Release mode: use standard logging system
-        log_to "[DBG]" "$message" "$LOG_FILE"
-    fi
-}
-
-#endregion
-
 #region Package Installation Progress
 
 # Update package installation progress
 # Usage: update_progress <progress_value> [description]
 # progress_value: float between 0.0 and 1.0 (e.g., 0.5 for 50%)
-# description: optional description for logging
+# description: optional, for the caller's reading; nothing is logged
 update_progress() {
     local progress="$1"
-    local description="${2:-}"
 
     if [ -n "${SYNOPKG_PKG_PROGRESS_PATH:-}" ] && [ -n "$progress" ]; then
-        if flock -x "$SYNOPKG_PKG_PROGRESS_PATH" -c "echo $progress > \"$SYNOPKG_PKG_PROGRESS_PATH\"" 2>/dev/null;
-        then
-            if [ -n "$description" ]; then
-                log_debug "Progress updated to $(awk "BEGIN {printf \"%.0f%%\", $progress * 100}") - $description"
-            else
-                log_debug "Progress updated to $(awk "BEGIN {printf \"%.0f%%\", $progress * 100}")"
-            fi
-        else
-            log_debug "Failed to update progress to $progress"
-        fi
+        flock -x "$SYNOPKG_PKG_PROGRESS_PATH" -c "echo $progress > \"$SYNOPKG_PKG_PROGRESS_PATH\"" 2>/dev/null || true
     fi
 }
 
@@ -244,7 +201,6 @@ install_dotnet_runtime() {
     if ! ARCHIVE_NAME=$(runtime_archive_name); then
         log_fatal_with_temp "Unsupported OS architecture: $OS_ARCH" \
                            "This package does not support your Synology model's architecture."
-        log_debug "Error: Unsupported OS architecture: $OS_ARCH. Supported: x86_64, aarch64, armv7l"
         return 1
     fi
 
@@ -256,7 +212,6 @@ install_dotnet_runtime() {
 
     if [ ! -f "$SOURCE_ARCHIVE" ]; then
         log_fatal_with_temp "Runtime archive not found at $SOURCE_ARCHIVE" ".NET installation failed - runtime archive is missing."
-        log_debug "Error: Runtime archive not found for $OS_ARCH. Looked for $SOURCE_ARCHIVE"
         return 1
     fi
 
@@ -270,7 +225,6 @@ install_dotnet_runtime() {
         archive_runtime_version "$SOURCE_ARCHIVE" > "$BUNDLED_VERSION_FILE" || log_warning "Failed to record the bundled runtime's version"
     else
         log_fatal_with_temp "Failed to extract runtime archive with exit code $?" ".NET installation failed - could not extract archive."
-        log_debug "Error: tar command failed for $SOURCE_ARCHIVE"
         return 1
     fi
 }
@@ -285,16 +239,14 @@ verify_dotnet_runtime() {
         log_info ".NET runtime found at: $DOTNET_RUNTIME_PATH"
         
         # Test if dotnet executable works
-        if "$DOTNET_RUNTIME_PATH" --info >> /tmp/adwh-install.log 2>&1; then
+        if "$DOTNET_RUNTIME_PATH" --info >> "$LOG_FILE" 2>&1; then
             log_info ".NET runtime verification successful"
         else
             log_warning ".NET runtime exists but failed version check"
-            log_debug "Warning: .NET runtime verification failed. Check /tmp/adwh-install.log for details."
             return 1
         fi
     else
         log_error ".NET runtime not found at expected location: $DOTNET_RUNTIME_PATH"
-        log_debug "Error: .NET runtime installation failed. Runtime not found at $DOTNET_RUNTIME_PATH"
         return 1
     fi
 }

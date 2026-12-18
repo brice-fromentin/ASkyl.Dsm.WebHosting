@@ -1385,7 +1385,7 @@ still alive at the deadline counts as started, a slow NAS's.
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Clears the debug log on a fresh install, logs the installation environment; refuses a fresh install while another service holds port 64000 |
+| `preinst` | Refuses a fresh install while another service holds port 64000 |
 | `postinst` | .NET runtime installation for the architecture reported by `uname -m`; clears no backup, since a repair after a failed upgrade may run it with `INSTALL` |
 | `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000, or when the runtimes cannot be copied; configuration and runtimes backup |
 | `postupgrade` | Configuration restore, runtime reinstall, restore of the runtimes installed from the application, port registration refresh, verification; does not start the service itself |

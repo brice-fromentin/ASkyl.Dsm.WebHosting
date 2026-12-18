@@ -141,13 +141,6 @@ The package scripts use various environment variables for configuration and Syno
 | `SERVICE_LOG_FILE` | Service control logs | `$VAR_DIR/logs/service.log` | Start/stop operations |
 | `APP_LOG_FILE` | Application output logs | `$VAR_DIR/logs/application.log` | .NET app stdout/stderr |
 
-### Debug and Beta Mode Variables
-
-| Variable | Description | Values | Usage |
-|----------|-------------|--------|-------|
-| `_IS_BETA_MODE` | Beta mode detection (internal) | `true`/`false` | Debug logging behavior |
-| `_BETA_MODE_INITIALIZED` | Beta mode init flag (internal) | `true`/`false` | Performance optimization |
-
 ### Usage Examples
 
 ```bash
@@ -163,18 +156,6 @@ update_progress 0.5 "Installing .NET runtime"
 # Log to specific file
 log_info "Custom message" "/path/to/custom.log"
 ```
-
-### Beta Mode Behavior
-
-When `beta="yes"` in the INFO file:
-
-- Debug logs go to `/tmp/adwh-debug.log`
-- More verbose logging for troubleshooting
-
-When `beta="no"` (release mode):
-
-- Debug logs go to standard log files
-- Production-level logging
 
 ## Development Notes
 

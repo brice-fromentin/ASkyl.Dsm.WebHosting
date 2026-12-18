@@ -36,7 +36,7 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 # --- input resolution ---------------------------------------------------------------------------
 
 # Turns a .zip, a directory or a single file into one flat text stream: the application's *.txt and the
-# package's own *.log (install, service, application output, debug), read one by one so a path with spaces
+# package's own *.log (install, service, application output), read one by one so a path with spaces
 # survives.
 collect() {
     local source="$1" target="$2" root=""
