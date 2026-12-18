@@ -87,7 +87,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     [Fact]
     public async Task PostInst_ExtractsTheBundledRuntimeIntoVar_AndLinksTargetToIt()
     {
-        // In target, every upgrade took the runtimes with it. The link keeps runtimes/dotnet, usr-local-linker's, working,
+        // In target, every upgrade took the runtimes with it. The link keeps runtimes/dotnet, the start script's, working,
         // and the package's folder it replaces takes the three bundled archives, about 144 MB, with it
         await InstallPackageAsync("10.0.16", "INSTALL");
 

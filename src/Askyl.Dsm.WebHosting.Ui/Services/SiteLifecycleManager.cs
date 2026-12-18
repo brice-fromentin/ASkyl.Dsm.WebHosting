@@ -24,6 +24,7 @@ public sealed class SiteLifecycleManager(
 
     internal const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
 
+    // .NET looks beside the running host before PATH: on the NAS, the package's runtimes/dotnet, since no dotnet is on PATH
     internal const string DotnetExecutable = "dotnet";
 
     private const int ProcessKillCleanupDelayMs = 500;

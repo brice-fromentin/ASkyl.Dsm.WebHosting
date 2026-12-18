@@ -1244,9 +1244,11 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
 The SPK is a fat package containing runtimes for all three architectures. At install time, `postinst` (through
 `install_dotnet_runtime` in `common-functions.sh`) detects the NAS architecture, extracts only the matching runtime
 into `var/runtimes/` and records its version in `var/runtimes/bundled-version`. It then replaces the package's
-`target/runtimes/` folder, which holds the three source archives in `downloads/`, with a link to `var/runtimes/`: DSM's
-`usr-local-linker` (`runtimes/dotnet` in `conf/resource`) and the application (`../runtimes` from its own folder) go
-through it. The archives, 144 MB (137.5 MiB) the package kept until 0.8.6, measured on 10.0.16, go with that folder.
+`target/runtimes/` folder, which holds the three source archives in `downloads/`, with a link to `var/runtimes/`: the
+start script, which runs `runtimes/dotnet` by its path, and the application (`../runtimes` from its own folder) go
+through it. DSM's `usr-local-linker` made no `/usr/local/bin/dotnet` through that link (DSM 7.2.2, measured), so the
+package no longer declares it and `dotnet` is not on PATH over SSH: run `target/runtimes/dotnet`. Hosted sites still
+start as `dotnet`, which .NET resolves beside the running host before PATH. The archives, 144 MB (137.5 MiB) the package kept until 0.8.6, measured on 10.0.16, go with that folder.
 The application downloads into `var/runtimes/downloads/` and deletes each archive once it is extracted.
 
 ### Nginx Reverse Proxy Integration
@@ -1298,7 +1300,9 @@ An upgrade copies nothing. `preupgrade` stops the service and checks the port; t
 its bundled runtime into `var/runtimes/` and removes the previous bundled one, read from `bundled-version`, when the
 new one is a later patch of the same channel: from another channel it stays, since its sites still need it. The
 runtimes installed from the application stay where they are. Earlier versions, which kept this state in `target`, are
-not migrated: an upgrade from one starts with no site and only the bundled runtime.
+not migrated: an upgrade from one starts with no site and only the bundled runtime. The old sites' reverse-proxy rules
+stay in DSM, their host names answering `502` while the interface lists no site, until a site added again at the same
+host name, protocol and public port takes its rule back.
 
 An uninstall empties the folder (`postuninst`, on `SYNOPKG_PKG_STATUS` `UNINSTALL` only). DSM keeps it: Synology's
 developer guide gives `var` no removal time, and the package's logs outlived an uninstall on DSM 7.2.2 (measured). The
