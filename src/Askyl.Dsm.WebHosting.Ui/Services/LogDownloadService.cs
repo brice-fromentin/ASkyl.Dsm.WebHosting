@@ -6,7 +6,7 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Builds the log archive: package logs, the debug log and the application logs.
+/// Builds the log archive: package logs and the application logs.
 /// </summary>
 public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileReader fileReader) : Data.Contracts.ILogDownloadService
 {
@@ -20,16 +20,6 @@ public class LogDownloadService(ILogger<ILogLogDownloadService> logger, IFileRea
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
         {
             await TryAddDirectoryToArchiveAsync(archive, LogConstants.PackageLogDirectoryPath, LogConstants.LogArchivePackagePrefix, LogConstants.LogArchivePackageDisplayName, baseDirectory, cancellationToken);
-
-            if (fileReader.FileExists(LogConstants.DebugLogFilePath))
-            {
-                await AddFileToArchiveAsync(archive, LogConstants.DebugLogFilePath, LogConstants.LogArchiveDebugEntryPath, cancellationToken);
-                logger.AddedDebugLogFile(LogConstants.DebugLogFilePath);
-            }
-            else
-            {
-                logger.DebugLogNotFound(LogConstants.DebugLogFilePath);
-            }
 
             var logsPath = Path.Combine(baseDirectory, LogConstants.LogsDirectoryName);
             await TryAddDirectoryToArchiveAsync(archive, logsPath, LogConstants.LogArchiveAppPrefix, LogConstants.LogArchiveAppDisplayName, baseDirectory, cancellationToken);

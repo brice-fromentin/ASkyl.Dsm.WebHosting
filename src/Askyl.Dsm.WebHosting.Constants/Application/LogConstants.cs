@@ -6,7 +6,6 @@ public static class LogConstants
 
     public const string LogsDirectoryName = "logs";
     public const string PackageLogDirectoryPath = "/var/packages/AskylWebHosting/var/logs";
-    public const string DebugLogFilePath = "/tmp/adwh-debug.log";
 
     #endregion
 
@@ -57,8 +56,6 @@ public static class LogConstants
     public const string LogArchivePackagePrefix = "package-logs";
 
     public const string LogArchivePackageDisplayName = "Package logs";
-
-    public const string LogArchiveDebugEntryPath = "debug-logs/adwh-debug.log";
 
     public const string LogArchiveAppPrefix = "application-logs";
 

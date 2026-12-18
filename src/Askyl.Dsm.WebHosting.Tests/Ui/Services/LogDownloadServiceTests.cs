@@ -44,36 +44,6 @@ public class LogDownloadServiceTests
 
     #endregion
 
-    #region Archive Creation - With Debug Log
-
-    [Fact]
-    public async Task CreateLogZipStreamAsync_WithDebugLog_ContainsDebugEntry()
-    {
-        // Arrange
-        var debugContent = "debug log content";
-        var debugPath = "/tmp/adwh-debug.log";
-
-        _fileReader.Setup(f => f.FileExists(debugPath)).Returns(true);
-        _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
-        _fileReader.Setup(f => f.OpenRead(debugPath)).Returns(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(debugContent)));
-
-        // Act
-        using var stream = await CreateService().CreateLogZipStreamAsync();
-
-        // Assert
-        stream.Position = 0;
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        var debugEntry = archive.Entries.FirstOrDefault(e => e.Name.Contains("debug"));
-        Assert.NotNull(debugEntry);
-
-        using var entryStream = debugEntry.Open();
-        using var reader = new StreamReader(entryStream);
-        var content = await reader.ReadToEndAsync();
-        Assert.Equal(debugContent, content);
-    }
-
-    #endregion
-
     #region Archive Creation - With Directory Logs
 
     [Fact]

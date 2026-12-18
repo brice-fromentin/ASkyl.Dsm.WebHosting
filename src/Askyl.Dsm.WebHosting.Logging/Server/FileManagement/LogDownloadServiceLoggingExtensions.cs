@@ -14,18 +14,6 @@ public static partial class LogDownloadServiceLoggingExtensions
     public static partial void CreatingLogArchiveStream(this ILogger<ILogLogDownloadService> logger, string baseDirectory);
 
     /// <summary>
-    /// Logs added debug log file.
-    /// </summary>
-    [LoggerMessage(EventId = 1300002, Level = LogLevel.Debug, Message = "Added debug log file: {DebugLogFilePath}")]
-    public static partial void AddedDebugLogFile(this ILogger<ILogLogDownloadService> logger, string debugLogFilePath);
-
-    /// <summary>
-    /// Logs missing debug log file.
-    /// </summary>
-    [LoggerMessage(EventId = 1300003, Level = LogLevel.Warning, Message = "Debug log file not found at path: {DebugLogFilePath}")]
-    public static partial void DebugLogNotFound(this ILogger<ILogLogDownloadService> logger, string debugLogFilePath);
-
-    /// <summary>
     /// Logs created log archive with size.
     /// </summary>
     [LoggerMessage(EventId = 1300004, Level = LogLevel.Information, Message = "Created log archive stream with size {Size} bytes")]
