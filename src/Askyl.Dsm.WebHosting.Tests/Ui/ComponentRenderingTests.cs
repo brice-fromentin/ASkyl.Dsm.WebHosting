@@ -497,9 +497,12 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         logout.SetResult(ApiResult.CreateSuccess());
 
         cut.WaitForAssertion(() => Assert.False(cut.Instance.IsWorking));
-        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
-        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", navigation.Uri, StringComparison.Ordinal);
-        Assert.True(((BunitNavigationManager)navigation).History.First().Options.ForceLoad);
+
+        // The browser reloads by itself: the signed-out circuit drops its answer, which a framework navigation would wait
+        // on until it failed as an error, should the circuit still be kept a minute later
+        var replace = Assert.Single(_ctx.JSInterop.Invocations, invocation => invocation.Identifier == JsFunctions.LocationReplace);
+        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", (string?)replace.Arguments[0], StringComparison.Ordinal);
+        Assert.Empty(((BunitNavigationManager)_ctx.Services.GetRequiredService<NavigationManager>()).History);
     }
 
     [Fact]

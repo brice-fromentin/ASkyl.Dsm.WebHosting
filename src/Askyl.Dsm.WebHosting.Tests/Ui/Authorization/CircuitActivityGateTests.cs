@@ -78,7 +78,7 @@ public class CircuitActivityGateTests
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
         var gate = CreateGate(ApplicationConstants.HomePagePath);
 
-        // The reload's answer, then a click, as after a reload lost with the connection
+        // Two activities after the sign-out, whatever they are: only the first sends the browser to login
         Assert.False(await RunAsync(gate));
         Assert.False(await RunAsync(gate));
 

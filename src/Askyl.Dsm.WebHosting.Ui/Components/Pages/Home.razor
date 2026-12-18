@@ -306,8 +306,11 @@
                 return;
             }
 
-            // A reload: the ended session leaves this circuit nothing to show, and the login page opens a fresh one
-            navigation.NavigateTo(ApplicationConstants.LoginPagePath, forceLoad: true);
+            // A reload: the ended session leaves this circuit nothing to show, and the login page opens a fresh one. Asked
+            // directly, not with NavigateTo: the signed-out circuit drops the browser's answer, which the framework's
+            // navigation would wait on and, the circuit still kept a minute later, report as an error; this call,
+            // unobserved, expires silently. A replace also keeps the ended page out of the history
+            _ = JSRuntime.InvokeVoidAsync(JsFunctions.LocationReplace, navigation.ToAbsoluteUri(ApplicationConstants.LoginPagePath).ToString()).AsTask();
         }
         catch (Exception ex)
         {

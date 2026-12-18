@@ -1087,7 +1087,9 @@ navigates through the checks.
   its next activity, while an operation already started completes. The signing-out circuit itself is marked signed
   out (`SessionContext.SignedOut`): what it still receives before the reload (that reload's interop answer, a render
   acknowledgement) runs nothing, without the refusal's exception and warning (step 3 above). Before, a debugger
-  stopped on that exception at every sign-out, and each sign-out logged one or two `CircuitActivityRefused` warnings
+  stopped on that exception at every sign-out, and each sign-out logged one or two `CircuitActivityRefused` warnings.
+  The reload is asked with an unobserved `location.replace`, not `NavigateTo`: the framework's navigation would wait on
+  the answer the circuit drops and, the circuit still kept a minute later, log `NavigationFailed` as an error
 - **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
   state-changing HTTP endpoint, opts out: its one-shot ticket, secret and seconds long, is its CSRF token. Every other
   action runs inside a circuit, whose session comes from the `SameSite=Strict` cookie of the connection that opened it
