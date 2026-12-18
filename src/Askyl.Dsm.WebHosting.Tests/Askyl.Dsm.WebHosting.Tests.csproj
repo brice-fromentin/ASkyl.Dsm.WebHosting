@@ -37,7 +37,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Constants\Askyl.Dsm.WebHosting.Constants.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Data\Askyl.Dsm.WebHosting.Data.csproj" />
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Ui\Askyl.Dsm.WebHosting.Ui.csproj" />
   </ItemGroup>
 
