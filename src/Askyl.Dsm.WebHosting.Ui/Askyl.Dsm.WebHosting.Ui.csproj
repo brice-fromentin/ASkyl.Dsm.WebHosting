@@ -42,9 +42,4 @@
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Tools/Askyl.Dsm.WebHosting.Tools.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Authorization/" />
-    <Folder Include="Services/" />
-  </ItemGroup>
-
 </Project>

@@ -40,9 +40,4 @@ public interface IDsmSession
     /// Executes an API call with the session's SID attached.
     /// </summary>
     Task<R?> ExecuteAsync<R>(IApiParameters parameters, CancellationToken cancellationToken = default) where R : IApiResponse;
-
-    /// <summary>
-    /// Executes an API call without response data, with the session's SID attached.
-    /// </summary>
-    Task<ApiResponseBase<object>?> ExecuteSimpleAsync(IApiParameters parameters, CancellationToken cancellationToken = default);
 }

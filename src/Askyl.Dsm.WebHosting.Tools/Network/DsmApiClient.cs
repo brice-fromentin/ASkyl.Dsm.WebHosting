@@ -68,9 +68,6 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         return result;
     }
 
-    public async Task<ApiResponseBase<object>?> ExecuteSimpleAsync(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default)
-        => await ExecuteAsync<ApiResponseBase<object>>(sid, parameters, cancellationToken);
-
     /// <summary>
     /// Sends the SYNO.API.Info request for the connection diagnostic, leaving the handshake cache alone.
     /// </summary>

@@ -47,7 +47,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   all but three
 - **Centralized Constants:** All magic strings/numbers extracted to dedicated Constants project
 - **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, force kill fallback)
-- **Cross-platform Process Termination:** `ProcessTerminator` sends SIGTERM on Unix/Linux/macOS (P/Invoke `libc.kill`) and CloseMainWindow on Windows — enables ~1-3 second graceful drain
+- **Process Termination:** `ProcessTerminator` sends SIGTERM (P/Invoke `libc.kill`; Linux on the NAS, Linux or macOS locally) — enables ~1-3 second graceful drain
 
 **Current Status:**
 
@@ -244,19 +244,19 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 | Interface | Key Methods | Implemented By |
 |-----------|-------------|----------------|
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
-| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), IsChannelInstalledAsync(), IsVersionInstalledAsync(), GetReleasesWithStatusAsync(), IsValidVersionFormat() | Ui.Services |
+| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), GetReleasesWithStatusAsync(), IsValidVersionFormat() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
 | **IFrameworkManagementService** | InstallFrameworkAsync(), UninstallFrameworkAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
 | **ILogDownloadService** | CreateLogZipStreamAsync() | Ui.Services |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
-| **IFileManagerService** | Initialize(), GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
+| **IFileManagerService** | GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
 | **IArchiveExtractorService** | Decompress() | Tools.Infrastructure |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime |
 | **IVersionsDetectorService** | GetInstalledVersionsAsync(), IsChannelInstalled(), IsVersionInstalled() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
-| **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), ExecuteSimpleAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
+| **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |
 | **IDsmConnectionDiagnosticService** | GetReportAsync(), RecheckAsync() | Ui.Services (Singleton) |
 
@@ -273,9 +273,9 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
   (`IProcessRunner`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
   implementation instead.
 - **Domain/** — model classes organized by subsystem: Authentication (login credentials), FileSystem (FsEntry),
-  Licensing (license info), Runtime (.NET framework/release models), System (DSM endpoint and language),
+  Licensing (license info), Runtime (.NET framework/release models),
   Diagnostics (the connection report, its check results, statuses and failures),
-  WebSites (website configuration, instances, process state). New domain? Add a subdirectory.
+  WebSites (website configuration, instances, running state). New domain? Add a subdirectory.
 - **DsmApi/** — DSM API integration layer:
   - **Models/** — immutable C# records with `init` setters for the DSM API payload types, organized by API namespace
     (Auth, Core/Acl, Core/User, Core/UserSettings, FileStation, ReverseProxy). Three exceptions are classes:
@@ -296,12 +296,11 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 
-**Purpose:** Localization resources and keys, the localizer, shared validators, C# 14 scoped extensions. Culture
+**Purpose:** Localization resources and keys, the localizer, shared validators. Culture
 management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSettings` in `Ui/Infrastructure`.
 
 **Structure:**
 
-- **Extensions/** — C# 14 scoped `extension` methods: `CultureInfo.GetTextDirection()` for RTL support
 - **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
   Adding a new culture = dropping a `.resx` file;  
   SDK auto-generates satellite assemblies; zero code changes needed.
@@ -344,7 +343,7 @@ apply every rule either way.
 - **Extensions/** — a classic `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
 - **Infrastructure/** — core utilities: archive extraction (tar.gz), file management with configurable root path,  
   platform detection, process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
-  cross-platform termination (SIGTERM on Unix, CloseMainWindow on Windows), file system abstraction (`IFileReader`/`SystemFileReader`),  
+  termination by SIGTERM, file system abstraction (`IFileReader`/`SystemFileReader`),  
   DSM settings service (DSM endpoint from `DSM.json` or `ADWH_DSM_URL`, language from `/etc/synoinfo.conf`).
 - **Network/** — `DsmApiClient`: centralized HTTP client for all DSM API calls;  
   singleton with lazy-initialized `ApiInformations`,  
@@ -665,7 +664,7 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Validates framework compatibility on start
 ├── IProcessHandle? delegates to SystemProcessHandle
 ├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars)
-├── Graceful shutdown: ProcessTerminator (SIGTERM on Unix, CloseMainWindow on Windows)
+├── Graceful shutdown: ProcessTerminator (SIGTERM)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback
 └── Thread-safe via Channel-based command queue (eliminates TOCTOU races)
@@ -705,9 +704,7 @@ captured status rather than the response, because the response is disposed first
 ### Core Domain Models
 
 - **WebSiteConfiguration** — main config model (name, path, port, SSL, environment variables)
-- **WebSiteInstance** — runtime instance wrapping configuration + process lifecycle
-- **ProcessInfo** — immutable process snapshot (`Id` only). It holds no live `Process` reference, and
-  `WebSiteInstance.Process` is `[JsonIgnore]`, so it stays server-side
+- **WebSiteInstance** — runtime instance wrapping configuration + running state
 
 ### DSM API Integration
 
@@ -1126,7 +1123,7 @@ signing in and signing out both reload the page, hence a new circuit in the new 
    DSM's formats
 
 **html lang:** rendered by `App.razor` from the same `CircuitCulture`, resolved in the request's scope; the same
-culture drives `dir` through `GetTextDirection()`.
+culture drives `dir` through its `TextInfo.IsRightToLeft`.
 
 ### Date/Time Format Flow
 

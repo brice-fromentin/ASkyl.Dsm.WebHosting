@@ -8,18 +8,6 @@ public interface ILogFileManagerService { }
 public static partial class FileManagerServiceLoggingExtensions
 {
     /// <summary>
-    /// Logs FileManager initialization with base path.
-    /// </summary>
-    [LoggerMessage(EventId = 1200001, Level = LogLevel.Information, Message = "Initializing FileManager with base path: {BasePath}")]
-    public static partial void FileManagerInitializing(this ILogger<ILogFileManagerService> logger, string basePath);
-
-    /// <summary>
-    /// Logs successful FileManager initialization.
-    /// </summary>
-    [LoggerMessage(EventId = 1200002, Level = LogLevel.Information, Message = "FileManager initialized successfully")]
-    public static partial void FileManagerInitialized(this ILogger<ILogFileManagerService> logger);
-
-    /// <summary>
     /// Logs directory existence check.
     /// </summary>
     [LoggerMessage(EventId = 1200003, Level = LogLevel.Debug, Message = "Ensuring directory exists: {DirectoryPath}")]

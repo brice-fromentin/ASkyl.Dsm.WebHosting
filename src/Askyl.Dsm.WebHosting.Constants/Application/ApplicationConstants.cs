@@ -11,8 +11,6 @@ public static class ApplicationConstants
 
     public const string ChannelVersionKey = "Download:ChannelVersion";
 
-    public const string DefaultConfigurationVersion = "1.0";
-
     #endregion
 
     #region HTTP Client

@@ -33,9 +33,5 @@ public static class ReverseProxyConstants
 
     public const int ErrorCodeNotFound = 404;
 
-    public const int ErrorCodeGenericNotFound = -4;
-
-    public const int ErrorCodeResourceNotFound = 4004;
-
     #endregion
 }

@@ -38,7 +38,6 @@ cosmetic: DSM rejects the wrong one. Established by working code, per API below.
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `create` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `update` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `delete` | **Json** | |
-| `SYNO.FileStation.Info` | — | — | — | Requested in the handshake, not yet called |
 | `SYNO.FileStation.List` | 2 | `list`, `list_share` | Form | |
 
 `SYNO.Core.AppPortal.ReverseProxy` mixes both encodings: `list` is Form, the three mutating methods are
@@ -294,5 +293,4 @@ Shared codes live in `Constants/DSM/API/DsmConstants.cs`:
   accident. Currently only known empirically, one method at a time.
 - Version ceilings per API. The handshake response carries `MinVersion`/`MaxVersion` for every API, but
   nothing reads them — each parameters class hardcodes its own `Version`, and the reported range has
-  never been recorded from a real NAS. `ApiConstants.MinVersion`/`MaxVersion` (1 and 7) are unused
-  leftovers, not a negotiated range.
+  never been recorded from a real NAS.

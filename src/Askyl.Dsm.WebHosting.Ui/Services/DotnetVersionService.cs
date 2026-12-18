@@ -34,42 +34,6 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
         }
     }
 
-    public async Task<ApiResultBool> IsChannelInstalledAsync(string channel, string frameworkType = DotNetFrameworkTypes.AspNetCore, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var isInstalled = versionsDetector.IsChannelInstalled(channel, frameworkType);
-            return ApiResultBool.CreateSuccess(isInstalled);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.FailedToCheckChannelInstalled(ex, channel);
-            return ApiResultBool.CreateFailure(localizer[LK.Error.OperationFailed]);
-        }
-    }
-
-    public async Task<ApiResultBool> IsVersionInstalledAsync(string version, string frameworkType = DotNetFrameworkTypes.AspNetCore, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var isInstalled = versionsDetector.IsVersionInstalled(version, frameworkType);
-            return ApiResultBool.CreateSuccess(isInstalled);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.FailedToCheckVersionInstalled(ex, version);
-            return ApiResultBool.CreateFailure(localizer[LK.Error.OperationFailed]);
-        }
-    }
-
     public async Task<ChannelsResult> GetChannelsAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -110,9 +74,7 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
 
             foreach (var release in releases)
             {
-                var isInstalledResult = await IsVersionInstalledAsync(release.Version, DotNetFrameworkTypes.AspNetCore);
-                var isInstalled = isInstalledResult.Value ?? false;
-                releaseList.Add(AspNetRelease.Create(release, isInstalled));
+                releaseList.Add(AspNetRelease.Create(release, versionsDetector.IsVersionInstalled(release.Version, DotNetFrameworkTypes.AspNetCore)));
             }
 
             return ReleasesResult.CreateSuccess(releaseList);

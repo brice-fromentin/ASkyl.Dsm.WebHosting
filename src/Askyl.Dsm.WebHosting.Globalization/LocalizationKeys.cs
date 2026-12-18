@@ -205,25 +205,14 @@ public static class LK
         public const string DotnetReleaseServiceUnreachable = "Error_DotnetReleaseServiceUnreachable";
         public const string RateLimitExceeded = "Error_RateLimitExceeded";
         public const string FailedToLoadWebsites = "Error_FailedToLoadWebsites";
-        public const string FailedToAddWebsite = "Error_FailedToAddWebsite";
-        public const string FailedToUpdateWebsite = "Error_FailedToUpdateWebsite";
         public const string FailedToDeleteWebsite = "Error_FailedToDeleteWebsite";
-        public const string FailedToRemoveWebsite = "Error_FailedToRemoveWebsite";
         public const string FailedToStartWebsite = "Error_FailedToStartWebsite";
         public const string FailedToStopWebsite = "Error_FailedToStopWebsite";
         public const string FailedToLogout = "Error_FailedToLogout";
         public const string FailedToLoadSharedFolders = "Error_FailedToLoadSharedFolders";
         public const string FailedToLoadDirectoryContents = "Error_FailedToLoadDirectoryContents";
-        public const string FailedToLoadDirectoryContentsWithPath = "Error_FailedToLoadDirectoryContentsWithPath";
-        public const string FailedToLoadInstalledVersions = "Error_FailedToLoadInstalledVersions";
-        public const string FailedToCheckChannelInstalled = "Error_FailedToCheckChannelInstalled";
-        public const string FailedToCheckVersionInstalled = "Error_FailedToCheckVersionInstalled";
         public const string FailedToLoadChannels = "Error_FailedToLoadChannels";
         public const string FailedToLoadReleases = "Error_FailedToLoadReleases";
-        public const string FailedToLoadReleasesForChannel = "Error_FailedToLoadReleasesForChannel";
-        public const string FailedToInstallFramework = "Error_FailedToInstallFramework";
-        public const string FailedToLogin = "Error_FailedToLogin";
-        public const string FailedToCheckAuthStatus = "Error_FailedToCheckAuthStatus";
         public const string Unknown = "Error_Unknown";
         public const string ApplicationPathRequired = "Error_ApplicationPathRequired";
         public const string InstallationFailed = "Error_InstallationFailed";
@@ -249,7 +238,6 @@ public static class LK
 
     public static class Success
     {
-        public const string AuthenticationSuccessful = "Success_AuthenticationSuccessful";
         public const string InstallationCompleted = "Success_InstallationCompleted";
         public const string LogoutSuccessful = "Success_LogoutSuccessful";
         public const string UninstallationCompleted = "Success_UninstallationCompleted";

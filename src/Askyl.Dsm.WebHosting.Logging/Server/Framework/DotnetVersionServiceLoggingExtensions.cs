@@ -14,18 +14,6 @@ public static partial class DotnetVersionServiceLoggingExtensions
     public static partial void FailedToGetInstalledVersions(this ILogger<ILogDotnetVersionService> logger, Exception ex);
 
     /// <summary>
-    /// Logs failure to check if a .NET channel is installed.
-    /// </summary>
-    [LoggerMessage(EventId = 1500002, Level = LogLevel.Error, Message = "Failed to check if channel {Channel} is installed")]
-    public static partial void FailedToCheckChannelInstalled(this ILogger<ILogDotnetVersionService> logger, Exception ex, string channel);
-
-    /// <summary>
-    /// Logs failure to check if a .NET version is installed.
-    /// </summary>
-    [LoggerMessage(EventId = 1500003, Level = LogLevel.Error, Message = "Failed to check if version {Version} is installed")]
-    public static partial void FailedToCheckVersionInstalled(this ILogger<ILogDotnetVersionService> logger, Exception ex, string version);
-
-    /// <summary>
     /// Logs querying available .NET channels.
     /// </summary>
     [LoggerMessage(EventId = 1500004, Level = LogLevel.Debug, Message = "Querying available .NET channels")]

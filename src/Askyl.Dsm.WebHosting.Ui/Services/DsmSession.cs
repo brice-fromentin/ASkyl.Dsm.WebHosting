@@ -189,12 +189,6 @@ public sealed partial class DsmSession(
     public Task<R?> ExecuteAsync<R>(IApiParameters parameters, CancellationToken cancellationToken = default) where R : IApiResponse
         => _client.ExecuteAsync<R>(Entry?.Sid, parameters, cancellationToken);
 
-    /// <summary>
-    /// Executes a simple API call with the session's SID attached.
-    /// </summary>
-    public Task<ApiResponseBase<object>?> ExecuteSimpleAsync(IApiParameters parameters, CancellationToken cancellationToken = default)
-        => _client.ExecuteAsync<ApiResponseBase<object>>(Entry?.Sid, parameters, cancellationToken);
-
     private async Task<(string? Sid, string? DeviceToken)> AuthenticateAsync(LoginCredentials model, CancellationToken cancellationToken)
     {
         // DSM's port may have changed hands since the cached handshake: whatever holds it must answer as DSM first

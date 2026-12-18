@@ -12,7 +12,7 @@ public static class DsmLanguageToCultureConverter
     /// </summary>
     public static string? Convert(string? languageCode)
     {
-        if (String.IsNullOrWhiteSpace(languageCode) || String.Equals(languageCode, DsmLanguageCodes.DefaultBrowser, StringComparison.OrdinalIgnoreCase))
+        if (String.IsNullOrWhiteSpace(languageCode) || String.Equals(languageCode, SystemDefaults.DefaultLanguage, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

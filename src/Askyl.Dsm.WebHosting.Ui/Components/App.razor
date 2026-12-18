@@ -1,7 +1,7 @@
 ﻿@using Microsoft.AspNetCore.Http.Connections
 @using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Data.Contracts
-@using Askyl.Dsm.WebHosting.Globalization.Extensions
+@using Askyl.Dsm.WebHosting.Constants.Globalization
 @using Askyl.Dsm.WebHosting.Ui.Authorization
 @using Askyl.Dsm.WebHosting.Ui.Services
 
@@ -10,7 +10,7 @@
 @inject NavigationManager Navigation
 
 <!DOCTYPE html>
-<html lang="@Culture.Current.Name" dir="@Culture.Current.GetTextDirection()">
+<html lang="@Culture.Current.Name" dir="@(Culture.Current.TextInfo.IsRightToLeft ? GlobalizationConstants.TextDirectionRtl : GlobalizationConstants.TextDirectionLtr)">
 
 <head>
     <meta charset="utf-8" />

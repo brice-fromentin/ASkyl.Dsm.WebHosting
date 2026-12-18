@@ -478,16 +478,7 @@
   <data name="Error_FailedToLoadWebsites" xml:space="preserve">
     <value>Échec du chargement des sites</value>
   </data>
-  <data name="Error_FailedToAddWebsite" xml:space="preserve">
-    <value>Échec de l'ajout du site</value>
-  </data>
-  <data name="Error_FailedToUpdateWebsite" xml:space="preserve">
-    <value>Échec de la mise à jour du site</value>
-  </data>
   <data name="Error_FailedToDeleteWebsite" xml:space="preserve">
-    <value>Échec de la suppression du site</value>
-  </data>
-  <data name="Error_FailedToRemoveWebsite" xml:space="preserve">
     <value>Échec de la suppression du site</value>
   </data>
   <data name="Error_FailedToStartWebsite" xml:space="preserve">
@@ -505,35 +496,11 @@
   <data name="Error_FailedToLoadDirectoryContents" xml:space="preserve">
     <value>Échec du chargement du contenu du répertoire</value>
   </data>
-  <data name="Error_FailedToLoadDirectoryContentsWithPath" xml:space="preserve">
-    <value>Échec du chargement du contenu du répertoire pour le chemin : {0}</value>
-  </data>
-  <data name="Error_FailedToLoadInstalledVersions" xml:space="preserve">
-    <value>Échec du chargement des versions installées</value>
-  </data>
-  <data name="Error_FailedToCheckChannelInstalled" xml:space="preserve">
-    <value>Échec de la vérification du canal '{0}'</value>
-  </data>
-  <data name="Error_FailedToCheckVersionInstalled" xml:space="preserve">
-    <value>Échec de la vérification de la version '{0}'</value>
-  </data>
   <data name="Error_FailedToLoadChannels" xml:space="preserve">
     <value>Échec du chargement des canaux disponibles</value>
   </data>
   <data name="Error_FailedToLoadReleases" xml:space="preserve">
     <value>Échec du chargement des versions</value>
-  </data>
-  <data name="Error_FailedToLoadReleasesForChannel" xml:space="preserve">
-    <value>Échec du chargement des versions pour le canal '{0}'</value>
-  </data>
-  <data name="Error_FailedToInstallFramework" xml:space="preserve">
-    <value>Échec de l'installation du framework</value>
-  </data>
-  <data name="Error_FailedToLogin" xml:space="preserve">
-    <value>Échec de la connexion</value>
-  </data>
-  <data name="Error_FailedToCheckAuthStatus" xml:space="preserve">
-    <value>Échec de la vérification du statut d'authentification</value>
   </data>
   <data name="Error_Unknown" xml:space="preserve">
     <value>Erreur inconnue</value>
@@ -594,9 +561,6 @@
   </data>
 
   <!-- Success -->
-  <data name="Success_AuthenticationSuccessful" xml:space="preserve">
-    <value>Authentification réussie</value>
-  </data>
   <data name="Success_InstallationCompleted" xml:space="preserve">
     <value>Installation terminée avec succès</value>
   </data>

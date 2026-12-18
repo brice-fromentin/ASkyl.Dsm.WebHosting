@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Mime;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.Network;
@@ -169,7 +170,7 @@ public partial class DsmApiClientTests : IDisposable
         await client.ExecuteAsync<TestResponse>(null, parameters);
 
         // Assert
-        Assert.Equal(NetworkConstants.ApplicationJson, receivedContentType);
+        Assert.Equal(MediaTypeNames.Application.Json, receivedContentType);
     }
 
     #endregion
@@ -233,32 +234,6 @@ public partial class DsmApiClientTests : IDisposable
 
     #endregion
 
-    #region ExecuteSimpleAsync
-
-    [Fact]
-    public async Task ExecuteSimpleAsync_DelegatesToExecuteAsync()
-    {
-        // Arrange
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestFormParameters();
-
-        // Act
-        var result = await client.ExecuteSimpleAsync(null, parameters);
-
-        // Assert
-        Assert.NotNull(result);
-    }
-
-    #endregion
-
     #region Concurrency
 
     [Fact]
@@ -305,7 +280,7 @@ public partial class DsmApiClientTests : IDisposable
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"success":false,"error":{"code":400}}""") });
 
-        var result = await CreateClient(recorder).ExecuteSimpleAsync(null, new TestFormParameters());
+        var result = await CreateClient(recorder).ExecuteAsync<ApiResponseBase<object>>(null, new TestFormParameters());
 
         Assert.False(result?.Success);
         Assert.DoesNotContain(recorder.Entries, entry => entry.Level >= LogLevel.Warning);
@@ -492,7 +467,7 @@ public partial class DsmApiClientTests : IDisposable
         public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
 
         public StringContent ToForm() => new("api=test&version=1&method=test");
-        public StringContent ToJson() => new("{}", System.Text.Encoding.UTF8, NetworkConstants.ApplicationJson);
+        public StringContent ToJson() => new("{}", System.Text.Encoding.UTF8, MediaTypeNames.Application.Json);
     }
 
     sealed class TestResponse : IApiResponse

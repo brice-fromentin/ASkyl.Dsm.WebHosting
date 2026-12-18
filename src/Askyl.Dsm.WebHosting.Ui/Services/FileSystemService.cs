@@ -8,6 +8,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
 using Askyl.Dsm.WebHosting.Data.Exceptions;
@@ -306,7 +307,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         try
         {
-            await dsmSession.ExecuteSimpleAsync(new CoreAclStopParameters(task), cancellationToken);
+            await dsmSession.ExecuteAsync<ApiResponseBase<object>>(new CoreAclStopParameters(task), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

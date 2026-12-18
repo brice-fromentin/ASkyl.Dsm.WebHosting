@@ -21,11 +21,4 @@ public static class SecurityHeaders
     /// circuit's transport, and FluentUI's inline styles.
     /// </summary>
     public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;";
-
-    public const string XXssProtectionName = "X-XSS-Protection";
-
-    /// <summary>
-    /// Legacy: Chrome and Edge 87+ and Safari 16.4+ ignore it.
-    /// </summary>
-    public const string XXssProtection = "1; mode=block";
 }

@@ -6,11 +6,6 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IFileManagerService
 {
     /// <summary>
-    /// Creates the default directories (downloads, temp) under the root if missing.
-    /// </summary>
-    void Initialize();
-
-    /// <summary>
     /// Full path of a directory under the root, created if missing.
     /// </summary>
     string GetDirectory(string name);

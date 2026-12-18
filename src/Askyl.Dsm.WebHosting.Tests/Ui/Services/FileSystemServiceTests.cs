@@ -510,12 +510,6 @@ public class FileSystemServiceTests
 
             return Task.FromResult<R?>(default!);
         }
-
-        public Task<ApiResponseBase<object>?> ExecuteSimpleAsync(IApiParameters parameters, CancellationToken cancellationToken = default)
-        {
-            ExecuteCalls.Add("ApiResponseBase<object>");
-            return Task.FromResult<ApiResponseBase<object>?>(null);
-        }
     }
 
     #endregion

@@ -25,6 +25,10 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DsmSessionTests : IDisposable
 {
+    // DSM's answers to an invalid or expired SID, and to a non-administrator calling an administrator-only API
+    const int AuthenticationFailedCode = -4;
+    const int PermissionDeniedCode = 105;
+
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
@@ -118,7 +122,7 @@ public class DsmSessionTests : IDisposable
         // Arrange — 105 is "insufficient user privilege", the code a non-administrator gets from SYNO.Core.User.get.
         SeedAuthenticatedSession("guest");
 
-        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}");
+        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}");
 
         var session = CreateSession();
 
@@ -195,7 +199,7 @@ public class DsmSessionTests : IDisposable
         List<(string Body, string? Cookie)> sent = [];
         Queue<string> answers = new([
             "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            $"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodePermissionDenied}}}}}",
+            $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}",
             "{\"success\":true}"]);
 
         _httpHandler.Protected()
@@ -245,7 +249,7 @@ public class DsmSessionTests : IDisposable
         // Arrange — DSM's Account Protection trusts a client by the did it gave it: without one, every browser is the same
         // unknown client, which five wrong passwords lock out of the account (measured). Forwarded as written, a forged
         // value would add cookies of its own to the request
-        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodeAuthenticationFailed}}}}}");
+        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{AuthenticationFailedCode}}}}}");
 
         _context = ContextFor(null, presented);
 
@@ -280,7 +284,7 @@ public class DsmSessionTests : IDisposable
     public async Task ConnectAsync_InvalidCredentials_ReturnsUnauthorized()
     {
         // Arrange — DSM rejects the login itself: distinct from the non-administrator case, which the UI words differently.
-        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{DsmConstants.ErrorCodeAuthenticationFailed}}}}}");
+        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{AuthenticationFailedCode}}}}}");
 
         var session = CreateSession();
 

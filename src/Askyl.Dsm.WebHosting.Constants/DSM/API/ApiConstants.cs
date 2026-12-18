@@ -12,7 +12,6 @@ public static class ApiConstants
 
     #region API Names — FileStation
 
-    public const string FileStationInfo = "SYNO.FileStation.Info";
     public const string FileStationList = "SYNO.FileStation.List";
 
     #endregion
@@ -48,19 +47,12 @@ public static class ApiConstants
 
     #endregion
 
-    #region Versions
-
-    public const int MinVersion = 1;
-    public const int MaxVersion = 7;
-
-    #endregion
-
     #region Composite
 
     /// <summary>
     /// Queried together in the SYNO.API.Info handshake.
     /// </summary>
-    public static readonly string RequiredApisJoined = $"{Auth},{FileStationInfo},{FileStationList},{CoreAcl},{CoreUser},{CoreUserSettings},{AppPortalReverseProxy}";
+    public static readonly string RequiredApisJoined = $"{Auth},{FileStationList},{CoreAcl},{CoreUser},{CoreUserSettings},{AppPortalReverseProxy}";
 
     #endregion
 }

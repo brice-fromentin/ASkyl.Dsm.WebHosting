@@ -53,6 +53,9 @@ public class ReverseProxyManagerServiceTests
 
     const string AccessControlProfile = "an-access-control-profile";
 
+    // DSM's answer to a non-administrator calling an administrator-only API
+    const int PermissionDeniedCode = 105;
+
     ReverseProxy CreateProxy(Guid? uuid = null)
     {
         return new ReverseProxy
@@ -90,7 +93,7 @@ public class ReverseProxyManagerServiceTests
             });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()))
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         // Act
@@ -103,7 +106,7 @@ public class ReverseProxyManagerServiceTests
             Times.Exactly(2));
 
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()),
             Times.Once);
     }
 
@@ -123,7 +126,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -131,7 +134,7 @@ public class ReverseProxyManagerServiceTests
 
         // No create call, and the caller is told the rule was not its own
         Assert.False(created);
-        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
         Assert.NotNull(sent);
         Assert.Equal(existingProxy.UUID, sent.Parameters.UUID);
         Assert.Equal($"{ReverseProxyConstants.DescriptionPrefix}Recreated", sent.Parameters.Description);
@@ -186,7 +189,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [leftover] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -194,7 +197,7 @@ public class ReverseProxyManagerServiceTests
 
         // Not this call's own: a failed save must not delete it
         Assert.False(created);
-        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
+        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()), Times.Never);
         Assert.NotNull(sent);
         Assert.Equal(leftover.UUID, sent.Parameters.UUID);
         Assert.Equal(site.InternalPort, sent.Parameters.Backend.Port);
@@ -224,7 +227,7 @@ public class ReverseProxyManagerServiceTests
             });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyCreateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -247,7 +250,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = [custom, upgrade] }] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -268,7 +271,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy() with { CustomizeHeaders = null! }] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -291,7 +294,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [CreateProxy()] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -323,7 +326,7 @@ public class ReverseProxyManagerServiceTests
             });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()))
             .ReturnsAsync(new ApiResponseBase<object> { Success = false, Error = new ApiError { Code = -1 } });
 
         // Act & Assert
@@ -344,12 +347,12 @@ public class ReverseProxyManagerServiceTests
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()))
             .ReturnsAsync(new ApiResponseBase<object> { Success = false, Error = new ApiError { Code = 4154 } });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().CreateAsync(CreateSite()));
 
-        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyCreateParameters>()), Times.Once);
+        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyCreateParameters>()), Times.Once);
     }
 
     #endregion
@@ -369,7 +372,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         // Act
@@ -381,7 +384,7 @@ public class ReverseProxyManagerServiceTests
             Times.Once);
 
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()),
             Times.Once);
     }
 
@@ -401,7 +404,7 @@ public class ReverseProxyManagerServiceTests
 
         // Assert - no update call should be made
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()),
             Times.Never);
     }
 
@@ -453,7 +456,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [.. foreignProxies, existingProxy] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()))
             .Callback<IApiParameters, CancellationToken>((parameters, _) => sent = (ReverseProxyUpdateParameters)parameters)
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
@@ -487,7 +490,7 @@ public class ReverseProxyManagerServiceTests
 
         await Assert.ThrowsAsync<ReverseProxyNotFoundException>(() => CreateService().UpdateAsync(CreateSite(), site));
 
-        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
+        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyUpdateParameters>()), Times.Never);
     }
 
     [Fact]
@@ -519,7 +522,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()))
             .ReturnsAsync(new ApiResponseBase<object> { Success = true });
 
         // Act
@@ -531,7 +534,7 @@ public class ReverseProxyManagerServiceTests
             Times.Once);
 
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()),
             Times.Once);
     }
 
@@ -545,7 +548,7 @@ public class ReverseProxyManagerServiceTests
 
         await CreateService().DeleteAsync(CreateSite());
 
-        _dsmSession.Verify(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()), Times.Never);
+        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()), Times.Never);
     }
 
     [Fact]
@@ -568,7 +571,7 @@ public class ReverseProxyManagerServiceTests
             Times.Once);
 
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()),
             Times.Never);
     }
 
@@ -580,11 +583,11 @@ public class ReverseProxyManagerServiceTests
         var recorder = new CapturingLogger<ILogReverseProxyManagerService>();
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = DsmConstants.ErrorCodePermissionDenied } });
+            .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = PermissionDeniedCode } });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite()));
 
-        Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{DsmConstants.ErrorCodePermissionDenied}", StringComparison.Ordinal));
+        Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{PermissionDeniedCode}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -601,7 +604,7 @@ public class ReverseProxyManagerServiceTests
             .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
 
         _dsmSession
-            .Setup(s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()))
+            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()))
             .ReturnsAsync(new ApiResponseBase<object>
             {
                 Success = false,
@@ -617,7 +620,7 @@ public class ReverseProxyManagerServiceTests
             Times.Once);
 
         _dsmSession.Verify(
-            s => s.ExecuteSimpleAsync(It.IsAny<ReverseProxyDeleteParameters>()),
+            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()),
             Times.Once);
     }
 

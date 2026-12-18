@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// Asks a process to stop: SIGTERM on Unix, CloseMainWindow on Windows.
+/// Asks a process to stop with SIGTERM: the product runs on Linux, and a local run on Linux or macOS.
 /// </summary>
 public static partial class ProcessTerminator
 {
@@ -21,19 +21,12 @@ public static partial class ProcessTerminator
             return;
         }
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            process.CloseMainWindow();
-        }
-        else
-        {
-            int result = SysKill(process.Id, SigtermSignal);
+        int result = SysKill(process.Id, SigtermSignal);
 
-            if (result != 0)
-            {
-                int errno = Marshal.GetLastPInvokeError();
-                throw new IOException($"Failed to send SIGTERM signal to process. Error code: {errno}");
-            }
+        if (result != 0)
+        {
+            int errno = Marshal.GetLastPInvokeError();
+            throw new IOException($"Failed to send SIGTERM signal to process. Error code: {errno}");
         }
     }
 }

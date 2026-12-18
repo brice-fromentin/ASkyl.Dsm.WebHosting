@@ -478,17 +478,8 @@
   <data name="Error_FailedToLoadWebsites" xml:space="preserve">
     <value>Failed to load websites</value>
   </data>
-  <data name="Error_FailedToAddWebsite" xml:space="preserve">
-    <value>Failed to add website</value>
-  </data>
-  <data name="Error_FailedToUpdateWebsite" xml:space="preserve">
-    <value>Failed to update website</value>
-  </data>
   <data name="Error_FailedToDeleteWebsite" xml:space="preserve">
     <value>Failed to delete website</value>
-  </data>
-  <data name="Error_FailedToRemoveWebsite" xml:space="preserve">
-    <value>Failed to remove website</value>
   </data>
   <data name="Error_FailedToStartWebsite" xml:space="preserve">
     <value>Failed to start website</value>
@@ -505,35 +496,11 @@
   <data name="Error_FailedToLoadDirectoryContents" xml:space="preserve">
     <value>Failed to load directory contents</value>
   </data>
-  <data name="Error_FailedToLoadDirectoryContentsWithPath" xml:space="preserve">
-    <value>Failed to load directory contents for path: {0}</value>
-  </data>
-  <data name="Error_FailedToLoadInstalledVersions" xml:space="preserve">
-    <value>Failed to load installed versions</value>
-  </data>
-  <data name="Error_FailedToCheckChannelInstalled" xml:space="preserve">
-    <value>Failed to check if channel '{0}' is installed</value>
-  </data>
-  <data name="Error_FailedToCheckVersionInstalled" xml:space="preserve">
-    <value>Failed to check if version '{0}' is installed</value>
-  </data>
   <data name="Error_FailedToLoadChannels" xml:space="preserve">
     <value>Failed to load available channels</value>
   </data>
   <data name="Error_FailedToLoadReleases" xml:space="preserve">
     <value>Failed to load releases</value>
-  </data>
-  <data name="Error_FailedToLoadReleasesForChannel" xml:space="preserve">
-    <value>Failed to load releases for channel '{0}'</value>
-  </data>
-  <data name="Error_FailedToInstallFramework" xml:space="preserve">
-    <value>Failed to install framework</value>
-  </data>
-  <data name="Error_FailedToLogin" xml:space="preserve">
-    <value>Failed to login</value>
-  </data>
-  <data name="Error_FailedToCheckAuthStatus" xml:space="preserve">
-    <value>Failed to check authentication status</value>
   </data>
   <data name="Error_Unknown" xml:space="preserve">
     <value>Unknown error</value>
@@ -594,9 +561,6 @@
   </data>
 
   <!-- Success -->
-  <data name="Success_AuthenticationSuccessful" xml:space="preserve">
-    <value>Authentication successful</value>
-  </data>
   <data name="Success_InstallationCompleted" xml:space="preserve">
     <value>Installation completed successfully</value>
   </data>

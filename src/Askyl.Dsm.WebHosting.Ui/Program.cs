@@ -67,8 +67,6 @@ builder.Services.AddScoped(provider => provider.GetRequiredService<SessionContex
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (_, _) => LoginRateLimitPolicy.CreateLimiter());
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (_, _) => LoginRateLimitPolicy.CreateLimiter());
 
-builder.Services.AddHttpClient();
-
 // DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
 builder.Services.AddSingleton<DsmCertificatePolicy>();
@@ -206,7 +204,6 @@ app.Use((context, next) =>
     context.Response.Headers.Append(SecurityHeaders.XFrameOptionsName, SecurityHeaders.XFrameOptions);
     context.Response.Headers.Append(SecurityHeaders.ReferrerPolicyName, SecurityHeaders.ReferrerPolicy);
     context.Response.Headers.Append(SecurityHeaders.ContentSecurityPolicyName, SecurityHeaders.ContentSecurityPolicy);
-    context.Response.Headers.Append(SecurityHeaders.XXssProtectionName, SecurityHeaders.XXssProtection);
     return next();
 });
 

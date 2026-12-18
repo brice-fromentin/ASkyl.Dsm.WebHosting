@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Converters;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Converters;
@@ -147,17 +146,6 @@ public class DsmLanguageToCultureConverterTests
 
         // Assert
         Assert.Equal(expected, result);
-    }
-
-    #endregion
-
-    #region Constant
-
-    [Fact]
-    public void DefaultBrowser_HasExpectedValue()
-    {
-        // Assert
-        Assert.Equal("def", DsmLanguageCodes.DefaultBrowser);
     }
 
     #endregion

@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 /// <summary>
@@ -17,13 +15,7 @@ public class WebSiteInstance
     /// </summary>
     public WebSiteConfiguration Configuration { get; set; } = new();
 
-    /// <summary>
-    /// The running state sent to clients, which never receive <see cref="Process"/>.
-    /// </summary>
     public bool IsRunning { get; set; }
-
-    [JsonIgnore]
-    public ProcessInfo? Process { get; set; }
 
     public WebSiteInstance()
     {

@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Logging;
 using Microsoft.Extensions.Logging;
@@ -14,26 +13,17 @@ public sealed class FileManagerService(ILogger<ILogFileManagerService> logger, s
 
     private static string SanitizePathSegment(string? name, string paramName, bool allowEmpty)
     {
-        ArgumentNullException.ThrowIfNull(name, paramName);
-
-        if (name.Length == 0)
+        // The root itself
+        if (allowEmpty && name?.Length == 0)
         {
-            if (allowEmpty)
-            {
-                return String.Empty;
-            }
-
-            throw new ArgumentException("Value cannot be empty", paramName);
+            return String.Empty;
         }
 
-        if (name.Trim().Length == 0)
-        {
-            throw new ArgumentException("Value cannot be whitespace", paramName);
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
 
         var sanitized = Path.GetFileName(name);
 
-        if (String.Equals(sanitized, String.Empty, StringComparison.OrdinalIgnoreCase))
+        if (sanitized.Length == 0)
         {
             throw new ArgumentException("Invalid value: contains only path separators", paramName);
         }
@@ -43,17 +33,7 @@ public sealed class FileManagerService(ILogger<ILogFileManagerService> logger, s
 
     private static string SanitizeSubdirectoryPath(string? name, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(name, paramName);
-
-        if (name.Length == 0)
-        {
-            throw new ArgumentException("Value cannot be empty", paramName);
-        }
-
-        if (name.Trim().Length == 0)
-        {
-            throw new ArgumentException("Value cannot be whitespace", paramName);
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
 
         // Prevent directory traversal
         var segments = name.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
@@ -67,17 +47,6 @@ public sealed class FileManagerService(ILogger<ILogFileManagerService> logger, s
         }
 
         return name;
-    }
-
-    /// <inheritdoc/>
-    public void Initialize()
-    {
-        logger.FileManagerInitializing(_normalizedRootPath);
-
-        GetDirectory(InfrastructureConstants.Downloads);
-        GetDirectory(InfrastructureConstants.TempDirectory);
-
-        logger.FileManagerInitialized();
     }
 
     /// <inheritdoc/>

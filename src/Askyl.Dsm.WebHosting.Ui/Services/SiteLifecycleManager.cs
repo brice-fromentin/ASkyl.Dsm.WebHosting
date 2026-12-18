@@ -92,7 +92,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_isDisposing)
         {
-            return new WebSiteRuntimeState(false, null);
+            return new WebSiteRuntimeState(false);
         }
 
         EnsureLoopStarted();
@@ -100,7 +100,7 @@ public sealed class SiteLifecycleManager(
 
         if (!_channel.Writer.TryWrite(new GetStateCommand(tcs)))
         {
-            return new WebSiteRuntimeState(false, null);
+            return new WebSiteRuntimeState(false);
         }
 
         return await tcs.Task.WaitAsync(cancellationToken);
@@ -292,17 +292,7 @@ public sealed class SiteLifecycleManager(
         }
     }
 
-    private WebSiteRuntimeState BuildRuntimeState()
-    {
-        if (_process?.HasExited != false)
-        {
-            return new WebSiteRuntimeState(false, null);
-        }
-
-        var processInfo = new ProcessInfo(_process.Id);
-
-        return new WebSiteRuntimeState(true, processInfo);
-    }
+    private WebSiteRuntimeState BuildRuntimeState() => new(_process?.HasExited == false);
 
     private async Task ProcessDisposeCommand()
     {
@@ -435,7 +425,7 @@ public sealed class SiteLifecycleManager(
 
     private sealed record GetStateCommand(TaskCompletionSource<WebSiteRuntimeState> Result) : LifecycleCommand
     {
-        public override void Fail(string message) => Result.TrySetResult(new WebSiteRuntimeState(false, null));
+        public override void Fail(string message) => Result.TrySetResult(new WebSiteRuntimeState(false));
     }
 
     private sealed record DisposeCommand : LifecycleCommand

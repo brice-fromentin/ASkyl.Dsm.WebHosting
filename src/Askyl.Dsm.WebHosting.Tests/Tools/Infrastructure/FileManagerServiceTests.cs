@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Logging;
@@ -223,26 +222,6 @@ public class FileManagerServiceTests : IDisposable
 
         // Assert
         Assert.True(Directory.Exists(Path.Combine(_tempBase, dirName)));
-    }
-
-    #endregion
-
-    #region Initialize
-
-    [Fact]
-    public void Initialize_CreatesDefaultDirectories()
-    {
-        // Arrange
-        var service = CreateService(_tempBase);
-
-        // Act
-        service.Initialize();
-
-        // Assert
-        var downloadsPath = Path.Combine(_tempBase, InfrastructureConstants.Downloads);
-        var tempPath = Path.Combine(_tempBase, InfrastructureConstants.TempDirectory);
-        Assert.True(Directory.Exists(downloadsPath), "downloads directory should exist");
-        Assert.True(Directory.Exists(tempPath), "temp directory should exist");
     }
 
     #endregion

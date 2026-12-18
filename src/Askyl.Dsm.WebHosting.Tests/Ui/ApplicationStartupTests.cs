@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
+using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -60,10 +61,11 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Theory]
-    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR")]
-    [InlineData("fr", "fr-FR")]
-    [InlineData("de-CH", "de")]
-    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang)
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR", GlobalizationConstants.TextDirectionLtr)]
+    [InlineData("fr", "fr-FR", GlobalizationConstants.TextDirectionLtr)]
+    [InlineData("de-CH", "de", GlobalizationConstants.TextDirectionLtr)]
+    [InlineData("he-IL", "he", GlobalizationConstants.TextDirectionRtl)]
+    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang, string expectedDir)
     {
         // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language, matched to a supported culture when there is one
         using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
@@ -74,6 +76,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         var document = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(ApplicationConstants.ApplicationUrlSubPath));
 
         Assert.Equal(expectedLang, document.DocumentElement.GetAttribute("lang"));
+        Assert.Equal(expectedDir, document.DocumentElement.GetAttribute("dir"));
     }
 
     [Fact]

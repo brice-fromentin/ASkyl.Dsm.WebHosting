@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Results;
 
 namespace Askyl.Dsm.WebHosting.Data.Contracts;
@@ -12,16 +11,6 @@ public interface IDotnetVersionService
     /// Gets the installed .NET frameworks.
     /// </summary>
     Task<InstalledVersionsResult> GetInstalledVersionsAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Checks whether a channel (e.g. "8.0") of a framework type is installed.
-    /// </summary>
-    Task<ApiResultBool> IsChannelInstalledAsync(string channel, string frameworkType = DotNetFrameworkTypes.AspNetCore, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Checks whether a version (e.g. "8.0.1") of a framework type is installed.
-    /// </summary>
-    Task<ApiResultBool> IsVersionInstalledAsync(string version, string frameworkType = DotNetFrameworkTypes.AspNetCore, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the available ASP.NET Core channels.

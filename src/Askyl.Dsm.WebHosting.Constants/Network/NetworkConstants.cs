@@ -21,7 +21,5 @@ public static class NetworkConstants
 
     public const string CookieSeparator = "; ";
 
-    public const string ApplicationJson = "application/json";
-
     public const string ApplicationFormUrlEncoded = "application/x-www-form-urlencoded";
 }

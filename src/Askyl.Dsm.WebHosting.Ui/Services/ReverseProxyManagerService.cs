@@ -4,6 +4,7 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Logging;
@@ -48,7 +49,7 @@ public partial class ReverseProxyManagerService(
 
         var createParams = new ReverseProxyCreateParameters(proxy);
 
-        var response = await dsmSession.ExecuteSimpleAsync(createParams, cancellationToken);
+        var response = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(createParams, cancellationToken);
 
         if (!response.IsValid())
         {
@@ -102,7 +103,7 @@ public partial class ReverseProxyManagerService(
 
         var updateParams = new ReverseProxyUpdateParameters(updatedProxy);
 
-        var response = await dsmSession.ExecuteSimpleAsync(updateParams, cancellationToken);
+        var response = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(updateParams, cancellationToken);
 
         if (!response.IsValid())
         {
@@ -238,7 +239,7 @@ public partial class ReverseProxyManagerService(
         var deleteParams = new ReverseProxyDeleteParameters();
         deleteParams.Parameters.Add(uuid);
 
-        var deleteResponse = await dsmSession.ExecuteSimpleAsync(deleteParams, cancellationToken);
+        var deleteResponse = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(deleteParams, cancellationToken);
 
         if (!deleteResponse.IsValid())
         {

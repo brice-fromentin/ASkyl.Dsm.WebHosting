@@ -3,7 +3,6 @@ using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.DsmSystem;
 using Askyl.Dsm.WebHosting.Logging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,8 +15,14 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
+    /// <summary>
+    /// The DSM endpoint (127.0.0.1 on the NAS, the host of ADWH_DSM_URL on a developer machine) and the raw DSM language
+    /// code, "def" for the browser's language.
+    /// </summary>
+    private sealed record Preferences(string Server, int Port, string Language);
+
     // Swapped whole by Reload, so a reader sees one read's values, never a mix of two
-    private volatile DsmSystemPreferences _preferences = ReadSettings(logger, fileReader, configuration);
+    private volatile Preferences _preferences = ReadSettings(logger, fileReader, configuration);
 
     public string Server => _preferences.Server;
 
@@ -42,7 +47,7 @@ public sealed class DsmSettingsService(ILogger<ILogDsmSettingsService> logger, I
     /// </summary>
     public static string WebConfigPath(IConfiguration configuration) => configuration.GetValue<string>(SystemDefaults.ConfigKeyWebConfigPath) ?? SystemDefaults.DsmWebConfigPath;
 
-    static DsmSystemPreferences ReadSettings(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration, string? knownLanguage = null)
+    static Preferences ReadSettings(ILogger<ILogDsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration, string? knownLanguage = null)
     {
         var language = knownLanguage ?? ReadLanguage(logger, fileReader, configuration);
 

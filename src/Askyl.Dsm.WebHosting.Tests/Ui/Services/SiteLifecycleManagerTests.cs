@@ -320,7 +320,7 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task GetRuntimeStateAsync_WhenRunning_ReturnsRunningWithProcessInfo()
+    public async Task GetRuntimeStateAsync_WhenRunning_ReturnsRunning()
     {
         // Arrange
         var manager = CreateManager();
@@ -332,8 +332,6 @@ public class SiteLifecycleManagerTests : IDisposable
 
         // Assert
         Assert.True(state.IsRunning);
-        Assert.NotNull(state.ProcessDetails);
-        Assert.Equal(9999, state.ProcessDetails!.Id);
 
         manager.Dispose();
     }

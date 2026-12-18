@@ -14,7 +14,7 @@ public interface IProcessHandle : IDisposable
     bool HasExited { get; }
 
     /// <summary>
-    /// Sends a graceful shutdown signal (SIGTERM on Unix, CloseMainWindow on Windows).
+    /// Sends a graceful shutdown signal (SIGTERM).
     /// </summary>
     void SendGracefulShutdownSignal();
 

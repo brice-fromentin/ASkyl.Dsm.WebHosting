@@ -120,7 +120,6 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
 
         try
         {
-            collection.LastModified = DateTime.UtcNow;
             var jsonContent = JsonSerializer.Serialize(collection, JsonOptionsCache.WriteIndented);
 
             await File.WriteAllTextAsync(tempPath, jsonContent, cancellationToken);
@@ -147,21 +146,6 @@ public class WebSitesConfigurationService(ILogger<ILogWebSitesConfigurationServi
     #endregion
 
     #region Site Retrieval
-
-    public async Task<WebSiteConfiguration?> GetSiteAsync(Guid siteId, CancellationToken cancellationToken = default)
-    {
-        await _lock.WaitAsync(cancellationToken);
-
-        try
-        {
-            await EnsureInitializedAndLoadedAsync(cancellationToken);
-            return _cachedConfiguration!.Sites.FirstOrDefault(s => s.Id == siteId);
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
 
     public async Task<IEnumerable<WebSiteConfiguration>> GetAllSitesAsync(CancellationToken cancellationToken = default)
     {

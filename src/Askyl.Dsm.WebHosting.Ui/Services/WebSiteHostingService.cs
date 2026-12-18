@@ -405,7 +405,7 @@ public class WebSiteHostingService(
 
     #region Instance Management
 
-    public async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
+    private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
     {
         var instance = new WebSiteInstance(configuration);
         var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
@@ -472,7 +472,7 @@ public class WebSiteHostingService(
 
     #region Instance Lifecycle Operations
 
-    public async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, CancellationToken cancellationToken = default)
+    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, CancellationToken cancellationToken)
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
@@ -489,7 +489,7 @@ public class WebSiteHostingService(
             {
                 var stopResult = await entry.LifecycleManager.StopAsync();
 
-                if (!stopResult.Success && stopResult.ErrorCode != ApiErrorCode.NotFound)
+                if (!stopResult.Success)
                 {
                     logger.FailedToStopBeforeDeletion(siteName);
                     // Continue with cleanup anyway
@@ -553,7 +553,6 @@ public class WebSiteHostingService(
     private static void UpdateInstanceRuntimeState(WebSiteInstance instance, WebSiteRuntimeState runtimeState)
     {
         instance.IsRunning = runtimeState.IsRunning;
-        instance.Process = runtimeState.ProcessDetails;
     }
 
     #endregion

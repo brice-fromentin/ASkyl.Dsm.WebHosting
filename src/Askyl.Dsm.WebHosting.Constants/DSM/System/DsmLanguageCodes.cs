@@ -7,11 +7,6 @@ namespace Askyl.Dsm.WebHosting.Constants.DSM.System;
 /// </summary>
 public static class DsmLanguageCodes
 {
-    /// <summary>
-    /// DSM follows the browser's language.
-    /// </summary>
-    public const string DefaultBrowser = "def";
-
     public static readonly ImmutableDictionary<string, string> All = new Dictionary<string, string>()
     {
         { "ces", "cs-CZ" },

@@ -55,32 +55,4 @@ public class WebSiteInstanceTests
     }
 
     #endregion
-
-    #region Process Property
-
-    [Fact]
-    public void Process_DefaultsToNull()
-    {
-        // Act
-        var instance = new WebSiteInstance();
-
-        // Assert
-        Assert.Null(instance.Process);
-    }
-
-    [Fact]
-    public void Process_CanBeSet()
-    {
-        // Arrange
-        var instance = new WebSiteInstance();
-        var processInfo = new ProcessInfo(1234);
-
-        // Act
-        instance.Process = processInfo;
-
-        // Assert
-        Assert.Same(processInfo, instance.Process);
-    }
-
-    #endregion
 }

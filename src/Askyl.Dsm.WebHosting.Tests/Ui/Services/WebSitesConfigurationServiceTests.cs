@@ -129,43 +129,22 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Contains(resultList, s => s.Name == "Site2");
     }
 
-    #endregion
-
-    #region GetSiteAsync
-
     [Fact]
-    public async Task GetSiteAsync_ReturnsSite_WhenExists()
+    public async Task GetAllSitesAsync_LoadsAFileWrittenByAnOlderRelease()
     {
-        // Arrange
-        var siteId = Guid.NewGuid();
-        var sites = new List<WebSiteConfiguration>
-        {
-            new() { Id = siteId, Name = "TestSite", ApplicationPath = "/volume1/web/test" }
-        };
-        SetupConfigWithSites(sites);
-        var service = CreateService();
+        // Earlier releases also wrote createdAt, lastModified and version, which nothing reads any more
+        File.WriteAllText(_configFilePath, """
+            {
+              "sites": [ { "name": "Legacy", "applicationPath": "/volume1/web/legacy" } ],
+              "createdAt": "2026-01-01T00:00:00Z",
+              "lastModified": "2026-01-02T00:00:00Z",
+              "version": "1.0"
+            }
+            """);
 
-        // Act
-        var result = await service.GetSiteAsync(siteId);
+        var site = Assert.Single(await CreateService().GetAllSitesAsync());
 
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal("TestSite", result.Name);
-        Assert.Equal(siteId, result.Id);
-    }
-
-    [Fact]
-    public async Task GetSiteAsync_ReturnsNull_WhenNotFound()
-    {
-        // Arrange
-        SetupEmptyConfig();
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetSiteAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.Null(result);
+        Assert.Equal("Legacy", site.Name);
     }
 
     #endregion
@@ -248,9 +227,9 @@ public class WebSitesConfigurationServiceTests : IDisposable
         await service.UpdateSiteAsync(updatedSite);
 
         // Assert
-        var loaded = await service.GetSiteAsync(existingSite.Id);
-        Assert.NotNull(loaded);
-        Assert.Equal("UpdatedName", loaded!.Name);
+        var loaded = Assert.Single(await service.GetAllSitesAsync());
+        Assert.Equal(existingSite.Id, loaded.Id);
+        Assert.Equal("UpdatedName", loaded.Name);
         Assert.Equal("/volume1/web/updated", loaded.ApplicationPath);
     }
 
