@@ -197,6 +197,23 @@ app.Use((context, next) =>
 // Sets the WebSocket feature for the check below; the hub's own pipeline finds it already set
 app.UseWebSockets();
 
+// A stopping server refuses the hub: SignalR closes every circuit as the stop begins and the browser reconnects at once.
+// A negotiation it still accepted ended in a refused WebSocket, which Blazor shows as its error bar; a refused
+// negotiation is the one failure blazor.web.js reports quietly, as when the server is already gone
+var stopping = app.Lifetime.ApplicationStopping;
+
+app.Use((context, next) =>
+{
+    if (stopping.IsCancellationRequested && context.Request.Path.StartsWithSegments(ApplicationConstants.BlazorHubPath, StringComparison.OrdinalIgnoreCase))
+    {
+        context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return Task.CompletedTask;
+    }
+
+    return next();
+});
+
 // WebSockets only: long polling would be a second, unmeasured transport carrying the circuit. Only the hub's own path
 // is refused, trailing slash included since routing matches it too: negotiate, disconnect and the initializers live
 // below it and stay reachable

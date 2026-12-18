@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.WebSockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -36,6 +38,30 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public void Hub_RefusesItsNegotiation_OnceTheServerIsStopping()
+    {
+        // SignalR closes every circuit as a stop begins and the browser reconnects at once: a negotiation the stopping
+        // server accepted ended in a refused WebSocket, which Blazor shows as its error bar. A host of its own, since a
+        // stop disposes it. The request goes out while the stop runs its callbacks, before the host shuts down, as the
+        // browser's does; on the thread pool, so the stopping thread only waits for it
+        using var stopping = new ApplicationHostFactory();
+        using var client = stopping.CreateClient();
+        var lifetime = stopping.Services.GetRequiredService<IHostApplicationLifetime>();
+        HttpStatusCode? status = null;
+
+        using (lifetime.ApplicationStopping.Register(() => status = Task.Run(async () =>
+        {
+            using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
+            return response.StatusCode;
+        }).GetAwaiter().GetResult()))
+        {
+            lifetime.StopApplication();
+        }
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
     }
 
     [Fact]
