@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
-using System.Threading.Channels;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -12,7 +10,7 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Runs one site's process, serializing every operation through a command channel. Disposal is fire-and-forget:
+/// Runs one site's process, one start, stop or disposal at a time under the site's lock. Disposal is fire-and-forget:
 /// await StopAsync first when the process must actually be gone.
 /// </summary>
 public sealed class SiteLifecycleManager(
@@ -28,25 +26,30 @@ public sealed class SiteLifecycleManager(
 
     internal const string DotnetExecutable = "dotnet";
 
-    /// <summary>
-    /// Lifecycle commands queued per site.
-    /// </summary>
-    private const int CommandChannelCapacity = 16;
-
     private const int ProcessKillCleanupDelayMs = 500;
 
     private const int MillisecondsPerSecond = 1000;
 
-    private readonly Channel<LifecycleCommand> _channel = Channel.CreateBounded<LifecycleCommand>(new BoundedChannelOptions(CommandChannelCapacity)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        SingleWriter = false
-    });
-    private readonly Lock _commandLoopLock = new();
-    private volatile Task? _commandLoop;
-    private IProcessHandle? _process;
+    /// <summary>
+    /// Never disposed: it holds no handle, and a call that loses the race with disposal must get the refusal, not an
+    /// ObjectDisposedException.
+    /// </summary>
+    private readonly SemaphoreSlim _lock = new(1, 1);
+
+    /// <summary>
+    /// Written under the lock, read without it by <see cref="GetRuntimeState"/>.
+    /// </summary>
+    private volatile IProcessHandle? _process;
+
+    /// <summary>
+    /// Disposal asked for: every later call is refused.
+    /// </summary>
     private volatile bool _isDisposing;
+
+    /// <summary>
+    /// Disposal done, under the lock: a call that waited behind it is refused rather than start a process nothing owns.
+    /// </summary>
+    private bool _isDisposed;
 
     /// <summary>
     /// The site's configuration, replaced here by an edit that keeps this manager.
@@ -56,176 +59,77 @@ public sealed class SiteLifecycleManager(
     /// <summary>
     /// Starts the site's process.
     /// </summary>
-    public async Task<ApiResult> StartAsync()
-    {
-        if (_isDisposing)
-        {
-            logger.CannotStartSiteDisposing(Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
-        }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<ApiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new StartCommand(tcs)))
-        {
-            logger.LifecycleCommandNotQueued(nameof(StartCommand), Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStart]);
-        }
-
-        return await tcs.Task;
-    }
+    public Task<ApiResult> StartAsync()
+        => RunExclusiveAsync(nameof(StartAsync), logger.CannotStartSiteDisposing, () => Task.FromResult(StartSite()));
 
     /// <summary>
     /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped.
     /// </summary>
-    public async Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
-    {
-        if (_isDisposing)
-        {
-            logger.CannotStopSiteDisposing(Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
-        }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<ApiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new StopCommand(tcs, cancellationToken)))
-        {
-            logger.LifecycleCommandNotQueued(nameof(StopCommand), Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStop]);
-        }
-
-        return await tcs.Task;
-    }
+    public Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
+        => RunExclusiveAsync(nameof(StopAsync), logger.CannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));
 
     /// <summary>
-    /// Gets the current runtime state of this instance.
+    /// Gets the current runtime state, without the lock: a stop in progress never delays it.
     /// </summary>
-    public async Task<WebSiteRuntimeState> GetRuntimeStateAsync(CancellationToken cancellationToken = default)
+    public WebSiteRuntimeState GetRuntimeState()
     {
-        if (_isDisposing)
+        try
         {
-            return new WebSiteRuntimeState(false);
+            return new(!_isDisposing && _process?.HasExited == false);
         }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<WebSiteRuntimeState>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new GetStateCommand(tcs)))
+        catch (InvalidOperationException)
         {
-            return new WebSiteRuntimeState(false);
+            // Handle disposed between the read and the call (Process.HasExited then throws): its process had exited or been killed
+            return new(false);
         }
-
-        return await tcs.Task.WaitAsync(cancellationToken);
     }
 
     /// <summary>
-    /// Queues disposal and returns; the loop drains pending commands, then kills the process in the background.
+    /// Refuses every later call and returns; the process is killed in the background once the operations already
+    /// holding or awaiting the lock are done.
     /// </summary>
     public void Dispose()
     {
+        _isDisposing = true;
+        _ = DisposeUnderLockAsync();
+    }
+
+    #region Operations
+
+    /// <summary>
+    /// Runs one operation under the site's lock; an unexpected fault becomes a failure for its caller.
+    /// </summary>
+    private async Task<ApiResult> RunExclusiveAsync(string operationName, Action<string> logRefusal, Func<Task<ApiResult>> operation)
+    {
         if (_isDisposing)
         {
-            return;
+            return Refuse(logRefusal);
         }
 
-        _isDisposing = true;
+        await _lock.WaitAsync();
 
-        // Runs after every command already queued
-        _ = _channel.Writer.TryWrite(new DisposeCommand());
-        _channel.Writer.Complete();
+        try
+        {
+            return _isDisposed ? Refuse(logRefusal) : await operation();
+        }
+        catch (Exception ex)
+        {
+            logger.LifecycleCommandFailed(ex, operationName, Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
-    #region Command Loop
-
-    /// <summary>
-    /// Starts the consumer loop once: the lock keeps the channel's SingleReader contract under concurrent callers.
-    /// </summary>
-    private void EnsureLoopStarted()
+    private ApiResult Refuse(Action<string> logRefusal)
     {
-        if (_commandLoop is not null)
-        {
-            return;
-        }
-
-        var culture = CultureInfo.CurrentCulture;
-        var uiCulture = CultureInfo.CurrentUICulture;
-
-        lock (_commandLoopLock)
-        {
-            // The loop outlives the flow that started it and must not act with that browser's session (an AsyncLocal):
-            // nothing of that flow carries over but the culture, kept as before
-            using (ExecutionContext.SuppressFlow())
-            {
-                _commandLoop ??= Task.Run(() =>
-                {
-                    CultureInfo.CurrentCulture = culture;
-                    CultureInfo.CurrentUICulture = uiCulture;
-                    return ProcessSiteCommandsAsync();
-                });
-            }
-        }
+        logRefusal(Configuration.Name);
+        return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
     }
 
-    /// <summary>
-    /// Single consumer: commands run one at a time, so state changes cannot race.
-    /// </summary>
-    private async Task ProcessSiteCommandsAsync()
-    {
-        while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
-        {
-            while (_channel.Reader.TryRead(out var command))
-            {
-                try
-                {
-                    if (await ExecuteCommandAsync(command).ConfigureAwait(false))
-                    {
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // An escaping fault would kill the loop and strand every pending caller.
-                    // Released before logging, so a failing logger cannot strand this one.
-                    command.Fail(localizer[LK.Error.OperationFailed]);
-                    logger.LifecycleCommandFailed(ex, command.GetType().Name, Configuration.Name);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Runs one command and completes its caller; true when the loop must end (disposal).
-    /// </summary>
-    private async Task<bool> ExecuteCommandAsync(LifecycleCommand command)
-    {
-        switch (command)
-        {
-            case StartCommand start:
-                start.Result.SetResult(ProcessStartCommand());
-                break;
-
-            case StopCommand stop:
-                stop.Result.SetResult(await ProcessStopCommand(stop.CancellationToken).ConfigureAwait(false));
-                break;
-
-            case GetStateCommand state:
-                state.Result.SetResult(BuildRuntimeState());
-                break;
-
-            case DisposeCommand:
-                await ProcessDisposeCommand().ConfigureAwait(false);
-                return true;
-
-            default:
-                break;
-        }
-
-        return false;
-    }
-
-    private ApiResult ProcessStartCommand()
+    private ApiResult StartSite()
     {
         if (_process?.HasExited == false)
         {
@@ -264,7 +168,13 @@ public sealed class SiteLifecycleManager(
         try
         {
             var startInfo = CreateProcessStartInfo();
-            _process = processRunner.Start(startInfo);
+
+            // The process's output readers run as long as the site: they must not keep the session and culture of the
+            // administrator who started it, which the execution context carries
+            using (ExecutionContext.SuppressFlow())
+            {
+                _process = processRunner.Start(startInfo);
+            }
 
             logger.SiteStarted(Configuration.Name, _process.Id);
             return ApiResult.CreateSuccess();
@@ -276,7 +186,7 @@ public sealed class SiteLifecycleManager(
         }
     }
 
-    private async Task<ApiResult> ProcessStopCommand(CancellationToken cancellationToken)
+    private async Task<ApiResult> StopSiteAsync(CancellationToken cancellationToken)
     {
         if (_process?.HasExited != false)
         {
@@ -306,28 +216,49 @@ public sealed class SiteLifecycleManager(
         }
     }
 
-    private WebSiteRuntimeState BuildRuntimeState() => new(_process?.HasExited == false);
-
-    private async Task ProcessDisposeCommand()
+    /// <summary>
+    /// Kills the process once the operations ahead of it are done; a second disposal finds nothing left to do.
+    /// </summary>
+    private async Task DisposeUnderLockAsync()
     {
-        logger.DisposingLifecycleManager(Configuration.Name);
+        await _lock.WaitAsync().ConfigureAwait(false);
 
-        if (_process?.HasExited == false)
+        try
         {
-            logger.ForceKillingProcessOnDispose(Configuration.Name);
+            if (_isDisposed)
+            {
+                return;
+            }
 
-            try
+            _isDisposed = true;
+            logger.DisposingLifecycleManager(Configuration.Name);
+
+            if (_process?.HasExited == false)
             {
-                _process.Kill();
-                await Task.Delay(ProcessKillCleanupDelayMs).ConfigureAwait(false);
+                logger.ForceKillingProcessOnDispose(Configuration.Name);
+
+                try
+                {
+                    _process.Kill();
+                    await Task.Delay(ProcessKillCleanupDelayMs).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger.FailedToKillProcessOnDispose(ex, Configuration.Name);
+                }
             }
-            catch (Exception ex)
-            {
-                logger.FailedToKillProcessOnDispose(ex, Configuration.Name);
-            }
+
+            DisposeStaleProcess();
         }
-
-        DisposeStaleProcess();
+        catch (Exception ex)
+        {
+            // Nothing awaits disposal: a fault would go unobserved
+            logger.LifecycleCommandFailed(ex, nameof(Dispose), Configuration.Name);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     #endregion
@@ -413,41 +344,6 @@ public sealed class SiteLifecycleManager(
     {
         _process?.Dispose();
         _process = null;
-    }
-
-    #endregion
-
-    #region Command Types
-
-    private abstract record LifecycleCommand
-    {
-        /// <summary>
-        /// Completes the waiting caller with a failure result when the handler throws.
-        /// </summary>
-        public abstract void Fail(string message);
-    }
-
-    private sealed record StartCommand(TaskCompletionSource<ApiResult> Result) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(ApiResult.CreateFailure(message));
-    }
-
-    private sealed record StopCommand(TaskCompletionSource<ApiResult> Result, CancellationToken CancellationToken) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(ApiResult.CreateFailure(message));
-    }
-
-    private sealed record GetStateCommand(TaskCompletionSource<WebSiteRuntimeState> Result) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(new WebSiteRuntimeState(false));
-    }
-
-    private sealed record DisposeCommand : LifecycleCommand
-    {
-        public override void Fail(string message)
-        {
-            // Nothing awaits disposal.
-        }
     }
 
     #endregion

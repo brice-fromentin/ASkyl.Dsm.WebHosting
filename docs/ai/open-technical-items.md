@@ -157,11 +157,11 @@ no `CancellationToken` parameter at all, and the `StartWebsiteAsync` / `StopWebs
 are made without one although both accept it. `GetAllWebsitesAsync` and `StartEligibleSitesAsync` drop it
 the same way.
 
-This is not a parameter that was forgotten. Those paths end in `SiteLifecycleManager.StartAsync()` and
-`StopAsync()`, which take no token by design — operations are serialized through a bounded `Channel` with
-`TaskCompletionSource`-carrying command records. Making cancellation meaningful means deciding what
-cancelling a queued lifecycle command does to the command already running, which is a change to that
-protocol rather than an argument to pass along.
+This is not a parameter that was forgotten. Those paths end in `SiteLifecycleManager.StartAsync()`, which
+takes no token, and `StopAsync()`, whose token bounds the stop itself (cancelled, it kills the process at
+once) but not its wait for the site's lock. Handing the token to that wait would be one argument; what
+remains to decide is whether a caller that gives up, a closed tab for instance, should abandon a start or a
+stop the administrator asked for.
 
 ### Validation stampede on a cold cache
 

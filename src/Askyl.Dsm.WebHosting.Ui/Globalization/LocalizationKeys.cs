@@ -218,8 +218,6 @@ public static class LK
         public const string InstallationFailed = "Error_InstallationFailed";
         public const string UninstallationFailed = "Error_UninstallationFailed";
         public const string SiteConfigUpdating = "Error_SiteConfigUpdating";
-        public const string FailedToQueueStart = "Error_FailedToQueueStart";
-        public const string FailedToQueueStop = "Error_FailedToQueueStop";
         public const string SiteAlreadyRunning = "Error_SiteAlreadyRunning";
         public const string ApplicationBinaryNotFound = "Error_ApplicationBinaryNotFound";
         public const string ApplicationNotReadable = "Error_ApplicationNotReadable";

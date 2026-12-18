@@ -117,7 +117,7 @@ public static partial class SiteLifecycleManagerLog
     public static partial void ProcessWaitTimeout(this ILogger<SiteLifecycleManager> logger, string siteName, int processId, long timeoutMs);
 
     /// <summary>
-    /// Logs an unexpected failure of a queued lifecycle command; the command loop keeps running.
+    /// Logs an unexpected failure of a lifecycle operation, returned to its caller as a failure.
     /// </summary>
     [LoggerMessage(EventId = 1600020, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' failed unexpectedly for site '{SiteName}'")]
     public static partial void LifecycleCommandFailed(this ILogger<SiteLifecycleManager> logger, Exception ex, string commandName, string siteName);
@@ -127,10 +127,4 @@ public static partial class SiteLifecycleManagerLog
     /// </summary>
     [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
     public static partial void ApplicationNotReadable(this ILogger<SiteLifecycleManager> logger, string siteName, string applicationPath);
-
-    /// <summary>
-    /// Logs a lifecycle command the site's bounded queue refused.
-    /// </summary>
-    [LoggerMessage(EventId = 1600022, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' could not be queued for site '{SiteName}'")]
-    public static partial void LifecycleCommandNotQueued(this ILogger<SiteLifecycleManager> logger, string commandName, string siteName);
 }

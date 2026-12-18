@@ -436,7 +436,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   operations, runtime management (`RuntimeService`: lists `runtimes/shared/<framework>/<version>` on every call, installs
   through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the configured channel would lose
   its last release, failing closed), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
-  ConcurrentDictionary), per-site lifecycle manager (Channel-based command queue, SIGTERM graceful shutdown), log
+  ConcurrentDictionary), per-site lifecycle manager (one lock per site, SIGTERM graceful shutdown), log
   download, DSM session (SID in the session store, 1-min TTL validation cache); and the UI-level services listed below.
 - **wwwroot/js/** — `tree-navigation.js`, `session.js`, `files.js` (see _JavaScript interop_).
 - **Program.cs** — host entry point: services, middleware pipeline, Razor components with the Interactive Server render
@@ -668,7 +668,8 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Graceful shutdown: ProcessTerminator (SIGTERM)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback
-└── Thread-safe via Channel-based command queue (eliminates TOCTOU races)
+├── Thread-safe via a SemaphoreSlim per site: one start, stop or disposal at a time (no TOCTOU race)
+└── Running state read without the lock, so a stop in progress never delays the home grid
 ```
 
 ### 5. Request Body
@@ -1050,9 +1051,10 @@ navigates through the checks.
   the calling component injects from its circuit's scope, so DSM's rule changes with that circuit's session and no
   other (`CallerSessionTests`: two circuits, two sessions). A scope nobody captured holds no session, never another's:
   DSM answers it 119 (no SID). Until 0.8.7 the service created its own scopes, which the `HttpContext` accessor
-  silently gave the caller's session. Starting, auto-starting and stopping sites never call DSM. A site's command loop
-  outlives the flow that starts it, so `SiteLifecycleManager` starts it with the flow suppressed and only the culture
-  restored: nothing of the flow of the administrator who sent its first command carries over
+  silently gave the caller's session. Starting, auto-starting and stopping sites never call DSM. A site's start and
+  stop run in their caller's flow, their result localized in that caller's culture; the process's output readers
+  outlive the call, so `SiteLifecycleManager` starts the process with the flow suppressed: they keep neither the
+  session nor the culture of the administrator who started the site
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes. The signing-out circuit itself is marked signed
   out (`SessionContext.SignedOut`): what it still receives before the reload (that reload's interop answer, a render
@@ -1178,7 +1180,7 @@ supported culture → the browser language's neutral culture → `en-US`
 ### Memory Usage Guidelines
 
 - Long-running hosting service (`WebSiteHostingService`) maintains per-site state in `ConcurrentDictionary<Guid, SiteEntry>`
-- Each site entry holds a `SiteLifecycleManager` instance with a Channel-based command queue
+- Each site entry holds a `SiteLifecycleManager` instance with its own lock (a `SemaphoreSlim`)
 - Memory footprint scales linearly with number of managed websites; typical deployment manages <10 sites
 
 ### Connection Pool Sizing

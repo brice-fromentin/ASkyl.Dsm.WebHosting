@@ -110,23 +110,39 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task CommandLoop_KeepsTheFirstCallersCulture_ButNotItsSession()
+    public async Task StartAsync_LeavesTheCallersSessionAndCultureOutOfTheProcessReaders()
     {
-        // Stands for any value of the caller's flow, as the browser's session once was
+        // The runner starts the output readers (Task.Run inside BeginOutputReadLine), which run as long as the site: they
+        // must not keep the session and culture of the administrator who started it. The ambient value stands for any
+        // value of the caller's flow, as the browser's session once was
         var ambient = new AsyncLocal<object?> { Value = new() };
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
-        object? seenSession = null;
-        string? seenCulture = null;
-        string? seenUiCulture = null;
-        _processRunner.OnStart = () => (seenSession, seenCulture, seenUiCulture) = (ambient.Value, CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name);
+        Task<(object? Session, string Culture)>? reader = null;
+        _processRunner.OnStart = () => reader = Task.Run<(object?, string)>(() => (ambient.Value, CultureInfo.CurrentUICulture.Name));
         var manager = CreateManager();
 
         await manager.StartAsync();
+        var (session, culture) = await reader!;
 
-        Assert.Null(seenSession);
-        Assert.Equal("de-DE", seenCulture);
-        Assert.Equal("it-IT", seenUiCulture);
+        Assert.Null(session);
+        Assert.NotEqual("it-IT", culture);
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task StartAsync_LocalizesItsResultInEachCallersCulture()
+    {
+        // Each administrator reads the result in their own language, not in that of whoever first touched the site
+        _localizer.Setup(l => l[LK.Error.SiteAlreadyRunning, It.IsAny<object>()]).Returns(() => CultureInfo.CurrentUICulture.Name);
+        var manager = CreateManager();
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
+        await manager.StartAsync();
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("de-DE");
+        var result = await manager.StartAsync();
+
+        Assert.Equal("de-DE", result.Message);
 
         manager.Dispose();
     }
@@ -300,16 +316,16 @@ public class SiteLifecycleManagerTests : IDisposable
 
     #endregion
 
-    #region GetRuntimeStateAsync
+    #region GetRuntimeState
 
     [Fact]
-    public async Task GetRuntimeStateAsync_WhenStopped_ReturnsStopped()
+    public void GetRuntimeState_WhenStopped_ReturnsStopped()
     {
         // Arrange
         var manager = CreateManager();
 
         // Act
-        var state = await manager.GetRuntimeStateAsync();
+        var state = manager.GetRuntimeState();
 
         // Assert
         Assert.False(state.IsRunning);
@@ -318,7 +334,7 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task GetRuntimeStateAsync_WhenRunning_ReturnsRunning()
+    public async Task GetRuntimeState_WhenRunning_ReturnsRunning()
     {
         // Arrange
         var manager = CreateManager();
@@ -326,10 +342,25 @@ public class SiteLifecycleManagerTests : IDisposable
         await manager.StartAsync();
 
         // Act
-        var state = await manager.GetRuntimeStateAsync();
+        var state = manager.GetRuntimeState();
 
         // Assert
         Assert.True(state.IsRunning);
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task GetRuntimeState_HandleDisposedMeanwhile_ReturnsStopped()
+    {
+        // Read without the lock, the handle may be disposed between the read and the call, and Process.HasExited then throws
+        var disposed = new Mock<IProcessHandle>();
+        disposed.Setup(h => h.HasExited).Throws<InvalidOperationException>();
+        _processRunner.HandleToReturn = disposed.Object;
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        Assert.False(manager.GetRuntimeState().IsRunning);
 
         manager.Dispose();
     }
@@ -359,7 +390,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // Act
         manager.Dispose();
 
-        // Wait for background dispose command to process
+        // Wait for the background disposal
         await _processHandle.KillCompleted;
 
         // Assert
@@ -458,12 +489,16 @@ public class SiteLifecycleManagerTests : IDisposable
             GracefulShutdownCalled = true;
         }
 
-        public Task WaitForExitAsync(CancellationToken cancellationToken)
+        /// <summary>
+        /// Completes when the process exits after its graceful signal; at once unless a test holds it.
+        /// </summary>
+        public Task Exit { get; set; } = Task.CompletedTask;
+
+        public async Task WaitForExitAsync(CancellationToken cancellationToken)
         {
             WaitForExitCalled = true;
+            await Exit.WaitAsync(cancellationToken);
             _isRunning = false;
-
-            return Task.CompletedTask;
         }
 
         public void Kill()
@@ -647,7 +682,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         var results = await Task.WhenAll(tasks);
 
-        // Assert - at least one succeeded (channel serializes them)
+        // Assert - at least one succeeded (the lock serializes them)
         Assert.Contains(results, r => r.Success);
 
         manager.Dispose();
@@ -676,6 +711,97 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.Equal(2, _startedProcesses.Count);
 
         manager.Dispose();
+    }
+
+    [Fact]
+    public async Task StopAsync_WaitsForAStartInProgress_ThenStopsItsProcess()
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _processRunner.OnStart = () =>
+        {
+            entered.SetResult();
+            release.Wait();
+        };
+        var manager = CreateManager();
+
+        var start = Task.Run(manager.StartAsync);
+        await entered.Task;
+        var stop = manager.StopAsync();
+
+        try
+        {
+            Assert.False(stop.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.True((await start).Success);
+        Assert.True((await stop).Success);
+        Assert.True(_processHandle.GracefulShutdownCalled);
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task StartAsync_WaitsForAStopInProgress_InsteadOfStartingASecondProcess()
+    {
+        // A restart from two browsers: the stopping process still holds its port until it exits
+        var manager = CreateManager();
+        await manager.StartAsync();
+        var exit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _processHandle.Exit = exit.Task;
+
+        var stop = manager.StopAsync();
+        var start = manager.StartAsync();
+
+        try
+        {
+            Assert.False(start.IsCompleted);
+        }
+        finally
+        {
+            exit.SetResult();
+        }
+
+        Assert.True((await stop).Success);
+        Assert.True((await start).Success);
+        Assert.Equal(2, _startedProcesses.Count);
+
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task Dispose_DuringAStart_WaitsForIt_ThenKillsItsProcess()
+    {
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _processRunner.OnStart = () =>
+        {
+            entered.SetResult();
+            release.Wait();
+        };
+        var manager = new SiteLifecycleManager(recorder, _localizer.Object, _processRunner, _detector.Object, _configuration);
+
+        var start = Task.Run(manager.StartAsync);
+        await entered.Task;
+        manager.Dispose();
+
+        try
+        {
+            Assert.DoesNotContain(recorder.Messages, message => message.StartsWith("Disposing", StringComparison.Ordinal));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.True((await start).Success);
+        await _processHandle.KillCompleted;
+        Assert.False(_processHandle.GracefulShutdownCalled);
     }
 
     #endregion

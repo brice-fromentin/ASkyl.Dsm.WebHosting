@@ -63,20 +63,20 @@ public class WebSiteHostingService(
     /// <summary>
     /// All sites, with their current runtime state.
     /// </summary>
-    public async Task<ApiResult<List<WebSiteInstance>>> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
+    public Task<ApiResult<List<WebSiteInstance>>> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
     {
         var instances = new List<WebSiteInstance>();
 
         foreach (var entry in _sites.Values)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
             // The components get the live instance, not a copy: safe only while the UI never mutates it (the site dialog
             // edits a clone of its configuration)
             instances.Add(entry.Instance);
         }
 
-        return ApiResult<List<WebSiteInstance>>.CreateSuccess(instances);
+        return Task.FromResult(ApiResult<List<WebSiteInstance>>.CreateSuccess(instances));
     }
 
     /// <summary>
@@ -293,7 +293,7 @@ public class WebSiteHostingService(
 
         if (result.Success)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
         }
 
@@ -315,7 +315,7 @@ public class WebSiteHostingService(
 
         if (result.Success)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
         }
 

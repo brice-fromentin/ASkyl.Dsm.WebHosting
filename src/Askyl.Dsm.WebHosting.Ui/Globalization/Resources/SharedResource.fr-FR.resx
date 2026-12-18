@@ -517,12 +517,6 @@
   <data name="Error_SiteConfigUpdating" xml:space="preserve">
     <value>La configuration du site est en cours de mise à jour</value>
   </data>
-  <data name="Error_FailedToQueueStart" xml:space="preserve">
-    <value>Échec de la mise en file d'attente de la commande de démarrage</value>
-  </data>
-  <data name="Error_FailedToQueueStop" xml:space="preserve">
-    <value>Échec de la mise en file d'attente de la commande d'arrêt</value>
-  </data>
   <data name="Error_SiteAlreadyRunning" xml:space="preserve">
     <value>Le site '{0}' est déjà en cours d'exécution</value>
   </data>

@@ -517,12 +517,6 @@
   <data name="Error_SiteConfigUpdating" xml:space="preserve">
     <value>Site configuration is being updated</value>
   </data>
-  <data name="Error_FailedToQueueStart" xml:space="preserve">
-    <value>Failed to queue start command</value>
-  </data>
-  <data name="Error_FailedToQueueStop" xml:space="preserve">
-    <value>Failed to queue stop command</value>
-  </data>
   <data name="Error_SiteAlreadyRunning" xml:space="preserve">
     <value>Site '{0}' is already running</value>
   </data>
