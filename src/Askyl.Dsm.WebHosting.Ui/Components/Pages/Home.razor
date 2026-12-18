@@ -14,6 +14,7 @@
 @inject IDialogService DialogService
 @inject IAuthenticationService AuthService
 @inject IWebSiteHostingService WebsiteHostingService
+@inject IReverseProxyManagerService ReverseProxy
 @inject NavigationManager navigation
 @inject INotificationService ToastService
 @inject ILocalizer localizer
@@ -189,7 +190,7 @@
             // Ends before the message box, which the overlay would cover once its counter shows
             using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
             {
-                deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId);
+                deleteResult = await WebsiteHostingService.RemoveWebsiteAsync(selectedId, ReverseProxy);
             }
 
             if (!deleteResult.Success)

@@ -26,9 +26,6 @@ public class WebSiteHostingServiceTests : IDisposable
     readonly Mock<ILogger<WebSitesConfigurationService>> _configLogger;
     readonly Mock<ILoggerFactory> _loggerFactory;
     readonly Mock<IProcessRunner> _processRunner;
-    readonly Mock<IServiceScopeFactory> _scopeFactory;
-    readonly Mock<IServiceScope> _serviceScope;
-    readonly Mock<IServiceProvider> _serviceProvider;
     readonly Mock<IAssemblyRuntimeDetector> _assemblyRuntimeDetector;
     readonly Mock<ILocalizer> _localizer;
     readonly Mock<IReverseProxyManagerService> _reverseProxyManager;
@@ -42,9 +39,6 @@ public class WebSiteHostingServiceTests : IDisposable
         _configLogger = new Mock<ILogger<WebSitesConfigurationService>>();
         _loggerFactory = new Mock<ILoggerFactory>();
         _processRunner = new Mock<IProcessRunner>();
-        _scopeFactory = new Mock<IServiceScopeFactory>();
-        _serviceScope = new Mock<IServiceScope>();
-        _serviceProvider = new Mock<IServiceProvider>();
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
         _localizer = new Mock<ILocalizer>();
         _reverseProxyManager = new Mock<IReverseProxyManagerService>();
@@ -63,20 +57,6 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Error.SitesNotLoaded]).Returns("Sites not loaded");
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<int>());
-
-        _scopeFactory.Setup(f => f.CreateScope()).Returns(_serviceScope.Object);
-        _serviceScope.As<IDisposable>().Setup(d => d.Dispose());
-        _serviceProvider.Setup(p => p.GetService(It.IsAny<Type>()))
-            .Returns((Type type) =>
-            {
-                if (type == typeof(IReverseProxyManagerService))
-                {
-                    return _reverseProxyManager.Object;
-                }
-
-                return null;
-            });
-        _serviceScope.Setup(s => s.ServiceProvider).Returns(_serviceProvider.Object);
     }
 
     public void Dispose()
@@ -87,7 +67,7 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    WebSiteHostingService CreateService(IServiceScopeFactory? scopeFactory = null, ILogger<WebSiteHostingService>? logger = null)
+    WebSiteHostingService CreateService(ILogger<WebSiteHostingService>? logger = null)
     {
         var configService = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
         return new WebSiteHostingService(
@@ -95,7 +75,6 @@ public class WebSiteHostingServiceTests : IDisposable
             _loggerFactory.Object,
             _processRunner.Object,
             configService,
-            scopeFactory ?? _scopeFactory.Object,
             _assemblyRuntimeDetector.Object,
             new WebSiteConfigurationValidator(),
             _localizer.Object);
@@ -147,7 +126,7 @@ public class WebSiteHostingServiceTests : IDisposable
     /// </summary>
     async Task<Guid> AddRunningSiteAsync(WebSiteHostingService service)
     {
-        var added = await service.AddWebsiteAsync(CreateRunnableConfiguration());
+        var added = await service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.True(added.Success);
         Assert.NotNull(added.Value);
@@ -223,7 +202,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var nonExistentId = Guid.NewGuid();
 
         // Act
-        var result = await service.RemoveWebsiteAsync(nonExistentId);
+        var result = await service.RemoveWebsiteAsync(nonExistentId, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -246,7 +225,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         // Act
-        var result = await service.UpdateWebsiteAsync(config);
+        var result = await service.UpdateWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -267,7 +246,7 @@ public class WebSiteHostingServiceTests : IDisposable
         renamed.Id = id;
         renamed.Name = "RenamedSite";
 
-        var result = await service.UpdateWebsiteAsync(renamed);
+        var result = await service.UpdateWebsiteAsync(renamed, _reverseProxyManager.Object);
 
         // Assert
         Assert.True(result.Success);
@@ -289,7 +268,7 @@ public class WebSiteHostingServiceTests : IDisposable
         renamed.Id = id;
         renamed.Name = "RenamedSite";
 
-        await service.UpdateWebsiteAsync(renamed);
+        await service.UpdateWebsiteAsync(renamed, _reverseProxyManager.Object);
         var result = await service.StartWebsiteAsync(id);
 
         Assert.Equal("RenamedSite is running", result.Message);
@@ -311,7 +290,7 @@ public class WebSiteHostingServiceTests : IDisposable
         disabled.ProcessTimeoutSeconds = 45;
         disabled.IsEnabled = false;
 
-        await service.UpdateWebsiteAsync(disabled);
+        await service.UpdateWebsiteAsync(disabled, _reverseProxyManager.Object);
 
         Assert.Contains("Site 'RenamedSite' sent SIGTERM (timeout 45s)", recorder.Messages);
     }
@@ -329,55 +308,12 @@ public class WebSiteHostingServiceTests : IDisposable
         edited.Id = id;
         edited.InternalPort = assigned + 1;
 
-        var result = await service.UpdateWebsiteAsync(edited);
+        var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object);
 
         Assert.True(result.Success);
         Assert.Equal(assigned, result.Value!.Instance.Configuration.InternalPort);
         _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Once);
         handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
-    }
-
-    #endregion
-
-    #region Scope Disposal
-
-    [Fact]
-    public async Task AddWebsiteAsync_DisposesItsScopes_WithoutTrippingTheRealContainer()
-    {
-        // IDsmSession is IAsyncDisposable only: a real container refuses a synchronous Dispose on a scope holding it,
-        // which the mocked scope factory of the other tests cannot see.
-        SetupRunningProcess();
-
-        var services = new ServiceCollection();
-
-        services.AddScoped<IReverseProxyManagerService, AsyncOnlyReverseProxyManagerService>();
-
-        await using var provider = services.BuildServiceProvider();
-
-        var service = CreateService(provider.GetRequiredService<IServiceScopeFactory>());
-
-        // Act
-        var result = await service.AddWebsiteAsync(CreateRunnableConfiguration());
-
-        // Assert
-        Assert.True(result.Success);
-    }
-
-    /// <summary>
-    /// Mirrors DsmSession: disposable only asynchronously, so a scope holding it cannot be disposed synchronously.
-    /// </summary>
-    sealed class AsyncOnlyReverseProxyManagerService : IReverseProxyManagerService, IAsyncDisposable
-    {
-        public Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-        public Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<IReadOnlySet<int>> GetBackendPortsOfOtherRulesAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlySet<int>>(new HashSet<int>());
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     #endregion
@@ -402,7 +338,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Invocations.Clear();
 
         // Act
-        var result = await service.RemoveWebsiteAsync(id);
+        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -427,7 +363,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var id = await AddRunningSiteAsync(service);
 
         // Act
-        var result = await service.RemoveWebsiteAsync(id);
+        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
 
         // Assert
         Assert.True(result.Success, result.Message);
@@ -443,7 +379,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .Returns(Task.CompletedTask);
 
         var service = CreateService();
-        var result = await service.RemoveWebsiteAsync(await AddRunningSiteAsync(service));
+        var result = await service.RemoveWebsiteAsync(await AddRunningSiteAsync(service), _reverseProxyManager.Object);
 
         Assert.True(result.Success);
         Assert.Null(result.Message);
@@ -466,7 +402,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Invocations.Clear();
 
         // Act
-        var result = await service.RemoveWebsiteAsync(id);
+        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -489,7 +425,7 @@ public class WebSiteHostingServiceTests : IDisposable
         duplicate.HostName = "other.local";
 
         // Act
-        var result = await service.AddWebsiteAsync(duplicate);
+        var result = await service.AddWebsiteAsync(duplicate, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -512,7 +448,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // A directory where the atomic save wants to put its temporary file: the write fails
         Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
 
-        var result = await service.AddWebsiteAsync(configuration);
+        var result = await service.AddWebsiteAsync(configuration, _reverseProxyManager.Object);
 
         Assert.False(result.Success);
         _reverseProxyManager.Verify(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -538,7 +474,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Act & Assert
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => service.AddWebsiteAsync(configuration, cancellation.Token));
+            () => service.AddWebsiteAsync(configuration, _reverseProxyManager.Object, cancellation.Token));
 
         _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -567,7 +503,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         try
         {
-            var result = await service.AddWebsiteAsync(twin);
+            var result = await service.AddWebsiteAsync(twin, _reverseProxyManager.Object);
 
             Assert.False(result.Success);
             Assert.Equal("Rule shared with TestSite", result.Message);
@@ -596,7 +532,7 @@ public class WebSiteHostingServiceTests : IDisposable
         second.Name = "SecondSite";
         second.HostName = "second.local";
 
-        var added = await service.AddWebsiteAsync(second);
+        var added = await service.AddWebsiteAsync(second, _reverseProxyManager.Object);
 
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Instance.Id;
@@ -609,7 +545,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         try
         {
-            var result = await service.UpdateWebsiteAsync(moved);
+            var result = await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object);
 
             Assert.False(result.Success);
             Assert.Equal("Rule shared with TestSite", result.Message);
@@ -642,7 +578,7 @@ public class WebSiteHostingServiceTests : IDisposable
         second.HostName = "second.local";
         second.Protocol = ProtocolType.HTTP;
 
-        var added = await service.AddWebsiteAsync(second);
+        var added = await service.AddWebsiteAsync(second, _reverseProxyManager.Object);
 
         var moved = CreateRunnableConfiguration();
         moved.Id = added.Value!.Instance.Id;
@@ -651,7 +587,7 @@ public class WebSiteHostingServiceTests : IDisposable
         moved.HostName = hostName;
         moved.Protocol = protocol;
 
-        var result = await service.UpdateWebsiteAsync(moved);
+        var result = await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object);
 
         Assert.Equal(accepted, result.Success);
         _reverseProxyManager.Verify(
@@ -676,7 +612,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var twin = CreateRunnableConfiguration();
         twin.Name = "Twin";
 
-        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.AddWebsiteAsync(twin));
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object), service.AddWebsiteAsync(twin, _reverseProxyManager.Object));
 
         Assert.Single(results, result => result.Success);
     }
@@ -693,7 +629,7 @@ public class WebSiteHostingServiceTests : IDisposable
         twin.Id = id;
         twin.Name = "Twin";
 
-        var result = await service.AddWebsiteAsync(twin);
+        var result = await service.AddWebsiteAsync(twin, _reverseProxyManager.Object);
 
         Assert.False(result.Success);
     }
@@ -723,7 +659,7 @@ public class WebSiteHostingServiceTests : IDisposable
         moved.Id = id;
         moved.HostName = "moved.local";
 
-        await Task.WhenAll(service.UpdateWebsiteAsync(moved), service.RemoveWebsiteAsync(id));
+        await Task.WhenAll(service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object), service.RemoveWebsiteAsync(id, _reverseProxyManager.Object));
 
         Assert.Null(ruleHost);
     }
@@ -737,7 +673,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var other = CreateRunnableConfiguration();
         other.Name = "Other";
         other.HostName = "other.local";
-        var added = await service.AddWebsiteAsync(other);
+        var added = await service.AddWebsiteAsync(other, _reverseProxyManager.Object);
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(async () =>
@@ -751,7 +687,7 @@ public class WebSiteHostingServiceTests : IDisposable
         moved.Id = added.Value!.Instance.Id;
         moved.Name = other.Name;
 
-        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration()), service.UpdateWebsiteAsync(moved));
+        var results = await Task.WhenAll(service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object), service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object));
 
         Assert.Single(results, result => result.Success);
     }
@@ -771,7 +707,7 @@ public class WebSiteHostingServiceTests : IDisposable
         second.Name = "SecondSite";
         second.HostName = "second.local";
 
-        var added = await service.AddWebsiteAsync(second);
+        var added = await service.AddWebsiteAsync(second, _reverseProxyManager.Object);
 
         Assert.True(added.Success);
 
@@ -782,7 +718,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Invocations.Clear();
 
         // Act
-        var result = await service.UpdateWebsiteAsync(renamed);
+        var result = await service.UpdateWebsiteAsync(renamed, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -814,8 +750,8 @@ public class WebSiteHostingServiceTests : IDisposable
         second.Name = "SecondSite";
         second.HostName = "second.local";
 
-        var firstPort = (await service.AddWebsiteAsync(first)).Value!.Instance.Configuration.InternalPort;
-        var secondPort = (await service.AddWebsiteAsync(second)).Value!.Instance.Configuration.InternalPort;
+        var firstPort = (await service.AddWebsiteAsync(first, _reverseProxyManager.Object)).Value!.Instance.Configuration.InternalPort;
+        var secondPort = (await service.AddWebsiteAsync(second, _reverseProxyManager.Object)).Value!.Instance.Configuration.InternalPort;
 
         Assert.InRange(firstPort, WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast);
         Assert.InRange(secondPort, WebSiteHostingService.FirstSitePort, WebSiteConstants.ReservedPortLast);
@@ -832,7 +768,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         using var busy = ListenOnTheNextFreeSitePort();
 
-        var added = await service.AddWebsiteAsync(CreateRunnableConfiguration());
+        var added = await service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.True(added.Success, added.Message);
         Assert.NotEqual(((IPEndPoint)busy.LocalEndpoint).Port, added.Value!.Instance.Configuration.InternalPort);
@@ -847,7 +783,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Setup(r => r.GetBackendPortsOfOtherRulesAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(forwarded);
 
-        var added = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
+        var added = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.True(added.Success, added.Message);
         Assert.DoesNotContain(added.Value!.Instance.Configuration.InternalPort, forwarded);
@@ -860,7 +796,7 @@ public class WebSiteHostingServiceTests : IDisposable
         SetupRunningProcess();
         await File.WriteAllTextAsync(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName), "{ not json");
 
-        var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration());
+        var result = await CreateService().AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.Equal("Sites not loaded", result.Message);
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -897,7 +833,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .ThrowsAsync(new InvalidOperationException("DSM refused"));
         var logger = new CapturingLogger<WebSiteHostingService>();
 
-        var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration());
+        var result = await CreateService(logger: logger).AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object);
 
         Assert.False(result.Success);
         Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
@@ -920,7 +856,7 @@ public class WebSiteHostingServiceTests : IDisposable
             second.Name = "SecondSite";
             second.HostName = "second.local";
 
-            var added = await service.AddWebsiteAsync(second);
+            var added = await service.AddWebsiteAsync(second, _reverseProxyManager.Object);
 
             Assert.True(added.Success, added.Message);
         }
@@ -951,7 +887,7 @@ public class WebSiteHostingServiceTests : IDisposable
         newcomer.Name = "Newcomer";
         newcomer.ApplicationRealPath = unreadable;
 
-        var result = await CreateService().AddWebsiteAsync(newcomer);
+        var result = await CreateService().AddWebsiteAsync(newcomer, _reverseProxyManager.Object);
 
         Assert.Equal("Sites not loaded", result.Message);
         Assert.NotEqual(ApiErrorCode.ApplicationNotReadable, result.ErrorCode);
@@ -973,7 +909,7 @@ public class WebSiteHostingServiceTests : IDisposable
             var site = CreateRunnableConfiguration();
             site.Name = $"Site{ports.Count}";
             site.HostName = $"site{ports.Count}.local";
-            result = await service.AddWebsiteAsync(site);
+            result = await service.AddWebsiteAsync(site, _reverseProxyManager.Object);
 
             if (result.Success)
             {
@@ -1025,7 +961,7 @@ public class WebSiteHostingServiceTests : IDisposable
         config.HostName = "not a valid host name";
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert — compared against the validator's own output rather than a literal, so the
         // assertion holds under any culture and proves the message came from the validator.
@@ -1057,7 +993,7 @@ public class WebSiteHostingServiceTests : IDisposable
             Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(config.ApplicationRealPath).Dispose());
 
             // Act
-            var result = await service.AddWebsiteAsync(config);
+            var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
             // Assert — refused before the reverse-proxy rule, so nothing is left behind, and marked so the dialog can
             // offer to grant the access
@@ -1089,7 +1025,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -1112,7 +1048,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -1134,7 +1070,7 @@ public class WebSiteHostingServiceTests : IDisposable
         };
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
@@ -1160,7 +1096,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .Returns((AssemblyRuntimeInfo?)null);
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.True(result.Success);
@@ -1187,7 +1123,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .Returns(new AssemblyRuntimeInfo("8.0", true));
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert
         Assert.True(result.Success);
@@ -1204,14 +1140,14 @@ public class WebSiteHostingServiceTests : IDisposable
         var service = CreateService();
         var config = CreateRunnableConfiguration();
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(new AssemblyRuntimeInfo("8.0", true));
-        var added = await service.AddWebsiteAsync(config);
+        var added = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
         Assert.Equal("8.0", added.Value!.Instance.RequiredFramework);
 
         var edited = CreateRunnableConfiguration();
         edited.Id = added.Value.Instance.Id;
         edited.ApplicationRealPath = Path.Combine(_tempDir, "Other.dll");
         File.WriteAllText(edited.ApplicationRealPath, String.Empty);
-        var result = await service.UpdateWebsiteAsync(edited);
+        var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object);
 
         Assert.True(result.Success, result.Message);
         Assert.Null(result.Value!.Instance.RequiredFramework);
@@ -1237,7 +1173,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .Returns(new AssemblyRuntimeInfo("9.0", false));
 
         // Act
-        var result = await service.AddWebsiteAsync(config);
+        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
         // Assert: a success, since the site is saved, with the warning the dialog acts on
         Assert.True(result.Success);

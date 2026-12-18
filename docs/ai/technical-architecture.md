@@ -429,8 +429,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   `LoginRateLimitPolicy`: the per-address limiter both throttles use, and the client address they are keyed by.
 - **Interfaces/** — the UI-only service interface `ILicenseService` (GetLicensesAsync).
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
-  cookies, address and languages), `SessionContextAccessor` (the ambient one, for scopes a singleton creates),
-  `SessionEntry`, `RedeemedTicket`.
+  cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
 - **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
   operations, runtime management (`RuntimeService`: lists `runtimes/shared/<framework>/<version>` on every call, installs
   through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the configured channel would lose
@@ -582,7 +581,7 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 
 - **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, DownloaderService,
   RuntimeService (the Singleton IAssemblyRuntimeDetector depends on it), WebSiteHostingService, IAssemblyRuntimeDetector,
-  SessionStore, SessionContextAccessor, the two keyed rate limiters
+  SessionStore, the two keyed rate limiters
 - **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture, UI services, and
   `CircuitActivityGate` as the circuit's `CircuitHandler`
 - **Background Service:** WebSiteHostingService implements IHostedService; DsmWebConfigurationWatcher is a second one,
@@ -595,7 +594,7 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 1. **Shared `ApiInformations`:** API metadata cached via lazy-init under a private `SemaphoreSlim` — fetched lazily, and again before
    every login (`ConfirmDsmAsync`)
 2. **`HttpClient` reuse:** Named client with connection pooling
-3. **`BackgroundService` anchor:** `WebSiteHostingService` (Singleton) depends on services using `DsmApiClient`
+3. **`BackgroundService` anchor:** `WebSiteHostingService` (Singleton) calls services using `DsmApiClient`, passed by its callers
 
 **Mitigation:** `DsmApiClient` keeps no SID at all. `ExecuteAsync` takes the SID as a parameter and `ExecutePostAsync`
 attaches it as DSM's `id` cookie to each `HttpRequestMessage`, with, on a login, the browser's device token as DSM's
@@ -1044,13 +1043,14 @@ navigates through the checks.
   valid). Values only: nothing in a circuit keeps or touches the `HttpContext` afterwards, which Kestrel recycles for
   later requests (the spike's `DsmSession` kept it). A reconnection does not re-read the cookies: the store is the
   truth, and a new sign-in reloads the page anyway
-- **Ambient to scopes a singleton creates** — `SessionContextAccessor` (Singleton, an `AsyncLocal`) carries the
-  request's or the circuit's `SessionContext`, set by the middleware and first thing in every inbound activity; the
-  scoped registration returns it when present. `WebSiteHostingService` creates its own scopes to reach the reverse
-  proxy: without it they resolved an uncaptured context and DSM answered 119 (no SID), as the `HttpContext` accessor
-  had silently covered before 0.8.7 (`SessionContextAccessorTests`). A site's command loop outlives the flow that
-  starts it, so `SiteLifecycleManager` starts it with the flow suppressed and only the culture restored: no site acts
-  with the session of the administrator who sent its first command
+- **Passed explicitly to the singleton** — `WebSiteHostingService` (Singleton) holds no session and creates no scope:
+  adding, editing and removing a site, its only DSM calls, take the caller's own `IReverseProxyManagerService`, which
+  the calling component injects from its circuit's scope, so DSM's rule changes with that circuit's session and no
+  other (`CallerSessionTests`: two circuits, two sessions). A scope nobody captured holds no session, never another's:
+  DSM answers it 119 (no SID). Until 0.8.7 the service created its own scopes, which the `HttpContext` accessor
+  silently gave the caller's session. Starting, auto-starting and stopping sites never call DSM. A site's command loop
+  outlives the flow that starts it, so `SiteLifecycleManager` starts it with the flow suppressed and only the culture
+  restored: nothing of the flow of the administrator who sent its first command carries over
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes. The signing-out circuit itself is marked signed
   out (`SessionContext.SignedOut`): what it still receives before the reload (that reload's interop answer, a render

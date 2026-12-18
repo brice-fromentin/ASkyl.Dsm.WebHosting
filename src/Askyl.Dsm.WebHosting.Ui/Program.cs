@@ -63,9 +63,8 @@ builder.Services.AddMemoryCache();
 // Server-side sessions behind the opaque cookie, and the sign-in tickets that open them
 builder.Services.AddSingleton<SessionStore>();
 
-// A scope a singleton creates while serving a request or a circuit activity shares the caller's browser session
-builder.Services.AddSingleton<SessionContextAccessor>();
-builder.Services.AddScoped(provider => provider.GetRequiredService<SessionContextAccessor>().Current ?? new SessionContext());
+// One per request or circuit, captured by its own scope only: a scope nobody captured holds no session, never another's
+builder.Services.AddScoped<SessionContext>();
 
 // The login and the DSM re-check are throttled where they now run, in the circuit: one limiter each, per client address
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (_, _) => LoginRateLimitPolicy.CreateLimiter());
@@ -171,14 +170,11 @@ app.UsePathBase(ApplicationConstants.ApplicationUrlSubPath);
 app.UseForwardedHeaders();
 
 // Every request reads the browser's session cookies once, after the forwarded headers fixed its address; a circuit's
-// scope does the same when the circuit opens (CircuitActivityGate). Async: the ambient session set here flows into the
-// rest of the request, never back out to the server code that called it
-app.Use(async (context, next) =>
+// scope does the same when the circuit opens (CircuitActivityGate)
+app.Use((context, next) =>
 {
-    var sessionContext = context.RequestServices.GetRequiredService<SessionContext>();
-    sessionContext.Capture(context);
-    context.RequestServices.GetRequiredService<SessionContextAccessor>().Current = sessionContext;
-    await next();
+    context.RequestServices.GetRequiredService<SessionContext>().Capture(context);
+    return next();
 });
 
 // After path base, before routing

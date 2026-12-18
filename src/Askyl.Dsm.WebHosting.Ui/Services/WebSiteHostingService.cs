@@ -13,14 +13,14 @@ using FluentValidation;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Hosts the websites: their configuration, their DSM rule and their process.
+/// Hosts the websites: their configuration, their DSM rule and their process. Holds no DSM session: an operation that
+/// reaches DSM does so only through the caller's reverse proxy service, passed in, and with no other.
 /// </summary>
 public class WebSiteHostingService(
     ILogger<WebSiteHostingService> logger,
     ILoggerFactory loggerFactory,
     IProcessRunner processRunner,
     WebSitesConfigurationService configService,
-    IServiceScopeFactory scopeFactory,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     IValidator<WebSiteConfiguration> configurationValidator,
     ILocalizer localizer) : BackgroundService, IWebSiteHostingService
@@ -82,7 +82,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
@@ -120,7 +120,7 @@ public class WebSiteHostingService(
             try
             {
                 // Assigned here, never taken from the client: the rule created next points at it
-                configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
+                configuration.InternalPort = await FreeInternalPortAsync(configuration, reverseProxy, cancellationToken);
 
                 if (configuration.InternalPort == 0)
                 {
@@ -128,7 +128,7 @@ public class WebSiteHostingService(
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
-                var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
+                var proxyResult = await CreateReverseProxyRuleAsync(configuration, reverseProxy, cancellationToken);
 
                 if (!proxyResult.Success)
                 {
@@ -146,7 +146,7 @@ public class WebSiteHostingService(
                     // site's. Token None: the cleanup must run even when the caller cancelled.
                     if (proxyResult.Value == true)
                     {
-                        await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                        await DeleteReverseProxyRuleAsync(configuration, reverseProxy, CancellationToken.None);
                     }
 
                     throw;
@@ -177,7 +177,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
@@ -221,7 +221,7 @@ public class WebSiteHostingService(
 
             try
             {
-                var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, cancellationToken);
+                var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, reverseProxy, cancellationToken);
 
                 if (!proxyResult.Success)
                 {
@@ -236,7 +236,7 @@ public class WebSiteHostingService(
                 catch
                 {
                     // DSM already follows the new configuration: point it back to the one on disk
-                    await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, CancellationToken.None);
+                    await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, reverseProxy, CancellationToken.None);
 
                     throw;
                 }
@@ -264,13 +264,13 @@ public class WebSiteHostingService(
     /// <summary>
     /// Removes a website by ID.
     /// </summary>
-    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            return await RemoveInstanceAsync(id, cancellationToken);
+            return await RemoveInstanceAsync(id, reverseProxy, cancellationToken);
         }
         finally
         {
@@ -480,7 +480,7 @@ public class WebSiteHostingService(
 
     #region Instance Lifecycle Operations
 
-    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, CancellationToken cancellationToken)
+    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
@@ -505,7 +505,7 @@ public class WebSiteHostingService(
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
-            var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, cancellationToken);
+            var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, reverseProxy, cancellationToken);
 
             if (!proxyDeleteResult.Success)
             {
@@ -523,7 +523,7 @@ public class WebSiteHostingService(
                 // Token None: the restore must run even when the caller cancelled.
                 if (proxyDeleteResult.Success)
                 {
-                    await CreateReverseProxyRuleAsync(instance.Configuration, CancellationToken.None);
+                    await CreateReverseProxyRuleAsync(instance.Configuration, reverseProxy, CancellationToken.None);
                 }
 
                 throw;
@@ -594,13 +594,11 @@ public class WebSiteHostingService(
     /// Creates a reverse proxy rule for the specified website configuration.
     /// </summary>
     /// <returns>On success, whether the rule was created rather than found in place.</returns>
-    private async Task<ApiResult<bool>> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<bool>> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            var created = await reverseProxyManager.CreateAsync(configuration, cancellationToken);
+            var created = await reverseProxy.CreateAsync(configuration, cancellationToken);
             logger.ReverseProxyRuleCreated(configuration.Name);
             return ApiResult<bool>.CreateSuccess(created);
         }
@@ -618,13 +616,12 @@ public class WebSiteHostingService(
     /// <summary>
     /// Updates the reverse proxy rule of the previous configuration for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> UpdateReverseProxyRuleAsync(WebSiteConfiguration previous, WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult> UpdateReverseProxyRuleAsync(
+        WebSiteConfiguration previous, WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.UpdateAsync(previous, configuration, cancellationToken);
+            await reverseProxy.UpdateAsync(previous, configuration, cancellationToken);
             logger.ReverseProxyRuleUpdated(configuration.Name);
             return ApiResult.CreateSuccess();
         }
@@ -642,13 +639,11 @@ public class WebSiteHostingService(
     /// <summary>
     /// Deletes a reverse proxy rule for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> DeleteReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult> DeleteReverseProxyRuleAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.DeleteAsync(configuration, cancellationToken);
+            await reverseProxy.DeleteAsync(configuration, cancellationToken);
             logger.ReverseProxyRuleDeleted(configuration.Name);
             return ApiResult.CreateSuccess();
         }
@@ -745,11 +740,9 @@ public class WebSiteHostingService(
     /// The first site port no site holds, nothing listens on and no other DSM rule forwards to, the package's or not, or 0
     /// when the package's range is full; throws when DSM does not list its rules. A stopped site keeps its port.
     /// </summary>
-    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-        var forwarded = await reverseProxyManager.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
+        var forwarded = await reverseProxy.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
 
         var held = _sites.Values.Select(entry => entry.Instance.Configuration.InternalPort)
             .Concat(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port))

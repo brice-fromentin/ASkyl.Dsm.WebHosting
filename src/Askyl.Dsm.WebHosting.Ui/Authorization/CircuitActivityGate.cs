@@ -18,7 +18,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Authorization;
 /// </summary>
 public sealed class CircuitActivityGate(
     SessionContext sessionContext,
-    SessionContextAccessor sessionContextAccessor,
     CircuitCulture circuitCulture,
     IDsmSession dsmSession,
     NavigationManager navigation,
@@ -71,9 +70,6 @@ public sealed class CircuitActivityGate(
     public override Func<CircuitInboundActivityContext, Task> CreateInboundActivityHandler(Func<CircuitInboundActivityContext, Task> next)
         => async activity =>
         {
-            // First: a scope a singleton creates during this activity (WebSiteHostingService) sees this circuit's session
-            sessionContextAccessor.Current = sessionContext;
-
             // The circuit's own culture for everything this activity runs, renders and starts (timers included, through
             // the execution context); never the process default, which every administrator shares
             CultureInfo.CurrentCulture = circuitCulture.Current;

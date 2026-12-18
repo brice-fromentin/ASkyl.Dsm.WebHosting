@@ -125,6 +125,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddValidatorsFromAssemblyContaining<SharedResource>();
         ctx.Services.AddSingleton(_authService.Object);
         ctx.Services.AddSingleton(_hostingService.Object);
+        ctx.Services.AddSingleton(Mock.Of<IReverseProxyManagerService>());
         ctx.Services.AddSingleton(_fileSystemService.Object);
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
@@ -966,7 +967,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_EndsItsWait_BeforeAskingToInstallTheMissingFramework()
     {
         // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance { RequiredFramework = MissingChannel }, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1037,9 +1038,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         var id = Guid.NewGuid();
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
-        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1130,7 +1131,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.DetectionFailed)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1221,7 +1222,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     async Task<IRenderedComponent<FluentDialogProvider>> SubmitUnreadableSiteAsync()
     {
         var refused = ApiResult<SavedWebSite>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], ApiErrorCode.ApplicationNotReadable);
-        _hostingService.SetupSequence(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.SetupSequence(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(refused)
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None)));
         var cut = _ctx.Render<FluentDialogProvider>();
@@ -1246,7 +1247,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxYesKey)).Click();
 
-        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
         _fileSystemService.Verify(service => service.GrantSiteAccessAsync(new("/web/site/App.dll", "/volume1/web/site/App.dll"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -1258,7 +1259,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // At a share's root the folder is the share itself; under a home folder the real path does not end with the
         // share path, which the grant requires: no question may promise what the server would refuse
         var refused = ApiResult<SavedWebSite>.CreateFailure(_localizer[LK.Error.ApplicationNotReadable, applicationPath], ApiErrorCode.ApplicationNotReadable);
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(refused);
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>())).ReturnsAsync(refused);
         var site = UnreadableSite();
         site.Configuration.ApplicationPath = applicationPath;
         site.Configuration.ApplicationRealPath = realPath;
@@ -1282,7 +1283,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.Error.ApplicationNotReadable, "/web/site/App.dll"], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         _fileSystemService.Verify(service => service.GrantSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>()), Times.Never);
-        _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Once);
+        _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -1446,7 +1447,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_IsSaidUnderTheHostName_UntilItChanges()
     {
         const string taken = "Site 'beta' has the same address";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1464,7 +1465,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_GoesOnceAChangedPortIsLeft()
     {
         const string taken = "Site 'beta' has the same address";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1480,7 +1481,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_DoesNotBlockTheNextSubmit()
     {
         // The other site may be gone since: the server judges the address again, the refusal coming back if it still holds
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure("taken", ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1489,7 +1490,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
     }
 
     [Fact]
@@ -1497,7 +1498,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // "Operation failed, see the logs" before the reason only delayed it
         const string reason = "Every port from 64001 to 64099 is taken";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(reason));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 

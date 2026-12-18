@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -113,13 +112,14 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task CommandLoop_KeepsTheFirstCallersCulture_ButNotItsSession()
     {
-        var accessor = new SessionContextAccessor { Current = new SessionContext() };
+        // Stands for any value of the caller's flow, as the browser's session once was
+        var ambient = new AsyncLocal<object?> { Value = new() };
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
-        SessionContext? seenSession = null;
+        object? seenSession = null;
         string? seenCulture = null;
         string? seenUiCulture = null;
-        _processRunner.OnStart = () => (seenSession, seenCulture, seenUiCulture) = (accessor.Current, CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name);
+        _processRunner.OnStart = () => (seenSession, seenCulture, seenUiCulture) = (ambient.Value, CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name);
         var manager = CreateManager();
 
         await manager.StartAsync();

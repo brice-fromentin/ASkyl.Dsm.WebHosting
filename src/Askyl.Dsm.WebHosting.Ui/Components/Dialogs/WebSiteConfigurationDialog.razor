@@ -13,6 +13,7 @@
 @using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
 @inject IDialogService DialogService
 @inject IWebSiteHostingService HostingService
+@inject IReverseProxyManagerService ReverseProxy
 @inject IFileSystemService FileSystemService
 @inject ILocalizer localizer
 
@@ -318,8 +319,8 @@
         using (this.CreateWorkingState(localizer[IsEditMode ? LK.Loading.UpdatingWebsite : LK.Loading.CreatingWebsite, Configuration.Name]))
         {
             return IsEditMode
-                ? await HostingService.UpdateWebsiteAsync(Configuration)
-                : await HostingService.AddWebsiteAsync(Configuration);
+                ? await HostingService.UpdateWebsiteAsync(Configuration, ReverseProxy)
+                : await HostingService.AddWebsiteAsync(Configuration, ReverseProxy);
         }
     }
 
