@@ -581,10 +581,18 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 
 **Serilog Configuration:**
 
+- Configured in code at the top of `Program.cs`, with only the packages it uses: `Serilog.Extensions.Hosting`,
+  `Serilog.Sinks.File` and `Serilog.Sinks.Console`; no `appsettings*.json` carries a `Serilog` section, so a level
+  can no longer be changed by editing a file or setting an environment variable
+- Production and Testing: `logs/adwh-.txt`, relative to the working directory, rolled daily and at 10 MiB, 7 files
+  kept, flushed to disk every second; `Information` by default, `Microsoft` and `System` from `Warning`, `Askyl.Dsm`
+  from `Debug`. Development: `logs/log-.txt` with the same rolling, `Debug` by default, `Microsoft` from
+  `Information`, and the console from `Information` as well
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
+  (`ApplicationLogFileTests` checks it, with the file's place and name, on the lines the test host writes)
 - Graceful flush: `Log.CloseAndFlush()` via the `ApplicationStopped` lifetime hook, after the sites' stop: on
   `ApplicationStopping`, which fires before any hosted service stops, every site-stop line was lost
-- Activity correlation: not rendered. `Enrich` lists `FromLogContext` only (three enrichers no referenced package
+- Activity correlation: not rendered. The only enricher is `FromLogContext` (three enrichers no referenced package
   provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
 - Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
   (a site stop from the interface, a runtime installation) delays the sites' SIGTERM by its own length. Written for
@@ -1244,7 +1252,7 @@ supported culture → the browser language's neutral culture → `en-US`
 
 ### X-Request-ID Propagation
 
-No trace identifier reaches the log output today. `appsettings.json` enriches with `FromLogContext` only, and every
+No trace identifier reaches the log output today. `Program.cs` enriches with `FromLogContext` only, and every
 output template renders only timestamp, level, `EventId`, message and exception.
 
 **Current State:** `RequestTrackingMiddleware` echoes the caller's `X-Request-ID` on the response, or generates one
@@ -1448,7 +1456,7 @@ A local build remains possible: `build-spk.sh` writes the `.spk` to `dist/`, ins
 
 | Location | Purpose |
 |----------|---------|
-| `Ui/appsettings.json` | Runtime download version, Serilog sinks, allowed hosts |
+| `Ui/appsettings.json` | Runtime download version, allowed hosts (Serilog is configured in `Program.cs`) |
 
 The WebAssembly client's own `wwwroot/appsettings.json`, a browser-console Serilog sink, went with it in 0.8.7: the
 components' logs now reach the package's log files.

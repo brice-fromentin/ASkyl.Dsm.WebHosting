@@ -22,10 +22,33 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
-Log.Logger = new LoggerConfiguration().ReadFrom.Configuration(builder.Configuration).CreateLogger();
+// A local run logs more, to a file of its own and to the console too
+var isDevelopment = builder.Environment.IsDevelopment();
+var logging = new LoggerConfiguration()
+    .MinimumLevel.Is(isDevelopment ? LogEventLevel.Debug : LogEventLevel.Information)
+    .MinimumLevel.Override(LogConstants.MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
+    .MinimumLevel.Override(LogConstants.SystemLogCategory, LogEventLevel.Warning)
+    .MinimumLevel.Override(LogConstants.ApplicationLogCategory, LogEventLevel.Debug)
+    .Enrich.FromLogContext()
+    .WriteTo.File(
+        isDevelopment ? LogConstants.DevelopmentLogFilePath : LogConstants.ApplicationLogFilePath,
+        outputTemplate: LogConstants.LogOutputTemplate,
+        fileSizeLimitBytes: LogConstants.LogFileSizeLimitBytes,
+        rollingInterval: RollingInterval.Day,
+        rollOnFileSizeLimit: true,
+        retainedFileCountLimit: LogConstants.RetainedLogFileCount,
+        flushToDiskInterval: TimeSpan.FromSeconds(LogConstants.LogFlushIntervalSeconds));
+
+if (isDevelopment)
+{
+    logging.WriteTo.Console(restrictedToMinimumLevel: LogEventLevel.Information, outputTemplate: LogConstants.LogOutputTemplate);
+}
+
+Log.Logger = logging.CreateLogger();
 builder.Host.UseSerilog();
 
 // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
