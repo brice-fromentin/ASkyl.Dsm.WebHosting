@@ -126,21 +126,29 @@ printf '  current  : %s  (%s)\n\n' "$NEW_SOURCE" "$(build_of "$WORK_DIR/new.txt"
 
 # --- service attribution ------------------------------------------------------------------------
 
-# Each class that logs declares its events beside it, in `static partial class <Name>Log`, one
-# `[LoggerMessage(EventId = N, ...` per event: the owner of N is <Name>. An id no longer declared, from an older
-# set, goes to the nearest id declared below it, the end of the block its class used.
+# Each class that logs declares its events beside it, in `static partial class <Name>Log`, one `EventId = N` per
+# `[LoggerMessage]`, wherever it sits in the attribute: the owner of N is <Name>. An id no longer declared, from an
+# older set, goes to the nearest id declared below it in its own block of 100,000, the end of the block its class used;
+# none there reads `?`.
 if [ -d "$EVENT_ID_SOURCES" ]; then
     find "$EVENT_ID_SOURCES" -name '*Log.cs' -exec awk '
         FNR == 1 { owner = "" }
         match($0, /static partial class [A-Za-z]+Log/) { owner = substr($0, RSTART + 21, RLENGTH - 24) }
-        match($0, /\[LoggerMessage\(EventId = [0-9]+/) { print substr($0, RSTART + 25, RLENGTH - 25), owner }
+        match($0, /EventId = [0-9]+/) { print substr($0, RSTART + 10, RLENGTH - 10), owner }
     ' {} + | sort -n > "$WORK_DIR/owners.txt"
+
+    # An attribute written another way (a positional id, or outside a <Name>Log.cs) would be credited to a neighbour
+    attributes=$(find "$EVENT_ID_SOURCES" -name '*.cs' -exec grep -ho '\[LoggerMessage' {} + | wc -l | tr -d ' ')
+    read_ids=$(wc -l < "$WORK_DIR/owners.txt" | tr -d ' ')
+    if [ "$attributes" != "$read_ids" ]; then
+        echo "warning: $attributes [LoggerMessage] attributes but $read_ids event ids read: some owners may be wrong" >&2
+    fi
 else
     : > "$WORK_DIR/owners.txt"
 fi
 
 owner_of() {
-    awk -v id="$1" '$1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/owners.txt"
+    awk -v id="$1" 'int($1 / 100000) == int(id / 100000) && $1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/owners.txt"
 }
 
 ids_of() { grep -oE 'Id: [0-9]+' "$1" | awk '{print $2}'; }
