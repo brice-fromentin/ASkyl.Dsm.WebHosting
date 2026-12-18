@@ -4,7 +4,7 @@
 set -e # Exit immediately if a command exits with a non-zero status.
 
 # Get the script's directory and navigate to project root
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+SCRIPT_DIR="$( cd "$( dirname "$0" )" && pwd )"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 echo "Checking for dotnet-outdated-tool..."
