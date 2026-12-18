@@ -29,7 +29,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Moq;
@@ -130,9 +130,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
         ctx.Services.AddSingleton(_logDownloadService.Object);
-        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>()));
+        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, NullLogger<DiagnosticRecheck>.Instance, Mock.Of<ILocalizer>()));
         // The framework dialog the site dialog opens
-        ctx.Services.AddSingleton(new RuntimeService(Mock.Of<ILogger<RuntimeService>>(), Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), _downloader.Object));
+        ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         ctx.Services.AddSingleton<TimeProvider>(_time);
     }

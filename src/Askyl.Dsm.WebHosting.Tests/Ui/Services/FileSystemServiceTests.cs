@@ -8,7 +8,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -22,13 +22,11 @@ public class FileSystemServiceTests
     static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
 
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILogger<FileSystemService>> _logger;
     readonly Mock<ILocalizer> _localizer;
 
     public FileSystemServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _logger = new Mock<ILogger<FileSystemService>>();
         _localizer = new Mock<ILocalizer>();
         _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
         _localizer.Setup(l => l[LK.Validation.PathTraversalDetected]).Returns("Path traversal detected");
@@ -36,7 +34,7 @@ public class FileSystemServiceTests
 
     FileSystemService CreateService()
     {
-        return new FileSystemService(_dsmSession.Object, _logger.Object, _localizer.Object);
+        return new FileSystemService(_dsmSession.Object, NullLogger<FileSystemService>.Instance, _localizer.Object);
     }
 
     void Answer<T>(T? response) where T : IApiResponse

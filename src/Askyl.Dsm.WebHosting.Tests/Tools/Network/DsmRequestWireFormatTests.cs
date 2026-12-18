@@ -17,7 +17,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
@@ -63,7 +63,7 @@ public class DsmRequestWireFormatTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, FakeDsmSettings.Create(), new Mock<ILogger<DsmApiClient>>().Object);
+        var client = new DsmApiClient(factory.Object, FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance);
 
         if (handshakeDone)
         {

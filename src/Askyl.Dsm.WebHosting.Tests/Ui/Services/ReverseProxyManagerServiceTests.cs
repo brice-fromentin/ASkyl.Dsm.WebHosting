@@ -10,6 +10,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -20,17 +21,15 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class ReverseProxyManagerServiceTests
 {
     readonly Mock<IDsmSession> _dsmSession;
-    readonly Mock<ILogger<ReverseProxyManagerService>> _logger;
 
     public ReverseProxyManagerServiceTests()
     {
         _dsmSession = new Mock<IDsmSession>();
-        _logger = new Mock<ILogger<ReverseProxyManagerService>>();
     }
 
     ReverseProxyManagerService CreateService()
     {
-        return new ReverseProxyManagerService(_logger.Object, _dsmSession.Object);
+        return new ReverseProxyManagerService(NullLogger<ReverseProxyManagerService>.Instance, _dsmSession.Object);
     }
 
     WebSiteConfiguration CreateSite(string name = "TestSite")

@@ -3,7 +3,7 @@ using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
@@ -20,12 +20,12 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         Directory.CreateDirectory(_tempDir);
 
         // The runtimes a site is checked against: those beside the application folder, here the temporary one's
-        var runtimes = new RuntimeService(Mock.Of<ILogger<RuntimeService>>(), Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), Mock.Of<IDownloaderService>())
+        var runtimes = new RuntimeService(NullLogger<RuntimeService>.Instance, Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), Mock.Of<IDownloaderService>())
         {
             ApplicationDirectory = Path.Combine(_tempDir, "app")
         };
 
-        _detector = new(Mock.Of<ILogger<AssemblyRuntimeDetector>>(), runtimes);
+        _detector = new(NullLogger<AssemblyRuntimeDetector>.Instance, runtimes);
     }
 
     private void InstallAspNetCore(string version)

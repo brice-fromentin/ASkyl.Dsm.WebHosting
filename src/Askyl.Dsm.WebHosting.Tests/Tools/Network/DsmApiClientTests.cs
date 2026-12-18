@@ -8,6 +8,7 @@ using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
@@ -19,14 +20,12 @@ public partial class DsmApiClientTests : IDisposable
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
-    readonly Mock<ILogger<DsmApiClient>> _logger;
 
     public DsmApiClientTests()
     {
         _httpHandler = new Mock<HttpMessageHandler>();
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
-        _logger = new Mock<ILogger<DsmApiClient>>();
     }
 
     DsmApiClient CreateClient(ILogger<DsmApiClient>? logger = null)
@@ -34,7 +33,7 @@ public partial class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, _settingsService, logger ?? _logger.Object);
+        var client = new DsmApiClient(factory.Object, _settingsService, logger ?? NullLogger<DsmApiClient>.Instance);
 
         client.ApiInformations.Replace(new Dictionary<string, ApiInformation>
         {
@@ -267,7 +266,7 @@ public partial class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, _settingsService, _logger.Object);
+        var client = new DsmApiClient(factory.Object, _settingsService, NullLogger<DsmApiClient>.Instance);
 
         // Act & Assert — WaitAsync turns a token that never reaches the handshake into a failure, not a hang
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -289,7 +288,7 @@ public partial class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        return new DsmApiClient(factory.Object, _settingsService, logger ?? _logger.Object);
+        return new DsmApiClient(factory.Object, _settingsService, logger ?? NullLogger<DsmApiClient>.Instance);
     }
 
     [Fact]

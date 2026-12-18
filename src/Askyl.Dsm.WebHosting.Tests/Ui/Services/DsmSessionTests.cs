@@ -14,7 +14,7 @@ using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
@@ -29,8 +29,6 @@ public class DsmSessionTests : IDisposable
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
-    readonly Mock<ILogger<DsmApiClient>> _clientLogger;
-    readonly Mock<ILogger<DsmSession>> _logger;
     readonly MemoryCache _cache;            // sessions, tickets and validations in one cache, as Program.cs registers it
     readonly SessionStore _store;
     SessionContext _context = new();
@@ -40,8 +38,6 @@ public class DsmSessionTests : IDisposable
         _httpHandler = new Mock<HttpMessageHandler>();
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
-        _clientLogger = new Mock<ILogger<DsmApiClient>>();
-        _logger = new Mock<ILogger<DsmSession>>();
 
         // One cache shared by every session the fixture builds, mirroring the Singleton registration:
         // a per-instance cache would hide the very defect these tests cover.
@@ -54,7 +50,7 @@ public class DsmSessionTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, _settingsService, _clientLogger.Object);
+        var client = new DsmApiClient(factory.Object, _settingsService, NullLogger<DsmApiClient>.Instance);
 
         client.ApiInformations.Replace(KnownApis);
 
@@ -72,7 +68,7 @@ public class DsmSessionTests : IDisposable
     // What DSM answers to SYNO.API.Info, listing the same APIs as the cache the client starts with
     static readonly string HandshakeJson = JsonSerializer.Serialize(new { success = true, data = KnownApis });
 
-    DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, _logger.Object);
+    DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, NullLogger<DsmSession>.Instance);
 
     public void Dispose()
     {
@@ -416,8 +412,8 @@ public class DsmSessionTests : IDisposable
 
         CreateSession().Disconnect();
 
-        Assert.False(new DsmSession(CreateClient(), otherTab, _store, _cache, _logger.Object).HasSession);
-        Assert.False(await new DsmSession(CreateClient(), otherTab, _store, _cache, _logger.Object).ValidateSessionAsync());
+        Assert.False(new DsmSession(CreateClient(), otherTab, _store, _cache, NullLogger<DsmSession>.Instance).HasSession);
+        Assert.False(await new DsmSession(CreateClient(), otherTab, _store, _cache, NullLogger<DsmSession>.Instance).ValidateSessionAsync());
     }
 
     #endregion

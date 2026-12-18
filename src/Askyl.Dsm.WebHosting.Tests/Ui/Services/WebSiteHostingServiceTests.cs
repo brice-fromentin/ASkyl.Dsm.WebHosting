@@ -14,6 +14,7 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using TcpListener = System.Net.Sockets.TcpListener;
 
@@ -22,8 +23,6 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class WebSiteHostingServiceTests : IDisposable
 {
-    readonly Mock<ILogger<WebSiteHostingService>> _logger;
-    readonly Mock<ILogger<WebSitesConfigurationService>> _configLogger;
     readonly Mock<ILoggerFactory> _loggerFactory;
     readonly Mock<IProcessRunner> _processRunner;
     readonly Mock<IAssemblyRuntimeDetector> _assemblyRuntimeDetector;
@@ -35,8 +34,6 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         _tempDir = Path.Combine(Path.GetTempPath(), $"asm_host_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
-        _logger = new Mock<ILogger<WebSiteHostingService>>();
-        _configLogger = new Mock<ILogger<WebSitesConfigurationService>>();
         _loggerFactory = new Mock<ILoggerFactory>();
         _processRunner = new Mock<IProcessRunner>();
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
@@ -45,7 +42,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // CreateLogger<T>() wraps factory.CreateLogger(name); an unmocked factory produces a null-backed
         // logger whose first log call throws, so hand back a real no-op logger.
-        _loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(Mock.Of<ILogger>());
+        _loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(NullLogger.Instance);
 
         _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
         _localizer.Setup(l => l[LK.Error.InstanceNotFound]).Returns("Instance not found");
@@ -69,9 +66,9 @@ public class WebSiteHostingServiceTests : IDisposable
 
     WebSiteHostingService CreateService(ILogger<WebSiteHostingService>? logger = null)
     {
-        var configService = new WebSitesConfigurationService(_configLogger.Object, _tempDir);
+        var configService = new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir);
         return new WebSiteHostingService(
-            logger ?? _logger.Object,
+            logger ?? NullLogger<WebSiteHostingService>.Instance,
             _loggerFactory.Object,
             _processRunner.Object,
             configService,
@@ -811,7 +808,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _localizer.Setup(l => l[LK.Error.ApplicationBinaryNotFound, It.IsAny<object>()]).Returns(localized);
         var site = CreateRunnableConfiguration();
         site.ApplicationRealPath = Path.Combine(_tempDir, "Missing.dll");
-        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(site);
+        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(site);
         var logger = new CapturingLogger<WebSiteHostingService>();
 
         var service = CreateService(logger: logger);
@@ -845,7 +842,7 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // The guard runs in front of every add: a startup that left a saved site out would refuse them all
         SetupRunningProcess();
-        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(CreateRunnableConfiguration());
+        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(CreateRunnableConfiguration());
 
         var service = CreateService();
         await service.StartAsync(CancellationToken.None);
@@ -874,7 +871,7 @@ public class WebSiteHostingServiceTests : IDisposable
         // Refused before the readability check, which would otherwise have the user grant folder access for nothing
         SetupRunningProcess();
         var saved = CreateRunnableConfiguration();
-        await new WebSitesConfigurationService(_configLogger.Object, _tempDir).AddSiteAsync(saved);
+        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(saved);
 
         var unreadable = Path.Combine(_tempDir, "Unreadable.dll");
         await File.WriteAllTextAsync(unreadable, String.Empty);

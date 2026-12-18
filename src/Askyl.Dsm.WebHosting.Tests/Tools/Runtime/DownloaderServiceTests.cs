@@ -3,8 +3,7 @@ using System.Net.Sockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 
@@ -21,7 +20,7 @@ public sealed class DownloaderServiceTests : IDisposable
     public void Dispose() => _silentIndex.Stop();
 
     DownloaderService CreateService(TimeProvider timeProvider)
-        => new(Mock.Of<ILogger<DownloaderService>>(), new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, "10.0")]).Build(), timeProvider)
+        => new(NullLogger<DownloaderService>.Instance, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, "10.0")]).Build(), timeProvider)
         {
             ReleasesIndex = new Uri($"http://{IPAddress.Loopback}:{((IPEndPoint)_silentIndex.LocalEndpoint).Port}/releases-index.json")
         };

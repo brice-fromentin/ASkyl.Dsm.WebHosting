@@ -4,7 +4,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Tests.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
@@ -29,10 +29,10 @@ public class DsmConnectionDiagnosticServiceTests
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => dsmApi is null ? null! : new HttpClient(dsmApi));
 
-        var apiClient = new DsmApiClient(factory.Object, _settings.Object, Mock.Of<ILogger<DsmApiClient>>());
+        var apiClient = new DsmApiClient(factory.Object, _settings.Object, NullLogger<DsmApiClient>.Instance);
         var probe = Mock.Of<IRootListenerProbe>(listener => listener.IsRootListening(It.IsAny<IPAddress>(), It.IsAny<int>()) == rootListens);
 
-        return new DsmConnectionDiagnosticService(_settings.Object, apiClient, new DsmCertificatePolicy(probe, TestCertificates.Pin(null)), Mock.Of<ILogger<DsmConnectionDiagnosticService>>());
+        return new DsmConnectionDiagnosticService(_settings.Object, apiClient, new DsmCertificatePolicy(probe, TestCertificates.Pin(null)), NullLogger<DsmConnectionDiagnosticService>.Instance);
     }
 
     /// <summary>

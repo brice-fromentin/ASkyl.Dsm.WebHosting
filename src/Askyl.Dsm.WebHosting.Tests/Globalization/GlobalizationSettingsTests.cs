@@ -1,6 +1,5 @@
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Globalization;
 
@@ -8,8 +7,7 @@ public class GlobalizationSettingsTests
 {
     private static GlobalizationSettings CreateSettings()
     {
-        var loggerMock = new Mock<ILogger<GlobalizationSettings>>();
-        return new(loggerMock.Object);
+        return new(NullLogger<GlobalizationSettings>.Instance);
     }
 
     #region Supported Cultures

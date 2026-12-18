@@ -7,7 +7,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -18,7 +18,6 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [Trait("Category", "FileSystem")]
 public class SiteLifecycleManagerTests : IDisposable
 {
-    private readonly Mock<ILogger<SiteLifecycleManager>> _logger;
     private readonly Mock<ILocalizer> _localizer;
     private readonly FakeProcessRunner _processRunner;
     private readonly FakeProcessHandle _processHandle;
@@ -30,7 +29,6 @@ public class SiteLifecycleManagerTests : IDisposable
 
     public SiteLifecycleManagerTests()
     {
-        _logger = new Mock<ILogger<SiteLifecycleManager>>();
         _localizer = new Mock<ILocalizer>();
         _processRunner = new FakeProcessRunner();
         _processHandle = new FakeProcessHandle();
@@ -76,7 +74,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
     private SiteLifecycleManager CreateManager()
     {
-        return new SiteLifecycleManager(_logger.Object, _localizer.Object, _processRunner, _detector.Object, _configuration);
+        return new SiteLifecycleManager(NullLogger<SiteLifecycleManager>.Instance, _localizer.Object, _processRunner, _detector.Object, _configuration);
     }
 
     public void Dispose()

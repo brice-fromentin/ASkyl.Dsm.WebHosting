@@ -3,24 +3,22 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class LogDownloadServiceTests
 {
-    readonly Mock<ILogger<LogDownloadService>> _logger;
     readonly Mock<IFileReader> _fileReader;
 
     public LogDownloadServiceTests()
     {
-        _logger = new Mock<ILogger<LogDownloadService>>();
         _fileReader = new Mock<IFileReader>();
     }
 
     LogDownloadService CreateService(string? varDirectory = null)
-        => new(_logger.Object, _fileReader.Object, new ConfigurationBuilder().AddInMemoryCollection(
+        => new(NullLogger<LogDownloadService>.Instance, _fileReader.Object, new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { [ApplicationConstants.VarDirectoryVariable] = varDirectory }).Build());
 
     #region Archive Creation - No Files
