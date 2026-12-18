@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <PackageReference Include="Blazilla" Version="3.0.1" />
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageReference Include="Microsoft.Deployment.DotNet.Releases" Version="1.0.2" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
@@ -39,7 +41,6 @@
   <ItemGroup>
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Constants/Askyl.Dsm.WebHosting.Constants.csproj" />
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Data/Askyl.Dsm.WebHosting.Data.csproj" />
-    <ProjectReference Include="../Askyl.Dsm.WebHosting.Globalization/Askyl.Dsm.WebHosting.Globalization.csproj" />
     <ProjectReference Include="../Askyl.Dsm.WebHosting.Logging/Askyl.Dsm.WebHosting.Logging.csproj" />
   </ItemGroup>
 
