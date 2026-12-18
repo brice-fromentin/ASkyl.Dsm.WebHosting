@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 /// <summary>
-/// Client-facing website instance — JSON serializable.
+/// A website and its running state, as the dashboard shows it.
 /// </summary>
 public class WebSiteInstance
 {

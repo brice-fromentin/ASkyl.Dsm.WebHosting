@@ -1,7 +1,7 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Globalization.Extensions;
+using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
@@ -14,7 +14,6 @@ using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
-using Askyl.Dsm.WebHosting.Ui.Middleware;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using FluentValidation;
@@ -76,7 +75,7 @@ builder.Services.AddSingleton<DsmCertificatePolicy>();
 builder.Services.AddHttpClient(ApplicationConstants.DsmHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandler());
 builder.Services.AddFluentUIComponentsWithDefaults();
 
-builder.Services.AddGlobalization();
+builder.Services.AddSingleton<ILocalizer, Localizer>();
 builder.Services.AddSingleton<IGlobalizationSettings, GlobalizationSettings>();
 
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
@@ -189,9 +188,6 @@ app.Use(async (context, next) =>
 
 // After path base, before routing
 app.UseGlobalizationRequestLocalization();
-
-// Early, so the request ID covers the whole pipeline
-app.UseMiddleware<RequestTrackingMiddleware>();
 
 if (!app.Environment.IsDevelopment())
 {

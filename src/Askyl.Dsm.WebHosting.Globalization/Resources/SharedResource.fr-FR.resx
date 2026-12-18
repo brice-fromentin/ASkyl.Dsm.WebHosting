@@ -532,9 +532,6 @@
   <data name="Error_FailedToLogin" xml:space="preserve">
     <value>Échec de la connexion</value>
   </data>
-  <data name="Error_ServerNotResponding" xml:space="preserve">
-    <value>Le serveur n'a pas répondu. Réessayez dans un instant.</value>
-  </data>
   <data name="Error_FailedToCheckAuthStatus" xml:space="preserve">
     <value>Échec de la vérification du statut d'authentification</value>
   </data>

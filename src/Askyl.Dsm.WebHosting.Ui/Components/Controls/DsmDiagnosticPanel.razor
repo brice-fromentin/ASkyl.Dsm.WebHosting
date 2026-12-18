@@ -30,7 +30,7 @@
 {
     /// <summary>The report to show; the panel is only rendered for an unhealthy one.</summary>
     [Parameter, EditorRequired]
-    public DsmConnectionReport Report { get; set; } = new();
+    public DsmConnectionReport Report { get; set; } = default!;
 
     /// <summary>Raised by the re-check button.</summary>
     [Parameter]

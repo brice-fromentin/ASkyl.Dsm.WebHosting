@@ -187,17 +187,6 @@ public static class ApplicationConstants
 
     #endregion
 
-    #region Request Tracking
-
-    public const string XRequestIdHeaderName = "X-Request-ID";
-
-    /// <summary>
-    /// HttpContext.Items key.
-    /// </summary>
-    public const string RequestIdItemKey = "RequestId";
-
-    #endregion
-
     #region Build Version
 
     /// <summary>

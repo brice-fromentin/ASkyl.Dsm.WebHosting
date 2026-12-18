@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 
 /// <summary>
@@ -11,8 +9,4 @@ public record DsmConnectionCheckResult(
     DsmConnectionCheck Check,
     DsmCheckStatus Status,
     DsmCheckFailure Failure = DsmCheckFailure.None,
-    int? HttpStatus = null)
-{
-    [JsonConstructor]
-    public DsmConnectionCheckResult() : this(default, default) { }
-}
+    int? HttpStatus = null);

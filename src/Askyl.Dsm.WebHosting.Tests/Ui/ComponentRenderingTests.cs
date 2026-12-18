@@ -11,7 +11,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Globalization.Extensions;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
 using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -116,7 +115,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddFluentUIComponentsWithDefaults();
-        ctx.Services.AddGlobalization();
+        ctx.Services.AddSingleton<ILocalizer, Localizer>();
         ctx.Services.AddValidatorsFromAssemblyContaining<SharedResource>();
         ctx.Services.AddSingleton(_authService.Object);
         ctx.Services.AddSingleton(_hostingService.Object);
@@ -269,57 +268,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Login_WhenTheServerCannotBeReached_StillShowsTheForm_AndSaysWhy()
-    {
-        var toasts = CaptureToasts();
-        _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
-
-        var cut = _ctx.Render<Login>();
-
-        cut.WaitForAssertion(() => VerifyToldTheServerDidNotAnswer(toasts));
-        Assert.False(cut.Instance.IsWorking);
-        Assert.Single(cut.FindAll("[name=username]"));
-    }
-
-    [Fact]
-    public void Login_WhenTheServerNeverAnswersTheSignIn_SaysSo()
-    {
-        var toasts = CaptureToasts();
-        _authService.Setup(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(HttpClientTimeout());
-
-        var cut = _ctx.Render<Login>();
-
-        cut.Find("[name=username]").Input("admin");
-        cut.Find("[name=password]").Input("password123");
-        cut.Find("form").Submit();
-
-        cut.WaitForAssertion(() => VerifyToldTheServerDidNotAnswer(toasts));
-        Assert.False(cut.Instance.IsWorking);
-        Assert.Single(cut.FindAll("[name=username]"));
-    }
-
-    [Fact]
-    public void Login_WhenTheReCheckNeverAnswers_KeepsTheDiagnostic_AndSaysSo()
-    {
-        var toasts = CaptureToasts();
-        _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: false));
-        // The page's own re-check on opening finds DSM still down; the one the button asks for never answers
-        _diagnosticService.SetupSequence(service => service.RecheckAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Report(isHealthy: false))
-            .ThrowsAsync(HttpClientTimeout());
-
-        var cut = _ctx.Render<Login>();
-
-        // The panel's re-check is the page's only primary button
-        cut.WaitForAssertion(() => cut.Find("fluent-button[appearance=primary]").Click());
-
-        cut.WaitForAssertion(() => VerifyToldTheServerDidNotAnswer(toasts));
-        Assert.False(cut.Instance.IsWorking);
-        Assert.Contains(_localizer[LK.Diagnostic.FailurePortRefused, DsmPort], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Login_ReChecksAFailureKeptFromEarlier_AndShowsTheFormOnceDsmIsBack()
     {
         // The server keeps the last report, so a failure seen during an earlier login outlives DSM's recovery
@@ -365,12 +313,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     /// INotificationService: it has a setter Castle cannot implement.
     /// </summary>
     IRenderedComponent<FluentToastProvider> CaptureToasts() => _ctx.Render<FluentToastProvider>();
-
-    void VerifyToldTheServerDidNotAnswer(IRenderedComponent<FluentToastProvider> toasts)
-        => Assert.Contains(_localizer[LK.Error.ServerNotResponding], WebUtility.HtmlDecode(toasts.Markup), StringComparison.Ordinal);
-
-    // What HttpClient throws when its own Timeout runs out
-    static TaskCanceledException HttpClientTimeout() => new(null, new TimeoutException());
 
     [Fact]
     public void DsmDiagnosticPanel_ListsTheThreeChecks()

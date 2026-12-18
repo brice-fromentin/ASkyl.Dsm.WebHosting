@@ -100,11 +100,6 @@
                 Report = current;
             }
         }
-        catch (Exception exception) when (exception.IsNoAnswer)
-        {
-            // The form shows, or the kept report when only its re-check failed
-            await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
-        }
         finally
         {
             _checked = true;
@@ -148,10 +143,6 @@
             await JSRuntime.InvokeVoidAsync(JsFunctions.SessionRotate, ApplicationConstants.SessionRotateRoute, ApplicationConstants.SessionTicketFormField, result.SessionTicket);
             redirecting = true;
         }
-        catch (Exception exception) when (exception.IsNoAnswer)
-        {
-            await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
-        }
         finally
         {
             // After a successful sign-in the overlay stays until the browser leaves the page: no second submit meanwhile
@@ -171,21 +162,14 @@
 
         using var worker = this.CreateWorkingState(localizer[LK.Diagnostic.Checking]);
 
-        try
-        {
-            var result = await diagnosticRecheck.RecheckAsync();
+        var result = await diagnosticRecheck.RecheckAsync();
 
-            if (!result.Success)
-            {
-                await ToastService.ShowErrorToastAsync(result.Message ?? localizer[LK.Diagnostic.Unavailable]);
-                return;
-            }
-
-            Report = result.Value;
-        }
-        catch (Exception exception) when (exception.IsNoAnswer)
+        if (!result.Success)
         {
-            await ToastService.ShowErrorToastAsync(localizer[LK.Error.ServerNotResponding]);
+            await ToastService.ShowErrorToastAsync(result.Message ?? localizer[LK.Diagnostic.Unavailable]);
+            return;
         }
+
+        Report = result.Value;
     }
 }

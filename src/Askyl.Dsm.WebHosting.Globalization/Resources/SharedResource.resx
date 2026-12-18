@@ -532,9 +532,6 @@
   <data name="Error_FailedToLogin" xml:space="preserve">
     <value>Failed to login</value>
   </data>
-  <data name="Error_ServerNotResponding" xml:space="preserve">
-    <value>The server did not answer. Try again in a moment.</value>
-  </data>
   <data name="Error_FailedToCheckAuthStatus" xml:space="preserve">
     <value>Failed to check authentication status</value>
   </data>

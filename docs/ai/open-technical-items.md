@@ -256,10 +256,6 @@ not measured:
 - **The licenses dialog** never fails: `LicenseFileService` logs each unreadable file and leaves it out, so the
   dialog can open with some or all tabs missing.
 - **The installed-runtimes dialog** has its own inline indicator (`IsLoading`), without the elapsed seconds.
-- **The login page's "server not responding" toast** (`Error_ServerNotResponding`) still answers
-  `Exception.IsNoAnswer`, the browser's HTTP timeout and an unreachable server of the WebAssembly client: inside a
-  circuit only a service throwing `TaskCanceledException` or `HttpRequestException` reaches it, and the text then
-  blames the wrong party.
 - **A guard overtaken by another navigation** still sends to the login page once its own check fails, the same as
   before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
   back and forward buttons can start a second navigation.
@@ -465,7 +461,7 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessHandle`, `ProcessTerminator` and `RequestTrackingMiddleware` have no tests, and `DownloaderService` only for
+`ProcessHandle` and `ProcessTerminator` have no tests, and `DownloaderService` only for
 its lookup deadline. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused

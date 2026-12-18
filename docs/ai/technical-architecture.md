@@ -301,8 +301,7 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
 
 **Structure:**
 
-- **Extensions/** — C# 14 scoped `extension` methods: `CultureInfo.GetTextDirection()` for RTL support,
-  `IServiceCollection.AddGlobalization()` for DI registration
+- **Extensions/** — C# 14 scoped `extension` methods: `CultureInfo.GetTextDirection()` for RTL support
 - **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
   Adding a new culture = dropping a `.resx` file;  
   SDK auto-generates satellite assemblies; zero code changes needed.
@@ -415,16 +414,14 @@ Interactive Server, the server-side session, and the services implementing the D
   login page only). See _Authentication & Session Management_.
 - **Components/** — `App.razor` (the statically rendered host page, which also runs the first access check),
   `Routes.razor`, and the folders below.
-- **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` with JSON vs HTML content
-  negotiation; `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
+- **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` to HTML pages;
+  `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
 - **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
   extensions below.
 - **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction;
   `LoginRateLimitPolicy`: the per-address limiter both throttles use, and the client address they are keyed by.
 - **Interfaces/** — UI-only service interfaces: `ILicenseService` (GetLicensesAsync),
   `ITreeContentService` (LoadChildDirectoriesAsync for FluentTreeView lazy loading).
-- **Middleware/** — `RequestTrackingMiddleware`: echoes the caller's `X-Request-ID`, or a generated one, on every response.
-  It also stores the value in `HttpContext.Items`, where nothing reads it.
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
   cookies, address and languages), `SessionContextAccessor` (the ambient one, for scopes a singleton creates),
   `SessionEntry`, `RedeemedTicket`.
@@ -471,9 +468,6 @@ Interactive Server, the server-side session, and the services implementing the D
 - **Components/Patterns/WorkingState/** — `WorkingStateBase` (abstract base): `IsWorking` and `Message` for the
   overlay, and a protected `CreateWorkingState()` that shows it until the scope it returns is disposed. No interface.
 - **Extensions/** — C# 14 scoped extensions: `List<FsEntry>`/`FsEntry` → TreeViewItem conversion with lazy loading;
-  `Exception.IsNoAnswer` (`TaskCanceledException` or `HttpRequestException`), which the login page still turns into
-  a "server not responding" toast: a vestige of the client's HTTP calls, since inside a circuit only a service can
-  throw either;
   `AddFluentUIComponentsWithDefaults()`, the one FluentUI registration (both `Program.cs` and the rendering tests),
   which restores FluentUI 4's 10px `FluentStack` gap; and the `Show*TextAsync` message boxes. FluentUI 5 renders a
   message box's text as sanitized HTML and throws on an angle bracket, so the helpers encode it and every call goes
@@ -496,7 +490,7 @@ when it refuses an activity. The names live in `Constants/UI/JsFunctions`. The `
 rendered by `App.razor`; no script sets them.
 
 **Middleware pipeline:** DSM system culture read at startup → path base `/adwh` → forwarded headers → session
-capture (`SessionContext`) → request localization → X-Request-ID tracking → error handling/HSTS (non-dev) → status
+capture (`SessionContext`) → request localization → error handling/HSTS (non-dev) → status
 code pages → security headers → WebSockets → hub transport check (WebSockets only on `/_blazor`) → routing → error
 and session endpoints → antiforgery → static assets → Razor components with the Interactive Server render mode.
 
@@ -1212,15 +1206,11 @@ supported culture → the browser language's neutral culture → `en-US`
 
 ## Request Tracing
 
-### X-Request-ID Propagation
+### Trace Identifiers
 
 No trace identifier reaches the log output today. `Program.cs` enriches with `FromLogContext` only, and every
-output template renders only timestamp, level, `EventId`, message and exception.
-
-**Current State:** `RequestTrackingMiddleware` echoes the caller's `X-Request-ID` on the response, or generates one
-when the request carries none. The value is also stored in `HttpContext.Items`, but nothing reads it and it is never
-pushed into the log context, so a response's request ID cannot be matched to a log line.
-Component actions travel over the circuit's WebSocket, not as HTTP requests, so they carry no request ID at all.
+output template renders only timestamp, level, `EventId`, message and exception. No request ID is set or echoed
+either: component actions travel over the circuit's WebSocket, not as HTTP requests, so one would not reach them.
 
 **Pipeline Flow (when Activities are active):**
 
@@ -1231,8 +1221,7 @@ Component actions travel over the circuit's WebSocket, not as HTTP requests, so 
 4. No output template renders those identifiers; adding `{TraceId}` to the templates would surface them without a
    new package
 
-**For Support Correlation:** Currently relies on timestamp + EventId correlation. The `X-Request-ID` already returned
-on responses would become useful once it is written to the log context as well.
+**For Support Correlation:** Currently relies on timestamp + EventId correlation.
 
 ---
 

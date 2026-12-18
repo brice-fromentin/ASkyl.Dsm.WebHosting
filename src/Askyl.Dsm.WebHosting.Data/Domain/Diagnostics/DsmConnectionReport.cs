@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 
 /// <summary>
@@ -12,8 +10,4 @@ public record DsmConnectionReport(
     bool IsHealthy,
     DateTimeOffset CheckedAt,
     int Port,
-    IReadOnlyList<DsmConnectionCheckResult> Checks)
-{
-    [JsonConstructor]
-    public DsmConnectionReport() : this(false, default, 0, []) { }
-}
+    IReadOnlyList<DsmConnectionCheckResult> Checks);

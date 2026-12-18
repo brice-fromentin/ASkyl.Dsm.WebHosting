@@ -1,7 +1,6 @@
 using System.Net.Mime;
 using System.Text.Encodings.Web;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Data.Results;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -27,11 +26,6 @@ public static class ErrorEndpoints
         var errorType = feature?.Error?.GetType().Name ?? "Unknown";
         var message = $"An unexpected error occurred: {errorType}";
 
-        if (RequestAcceptsJson(context))
-        {
-            return TypedResults.Json(new ApiResult(false, message), statusCode: StatusCodes.Status500InternalServerError);
-        }
-
         var html = $"""
             <!DOCTYPE html>
             <html>
@@ -49,14 +43,6 @@ public static class ErrorEndpoints
         var originalPath = context.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalPath ?? context.Request.Path;
         var reason = ReasonPhrases.GetReasonPhrase(statusCode);
 
-        if (RequestAcceptsJson(context))
-        {
-            // The statuses ApiErrorCode carries at their HTTP value keep it; any other is a plain failure
-            var errorCode = Enum.IsDefined((ApiErrorCode)statusCode) ? (ApiErrorCode)statusCode : ApiErrorCode.Failure;
-
-            return TypedResults.Json(new ApiResult(false, $"{reason}: {originalPath}", errorCode), statusCode: statusCode);
-        }
-
         // Caller-controlled and URL-decoded: encoded before it reaches the HTML body
         var encodedPath = HtmlEncoder.Default.Encode(originalPath);
 
@@ -70,7 +56,4 @@ public static class ErrorEndpoints
 
         return TypedResults.Text(html, statusCode: statusCode, contentType: MediaTypeNames.Text.Html);
     }
-
-    static bool RequestAcceptsJson(HttpContext context)
-        => context.Request.Headers.Accept.Any(header => header is not null && header.Contains(MediaTypeNames.Application.Json, StringComparison.OrdinalIgnoreCase));
 }
