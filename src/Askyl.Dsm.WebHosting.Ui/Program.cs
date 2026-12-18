@@ -47,8 +47,9 @@ if (isDevelopment)
     logging.WriteTo.Console(restrictedToMinimumLevel: LogEventLevel.Information, outputTemplate: LogConstants.LogOutputTemplate);
 }
 
-Log.Logger = logging.CreateLogger();
-builder.Host.UseSerilog();
+// One logger per host, disposed with it once the sites have stopped: the static Log.Logger was shared by every host a
+// test run starts, so one host stopping could close another's
+builder.Host.UseSerilog(logging.CreateLogger(), dispose: true);
 
 // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
 builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds));
@@ -252,8 +253,5 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
-
-// Stopped, not Stopping: the sites stop in between, for up to 125 s, and their stop must reach the log
-app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => Log.CloseAndFlush());
 
 app.Run();

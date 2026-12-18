@@ -556,8 +556,10 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
   `Information`, and the console from `Information` as well
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
   (`ApplicationLogFileTests` checks it, with the file's place and name, on the lines the test host writes)
-- Graceful flush: `Log.CloseAndFlush()` via the `ApplicationStopped` lifetime hook, after the sites' stop: on
-  `ApplicationStopping`, which fires before any hosted service stops, every site-stop line was lost
+- Graceful flush: the host owns its logger (`UseSerilog(logger, dispose: true)`) and disposes it with its services,
+  after every hosted service, the sites included, has stopped: a flush on `ApplicationStopping`, which fires before
+  any hosted service stops, once lost every site-stop line. No static `Log.Logger`: test hosts run in parallel, and
+  one stopping closed the logger the others shared
 - Activity correlation: not rendered. The only enricher is `FromLogContext` (three enrichers no referenced package
   provided were removed), and the output template does not render the `TraceId`/`SpanId` Serilog captures on its own
 - Package stop: Kestrel stops before the hosted services, within the same 125 s budget; a request still running then
