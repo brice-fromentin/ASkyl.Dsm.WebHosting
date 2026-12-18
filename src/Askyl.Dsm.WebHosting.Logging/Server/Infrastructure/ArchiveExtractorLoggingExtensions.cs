@@ -7,7 +7,6 @@ public interface ILogArchiveExtractorService { }
 
 public static partial class ArchiveExtractorLoggingExtensions
 {
-
     /// <summary>
     /// Logs successful archive extraction.
     /// </summary>

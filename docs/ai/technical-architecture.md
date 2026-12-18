@@ -83,7 +83,6 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 
 ```text
 Askyl.Dsm.WebHosting.slnx
-├── Askyl.Dsm.WebHosting.Analyzers          # Custom Roslyn analyzers (ADWH01001-01004, 02001, 03001)
 ├── Askyl.Dsm.WebHosting.Constants          # Centralized constants & enums
 ├── Askyl.Dsm.WebHosting.Data               # Core data layer, API definitions, services
 ├── Askyl.Dsm.WebHosting.Globalization      # Localization resources and keys, localizer, validators
@@ -96,7 +95,8 @@ Askyl.Dsm.WebHosting.slnx
 ### Key Characteristics
 
 - **Multi-project solution** with clear separation of concerns
-- **Custom Roslyn analyzers** for enforcing project-specific code standards (String/String pattern, Logger calls, blank lines)
+- **Code standards enforced by tooling**: .NET and Roslynator analyzers configured in `src/.editorconfig` (see
+  [Build Configuration](#build-configuration))
 - **Source generators** for reducing boilerplate code (`[LoggerMessage]` methods from Microsoft.Extensions.Logging;
   Serilog is the backend they are written through)
 - **Interactive Server render mode** — WebSockets only; no WebAssembly package is left (0.8.7)
@@ -105,7 +105,7 @@ Askyl.Dsm.WebHosting.slnx
 
 ### Test Project (`Askyl.Dsm.WebHosting.Tests`)
 
-**Purpose:** Unit tests for analyzers, domain models, globalization, tools, and UI services, plus one in-memory
+**Purpose:** Unit tests for domain models, globalization, tools, and UI services, plus one in-memory
 startup test class: `ApplicationStartupTests` (eleven tests) boots the real `Program.cs` through `ApplicationHostFactory`
 (`WebApplicationFactory<App>`) and asserts on the served host page, its CSP without the WebAssembly grant, the security
 headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, a start without synoinfo.conf, the browser's
@@ -115,11 +115,11 @@ registered for every circuit) and `BlazorHubTransportTests` (long polling refuse
 and a WebSocket without negotiation still served, the negotiation refused once the server is stopping).
 
 **Frameworks:** xUnit, Moq, coverlet (code coverage), bunit (BunitContext), Microsoft.AspNetCore.Mvc.Testing,
-AngleSharp. Analyzer testing via Microsoft.CodeAnalysis.Analyzer.Testing ecosystem.
+AngleSharp.
 
 **Test organization by subsystem:**
 
-Tests mirror source structure: Analyzers (blank lines, logger calls, string/static pattern), Data/Domain (model classes),
+Tests mirror source structure: Data/Domain (model classes),
 Data/Results (result types + serialization), Globalization (culture management, localization, validators),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading),
@@ -166,13 +166,12 @@ no previews): every command, from the root or from `src/`, takes the newest inst
 (`setup-dotnet` `10.0.x`). Without it, a machine with a newer SDK silently builds with it — measured with 11.0.100
 installed: the local build diverged from CI, and a WebAssembly output left by the other SDK failed
 `WebAssemblyOutputTests`, removed with the WebAssembly client in 0.8.7, until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
-version and the analyzer's Roslyn ceiling below.
+version.
 
 **Analyzer Packages:**
 
 - **Roslynator.Analyzers** - Enhanced code style enforcement
-- **Roslynator.Formatting.Analyzers** - Formatting rules
-- **Askyl.Dsm.WebHosting.Analyzers** - Custom analyzers (ADWH01001-01004, 02001, 03001)
+- **Roslynator.Formatting.Analyzers** - Formatting rules (the only one the test project references, for the blank-line rules)
 
 **.editorconfig rules** (`src/.editorconfig`; severities set as `dotnet_diagnostic.<id>.severity`):
 
@@ -188,10 +187,11 @@ version and the analyzer's Roslyn ceiling below.
 | IDE0055 | warning | build | Formatting |
 | IDE0280 | warning | build | `nameof` for parameter names in attribute arguments |
 | CA1303, CA1309, CA1826 | warning | build | Literals passed as localizable text, ordinal string comparison, indexer over LINQ |
-| IDE0049 (+ ADWH02001) | warning | dotnet format | `string` for types, `String.` (and `Int32.`) for static members |
+| RCS0008, RCS0063 | error | build | Blank lines: one after a block followed by a statement; none before `else`, `catch` or `finally`, at either end of a block or type body, or doubled |
+| IDE0049 | warning | dotnet format | `string` for types, `String.` (and `Int32.`) for static members |
 | IDE0005 | warning | dotnet format | Unused usings |
 
-Every row was made to fire on a known violation on 2026-10-24. Until then the file declared its rules as
+Every row was made to fire on a known violation on 2026-10-24, the RCS rows on 2026-12-18. Until then the file declared its rules as
 `IDE0005 = warning`, a key Roslyn does not read, and enforced none of them. IDE0005 and IDE0049 need
 XML documentation files to run at build, which the projects do not generate: the mandatory `dotnet format` fixes
 them and the CI lint gate rejects them. `NoWarn` silences `EnableGenerateDocumentationFile`, the warning saying
@@ -212,32 +212,7 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 
 ## Project Architecture
 
-### 1. Askyl.Dsm.WebHosting.Analyzers
-
-**Purpose:** Custom Roslyn analyzers for enforcing project-specific code standards
-
-**Target:** `net10.0` (DevelopmentDependency, no build output)
-
-**Roslyn ceiling:** `Microsoft.CodeAnalysis.*` stays at or below the compiler of the SDK CI installs (`setup-dotnet`
-`10.0.x`; 10.0.402 ships Roslyn 5.9.0). Built against a newer Roslyn, the analyzer is refused with CS9057 — a warning
-— and no ADWH rule applies, while the build stays green.
-
-| Analyzer | ID | Severity | Purpose | Code Fix |
-|----------|-----|----------|---------|----------|
-| `BlankLineAnalyzer` | ADWH01001/01002 | Error | Missing blank line before/after control flow | ✅ |
-| `BlankLineAnalyzer` | ADWH01003/01004 | Error | Extra blank line before `else` / `catch` | ✅ |
-| `StringStaticMemberAnalyzer` | ADWH02001 | Error | `String.` for static, `string` for types | ✅ |
-
-No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at error in `src/.editorconfig`. It never sees a
-component's `@code`, since Razor's output is generated code, so `UiSourceAuditTests` rejects such a call in a `.razor`
-file. The custom ADWH03001 it replaced never fired on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of
-`ILogger`, and its tests passed on a stub `ILogger` that declared them.
-
-**Files:** `AnalyzerConstants.cs`, `BlankLineAnalyzer.cs`, `BlankLineCodeFixProvider.cs`,
-`StringStaticMemberAnalyzer.cs`, `StringStaticMemberCodeFixProvider.cs`,
-`Askyl.Dsm.WebHosting.Analyzers.cs` (assembly definition), `Resources.resx` + `Resources.Designer.cs`
-
-### 2. Askyl.Dsm.WebHosting.Constants
+### 1. Askyl.Dsm.WebHosting.Constants
 
 **Purpose:** Centralized constants, defaults, and enums for the entire solution. Eliminates magic strings and numbers across all projects.
 
@@ -260,7 +235,7 @@ file. The custom ADWH03001 it replaced never fired on real code: `LogInformation
 
 **Rule:** Any hardcoded string or number used in more than one place belongs here. New domain? Add a subdirectory.
 
-### 3. Askyl.Dsm.WebHosting.Data
+### 2. Askyl.Dsm.WebHosting.Data
 
 **Purpose:** Core data layer, API definitions, domain services, and result types
 
@@ -319,7 +294,7 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
   message, which the dialog used to test as a flag.
 - **Exceptions/** — 4 custom exception types for unrecoverable failures: FileStationApiException, LastReleaseUninstallException, MissingChannelConfigurationException, ReverseProxyNotFoundException
 
-### 4. Askyl.Dsm.WebHosting.Globalization
+### 3. Askyl.Dsm.WebHosting.Globalization
 
 **Purpose:** Localization resources and keys, the localizer, shared validators, C# 14 scoped extensions. Culture
 management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSettings` in `Ui/Infrastructure`.
@@ -360,7 +335,7 @@ an async rule moves to `OnSubmit` + `await editContext.ValidateAsync()` (Blazill
 `OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The services, which call `ValidateAsync`,
 apply every rule either way.
 
-### 5. Askyl.Dsm.WebHosting.Tools
+### 4. Askyl.Dsm.WebHosting.Tools
 
 **Purpose:** Utility services, DSM API client, and runtime management tools.
 
@@ -427,7 +402,7 @@ next write, permanently — while `HasExited` stays false, so the dashboard stil
 ASP.NET Core application logs to console by default, this affects the primary use case. `SiteLifecycleManager` enables
 both redirects, so the drain must run for every hosted site.
 
-### 6. Askyl.Dsm.WebHosting.Ui
+### 5. Askyl.Dsm.WebHosting.Ui
 
 **Purpose:** The application. Entry point, DI registration, middleware pipeline, the Razor components rendered as
 Interactive Server, the server-side session, and the services implementing the Data contracts. The former
@@ -534,12 +509,14 @@ appends the real peer _after_ anything the client sent, so reading only the last
 forged header harmless. Raising `ForwardLimit` would reintroduce spoofing. `XForwardedProto` is just as
 load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and `UseHsts` writes no header.
 
-### 7. Askyl.Dsm.WebHosting.Logging
+### 6. Askyl.Dsm.WebHosting.Logging
 
 **Purpose:** Logging extensions with source-generated `[LoggerMessage]` logger methods.
 
 Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed —
-and, in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`.
+and, in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`. The custom ADWH03001 it replaced never fired
+on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of `ILogger`, and its tests
+passed on a stub `ILogger` that declared them.
 
 **Key features:** compile-time message validation, zero-allocation logging for performance-critical paths,  
 namespace-level category interfaces (`ILogAuthenticationService`, etc.) for `ILogger<T>` categorization,  

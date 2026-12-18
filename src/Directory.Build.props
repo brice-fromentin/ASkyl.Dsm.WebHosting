@@ -24,11 +24,4 @@
     <!-- A removed Razor component is only warning RZ10012, and CI does not fail on warnings -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
-
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Askyl.Dsm.WebHosting.Analyzers'">
-    <ProjectReference Include="../Askyl.Dsm.WebHosting.Analyzers/Askyl.Dsm.WebHosting.Analyzers.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      SetConfigurations="Configuration=Debug" />
-  </ItemGroup>
 </Project>

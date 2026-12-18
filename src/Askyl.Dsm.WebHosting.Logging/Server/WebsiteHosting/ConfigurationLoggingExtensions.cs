@@ -66,5 +66,4 @@ public static partial class ConfigurationLoggingExtensions
     /// </summary>
     [LoggerMessage(EventId = 1900010, Level = LogLevel.Error, Message = "Failed to save configuration to {FilePath}")]
     public static partial void FailedToSaveConfiguration(this ILogger<ILogWebSitesConfigurationService> logger, Exception ex, string filePath);
-
 }

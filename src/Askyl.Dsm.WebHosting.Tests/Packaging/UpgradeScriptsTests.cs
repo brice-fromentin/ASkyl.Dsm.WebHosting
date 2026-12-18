@@ -561,6 +561,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         {
             startInfo.Environment[name] = value;
         }
+
         // Inherited, it would take the scripts' log out of the test's folder
         startInfo.Environment.Remove("LOG_FILE");
 

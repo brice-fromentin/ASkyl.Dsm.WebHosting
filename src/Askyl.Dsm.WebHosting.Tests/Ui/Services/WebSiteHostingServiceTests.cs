@@ -413,7 +413,6 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-
     [Fact]
     public async Task RemoveWebsiteAsync_WhenDsmRefusesToDeleteTheRule_RemovesTheSiteAndNamesTheRuleLeftBehind()
     {
@@ -797,7 +796,6 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     #endregion
-
 
     #region Port Assignment
 

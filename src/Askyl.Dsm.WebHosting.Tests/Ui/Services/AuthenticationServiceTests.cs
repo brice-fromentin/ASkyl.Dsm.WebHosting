@@ -385,7 +385,6 @@ public sealed class AuthenticationServiceTests : IDisposable
         _dsmSession.Verify(s => s.Disconnect(), Times.Once);
     }
 
-
     [Fact]
     public async Task IsAuthenticatedAsync_ReturnsTrue_WhenSessionValid()
     {
