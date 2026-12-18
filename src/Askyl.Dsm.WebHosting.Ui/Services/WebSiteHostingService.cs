@@ -451,10 +451,11 @@ public class WebSiteHostingService(
 
         existingInstance.Configuration = newConfiguration;
 
-        // Disposing the manager kills its process: recreate it only for a change its process depends on
+        // Disposing the manager kills its process: recreate it only for a change its process depends on, once the old
+        // process is gone, a stop already under way included, which IsRunning no longer shows: it would keep the port
         if (requiresRestart)
         {
-            entry.LifecycleManager.Dispose();
+            await entry.LifecycleManager.DisposeAsync();
             entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
         }
 

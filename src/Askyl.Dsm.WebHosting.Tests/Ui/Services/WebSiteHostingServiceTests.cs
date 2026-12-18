@@ -283,6 +283,50 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateWebsiteAsync_RestartingDuringAStopUnderWay_StartsTheNewProcessOnceTheOldOneExited()
+    {
+        // A stop under way already reads as stopped: the restart must still wait for it, or the new process meets the old
+        // one on the internal port
+        SetupRunningProcess();
+        var oldExited = false;
+        var oldExit = new TaskCompletionSource();
+        var old = new Mock<IProcessHandle>();
+        old.SetupGet(h => h.HasExited).Returns(() => oldExited);
+        old.Setup(h => h.WaitForExitAsync(It.IsAny<CancellationToken>())).Returns(() => oldExit.Task);
+        var starts = 0;
+        bool? oldExitedAtNewStart = null;
+        _processRunner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(() =>
+        {
+            if (++starts == 1)
+            {
+                return old.Object;
+            }
+
+            oldExitedAtNewStart = oldExited;
+            return new Mock<IProcessHandle>().Object;
+        });
+
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var stopping = service.StopWebsiteAsync(id);
+        await service.GetAllWebsitesAsync();
+        var restarted = CreateRunnableConfiguration();
+        restarted.Id = id;
+        restarted.Environment = "Staging";
+        var updating = service.UpdateWebsiteAsync(restarted, _reverseProxyManager.Object);
+        // Time for an edit that does not wait to finish, then the old process exits
+        await Task.WhenAny(updating, Task.Delay(TimeSpan.FromSeconds(1)));
+        oldExited = true;
+        oldExit.SetResult();
+        await stopping;
+        var result = await updating;
+
+        Assert.True(result.Success);
+        Assert.Equal(2, starts);
+        Assert.True(oldExitedAtNewStart);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_KeepsTheAssignedPort_WhateverTheClientSends()
     {
         // The port is the server's: an edit carrying another one must neither move the site nor restart it

@@ -18,7 +18,7 @@ public sealed class SiteLifecycleManager(
     ILocalizer localizer,
     IProcessRunner processRunner,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    WebSiteConfiguration configuration) : IDisposable
+    WebSiteConfiguration configuration) : IDisposable, IAsyncDisposable
 {
     internal const string AspNetCoreUrlsEnvironmentVariable = "ASPNETCORE_URLS";
 
@@ -89,10 +89,16 @@ public sealed class SiteLifecycleManager(
     /// Refuses every later call and returns; the process is killed in the background once the operations already
     /// holding or awaiting the lock are done.
     /// </summary>
-    public void Dispose()
+    public void Dispose() => _ = DisposeAsync();
+
+    /// <summary>
+    /// Refuses every later call, and ends once the operations already holding or awaiting the lock are done and the
+    /// process is killed: a successor may then take its port.
+    /// </summary>
+    public async ValueTask DisposeAsync()
     {
         _isDisposing = true;
-        _ = DisposeUnderLockAsync();
+        await DisposeUnderLockAsync();
     }
 
     #region Operations
