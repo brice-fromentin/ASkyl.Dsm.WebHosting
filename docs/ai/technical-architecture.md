@@ -493,9 +493,8 @@ Interactive Server, the server-side session, and the services implementing the D
   every NAS. Using another icon means running the script again (`dotnet run src/scripts/generate-icons.cs` from the
   repository root); `UiSourceAuditTests` refuses the package back. The script's `#:package` pins follow the UI's
   FluentUI version by hand: `update-nuget.sh` never sees them.
-- **Components/Patterns/WorkingState/** — 3-class system: `WorkingStateBase` (abstract base),  
-  `WorkingState` (disposable wrapper for start/stop transitions),  
-  `WorkingStateExtensions` (`CreateWorkingState()` extension method). No interface.
+- **Components/Patterns/WorkingState/** — `WorkingStateBase` (abstract base): `IsWorking` and `Message` for the
+  overlay, and a protected `CreateWorkingState()` that shows it until the scope it returns is disposed. No interface.
 - **Extensions/** — C# 14 scoped extensions: `List<FsEntry>`/`FsEntry` → TreeViewItem conversion with lazy loading;
   `Exception.IsNoAnswer` (`TaskCanceledException` or `HttpRequestException`), which the login page still turns into
   a "server not responding" toast: a vestige of the client's HTTP calls, since inside a circuit only a service can
@@ -967,7 +966,7 @@ Dialogs (Overlay)
 - **Process:** `SessionStore` (sessions by opaque identifier, in `IMemoryCache`: a package restart signs everyone
   out), `WebSiteHostingService` singleton, `WebSitesConfigurationService`
 - **Circuit:** the scoped services (`SessionContext`, `DsmSession`, `CircuitCulture`), local component state, FluentUI
-  Dialog state, WorkingStateBase/WorkingState disposable pattern (no interface — abstract base class + disposable wrapper)
+  Dialog state, WorkingStateBase disposable pattern (no interface — abstract base class handing out a disposable scope)
 - **Browser:** the session cookie and the DSM device token, nothing else
 
 ### FluentUI 5 Notes
