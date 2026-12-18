@@ -314,13 +314,14 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(Target, "admin-ui"));
         await File.WriteAllTextAsync(Path.Combine(Target, "admin-ui", "Askyl.Dsm.WebHosting.Ui.dll"), String.Empty);
-        var bin = Directory.CreateDirectory(Path.Combine(_work, "bin")).FullName;
-        var dotnet = Path.Combine(bin, "dotnet");
+        // Where the package's own runtime is, not on PATH: DSM's /usr/local/bin link did not reach it once target/runtimes
+        // became a link, and the start failed with ENOENT (vDSM, DSM 7.2.2)
+        var runtimes = Directory.CreateDirectory(Path.Combine(Target, "runtimes")).FullName;
+        var dotnet = Path.Combine(runtimes, "dotnet");
         await File.WriteAllTextAsync(dotnet, $"#!/bin/bash\n{body}\n");
         File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var environment = probes ?? [];
-        environment["PATH"] = $"{bin}:{Environment.GetEnvironmentVariable("PATH")}";
 
         return await RunAsync("start-stop-status", argument: "start", environment: environment);
     }

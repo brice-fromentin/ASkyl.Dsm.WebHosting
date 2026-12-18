@@ -77,7 +77,9 @@ start_app() {
     log_info "START: Starting .NET application"
     # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
     echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"
-    nohup dotnet "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
+    # By the package's own runtime, not PATH: DSM's /usr/local/bin/dotnet did not reach it once target/runtimes became a
+    # link, and the start failed with ENOENT (vDSM, DSM 7.2.2)
+    nohup "$PACKAGE_DIR/runtimes/dotnet" "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 
     # Recorded before the wait: a start ended during it would otherwise leave an interface status and stop cannot find
