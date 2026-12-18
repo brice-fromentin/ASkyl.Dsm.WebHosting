@@ -1,0 +1,385 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Runtime;
+using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Globalization;
+
+namespace Askyl.Dsm.WebHosting.Ui.Services;
+
+/// <summary>
+/// Lists, installs and uninstalls the ASP.NET Core runtimes in the runtimes folder beside the application. Microsoft's
+/// release index and the downloads go through <see cref="IDownloaderService"/>, the one part the tests fake.
+/// </summary>
+public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILocalizer localizer, IConfiguration configuration, IDownloaderService downloader)
+{
+    /// <summary>
+    /// Each framework type listed and its folder, in the order they are listed.
+    /// </summary>
+    private static readonly (string Type, string Folder)[] Frameworks =
+    [
+        (DotNetFrameworkTypes.Runtime, RuntimeConstants.NetCoreFrameworkName),
+        (DotNetFrameworkTypes.AspNetCore, RuntimeConstants.AspNetCoreFrameworkName)
+    ];
+
+    /// <summary>
+    /// The folders an installation adds a version folder to, and an uninstallation deletes it from.
+    /// </summary>
+    private static readonly string[] VersionParentFolders =
+    [
+        RuntimeConstants.HostFxrFolder,
+        Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.AspNetCoreFrameworkName),
+        Path.Combine(RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.NetCoreFrameworkName)
+    ];
+
+    [GeneratedRegex(RuntimeConstants.VersionPattern)]
+    private static partial Regex VersionPattern();
+
+    [GeneratedRegex(RuntimeConstants.InstalledVersionFolderPattern)]
+    private static partial Regex VersionFolderRegex();
+
+    /// <summary>
+    /// The application's folder, beside which the runtimes folder lies; a test points it at a temporary tree.
+    /// </summary>
+    internal string ApplicationDirectory { get; init; } = AppContext.BaseDirectory;
+
+    /// <summary>
+    /// Where installs land: beside the application folder, which the working directory matches only on the NAS.
+    /// </summary>
+    private string RuntimesRoot => Path.GetFullPath(Path.Combine(ApplicationDirectory, ApplicationConstants.RuntimesRootPath));
+
+    /// <summary>
+    /// The configured channel, which the package itself runs on.
+    /// </summary>
+    private string ConfiguredChannel
+    {
+        get
+        {
+            var channel = configuration[ApplicationConstants.ChannelVersionKey];
+
+            return String.IsNullOrWhiteSpace(channel)
+                ? throw new InvalidOperationException($"Required setting '{ApplicationConstants.ChannelVersionKey}' is missing or empty in '{ApplicationConstants.SettingsFileName}'. The application cannot function without a configured .NET channel version.")
+                : channel;
+        }
+    }
+
+    /// <summary>
+    /// The installed frameworks, read from their version folders on every call.
+    /// </summary>
+    public Task<InstalledVersionsResult> GetInstalledVersionsAsync()
+    {
+        try
+        {
+            return Task.FromResult(InstalledVersionsResult.CreateSuccess(ListFrameworks()));
+        }
+        catch (Exception ex)
+        {
+            logger.FailedToGetInstalledVersions(ex);
+            return Task.FromResult(InstalledVersionsResult.CreateFailure(localizer[LK.Error.OperationFailed]));
+        }
+    }
+
+    /// <summary>
+    /// Whether an ASP.NET Core release of a channel (e.g. "8.0") is installed.
+    /// </summary>
+    public bool IsChannelInstalled(string channel)
+        => ListFrameworks().Any(x => x.Type == DotNetFrameworkTypes.AspNetCore && x.Version.StartsWith(channel + "."));
+
+    /// <summary>
+    /// The available ASP.NET Core channels.
+    /// </summary>
+    public async Task<ChannelsResult> GetChannelsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            logger.QueryingChannels();
+
+            var channels = await downloader.GetAspNetCoreChannelsAsync(cancellationToken);
+
+            var channelList = channels.ToList();
+            return ChannelsResult.CreateSuccess(channelList);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex)
+        {
+            // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
+            logger.FailedToGetChannels(ex);
+            return ChannelsResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
+        }
+        catch (Exception ex)
+        {
+            logger.FailedToGetChannels(ex);
+            return ChannelsResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+    }
+
+    /// <summary>
+    /// A channel's ASP.NET Core releases, each with whether it is installed.
+    /// </summary>
+    public async Task<ReleasesResult> GetReleasesWithStatusAsync(string channel, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            logger.QueryingReleases(channel);
+
+            var releases = await downloader.GetAspNetCoreReleasesAsync(channel, cancellationToken);
+
+            // The runtimes folder read once for the whole list, not once per release
+            var installed = ListFrameworks().Where(framework => framework.Type == DotNetFrameworkTypes.AspNetCore)
+                                            .Select(framework => framework.Version)
+                                            .ToHashSet(StringComparer.Ordinal);
+
+            return ReleasesResult.CreateSuccess([.. releases.Select(release => AspNetRelease.Create(release, installed.Contains(release.Version)))]);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex)
+        {
+            // Microsoft's release index is the likeliest failure: named, it reads as something to retry, not a defect
+            logger.FailedToGetReleases(ex, channel);
+            return ReleasesResult.CreateFailure(localizer[LK.Error.DotnetReleaseServiceUnreachable]);
+        }
+        catch (Exception ex)
+        {
+            logger.FailedToGetReleases(ex, channel);
+            return ReleasesResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+    }
+
+    /// <summary>
+    /// Downloads an ASP.NET Core version (e.g. "8.0.1") of a channel (e.g. "8.0") and extracts it into the runtimes folder.
+    /// </summary>
+    public async Task<InstallationResult> InstallFrameworkAsync(string version, string channel, CancellationToken cancellationToken = default)
+    {
+        if (String.IsNullOrEmpty(version))
+        {
+            logger.InstallFailedVersionRequired();
+            return InstallationResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
+        }
+
+        // Checked here, or a malformed version fails later as a generic error instead of saying what is wrong
+        if (!IsValidVersionFormat(version))
+        {
+            return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
+        }
+
+        string? archive = null;
+
+        try
+        {
+            archive = await downloader.DownloadVersionToAsync(version, channel, CreateDirectory(Path.Combine(RuntimesRoot, InfrastructureConstants.Downloads)), cancellationToken);
+
+            Extract(archive);
+
+            logger.FrameworkInstalled(version);
+            return InstallationResult.CreateSuccess(version, localizer[LK.Success.InstallationCompleted]);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.FrameworkInstallError(ex, version);
+            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+        finally
+        {
+            // Extracted or not, the archive only takes disk space: the next install downloads it again, its hash checked
+            DeleteArchive(archive);
+        }
+    }
+
+    /// <summary>
+    /// Deletes an ASP.NET Core version's folders, unless it is the configured channel's only installed release.
+    /// </summary>
+    public async Task<InstallationResult> UninstallFrameworkAsync(string version, CancellationToken cancellationToken = default)
+    {
+        if (String.IsNullOrEmpty(version))
+        {
+            logger.UninstallFailedVersionRequired();
+            return InstallationResult.CreateFailure(localizer[LK.Validation.VersionRequired]);
+        }
+
+        if (!IsValidVersionFormat(version))
+        {
+            return InstallationResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
+        }
+
+        try
+        {
+            if (await IsLastReleaseOfChannelAsync(version))
+            {
+                logger.LastReleaseUninstallRefused(version, ConfiguredChannel);
+                return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
+
+            DeleteVersionFolders(version);
+
+            logger.FrameworkUninstalled(version);
+            return InstallationResult.CreateSuccess(version, localizer[LK.Success.UninstallationCompleted]);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.FrameworkUninstallError(ex, version);
+            return InstallationResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+    }
+
+    /// <summary>
+    /// Whether a string is a .NET version such as "8.0", "8.0.1" or a prerelease; the first guard in front of the
+    /// recursive deletes of an uninstallation.
+    /// </summary>
+    internal static bool IsValidVersionFormat(string version)
+        => !String.IsNullOrWhiteSpace(version) && VersionPattern().IsMatch(version);
+
+    /// <summary>
+    /// Deletes the version's folder from each of <see cref="VersionParentFolders"/>; a missing one is skipped.
+    /// </summary>
+    internal void DeleteVersionFolders(string version)
+    {
+        // The second guard, behind IsValidVersionFormat: the version names one folder, never a path, so no delete leaves its parent
+        if (!String.Equals(Path.GetFileName(version), version, StringComparison.Ordinal) || version is "." or "..")
+        {
+            throw new ArgumentException($"Invalid version folder '{version}'", nameof(version));
+        }
+
+        foreach (var parent in VersionParentFolders)
+        {
+            var path = Path.Combine(RuntimesRoot, parent, version);
+
+            if (Directory.Exists(path))
+            {
+                logger.DeletingDirectory(path);
+                Directory.Delete(path, true);
+            }
+            else
+            {
+                logger.DirectoryNotFoundSkippingDeletion(path);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the version is the only installed release of the configured channel, which the package itself runs on.
+    /// </summary>
+    private async Task<bool> IsLastReleaseOfChannelAsync(string version)
+    {
+        var configuredChannel = ConfiguredChannel;
+
+        var installedResult = await GetInstalledVersionsAsync();
+
+        // Fails closed: a runtimes folder that cannot be read must not let the package's own last runtime go
+        if (!installedResult.Success || installedResult.Value is not { } installed)
+        {
+            return true;
+        }
+
+        var channelPrefix = $"{configuredChannel}.";
+
+        var releasesInChannel = installed.Where(f => f.Type == DotNetFrameworkTypes.AspNetCore && f.Version.StartsWith(channelPrefix, StringComparison.OrdinalIgnoreCase))
+                                      .Select(f => f.Version)
+                                      .Distinct(StringComparer.OrdinalIgnoreCase)
+                                      .ToList();
+
+        return releasesInChannel.Count <= 1 && releasesInChannel.Contains(version, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Extracts a runtime archive into the runtimes folder.
+    /// </summary>
+    private void Extract(string archive)
+    {
+        var targetDirectory = CreateDirectory(RuntimesRoot);
+
+        try
+        {
+            using var archiveStream = File.OpenRead(archive);
+            using var gzipStream = new GZipStream(archiveStream, CompressionMode.Decompress);
+
+            // .NET's own extraction refuses an entry that would land outside the target, a sibling folder included,
+            // which a prefix check on a target without its trailing separator let through
+            TarFile.ExtractToDirectory(gzipStream, targetDirectory, overwriteFiles: true);
+
+            logger.ArchiveExtracted(archive, targetDirectory);
+        }
+        catch (InvalidDataException exception)
+        {
+            logger.ArchiveExtractionCorrupted(exception, archive);
+            throw;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            logger.ArchiveExtractionPermissionDenied(exception, targetDirectory);
+            throw;
+        }
+        catch (IOException exception)
+        {
+            logger.ArchiveExtractionIoError(exception, archive);
+            throw;
+        }
+    }
+
+    private void DeleteArchive(string? archive)
+    {
+        if (archive is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(archive);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.ArchiveDeletionFailed(exception, archive);
+        }
+    }
+
+    private string CreateDirectory(string path)
+    {
+        logger.EnsuringDirectoryExists(path);
+        Directory.CreateDirectory(path);
+
+        return path;
+    }
+
+    /// <summary>
+    /// The frameworks in the runtimes folder; a missing folder lists none.
+    /// </summary>
+    private List<FrameworkInfo> ListFrameworks()
+    {
+        var sharedPath = Path.Combine(RuntimesRoot, RuntimeConstants.SharedFrameworksFolder);
+
+        return [.. Frameworks.SelectMany(framework => ListVersions(Path.Combine(sharedPath, framework.Folder))
+                                                       .Select(version => new FrameworkInfo(framework.Type, version)))];
+    }
+
+    /// <summary>
+    /// The version folders of one framework, sorted; anything else is skipped, such as a macOS AppleDouble <c>._10.0.1</c> file.
+    /// </summary>
+    private static IEnumerable<string> ListVersions(string frameworkPath)
+    {
+        var folder = new DirectoryInfo(frameworkPath);
+
+        if (!folder.Exists)
+        {
+            return [];
+        }
+
+        return folder.EnumerateDirectories().Select(directory => directory.Name).Where(name => VersionFolderRegex().IsMatch(name)).Order();
+    }
+}

@@ -1,9 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -13,28 +12,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 /// Release lookups against an index that accepts the connection and never answers: the hang a refused connection never
 /// shows, and the one that held the framework dialog open.
 /// </summary>
-[Collection(AppSettingsFileCollection.Name)]
 public sealed class DownloaderServiceTests : IDisposable
 {
     readonly TcpListener _silentIndex = new(IPAddress.Loopback, 0);
 
-    readonly string _settingsFilePath = Path.Combine(AppContext.BaseDirectory, ApplicationConstants.SettingsFileName);
+    public DownloaderServiceTests() => _silentIndex.Start();
 
-    public DownloaderServiceTests()
-    {
-        // PlatformInfoService reads its channel there, and nothing else in the run writes it for this class
-        File.WriteAllText(_settingsFilePath, @"{ ""Download"": { ""ChannelVersion"": ""10.0"" } }");
-        _silentIndex.Start();
-    }
-
-    public void Dispose()
-    {
-        _silentIndex.Stop();
-        File.Delete(_settingsFilePath);
-    }
+    public void Dispose() => _silentIndex.Stop();
 
     DownloaderService CreateService(TimeProvider timeProvider)
-        => new(Mock.Of<ILogger<DownloaderService>>(), new PlatformInfoService(Mock.Of<ILogger<PlatformInfoService>>()), Mock.Of<IFileManagerService>(), timeProvider)
+        => new(Mock.Of<ILogger<DownloaderService>>(), new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, "10.0")]).Build(), timeProvider)
         {
             ReleasesIndex = new Uri($"http://{IPAddress.Loopback}:{((IPEndPoint)_silentIndex.LocalEndpoint).Port}/releases-index.json")
         };
@@ -58,6 +45,23 @@ public sealed class DownloaderServiceTests : IDisposable
         await closed.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lookup.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public void GetDownloadPath_KeepsOnlyTheFileNameTheIndexGives()
+    {
+        // The release index names the file: a path in that name must not move the download out of its folder
+        Assert.Equal(Path.Combine("downloads", "passwd"), DownloaderService.GetDownloadPath("downloads", "../etc/passwd"));
+        Assert.Equal(Path.Combine("downloads", "aspnetcore.tar.gz"), DownloaderService.GetDownloadPath("downloads", "aspnetcore.tar.gz"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("///")]
+    public void GetDownloadPath_NoFileName_Throws(string fileName)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => DownloaderService.GetDownloadPath("downloads", fileName));
     }
 
     /// <summary>

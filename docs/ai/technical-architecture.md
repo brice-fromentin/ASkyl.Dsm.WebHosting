@@ -57,8 +57,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ Website lifecycle management with process control
 - ✅ JSON-based configuration persistence
 - ✅ Infrastructure services refactored to DI-based architecture
-- ✅ Installed runtimes read from their version folders (VersionsDetectorService: no process, no cache)
-- ✅ `CancellationToken` on every async service contract except `IVersionsDetectorService.GetInstalledVersionsAsync()`;
+- ✅ Installed runtimes read from their version folders (RuntimeService: no process, no cache)
+- ✅ `CancellationToken` on every async service contract except `RuntimeService.GetInstalledVersionsAsync()`;
   the website lifecycle path accepts one without forwarding it (see `open-technical-items.md`)
 - ✅ Side-effecting infrastructure behind injectable services for testability. Besides extension, constant and
   logging classes, a few static classes remain — `ProcessTerminator` (reached only through `IProcessHandle`), the two
@@ -133,8 +133,9 @@ hosting, configuration and lifecycle, framework and version management, log down
 diagnostic and its checks, the DSM.json watcher, plus the UI-level services: license files, tree content, navigation
 guard, circuit culture, diagnostic re-check and HTTPS endpoint). `LogEventIdTests` sits at the project root.
 
-**Design:** components call the `Data/Contracts` services in-process; the services are tested directly, and the bUnit
-tests mock the same interfaces. Two UI test classes cover what the build cannot see (see
+**Design:** components call the `Data/Contracts` services in-process, and `RuntimeService` without an interface; the
+services are tested directly, and the bUnit tests mock the same interfaces (`RuntimeService` is real there, over a
+mocked `IDownloaderService`). Two UI test classes cover what the build cannot see (see
 [FluentUI 5 Notes](#fluentui-5-notes)):
 
 - `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, the website and licenses
@@ -249,17 +250,12 @@ rest of that project.
 | Interface | Key Methods | Implemented By |
 |-----------|-------------|----------------|
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
-| **IDotnetVersionService** | GetInstalledVersionsAsync(), GetChannelsAsync(), GetReleasesWithStatusAsync(), IsValidVersionFormat() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
-| **IFrameworkManagementService** | InstallFrameworkAsync(), UninstallFrameworkAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
 | **ILogDownloadService** | CreateLogZipStreamAsync() | Ui.Services |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
-| **IFileManagerService** | GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
-| **IArchiveExtractorService** | Decompress() | Tools.Infrastructure |
-| **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime |
-| **IVersionsDetectorService** | GetInstalledVersionsAsync(), IsChannelInstalled() | Tools.Runtime (Singleton) |
+| **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
 | **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |
@@ -272,7 +268,7 @@ Two UI-only interfaces live in `Ui/Interfaces/`, not in Data: **ILicenseService*
 **Structure:**
 
 - **Contracts/** — the application's service interfaces, each implemented once, in Ui or Tools; the bUnit tests mock
-  them. 16 interfaces defining the boundary between Data (contracts) and Ui/Tools (implementations); until 0.8.7 the
+  them. 11 interfaces defining the boundary between Data (contracts) and Ui/Tools (implementations); until 0.8.7 the
   WebAssembly client implemented most of them a second time, as HTTP proxies. The table above lists each interface's key methods; the interfaces
   themselves hold the full signatures. A thin seam over the operating system, which exists only so tests can fake it
   (`IProcessRunner`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
@@ -349,8 +345,7 @@ apply every rule either way.
 
 - **Converters/** — format/language converters: DSM 3-letter language code → .NET culture name, PHP date/time tokens → .NET format strings.
 - **Extensions/** — a classic `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
-- **Infrastructure/** — core utilities: archive extraction (tar.gz), file management with configurable root path,  
-  platform detection, process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
+- **Infrastructure/** — core utilities: process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
   termination by SIGTERM, file system abstraction (`IFileReader`/`SystemFileReader`),  
   DSM settings service (DSM endpoint from `DSM.json` or `ADWH_DSM_URL`, language from `/etc/synoinfo.conf`).
 - **Network/** — `DsmApiClient`: centralized HTTP client for all DSM API calls;  
@@ -359,17 +354,14 @@ apply every rule either way.
 - **Diagnostics/** — `ApplicationVersion`: the version this build carries, for the UI and the logs.
 - **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
-  request), version detection from the runtimes folders (singleton), assembly runtime detection from `*.runtimeconfig.json`
+  request), the release file picked for this machine's runtime identifier, assembly runtime detection from
+  `*.runtimeconfig.json`
 
 **Infrastructure Services:**
 
 | Service | Interface | Lifetime | Key Features | Dependencies |
 |---------|-----------|----------|--------------|--------------|
-| **PlatformInfoService** | _(none)_ | Singleton | Platform detection, config loading | ILogger |
-| **FileManagerService** | `IFileManagerService` | Scoped | Directory management, configurable root | ILogger, string rootPath |
-| **ArchiveExtractorService** | `IArchiveExtractorService` | Scoped | tar.gz extraction | IFileManagerService |
-| **DownloaderService** | `IDownloaderService` | Scoped | .NET runtime downloads with cancellation, bounded release lookups | PlatformInfoService, IFileManagerService, TimeProvider |
-| **VersionsDetectorService** | `IVersionsDetectorService` | Singleton | Lists `runtimes/shared/<framework>/<version>` folders on every call (.NET runtime and ASP.NET Core; prerelease names kept, non-version entries skipped) | _(none)_ |
+| **DownloaderService** | `IDownloaderService` | Singleton | .NET runtime downloads with cancellation, bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider |
 | **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
 | **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<SystemProcessHandle> |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
@@ -434,7 +426,9 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   cookies, address and languages), `SessionContextAccessor` (the ambient one, for scopes a singleton creates),
   `SessionEntry`, `RedeemedTicket`.
 - **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
-  operations, framework management, reverse proxy CRUD, website hosting orchestrator (BackgroundService with
+  operations, runtime management (`RuntimeService`: lists `runtimes/shared/<framework>/<version>` on every call, installs
+  through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the configured channel would lose
+  its last release, failing closed), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
   ConcurrentDictionary), per-site lifecycle manager (Channel-based command queue, SIGTERM graceful shutdown), log
   download, DSM session (SID in the session store, 1-min TTL validation cache); and the UI-level services listed below.
 - **wwwroot/js/** — `tree-navigation.js`, `session.js`, `files.js` (see _JavaScript interop_).
@@ -579,11 +573,10 @@ All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
 
 **Patterns Used:**
 
-- **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, PlatformInfoService,
-  VersionsDetectorService, WebSiteHostingService, IAssemblyRuntimeDetector, SessionStore, SessionContextAccessor, the
-  two keyed rate limiters
-- **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture,
-  FileManagerService (factory lambda for root path), ArchiveExtractorService, DownloaderService, UI services, and
+- **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, DownloaderService,
+  RuntimeService (the Singleton IAssemblyRuntimeDetector depends on it), WebSiteHostingService, IAssemblyRuntimeDetector,
+  SessionStore, SessionContextAccessor, the two keyed rate limiters
+- **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture, UI services, and
   `CircuitActivityGate` as the circuit's `CircuitHandler`
 - **Background Service:** WebSiteHostingService implements IHostedService; DsmWebConfigurationWatcher is a second one,
   reloading the DSM settings when DSM.json changes
@@ -611,9 +604,9 @@ inject `IDsmSession`.
 ```text
 Singleton
 ├── DsmApiClient
-├── PlatformInfoService
-├── VersionsDetectorService (stateless)
 ├── AssemblyRuntimeDetector
+│   └── RuntimeService (stateless)
+│       └── DownloaderService
 ├── DsmConnectionDiagnosticService
 ├── DsmCertificatePolicy
 ├── IRootListenerProbe (ProcNetTcpRootListenerProbe)
@@ -625,11 +618,6 @@ Scoped (per circuit, or per HTTP request)
 ├── SessionContext
 │   ├── DsmSession
 │   └── CircuitCulture
-├── FileManagerService (factory with root path)
-│   ├── ArchiveExtractorService
-│   └── DownloaderService
-│       ├── DotnetVersionService
-│       └── FrameworkManagementService
 ├── AuthenticationService
 └── LogDownloadService
 ```
@@ -1428,9 +1416,8 @@ requires a full rebuild to maintain consistency between bundled runtime and appl
 ### Direct Configuration Access Pattern
 
 No application setting is bound to an options class; the options pattern appears only for framework types such as
-`ForwardedHeadersOptions`. Settings are read directly: `PlatformInfoService` loads `Download:ChannelVersion` from
-`appsettings.json` with its own `ConfigurationBuilder`, and `DsmSettingsService` reads `DsmSettings:ConfigPath` from
-the injected `IConfiguration`.
+`ForwardedHeadersOptions`. Settings are read directly from the injected `IConfiguration`: `RuntimeService` and
+`DownloaderService` read `Download:ChannelVersion`, and `DsmSettingsService` reads `DsmSettings:ConfigPath`.
 
 **`DsmSettingsService`:** On the NAS, DSM is `127.0.0.1` on the `ssl.port` of `/usr/syno/etc/www/DSM.json`
 (`DsmSettings:WebConfigPath`), or 5001 when that file cannot give one. The language comes from `/etc/synoinfo.conf`

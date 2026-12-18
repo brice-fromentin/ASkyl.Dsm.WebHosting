@@ -113,22 +113,14 @@ builder.Services.AddScoped<CircuitHandler, CircuitActivityGate>();
 builder.Services.AddSingleton<IDsmConnectionDiagnosticService, DsmConnectionDiagnosticService>();
 builder.Services.AddScoped<DiagnosticRecheck>();
 
-builder.Services.AddSingleton<PlatformInfoService>();
+builder.Services.AddSingleton<IDownloaderService, DownloaderService>();
 
-builder.Services.AddScoped<IFileManagerService>(sp => new FileManagerService(sp.GetRequiredService<ILogger<FileManagerService>>(), ApplicationConstants.RuntimesRootPath));
-
-builder.Services.AddScoped<IArchiveExtractorService, ArchiveExtractorService>();
-
-builder.Services.AddScoped<IDownloaderService, DownloaderService>();
-
-builder.Services.AddSingleton<IVersionsDetectorService, VersionsDetectorService>();
+// Singleton: the Singleton AssemblyRuntimeDetector asks it whether a site's channel is installed
+builder.Services.AddSingleton<RuntimeService>();
 
 builder.Services.AddSingleton<IAssemblyRuntimeDetector, AssemblyRuntimeDetector>();
 
 builder.Services.AddSingleton<IProcessRunner, SystemProcessRunner>();
-
-builder.Services.AddScoped<IDotnetVersionService, DotnetVersionService>();
-builder.Services.AddScoped<IFrameworkManagementService, FrameworkManagementService>();
 
 builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 

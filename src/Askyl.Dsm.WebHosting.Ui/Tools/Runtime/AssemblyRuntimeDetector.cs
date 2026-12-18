@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Services;
 
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 
@@ -10,9 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// Detects an assembly's .NET channel from the <c>*.runtimeconfig.json</c> next to it, which survives publishing where
 /// trimming strips <c>TargetFrameworkAttribute</c>.
 /// </summary>
-public sealed partial class AssemblyRuntimeDetector(
-    ILogger<AssemblyRuntimeDetector> logger,
-    IVersionsDetectorService versionsDetector) : IAssemblyRuntimeDetector
+public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetector> logger, RuntimeService runtimeService) : IAssemblyRuntimeDetector
 {
     #region Regex Patterns
 
@@ -47,7 +45,7 @@ public sealed partial class AssemblyRuntimeDetector(
 
             logger.DetectedFramework(channel, assemblyPath);
 
-            var isCompatible = versionsDetector.IsChannelInstalled(channel, DotNetFrameworkTypes.AspNetCore);
+            var isCompatible = runtimeService.IsChannelInstalled(channel);
 
             if (!isCompatible)
             {

@@ -4,7 +4,7 @@
 @using Askyl.Dsm.WebHosting.Data.Contracts
 @using Askyl.Dsm.WebHosting.Globalization
 
-@inject IDotnetVersionService DotnetVersionService
+@inject RuntimeService RuntimeService
 @inject INotificationService ToastService
 @inject ILocalizer localizer
 
@@ -81,7 +81,7 @@
 
         try
         {
-            var versionsResult = await DotnetVersionService.GetInstalledVersionsAsync();
+            var versionsResult = await RuntimeService.GetInstalledVersionsAsync();
 
             if (!versionsResult.Success)
             {

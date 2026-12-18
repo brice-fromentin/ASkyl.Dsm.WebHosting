@@ -1,8 +1,8 @@
+using System.Runtime.InteropServices;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Deployment.DotNet.Releases;
 
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
@@ -10,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
-public sealed class DownloaderService(ILogger<DownloaderService> logger, PlatformInfoService platformInfo, IFileManagerService fileManager, TimeProvider timeProvider) : IDownloaderService
+public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
 {
     /// <summary>
     /// The releases index, null for the library's default; a test points it at a server that never answers.
@@ -18,16 +18,16 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, Platfor
     internal Uri? ReleasesIndex { get; init; }
 
     /// <summary>
-    /// Downloads a specific version of ASP.NET Core runtime.
+    /// Downloads a specific version of ASP.NET Core runtime into <paramref name="destinationDirectory"/>.
     /// </summary>
-    public async Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, CancellationToken cancellationToken = default)
+    public async Task<string> DownloadVersionToAsync(string version, string? channelVersion, string destinationDirectory, CancellationToken cancellationToken = default)
     {
         var release = await LookupAsync(async token =>
         {
             var product = await GetProductAsync(channelVersion, false, token).ConfigureAwait(false);
             return await GetReleaseByVersionAsync(product, version, token).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        var fileName = await DownloadReleaseToAsync(release, InfrastructureConstants.Downloads, cancellationToken).ConfigureAwait(false);
+        var fileName = await DownloadReleaseToAsync(release, destinationDirectory, cancellationToken).ConfigureAwait(false);
 
         return fileName;
     }
@@ -114,7 +114,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, Platfor
             }
         }
 
-        var configured = platformInfo.ChannelVersion;
+        var configured = configuration[ApplicationConstants.ChannelVersionKey];
 
         if (!String.IsNullOrWhiteSpace(configured) && !String.Equals(configured, desiredChannelVersion, StringComparison.OrdinalIgnoreCase))
         {
@@ -148,10 +148,11 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, Platfor
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var rid = $"{platformInfo.CurrentOS}-{platformInfo.CurrentArchitecture}";
+        var rid = DetectRuntimeIdentifier();
         var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(RuntimeConstants.NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
 
-        var fullDestinationPath = fileManager.GetFullName(destinationPath, file.FileName);
+        var fullDestinationPath = GetDownloadPath(destinationPath, file.FileName);
+        logger.GettingFullPath(fullDestinationPath);
 
         logger.DownloadStarted(file.FileName, fullDestinationPath);
 
@@ -169,6 +170,65 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, Platfor
         }
 
         return fullDestinationPath;
+    }
+
+    /// <summary>
+    /// The archive's path in <paramref name="directory"/>: the release index names the file, so only its last segment is kept.
+    /// </summary>
+    internal static string GetDownloadPath(string directory, string fileName)
+    {
+        var name = Path.GetFileName(fileName);
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(fileName));
+
+        return Path.Combine(directory, name);
+    }
+
+    /// <summary>
+    /// The runtime identifier of the release file this machine runs, such as <c>linux-arm64</c>.
+    /// </summary>
+    private string DetectRuntimeIdentifier()
+    {
+        var architecture = RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.X64 => RuntimeConstants.ArchitectureX64,
+            Architecture.Arm => RuntimeConstants.ArchitectureArm,
+            Architecture.Arm64 => RuntimeConstants.ArchitectureArm64,
+            var other => throw new NotSupportedException($"Architecture {other} is not supported")
+        };
+
+        logger.DetectedArchitecture(architecture);
+
+        var os = DetectOS();
+
+        logger.DetectedOS(os);
+
+        return $"{os}-{architecture}";
+    }
+
+    /// <summary>
+    /// The package runs on Linux; a debug build also on macOS or Windows, for local runs.
+    /// </summary>
+    private static string DetectOS()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            return RuntimeConstants.OsLinux;
+        }
+
+#if DEBUG
+        if (OperatingSystem.IsMacOS())
+        {
+            return RuntimeConstants.OsOsx;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return RuntimeConstants.OsWindows;
+        }
+#endif
+
+        throw new NotSupportedException("Operating System is not supported");
     }
 
     private static AspNetCoreReleaseType ConvertReleaseType(ReleaseType releaseType)

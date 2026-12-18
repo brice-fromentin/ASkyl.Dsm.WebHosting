@@ -67,6 +67,11 @@ public static class RuntimeConstants
     public const string AspNetCoreFrameworkName = "Microsoft.AspNetCore.App";
 
     /// <summary>
+    /// Under the runtimes root: the host resolver, one folder per installed version.
+    /// </summary>
+    public const string HostFxrFolder = "host/fxr";
+
+    /// <summary>
     /// A version folder's name as the .NET host lists it: three numeric parts and an optional prerelease suffix.
     /// </summary>
     public const string InstalledVersionFolderPattern = @"^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z";

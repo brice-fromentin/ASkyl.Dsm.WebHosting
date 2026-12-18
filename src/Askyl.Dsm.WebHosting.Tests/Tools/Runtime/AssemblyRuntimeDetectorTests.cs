@@ -1,6 +1,9 @@
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -9,18 +12,25 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 [Trait("Category", "FileSystem")]
 public class AssemblyRuntimeDetectorTests : IDisposable
 {
-    private readonly Mock<IVersionsDetectorService> _versionsDetector;
     private readonly AssemblyRuntimeDetector _detector;
     private readonly string _tempDir;
 
     public AssemblyRuntimeDetectorTests()
     {
-        _versionsDetector = new Mock<IVersionsDetectorService>();
-        var logger = new Mock<ILogger<AssemblyRuntimeDetector>>();
-        _detector = new(logger.Object, _versionsDetector.Object);
         _tempDir = Path.Combine(Path.GetTempPath(), $"asl_wh_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
+
+        // The runtimes a site is checked against: those beside the application folder, here the temporary one's
+        var runtimes = new RuntimeService(Mock.Of<ILogger<RuntimeService>>(), Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), Mock.Of<IDownloaderService>())
+        {
+            ApplicationDirectory = Path.Combine(_tempDir, "app")
+        };
+
+        _detector = new(Mock.Of<ILogger<AssemblyRuntimeDetector>>(), runtimes);
     }
+
+    private void InstallAspNetCore(string version)
+        => Directory.CreateDirectory(Path.Combine(_tempDir, "runtimes", RuntimeConstants.SharedFrameworksFolder, RuntimeConstants.AspNetCoreFrameworkName, version));
 
     private void WriteRuntimeConfig(string assemblyPath, string frameworkVersion, string? tfm = null)
     {
@@ -71,7 +81,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
         WriteRuntimeConfig(path, "8.0");
-        _versionsDetector.Setup(v => v.IsChannelInstalled("8.0", DotNetFrameworkTypes.AspNetCore)).Returns(true);
+        InstallAspNetCore("8.0.5");
 
         // Act
         var result = _detector.Detect(path);
@@ -89,7 +99,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
         WriteRuntimeConfig(path, "9.0");
-        _versionsDetector.Setup(v => v.IsChannelInstalled("9.0", DotNetFrameworkTypes.AspNetCore)).Returns(false);
+        InstallAspNetCore("8.0.5");
 
         // Act
         var result = _detector.Detect(path);
@@ -158,7 +168,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
         WriteTfmOnlyRuntimeConfig(path, "net8.0");
-        _versionsDetector.Setup(v => v.IsChannelInstalled("8.0", DotNetFrameworkTypes.AspNetCore)).Returns(true);
+        InstallAspNetCore("8.0.5");
 
         // Act
         var result = _detector.Detect(path);
@@ -176,7 +186,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
         WriteRuntimeConfig(path, "10.0.8");
-        _versionsDetector.Setup(v => v.IsChannelInstalled("10.0", DotNetFrameworkTypes.AspNetCore)).Returns(true);
+        InstallAspNetCore("10.0.1");
 
         // Act
         var result = _detector.Detect(path);

@@ -8,9 +8,9 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface IDownloaderService
 {
     /// <summary>
-    /// Downloads an ASP.NET Core runtime version (e.g. "8.0.5") and returns the file's path.
+    /// Downloads an ASP.NET Core runtime version (e.g. "8.0.5") into a directory and returns the file's path.
     /// </summary>
-    Task<string> DownloadVersionToAsync(string version, string? channelVersion = null, CancellationToken cancellationToken = default);
+    Task<string> DownloadVersionToAsync(string version, string? channelVersion, string destinationDirectory, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the available ASP.NET Core runtime releases, optionally of one channel.

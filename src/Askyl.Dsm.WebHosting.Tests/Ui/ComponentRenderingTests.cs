@@ -26,6 +26,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using FluentValidation;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -92,6 +93,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly Mock<ILicenseService> _licenseService = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
     readonly Mock<ILogDownloadService> _logDownloadService = new();
+    readonly Mock<IDownloaderService> _downloader = new();
     readonly PartitionedRateLimiter<string> _recheckLimiter = LoginRateLimitPolicy.CreateLimiter();
     readonly ManualTimeProvider _time = new();
     readonly ILocalizer _localizer;
@@ -101,6 +103,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         AddServices(_ctx);
 
         _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new MemoryStream([1, 2, 3]));
+        // No channel: the releases dialog opens on an empty list, without an error box keeping it busy
+        _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResultBool.CreateSuccess(false));
         _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: true));
         _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
@@ -124,8 +128,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_logDownloadService.Object);
         ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, Mock.Of<ILogger<DiagnosticRecheck>>(), Mock.Of<ILocalizer>()));
         // The framework dialog the site dialog opens
-        ctx.Services.AddSingleton(Mock.Of<IDotnetVersionService>());
-        ctx.Services.AddSingleton(Mock.Of<IFrameworkManagementService>());
+        ctx.Services.AddSingleton(new RuntimeService(Mock.Of<ILogger<RuntimeService>>(), Mock.Of<ILocalizer>(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         ctx.Services.AddSingleton<TimeProvider>(_time);
     }

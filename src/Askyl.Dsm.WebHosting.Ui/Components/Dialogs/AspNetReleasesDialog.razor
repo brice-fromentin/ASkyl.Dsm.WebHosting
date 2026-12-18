@@ -7,8 +7,7 @@
 
 @using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
 @inject IDialogService DialogService
-@inject IDotnetVersionService DotnetVersionService
-@inject IFrameworkManagementService ManagementService
+@inject RuntimeService RuntimeService
 @inject INotificationService ToastService
 @inject ILocalizer localizer
 
@@ -134,7 +133,7 @@
         {
             using var worker = this.CreateWorkingState(localizer[LK.Loading.Channels]);
 
-            var channelsResult = await DotnetVersionService.GetChannelsAsync();
+            var channelsResult = await RuntimeService.GetChannelsAsync();
 
             if (!channelsResult.Success)
             {
@@ -174,7 +173,7 @@
         {
             using var worker = this.CreateWorkingState(localizer[LK.Loading.Releases]);
 
-            var releasesResult = await DotnetVersionService.GetReleasesWithStatusAsync(channel.ProductVersion);
+            var releasesResult = await RuntimeService.GetReleasesWithStatusAsync(channel.ProductVersion);
 
             if (!releasesResult.Success)
             {
@@ -217,7 +216,7 @@
             // Ends before the message box, which the overlay would cover once its counter shows
             using (this.CreateWorkingState(localizer[LK.Loading.Installing]))
             {
-                result = await ManagementService.InstallFrameworkAsync(SelectedItem.Version, SelectedChannel?.ProductVersion ?? String.Empty);
+                result = await RuntimeService.InstallFrameworkAsync(SelectedItem.Version, SelectedChannel?.ProductVersion ?? String.Empty);
             }
 
             if (result.Success)
@@ -258,7 +257,7 @@
             // Ends before the message box, as for an installation
             using (this.CreateWorkingState(localizer[LK.Loading.Uninstalling]))
             {
-                uninstallResult = await ManagementService.UninstallFrameworkAsync(SelectedItem.Version);
+                uninstallResult = await RuntimeService.UninstallFrameworkAsync(SelectedItem.Version);
             }
 
             if (uninstallResult.Success)

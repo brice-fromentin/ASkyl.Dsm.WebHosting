@@ -172,7 +172,7 @@ locking would need a semaphore dictionary with lifetime management. Noted in the
 
 ### The version format check on uninstall is a path guard, not a message
 
-`Ui/Services/FrameworkManagementService.cs`. `UninstallFrameworkAsync` interpolates the caller's version
+`Ui/Services/RuntimeService.cs`. `UninstallFrameworkAsync` interpolates the caller's version
 straight into three paths it then deletes recursively — `host/fxr/{version}` and the two `shared/…` trees.
 A previous version of this entry said the value "never reaches a URL or a file path", which is true of
 install and false here, and it filed the check as cosmetic. **Do not remove `IsValidVersionFormat` from
@@ -186,11 +186,11 @@ Measured, both layers:
     previous `^\d+\.\d+(\.\d+)?$` refused previews and release candidates, which made them impossible to
     install since #67 and to uninstall ever.
   - **Rejects** `..`, `../../etc`, `10.0/../..`, a slash, dot-only or empty identifier inside the suffix,
-    whitespace and shell punctuation (theory tests in `DotnetVersionServiceTests`).
+    whitespace and shell punctuation (theory tests in `RuntimeServiceTests`).
   - **It ends in `\z`.** The old `$` also matched before a final newline, so `"10.0\n"` passed. That was
     measured when the tests were written, and it contradicts what this entry used to claim.
-- `DeleteDirectory` calls `SanitizeSubdirectoryPath` before doing anything: it splits on both separator
-  kinds, throws on a `.` or `..` segment, and only then combines with the normalized root.
+- `DeleteVersionFolders` throws before deleting anything unless the version is a single folder name: no
+  separator, not rooted, not `.` or `..` (the `DeleteVersionFolders_*` tests, seen to fail without it).
 
 So there is no gap today. The entry is kept because the reason there is none was recorded wrongly, and a
 reader acting on the old wording would have deleted a control believing it formatted an error string.
@@ -202,12 +202,12 @@ name comes from the matched release object, never from the string the caller typ
 
 ### Uninstalling a preview runtime leaves its .NET runtime on disk
 
-`Ui/Services/FrameworkManagementService.cs`. `UninstallFrameworkAsync` deletes `host/fxr`,
+`Ui/Services/RuntimeService.cs`. `UninstallFrameworkAsync` deletes `host/fxr`,
 `shared/Microsoft.AspNetCore.App` and `shared/Microsoft.NETCore.App`, all three under the ASP.NET Core version it is
 given. Measured on 2026-12-15 against the official `releases.json` of channels 6.0 to 11.0: no stable release numbers
 its .NET runtime apart from its ASP.NET Core (132 releases), while every channel's previews do (3 to 9 each); 9.0.0-rc.2,
 for instance, ships runtime `9.0.0-rc.2.24473.5` with ASP.NET Core `9.0.0-rc.2.24474.3`. The version pattern and the
-releases dialog both accept previews, and `FileManagerService.DeleteDirectory` logs a missing path and goes on, so
+releases dialog both accept previews, and `RuntimeService.DeleteVersionFolders` logs a missing folder and goes on, so
 uninstalling a preview removes its ASP.NET Core and leaves its .NET runtime and its `hostfxr` behind. Reasoned, not
 measured: a left `hostfxr` that is the highest one stays the one the `dotnet` muxer picks for every application.
 
@@ -455,7 +455,7 @@ DSM with the real packages before shipping.
 ## Test coverage
 
 `ProcessHandle` and `ProcessTerminator` have no tests, and `DownloaderService` only for
-its lookup deadline. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
+its lookup deadline and the file name it downloads to. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
 (`Routes_RendersNoPage_*`). The two FluentValidation validators are
@@ -471,7 +471,7 @@ parity — which undercuts the "drop in a `.resx`, zero code changes" story.
 
 ### Extract a user-supplied archive into a folder of its own
 
-The README roadmap includes deploying an application from a compressed package. `ArchiveExtractorService` extracts
+The README roadmap includes deploying an application from a compressed package. `RuntimeService` extracts
 runtimes with `TarFile.ExtractToDirectory`, which refuses an entry or a link that would leave the target, but stops at
 the refused entry and leaves every entry extracted before it on disk. Measured on .NET 10 during the review of the
 fix (2026-12-18). A user-supplied archive should therefore go into a fresh folder that is deleted when extraction
