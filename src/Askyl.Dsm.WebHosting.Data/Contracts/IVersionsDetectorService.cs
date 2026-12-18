@@ -17,9 +17,4 @@ public interface IVersionsDetectorService
     /// Checks whether a channel (e.g. "8.0") is installed.
     /// </summary>
     bool IsChannelInstalled(string channel, string frameworkType = DotNetFrameworkTypes.AspNetCore);
-
-    /// <summary>
-    /// Checks whether a version (e.g. "8.0.5") is installed.
-    /// </summary>
-    bool IsVersionInstalled(string version, string frameworkType = DotNetFrameworkTypes.AspNetCore);
 }

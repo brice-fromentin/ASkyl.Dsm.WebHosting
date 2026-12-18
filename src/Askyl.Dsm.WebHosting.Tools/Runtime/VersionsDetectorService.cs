@@ -30,10 +30,6 @@ public sealed partial class VersionsDetectorService : IVersionsDetectorService
     public bool IsChannelInstalled(string channel, string frameworkType = DotNetFrameworkTypes.AspNetCore)
         => ListFrameworks(AppContext.BaseDirectory).Any(x => x.Type == frameworkType && x.Version.StartsWith(channel + "."));
 
-    /// <inheritdoc/>
-    public bool IsVersionInstalled(string version, string frameworkType = DotNetFrameworkTypes.AspNetCore)
-        => ListFrameworks(AppContext.BaseDirectory).Any(x => x.Type == frameworkType && x.Version == version);
-
     /// <summary>
     /// The frameworks in the runtimes folder beside <paramref name="applicationDirectory"/>, where installs land (the
     /// working directory matches it only on the NAS); a missing folder lists none.

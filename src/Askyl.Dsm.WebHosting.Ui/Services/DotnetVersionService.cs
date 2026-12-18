@@ -70,14 +70,12 @@ public partial class DotnetVersionService(ILogger<ILogDotnetVersionService> logg
 
             var releases = await downloader.GetAspNetCoreReleasesAsync(channel, cancellationToken);
 
-            var releaseList = new List<AspNetRelease>();
+            // The runtimes folder read once for the whole list, not once per release
+            var installed = (await versionsDetector.GetInstalledVersionsAsync()).Where(framework => framework.Type == DotNetFrameworkTypes.AspNetCore)
+                                                                                  .Select(framework => framework.Version)
+                                                                                  .ToHashSet(StringComparer.Ordinal);
 
-            foreach (var release in releases)
-            {
-                releaseList.Add(AspNetRelease.Create(release, versionsDetector.IsVersionInstalled(release.Version, DotNetFrameworkTypes.AspNetCore)));
-            }
-
-            return ReleasesResult.CreateSuccess(releaseList);
+            return ReleasesResult.CreateSuccess([.. releases.Select(release => AspNetRelease.Create(release, installed.Contains(release.Version)))]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

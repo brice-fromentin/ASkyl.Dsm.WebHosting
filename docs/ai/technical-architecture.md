@@ -254,7 +254,7 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 | **IFileManagerService** | GetDirectory(), DeleteDirectory(), GetFullName() | Tools.Infrastructure |
 | **IArchiveExtractorService** | Decompress() | Tools.Infrastructure |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime |
-| **IVersionsDetectorService** | GetInstalledVersionsAsync(), IsChannelInstalled(), IsVersionInstalled() | Tools.Runtime (Singleton) |
+| **IVersionsDetectorService** | GetInstalledVersionsAsync(), IsChannelInstalled() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
 | **IDsmSession** | ConnectAsync() (returns the sign-in ticket), ValidateSessionAsync(), ExecuteAsync(), DisconnectAsync(), Disconnect(); property: HasSession | Ui.Services.DsmSession |
 | **IDsmSettingsService** | Server, Port, Language, Reload() | Tools.Infrastructure |

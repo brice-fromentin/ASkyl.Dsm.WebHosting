@@ -261,10 +261,9 @@ public class DotnetVersionServiceTests
         };
         _downloader.Setup(d => d.GetAspNetCoreReleasesAsync("8.0", It.IsAny<CancellationToken>()))
             .ReturnsAsync(releases);
-        _versionsDetector.Setup(d => d.IsVersionInstalled("8.0.5", DotNetFrameworkTypes.AspNetCore))
-            .Returns(true);
-        _versionsDetector.Setup(d => d.IsVersionInstalled("8.0.3", DotNetFrameworkTypes.AspNetCore))
-            .Returns(false);
+        // 8.0.3 only as the .NET runtime: an ASP.NET Core release is installed through its own folder alone
+        _versionsDetector.Setup(d => d.GetInstalledVersionsAsync())
+            .ReturnsAsync([new FrameworkInfo(DotNetFrameworkTypes.AspNetCore, "8.0.5"), new FrameworkInfo(DotNetFrameworkTypes.Runtime, "8.0.3")]);
 
         var service = CreateService();
 
