@@ -319,6 +319,19 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task StopAsync_WhenRunning_DisposesTheStoppedProcessHandle()
+    {
+        // Left to the garbage collector, the handle held the process's pipes after each stop
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        await manager.StopAsync();
+
+        Assert.True(_processHandle.Disposed);
+        manager.Dispose();
+    }
+
+    [Fact]
     public async Task StopAsync_ProcessDoesNotExit_ForceKills()
     {
         // Arrange
@@ -488,6 +501,7 @@ public class SiteLifecycleManagerTests : IDisposable
         public bool GracefulShutdownCalled { get; private set; }
         public bool WaitForExitCalled { get; private set; }
         public bool KillCalled { get; private set; }
+        public bool Disposed { get; private set; }
         public Task KillCompleted => _killTcs.Task;
         private readonly TaskCompletionSource<bool> _killTcs = new();
 
@@ -523,9 +537,7 @@ public class SiteLifecycleManagerTests : IDisposable
             _killTcs.TrySetResult(true);
         }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() => Disposed = true;
     }
 
     /// <summary>

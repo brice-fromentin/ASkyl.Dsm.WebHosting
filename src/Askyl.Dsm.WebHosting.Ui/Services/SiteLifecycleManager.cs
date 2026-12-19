@@ -207,7 +207,8 @@ public sealed partial class SiteLifecycleManager(
             return ApiResult.CreateSuccess();
         }
 
-        var processToStop = _process;
+        // Disposed once stopped, or its pipes wait for the garbage collector
+        using var processToStop = _process;
         _process = null;
 
         try
