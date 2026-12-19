@@ -23,10 +23,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 [UnsupportedOSPlatform("windows")]
 public sealed class RuntimeServiceTests : IDisposable
 {
+    #region Constants
+
     const string ArchiveName = "aspnetcore-runtime.tar.gz";
 
     static readonly string AspNetCore = Path.Combine(RuntimeService.SharedFrameworksFolder, RuntimeService.AspNetCoreFrameworkName);
     static readonly string NetCore = Path.Combine(RuntimeService.SharedFrameworksFolder, RuntimeService.NetCoreFrameworkName);
+
+    #endregion
 
     readonly string _work = Directory.CreateTempSubdirectory("adwh-runtimes-").FullName;
     readonly Mock<IDownloaderService> _downloader = new();

@@ -11,6 +11,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// </summary>
 public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
 {
+    #region Constants
+
     private const string ArchitectureX64 = "x64";
 
     private const string ArchitectureArm = "arm";
@@ -44,6 +46,8 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
     /// the page's own wait, so the user hears why rather than watching a spinner.
     /// </summary>
     private const int ReleaseLookupTimeoutSeconds = 20;
+
+    #endregion
 
     /// <summary>
     /// The releases index, null for the library's default; a test points it at a server that never answers.

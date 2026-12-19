@@ -14,6 +14,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 [UnsupportedOSPlatform("windows")]
 public sealed partial class UpgradeScriptsTests : IDisposable
 {
+    #region Constants
+
     private const string UserInstalled = "9.0.22";
     private const string Marker = "marker";
 
@@ -26,6 +28,15 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     private const string OtherPackage = "other_http";
 
     private static readonly string[] FrameworkFolders = ["host/fxr", "shared/Microsoft.NETCore.App", "shared/Microsoft.AspNetCore.App"];
+
+    private static readonly string[] BundledArchiveNames = ["aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz"];
+
+    /// <summary>
+    /// A day of the application's own log.
+    /// </summary>
+    private const string ApplicationLogName = "adwh-20261218.txt";
+
+    #endregion
 
     private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
 
@@ -396,14 +407,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         await RunScriptAsync("postinst", status);
     }
 
-    private static readonly string[] BundledArchiveNames = ["aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz"];
-
     private string BundledVersionRecord => Path.Combine(Var, "runtimes", "bundled-version");
-
-    /// <summary>
-    /// A day of the application's own log.
-    /// </summary>
-    private const string ApplicationLogName = "adwh-20261218.txt";
 
     private void WriteBundledArchives(string bundled)
     {

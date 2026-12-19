@@ -12,10 +12,14 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </remarks>
 public sealed class FluentUILocalizer : IFluentLocalizer
 {
+    #region Constants
+
     /// <summary>
     /// SharedResource's <c>FluentUI_MessageBox_Error</c> translates FluentUI's own <c>MessageBox_Error</c>.
     /// </summary>
     internal const string FluentUIResourcePrefix = "FluentUI_";
+
+    #endregion
 
     /// <inheritdoc />
     public string this[string key, params object[] arguments]

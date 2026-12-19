@@ -20,6 +20,15 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 public class ReverseProxyManagerServiceTests
 {
+    #region Constants
+
+    const string AccessControlProfile = "an-access-control-profile";
+
+    // DSM's answer to a non-administrator calling an administrator-only API
+    const int PermissionDeniedCode = 105;
+
+    #endregion
+
     readonly Mock<IDsmSession> _dsmSession;
 
     public ReverseProxyManagerServiceTests()
@@ -47,11 +56,6 @@ public class ReverseProxyManagerServiceTests
             EnableHSTS = false
         };
     }
-
-    const string AccessControlProfile = "an-access-control-profile";
-
-    // DSM's answer to a non-administrator calling an administrator-only API
-    const int PermissionDeniedCode = 105;
 
     ReverseProxy CreateProxy(Guid? uuid = null)
     {

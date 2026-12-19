@@ -20,6 +20,8 @@ public sealed class SiteLifecycleManager(
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     WebSiteConfiguration configuration) : IDisposable, IAsyncDisposable
 {
+    #region Constants
+
     internal const string AspNetCoreUrlsEnvironmentVariable = "ASPNETCORE_URLS";
 
     internal const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
@@ -30,6 +32,8 @@ public sealed class SiteLifecycleManager(
     private const int ProcessKillCleanupDelayMs = 500;
 
     private const int MillisecondsPerSecond = 1000;
+
+    #endregion
 
     /// <summary>
     /// Never disposed: it holds no handle, and a call that loses the race with disposal must get the refusal, not an

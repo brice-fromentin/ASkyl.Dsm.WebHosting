@@ -9,7 +9,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 
 public partial class ServiceConfigurationTests
 {
+    #region Constants
+
     private static readonly string Package = Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project");
+
+    // HubOptions.KeepAliveInterval is null until the hub starts, so the default is named here: 15 s, per Microsoft's SignalR configuration docs
+    private static readonly TimeSpan SignalRDefaultKeepAlive = TimeSpan.FromSeconds(15);
+
+    #endregion
 
     [Fact]
     public void AdminUi_ListensOnLoopbackOnly_BehindNginx_OnTheReservedPort()
@@ -35,9 +42,6 @@ public partial class ServiceConfigurationTests
         Assert.Contains("proxy_set_header Upgrade $http_upgrade;", alias, StringComparison.Ordinal);
         Assert.Contains("proxy_http_version 1.1;", alias, StringComparison.Ordinal);
     }
-
-    // HubOptions.KeepAliveInterval is null until the hub starts, so the default is named here: 15 s, per Microsoft's SignalR configuration docs
-    private static readonly TimeSpan SignalRDefaultKeepAlive = TimeSpan.FromSeconds(15);
 
     [Fact]
     public void Nginx_KeepsAnIdleCircuitOpen_PastTheSignalRKeepAlive()

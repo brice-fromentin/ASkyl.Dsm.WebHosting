@@ -12,7 +12,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public sealed class CircuitCultureTests : IDisposable
 {
+    #region Constants
+
     static readonly CultureInfo[] Supported = [CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("fr-FR")];
+
+    #endregion
 
     readonly MemoryCache _cache = new(new MemoryCacheOptions());
     readonly SessionStore _store;

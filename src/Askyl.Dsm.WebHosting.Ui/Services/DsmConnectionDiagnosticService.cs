@@ -16,12 +16,16 @@ public sealed class DsmConnectionDiagnosticService(
     IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<DsmConnectionDiagnosticService> logger)
     : IDsmConnectionDiagnosticService, IDisposable
 {
+    #region Constants
+
     /// <summary>
     /// Per network step of the DSM diagnostic; its three steps run in sequence and must fit in a login's budget, <see cref="ApplicationConstants.DsmLoginTimeoutSeconds"/>.
     /// </summary>
     private const int DsmDiagnosticStepTimeoutSeconds = 3;
 
     static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(DsmDiagnosticStepTimeoutSeconds);
+
+    #endregion
 
     // Replaced whole after each run, and read without the lock
     private volatile DsmConnectionReport? _report;

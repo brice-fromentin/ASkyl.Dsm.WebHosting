@@ -10,7 +10,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Endpoints;
 
 public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
+    #region Constants
+
     static readonly string RotateUrl = $"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.SessionRotateRoute}";
+
+    #endregion
 
     SessionStore Store => factory.Services.GetRequiredService<SessionStore>();
 

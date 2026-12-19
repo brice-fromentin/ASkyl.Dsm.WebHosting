@@ -10,6 +10,8 @@ namespace Askyl.Dsm.WebHosting.Ui.Sessions;
 /// </summary>
 public sealed class SessionStore(IMemoryCache cache, TimeProvider timeProvider)
 {
+    #region Constants
+
     /// <summary>
     /// Idle timeout.
     /// </summary>
@@ -38,6 +40,8 @@ public sealed class SessionStore(IMemoryCache cache, TimeProvider timeProvider)
     static readonly TimeSpan TicketLifetime = TimeSpan.FromSeconds(SessionTicketLifetimeSeconds);
 
     static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromMinutes(SessionTimeoutMinutes);
+
+    #endregion
 
     /// <summary>
     /// Keeps a signed-in session under a fresh ticket, redeemable once within <see cref="TicketLifetime"/>.

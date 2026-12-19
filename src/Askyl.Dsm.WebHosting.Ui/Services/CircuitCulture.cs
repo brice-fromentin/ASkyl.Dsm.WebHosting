@@ -12,7 +12,11 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed class CircuitCulture(SessionContext sessionContext, SessionStore store, IGlobalizationSettings settings, ILogger<CircuitCulture> logger)
 {
+    #region Constants
+
     static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
+
+    #endregion
 
     CultureInfo? _current;
 

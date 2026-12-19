@@ -17,10 +17,14 @@ namespace Askyl.Dsm.WebHosting.Tools.Network;
 /// </remarks>
 public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguration configuration)
 {
+    #region Constants
+
     /// <summary>
     /// Local debugging only: SHA-256 (64 hex digits, no colons) of a DSM certificate the machine does not trust.
     /// </summary>
     internal const string DsmCertificateSha256EnvironmentVariable = "ADWH_DSM_CERT_SHA256";
+
+    #endregion
 
     readonly string? _pinnedSha256 = configuration[DsmCertificateSha256EnvironmentVariable];
 

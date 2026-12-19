@@ -18,6 +18,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Sessions;
 /// </summary>
 public class CallerSessionTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
+    #region Constants
+
+    static readonly Dictionary<string, ApiInformation> KnownApis = new()
+    {
+        { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
+        { ApiConstants.AppPortalReverseProxy, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } }
+    };
+
+    #endregion
+
     /// <summary>
     /// Records the DSM session cookie of every reverse proxy request, and refuses it: a save then stops at its first DSM
     /// call, persisting and starting nothing.
@@ -38,12 +48,6 @@ public class CallerSessionTests(ApplicationHostFactory factory) : IClassFixture<
             return new(HttpStatusCode.OK) { Content = new StringContent("""{"success":false,"error":{"code":105}}""") };
         }
     }
-
-    static readonly Dictionary<string, ApiInformation> KnownApis = new()
-    {
-        { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
-        { ApiConstants.AppPortalReverseProxy, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } }
-    };
 
     /// <summary>
     /// A circuit's scope, its browser signed in to DSM under <paramref name="sid"/>, as the gate captures it when the

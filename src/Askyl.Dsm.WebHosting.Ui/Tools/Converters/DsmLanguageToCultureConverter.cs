@@ -8,6 +8,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Converters;
 /// </summary>
 public static class DsmLanguageToCultureConverter
 {
+    #region Constants
+
     /// <summary>
     /// DSM language codes, user ("fra") and supplang ("fre") variants alike, mapped to .NET culture names.
     /// </summary>
@@ -49,6 +51,8 @@ public static class DsmLanguageToCultureConverter
         { "zhcn", "zh-CN" },
         { "zhtw", "zh-TW" },
     }.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
+
+    #endregion
 
     /// <summary>
     /// The culture name, or null for <c>def</c> (the browser's language), a blank or an unknown code.

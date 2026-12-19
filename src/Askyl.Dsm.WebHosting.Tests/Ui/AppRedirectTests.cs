@@ -17,8 +17,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
+    #region Constants
+
     static readonly string Home = $"{ApplicationConstants.ApplicationUrlSubPath}/";
     static readonly string Login = $"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}";
+
+    #endregion
 
     async Task<HttpResponseMessage> GetAsync(string url, string? sessionId)
     {

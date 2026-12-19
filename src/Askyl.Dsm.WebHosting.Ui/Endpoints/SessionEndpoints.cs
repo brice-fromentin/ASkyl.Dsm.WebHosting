@@ -10,10 +10,14 @@ namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 /// </summary>
 public static class SessionEndpoints
 {
+    #region Constants
+
     /// <summary>
     /// Kept across sign-outs, as DSM keeps trusting the browser; a token DSM has forgotten is replaced at the next login.
     /// </summary>
     internal const int DeviceTokenCookieDays = 365;
+
+    #endregion
 
     /// <summary>
     /// Maps <c>POST session/rotate</c>. The one-shot ticket doubles as its CSRF token: secret, single-use, seconds long.

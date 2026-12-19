@@ -13,8 +13,12 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </remarks>
 public static partial class ProcessHardening
 {
+    #region Constants
+
     // A Linux constant, not application configuration, so it stays out of Constants
     private const int PrSetDumpable = 4;
+
+    #endregion
 
     /// <summary>
     /// Marks the process not dumpable; <paramref name="error"/> is the errno when the kernel refuses.

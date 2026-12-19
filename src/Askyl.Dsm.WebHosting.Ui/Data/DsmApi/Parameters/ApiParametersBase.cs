@@ -12,7 +12,11 @@ namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 /// </summary>
 public abstract class ApiParametersBase<T> : IApiParameters where T : class, new()
 {
+    #region Constants
+
     private const string ApplicationFormUrlEncoded = "application/x-www-form-urlencoded";
+
+    #endregion
 
     private ApiParametersBase() => throw new NotImplementedException();
 

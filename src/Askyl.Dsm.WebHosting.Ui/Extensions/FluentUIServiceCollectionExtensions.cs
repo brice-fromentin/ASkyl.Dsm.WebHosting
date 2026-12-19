@@ -8,10 +8,14 @@ namespace Askyl.Dsm.WebHosting.Ui.Extensions;
 /// </summary>
 public static class FluentUIServiceCollectionExtensions
 {
+    #region Constants
+
     /// <summary>
     /// FluentStack's item gap: FluentUI 4 applied it by default, FluentUI 5 applies none.
     /// </summary>
     internal const string StackGap = "10px";
+
+    #endregion
 
     extension(IServiceCollection services)
     {

@@ -17,6 +17,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 [Trait("Category", "FileSystem")]
 public partial class DsmApiClientTests : IDisposable
 {
+    #region Constants
+
+    internal const string ApiInformationJson = """{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}}}""";
+
+    #endregion
+
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
@@ -276,8 +282,6 @@ public partial class DsmApiClientTests : IDisposable
     #endregion
 
     #region Probe
-
-    internal const string ApiInformationJson = """{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}}}""";
 
     DsmApiClient CreateClientWithEmptyCache(HttpStatusCode status, string body, ILogger<DsmApiClient>? logger = null)
     {

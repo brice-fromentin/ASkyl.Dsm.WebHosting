@@ -12,6 +12,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Converters;
 /// </remarks>
 public static class PhpFormatToDotNetConverter
 {
+    #region Constants
+
     /// <summary>
     /// PHP date/time format tokens and their .NET custom format equivalents. Left unmapped, having no .NET equivalent:
     /// e, T, O, I, Z, w, N, S and the compounds c, r, u.
@@ -56,6 +58,8 @@ public static class PhpFormatToDotNetConverter
         // Timezone
         ['P'] = "zzz",
     }.ToImmutableDictionary();
+
+    #endregion
 
     /// <summary>
     /// The .NET format, or null for a blank one.

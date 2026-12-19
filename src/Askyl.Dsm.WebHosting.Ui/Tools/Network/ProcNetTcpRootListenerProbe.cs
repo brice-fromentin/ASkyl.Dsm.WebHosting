@@ -20,6 +20,8 @@ public interface IRootListenerProbe
 /// </summary>
 public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootListenerProbe
 {
+    #region Constants
+
     /// <summary>
     /// Kernel table of IPv4 TCP sockets, readable by any user.
     /// </summary>
@@ -38,6 +40,8 @@ public sealed class ProcNetTcpRootListenerProbe(IFileReader fileReader) : IRootL
     const int UidColumn = 7;
 
     const string RootUid = "0";
+
+    #endregion
 
     public bool IsRootListening(IPAddress loopbackAddress, int port)
     {

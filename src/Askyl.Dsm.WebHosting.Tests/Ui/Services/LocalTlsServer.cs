@@ -15,12 +15,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 internal static class TestCertificates
 {
+    #region Constants
+
     /// <summary>
     /// The only name the certificate covers, which the tests connect to.
     /// </summary>
     internal const string HostName = "localhost";
 
     internal const string Subject = "CN=localhost";
+
+    #endregion
 
     internal static X509Certificate2 CreateCertificate(DateTimeOffset notBefore, DateTimeOffset notAfter)
     {
@@ -50,9 +54,13 @@ internal static class TestCertificates
 /// </summary>
 internal sealed class LocalTlsServer(X509Certificate2 certificate, bool answerHttp) : IAsyncDisposable
 {
+    #region Constants
+
     const string EmptyOkResponse = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
     const string EndOfHeaders = "\r\n\r\n";
+
+    #endregion
 
     readonly TcpListener _listener = Listen();
 

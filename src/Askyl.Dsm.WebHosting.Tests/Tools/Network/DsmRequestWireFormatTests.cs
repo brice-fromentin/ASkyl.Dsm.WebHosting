@@ -30,9 +30,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 /// </summary>
 public class DsmRequestWireFormatTests : IDisposable
 {
+    #region Constants
+
     const string FormContentType = "application/x-www-form-urlencoded; charset=utf-8";
     const string HandshakeUrl = "https://dsm.test:5001/webapi/query.cgi/SYNO.API.Info";
     const string HandshakeBody = "api=SYNO.API.Info&version=1&method=query&query=SYNO.API.Auth%2CSYNO.FileStation.List%2CSYNO.Core.ACL%2CSYNO.Core.User%2CSYNO.Core.UserSettings%2CSYNO.Core.AppPortal.ReverseProxy";
+
+    static readonly Guid FirstUuid = Guid.Parse("0b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01");
+    static readonly Guid SecondUuid = Guid.Parse("c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5");
+
+    #endregion
 
     readonly Mock<HttpMessageHandler> _handler = new();
     readonly HttpClient _httpClient;
@@ -76,9 +83,6 @@ public class DsmRequestWireFormatTests : IDisposable
     }
 
     #region Cases
-
-    static readonly Guid FirstUuid = Guid.Parse("0b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01");
-    static readonly Guid SecondUuid = Guid.Parse("c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5");
 
     static ReverseProxy Proxy(Guid? uuid, string? key) => new()
     {

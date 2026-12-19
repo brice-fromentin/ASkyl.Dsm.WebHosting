@@ -4,6 +4,8 @@ namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 
 public record ReverseProxy
 {
+    #region Constants
+
     /// <summary>
     /// For connect, read and send alike.
     /// </summary>
@@ -13,6 +15,8 @@ public record ReverseProxy
     /// 1 means HTTP/1.1.
     /// </summary>
     private const int DefaultProxyHttpVersion = 1;
+
+    #endregion
 
     [JsonPropertyName("UUID")]
     public Guid? UUID { get; init; }

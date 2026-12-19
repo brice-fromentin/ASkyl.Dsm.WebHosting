@@ -8,12 +8,16 @@ namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 /// </summary>
 public static class LoginRateLimitPolicy
 {
+    #region Constants
+
     /// <summary>
     /// Per client, within <see cref="LoginRateLimitWindowMinutes"/>.
     /// </summary>
     internal const int LoginRateLimitPermitLimit = 5;
 
     private const int LoginRateLimitWindowMinutes = 1;
+
+    #endregion
 
     /// <summary>
     /// The window both throttles share: five attempts a minute per client address.

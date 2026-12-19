@@ -29,6 +29,8 @@ public sealed partial class DsmSession(
     IMemoryCache validationCache,
     ILogger<DsmSession> logger) : IDsmSession, IAsyncDisposable
 {
+    #region Constants
+
     /// <summary>
     /// DSM's minimum session timeout, so an expired session is caught promptly without a DSM call per request.
     /// </summary>
@@ -38,6 +40,8 @@ public sealed partial class DsmSession(
     /// The SID is appended, so one session's validity never answers for another's.
     /// </summary>
     internal const string SessionValidationCacheKeyPrefix = "dsm-session-valid:";
+
+    #endregion
 
     private readonly DsmApiClient _client = client;
     private readonly SemaphoreSlim _validationLock = new(1, 1);

@@ -14,6 +14,8 @@ public partial class ReverseProxyManagerService(
     ILogger<ReverseProxyManagerService> logger,
     IDsmSession dsmSession) : IReverseProxyManagerService
 {
+    #region Constants
+
     /// <summary>
     /// Marks the rules this package manages.
     /// </summary>
@@ -32,6 +34,14 @@ public partial class ReverseProxyManagerService(
     private const string ConnectionHeaderValue = "$connection_upgrade";
 
     internal const int ErrorCodeNotFound = 404;
+
+    private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
+    [
+        new() { Name = UpgradeHeaderName, Value = UpgradeHeaderValue },
+        new() { Name = ConnectionHeaderName, Value = ConnectionHeaderValue }
+    ];
+
+    #endregion
 
     #region Public API
 
@@ -204,12 +214,6 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     private static List<ReverseProxyCustomHeader> WithWebSocketHeaders(List<ReverseProxyCustomHeader> headers)
         => [.. headers, .. WebSocketHeaders.Where(pair => !headers.Any(header => String.Equals(header.Name, pair.Name, StringComparison.OrdinalIgnoreCase)))];
-
-    private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
-    [
-        new() { Name = UpgradeHeaderName, Value = UpgradeHeaderValue },
-        new() { Name = ConnectionHeaderName, Value = ConnectionHeaderValue }
-    ];
 
     /// <summary>
     /// HSTS only over HTTPS: the dialog greys it out over HTTP, where a browser ignores it anyway.

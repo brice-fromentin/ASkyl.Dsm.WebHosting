@@ -5,7 +5,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Sessions;
 
 public sealed class SessionStoreTests : IDisposable
 {
+    #region Constants
+
     static readonly SessionEntry Entry = new("sid-1", "admin", "enu", null, null);
+
+    #endregion
 
     readonly MemoryCache _cache = new(new MemoryCacheOptions());
     readonly ManualTimeProvider _clock = new();

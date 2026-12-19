@@ -18,8 +18,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 public class FileSystemServiceTests
 {
+    #region Constants
+
     // The only APIs FileSystemService may call: its setups answer no other
     static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
+
+    #endregion
 
     readonly Mock<IDsmSession> _dsmSession;
     readonly Localizer _localizer = new();

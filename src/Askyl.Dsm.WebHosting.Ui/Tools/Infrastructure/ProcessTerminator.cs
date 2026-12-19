@@ -8,8 +8,12 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public static partial class ProcessTerminator
 {
+    #region Constants
+
     // A POSIX constant, not application configuration, so it stays out of Constants
     private const int SigtermSignal = 15;
+
+    #endregion
 
     [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
     private static partial int SysKill(int pid, int signal);

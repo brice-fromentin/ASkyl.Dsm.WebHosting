@@ -6,12 +6,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 
 public class ProcessRunnerTests
 {
+    #region Constants
+
     /// <summary>
     /// Lines written to each redirected stream (~160 KB): past the OS pipe buffer (64 KB on Linux), or nothing blocks.
     /// </summary>
     const int LineCount = 4000;
 
     const string Line = "0123456789012345678901234567890123456789";
+
+    #endregion
 
     [Fact]
     public async Task Start_DrainsRedirectedOutput_WhenChildWritesPastPipeBuffer()

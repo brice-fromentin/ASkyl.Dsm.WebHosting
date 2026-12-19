@@ -5,7 +5,11 @@ namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 public sealed class WebSiteConfiguration
 {
+    #region Constants
+
     private const string DefaultEnvironment = "Production";
+
+    #endregion
 
     #region General
 

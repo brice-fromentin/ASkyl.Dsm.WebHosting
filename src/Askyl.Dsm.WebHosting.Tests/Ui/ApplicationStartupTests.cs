@@ -26,6 +26,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
+    #region Constants
+
     const string BlazorBootScriptPrefix = "_framework/blazor.web.";
 
     const string MissingPathSegment = "definitely-not-a-real-page";
@@ -39,6 +41,8 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     /// A reserved name that never resolves, so even a broken gate reaches nothing.
     /// </summary>
     const string DevelopersNasUrl = "https://nas.invalid:5001";
+
+    #endregion
 
     [Fact]
     public void Host_GivesTheSitesTheirFullShutdownTimeout()

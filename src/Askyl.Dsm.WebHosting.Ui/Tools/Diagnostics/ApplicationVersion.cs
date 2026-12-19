@@ -7,6 +7,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Diagnostics;
 /// </summary>
 public static class ApplicationVersion
 {
+    #region Constants
+
     /// <summary>
     /// Separates the version from the build metadata (the commit) in an informational version.
     /// </summary>
@@ -21,6 +23,8 @@ public static class ApplicationVersion
     /// The argument is the full commit hash.
     /// </summary>
     private const string RepositoryCommitUrlFormat = "https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/commit/{0}";
+
+    #endregion
 
     /// <summary>
     /// Informational version, such as <c>0.7.0+85dedaa…</c>: the number names every build between two bumps, the

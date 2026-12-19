@@ -6,6 +6,8 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
+    #region Constants
+
     internal static readonly JsonSerializerOptions IndentedJsonOptions = new(JsonOptionsCache.Options) { WriteIndented = true };
 
     internal const string ConfigurationFileName = "websites.json";
@@ -14,6 +16,8 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
     /// Temporary file of the atomic write.
     /// </summary>
     internal const string ConfigurationTempExtension = ".tmp";
+
+    #endregion
 
     #region Fields
 

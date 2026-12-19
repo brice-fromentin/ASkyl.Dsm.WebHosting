@@ -4,10 +4,14 @@ namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
 public static class ValidationResultExtensions
 {
+    #region Constants
+
     /// <summary>
     /// Joins several validation failures into one message.
     /// </summary>
     private const string MessageSeparator = "; ";
+
+    #endregion
 
     extension(ValidationResult result)
     {

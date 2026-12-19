@@ -22,9 +22,24 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DsmSessionTests : IDisposable
 {
+    #region Constants
+
     // DSM's answers to an invalid or expired SID, and to a non-administrator calling an administrator-only API
     const int AuthenticationFailedCode = -4;
     const int PermissionDeniedCode = 105;
+
+    static readonly Dictionary<string, ApiInformation> KnownApis = new()
+    {
+        { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
+        { ApiConstants.CoreUser, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
+        { ApiConstants.CoreUserSettings, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
+        { "test", new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } }
+    };
+
+    // What DSM answers to SYNO.API.Info, listing the same APIs as the cache the client starts with
+    static readonly string HandshakeJson = JsonSerializer.Serialize(new { success = true, data = KnownApis });
+
+    #endregion
 
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
@@ -56,17 +71,6 @@ public class DsmSessionTests : IDisposable
 
         return client;
     }
-
-    static readonly Dictionary<string, ApiInformation> KnownApis = new()
-    {
-        { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
-        { ApiConstants.CoreUser, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
-        { ApiConstants.CoreUserSettings, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } },
-        { "test", new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } }
-    };
-
-    // What DSM answers to SYNO.API.Info, listing the same APIs as the cache the client starts with
-    static readonly string HandshakeJson = JsonSerializer.Serialize(new { success = true, data = KnownApis });
 
     DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, NullLogger<DsmSession>.Instance);
 

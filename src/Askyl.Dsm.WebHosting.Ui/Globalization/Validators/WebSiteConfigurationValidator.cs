@@ -6,6 +6,8 @@ namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
 public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteConfiguration>
 {
+    #region Constants
+
     internal const int MaxNameLength = 100;
 
     internal const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
@@ -26,6 +28,8 @@ public sealed class WebSiteConfigurationValidator : AbstractValidator<WebSiteCon
     /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
     /// </summary>
     private const string HostNamePattern = @"^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$";
+
+    #endregion
 
     public WebSiteConfigurationValidator()
     {

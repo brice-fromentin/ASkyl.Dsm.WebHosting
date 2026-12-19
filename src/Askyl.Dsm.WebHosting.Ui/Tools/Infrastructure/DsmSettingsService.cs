@@ -11,6 +11,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// </summary>
 public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
+    #region Constants
+
     internal const string SynoInfoConfPath = "/etc/synoinfo.conf";
 
     /// <summary>
@@ -54,6 +56,8 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
     /// DSM's URL for local debugging; unset on the NAS, which reaches DSM over loopback.
     /// </summary>
     internal const string DsmUrlEnvironmentVariable = "ADWH_DSM_URL";
+
+    #endregion
 
     /// <summary>
     /// The DSM endpoint (127.0.0.1 on the NAS, the host of ADWH_DSM_URL on a developer machine) and the raw DSM language

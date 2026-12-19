@@ -14,6 +14,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Network;
 public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable
 {
+    #region Constants
+
     internal const string CookieHeader = "Cookie";
 
     /// <summary>
@@ -34,6 +36,8 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
     // DSM gives a reason for few of its error codes
     private const string NoReasonGiven = "no reason given";
+
+    #endregion
 
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.DsmHttpClientName);
 

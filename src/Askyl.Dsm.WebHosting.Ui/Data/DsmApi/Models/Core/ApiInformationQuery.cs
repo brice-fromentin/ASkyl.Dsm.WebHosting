@@ -5,10 +5,14 @@ namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 
 public record ApiInformationQuery
 {
+    #region Constants
+
     /// <summary>
     /// Queried together in the SYNO.API.Info handshake.
     /// </summary>
     private static readonly string RequiredApisJoined = $"{ApiConstants.Auth},{ApiConstants.FileStationList},{ApiConstants.CoreAcl},{ApiConstants.CoreUser},{ApiConstants.CoreUserSettings},{ApiConstants.AppPortalReverseProxy}";
+
+    #endregion
 
     [JsonPropertyName("query")]
     public string Query { get; init; } = RequiredApisJoined;

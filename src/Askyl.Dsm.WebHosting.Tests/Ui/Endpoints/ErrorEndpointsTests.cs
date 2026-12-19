@@ -7,7 +7,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Endpoints;
 
 public class ErrorEndpointsTests
 {
+    #region Constants
+
     const string MaliciousPath = "/<script>alert(1)</script>";
+
+    #endregion
 
     [Fact]
     public void HandleStatusCode_EncodesOriginalPath_InHtmlResponse()

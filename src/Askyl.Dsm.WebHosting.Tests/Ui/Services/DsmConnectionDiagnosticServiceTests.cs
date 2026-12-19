@@ -12,7 +12,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DsmConnectionDiagnosticServiceTests
 {
+    #region Constants
+
     const int DsmPort = 5001;
+
+    #endregion
 
     readonly Mock<IDsmSettingsService> _settings = new();
 

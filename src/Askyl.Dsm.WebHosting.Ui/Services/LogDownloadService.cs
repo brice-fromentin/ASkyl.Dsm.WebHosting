@@ -10,9 +10,13 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader, IConfiguration configuration) : Data.Contracts.ILogDownloadService
 {
+    #region Constants
+
     private const string LogArchivePrefix = "logs";
 
     private const string LogArchiveDisplayName = "Logs";
+
+    #endregion
 
     public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
     {

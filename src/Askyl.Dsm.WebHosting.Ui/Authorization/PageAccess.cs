@@ -8,8 +8,12 @@ namespace Askyl.Dsm.WebHosting.Ui.Authorization;
 /// </summary>
 public static class PageAccess
 {
+    #region Constants
+
     // The login page, which also shows the DSM diagnostic
     static readonly string[] PublicPages = [ApplicationConstants.LoginPagePath];
+
+    #endregion
 
     public static bool IsPublic(NavigationManager navigation) => IsPublic(navigation.ToBaseRelativePath(navigation.Uri));
 

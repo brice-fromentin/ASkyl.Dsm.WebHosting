@@ -44,6 +44,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </remarks>
 public partial class ComponentRenderingTests : IAsyncLifetime
 {
+    #region Constants
+
     /// <summary>
     /// The message System.Text.Json raises for an HTML body, measured; it reaches error dialogs through
     /// <c>ex.Message</c> whenever a 2xx response carries a page instead of JSON.
@@ -88,6 +90,13 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     /// A DSM HTTPS port moved off the default, so the HTTPS link can only be right if it uses the configured one.
     /// </summary>
     const int MovedDsmHttpsPort = 5443;
+
+    const string MissingChannel = "9.0";
+
+    // Order of the dialog's text fields: name, application path, environment, shutdown timeout, host name, public port
+    const int NameField = 0, PathField = 1, HostField = 4, PublicPortField = 5;
+
+    #endregion
 
     readonly BunitContext _ctx = new();
     readonly Mock<IAuthenticationService> _authService = new();
@@ -876,7 +885,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     /// </summary>
     sealed class BrowserNavigationManager : NavigationManager
     {
+        #region Constants
+
         const string AppBaseUri = "https://nas.test/adwh/";
+
+        #endregion
 
         public BrowserNavigationManager() => Initialize(AppBaseUri, AppBaseUri + ApplicationConstants.LoginPagePath);
 
@@ -1164,8 +1177,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         home.WaitForAssertion(() => Assert.True(home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).HasAttribute("disabled")));
     }
 
-    const string MissingChannel = "9.0";
-
     static WebSiteInstance UnreadableSite() => new(new WebSiteConfiguration
     {
         Name = SiteName,
@@ -1282,9 +1293,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     static string Decoded(IRenderedComponent<FluentDialogProvider> cut) => WebUtility.HtmlDecode(cut.Markup);
-
-    // Order of the dialog's text fields: name, application path, environment, shutdown timeout, host name, public port
-    const int NameField = 0, PathField = 1, HostField = 4, PublicPortField = 5;
 
     [Fact]
     public async Task WebsiteDialog_AnErrorShown_GoesOnceTheFieldIsRight()

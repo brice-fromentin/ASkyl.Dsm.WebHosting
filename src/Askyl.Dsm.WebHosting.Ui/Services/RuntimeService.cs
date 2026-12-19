@@ -16,6 +16,8 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILocalizer localizer, IConfiguration configuration, IDownloaderService downloader)
 {
+    #region Constants
+
     /// <summary>
     /// Under the runtimes root: one folder per framework, holding one folder per installed version.
     /// </summary>
@@ -61,6 +63,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     ];
 
     private const char PrereleaseSeparator = '-';
+
+    #endregion
 
     // One extraction or uninstall at a time: they share the extraction folder and the version folders. Never held over a
     // download, which no deadline bounds: one stalled would hold every later install

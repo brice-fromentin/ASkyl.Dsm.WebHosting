@@ -17,7 +17,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Authorization;
 
 public class CircuitActivityGateTests
 {
+    #region Constants
+
     const string BaseUri = "https://nas.example/adwh/";
+
+    #endregion
 
     readonly Mock<IDsmSession> _dsmSession = new();
     readonly Mock<IJSRuntime> _jsRuntime = new();

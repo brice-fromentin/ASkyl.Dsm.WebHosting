@@ -8,10 +8,14 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<LicenseFileService> logger) : ILicenseService
 {
+    #region Constants
+
     /// <summary>
     /// The folder of wwwroot holding the license texts the licenses dialog shows.
     /// </summary>
     internal const string LicensesFolder = "licenses";
+
+    #endregion
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<LicenseInfo>> GetLicensesAsync()

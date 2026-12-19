@@ -10,12 +10,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public partial class ApplicationLogFileTests : IDisposable
 {
+    #region Constants
+
     /// <summary>
     /// Under the package's var folder, beside the scripts' logs, as on the NAS.
     /// </summary>
     const string LogsFolder = "logs";
 
     const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff zzz";
+
+    #endregion
 
     /// <summary>
     /// A var folder of the test's own, which outlives the host, unlike the factory's.

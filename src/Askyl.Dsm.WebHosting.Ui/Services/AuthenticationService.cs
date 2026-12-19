@@ -25,7 +25,11 @@ public class AuthenticationService(
     ILogger<AuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
 {
+    #region Constants
+
     static readonly TimeSpan DsmTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);
+
+    #endregion
 
     /// <inheritdoc/>
     public async Task<ApiResult<string>> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default)

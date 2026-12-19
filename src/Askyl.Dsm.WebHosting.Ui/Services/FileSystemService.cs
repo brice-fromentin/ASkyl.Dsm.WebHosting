@@ -20,6 +20,8 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
+    #region Constants
+
     internal const string AclPermissionTypeAllow = "allow";
 
     internal const string AclOwnerTypeGroup = "group";
@@ -80,6 +82,23 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
     /// Decodes to %2f, then '/', through ASP.NET Core's URL decoding.
     /// </summary>
     private const string PathTraversalDoubleEncodedSlash = "%252f";
+
+    private static readonly CoreAclRule HttpTraverseRule = new()
+    {
+        OwnerType = AclOwnerTypeGroup,
+        OwnerName = AclOwnerNameHttp,
+        PermissionType = AclPermissionTypeAllow,
+        Permission = new() { ExeFile = true },
+        Inherit = new() { ThisFolder = true }
+    };
+
+    private static readonly CoreAclRule HttpReadRule = HttpTraverseRule with
+    {
+        Permission = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true },
+        Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }
+    };
+
+    #endregion
 
     public async Task<ApiResult<List<FsEntry>>> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
     {
@@ -277,21 +296,6 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService
 
         return true;
     }
-
-    private static readonly CoreAclRule HttpTraverseRule = new()
-    {
-        OwnerType = AclOwnerTypeGroup,
-        OwnerName = AclOwnerNameHttp,
-        PermissionType = AclPermissionTypeAllow,
-        Permission = new() { ExeFile = true },
-        Inherit = new() { ThisFolder = true }
-    };
-
-    private static readonly CoreAclRule HttpReadRule = HttpTraverseRule with
-    {
-        Permission = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true },
-        Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }
-    };
 
     /// <summary>
     /// Adds one http entry to a folder the way DSM's own permission editor does: send every explicit entry of the ACL

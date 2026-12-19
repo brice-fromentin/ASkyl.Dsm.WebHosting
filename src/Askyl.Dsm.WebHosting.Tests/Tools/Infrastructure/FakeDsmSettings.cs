@@ -11,9 +11,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 /// </summary>
 internal static class FakeDsmSettings
 {
+    #region Constants
+
     internal const string Server = "dsm.test";
     internal const int Port = 5001;
     internal const string Language = "enu";
+
+    #endregion
 
     /// <summary>
     /// Creates a settings service returning fixed, synthetic DSM preferences.

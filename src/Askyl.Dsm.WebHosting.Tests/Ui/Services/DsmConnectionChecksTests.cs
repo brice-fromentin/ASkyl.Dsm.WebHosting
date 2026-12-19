@@ -12,9 +12,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DsmConnectionChecksTests
 {
+    #region Constants
+
     static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
     static readonly string LoopbackAddress = IPAddress.Loopback.ToString();
+
+    #endregion
 
     static DsmCertificatePolicy Policy(bool rootListens) => new(Mock.Of<IRootListenerProbe>(probe => probe.IsRootListening(It.IsAny<IPAddress>(), It.IsAny<int>()) == rootListens), TestCertificates.Pin(null));
 

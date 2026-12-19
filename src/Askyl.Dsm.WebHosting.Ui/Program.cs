@@ -255,6 +255,8 @@ app.Run();
 // The values only this file uses, as members of Program so the tests can read them
 public partial class Program
 {
+    #region Constants
+
     /// <summary>
     /// The environment the test host runs in: not Development, whose branch skips the exception handler under test.
     /// </summary>
@@ -322,4 +324,6 @@ public partial class Program
     /// Added to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
     /// </summary>
     internal const int HostShutdownMarginSeconds = 5;
+
+    #endregion
 }
