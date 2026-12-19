@@ -137,6 +137,9 @@ public partial class UiSourceAuditTests
     [GeneratedRegex(@"\.Log(Trace|Debug|Information|Warning|Error|Critical)?\s*[<(]")]
     private static partial Regex DirectLoggerCall();
 
+    [GeneratedRegex(@"@(code|functions)\b")]
+    private static partial Regex CodeBlock();
+
     [GeneratedRegex(@"public sealed class (?<name>[A-Za-z0-9]+)\(\) : Icon\(")]
     private static partial Regex GeneratedIcon();
 
@@ -484,10 +487,11 @@ public partial class UiSourceAuditTests
     [Fact]
     public void Components_LogOnlyThroughLoggerMessageMethods()
     {
-        // CA1848 rejects a direct ILogger call in C#, but never sees a component's @code: Razor's output is generated code
+        // CA1848 rejects a direct ILogger call in C#, but never sees a .razor file's expressions: Razor's output is generated
+        // code. The code-behinds are read too, the components' code being there
         var root = SourceRoot();
 
-        string[] direct = [.. SourceFiles("*.razor")
+        string[] direct = [.. SourceFiles("*.razor").Concat(SourceFiles("*.razor.cs"))
             .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
             .Where(entry => DirectLoggerCall().IsMatch(entry.Line))
             .Select(entry => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number}")];
@@ -495,12 +499,37 @@ public partial class UiSourceAuditTests
         AssertNone(direct);
     }
 
+    /// <summary>
+    /// Whether a Razor source holds a <c>@code</c> or <c>@functions</c> block, its comments left out.
+    /// </summary>
+    static bool HoldsCode(string razor) => CodeBlock().IsMatch(Comments().Replace(razor, comment => Blank(comment.Value)));
+
+    [Fact]
+    public void Components_KeepTheirCodeInACodeBehind()
+    {
+        // The maintainer's layout: a component's code lives in its <Name>.razor.cs, services in its primary constructor
+        var root = SourceRoot();
+
+        string[] inline = [.. SourceFiles("*.razor").Where(path => HoldsCode(File.ReadAllText(path))).Select(path => Path.GetRelativePath(root, path))];
+
+        AssertNone(inline);
+    }
+
+    [Theory]
+    [InlineData("<p />\n\n@code\n{\n}", true)]
+    [InlineData("@code {\n}", true)]
+    [InlineData("@functions {\n}", true)]
+    [InlineData("@* @code { } *@\n<p />", false)]
+    [InlineData("<code>@codeSample</code>", false)]
+    public void TheCodeBlockAudit_FindsABlockOutsideComments(string razor, bool expected) => Assert.Equal(expected, HoldsCode(razor));
+
     [Fact]
     public void Sources_ReferenceNoTokenOrElementOnlyFluentUi4Had()
     {
         var root = SourceRoot();
 
-        string[] stale = [.. SourceFiles("*.razor").Concat(SourceFiles("*.css")).Concat(SourceFiles("*.js"))
+        // The code-behinds hold styles too, such as a gap passed to a stack
+        string[] stale = [.. SourceFiles("*.razor").Concat(SourceFiles("*.razor.cs")).Concat(SourceFiles("*.css")).Concat(SourceFiles("*.js"))
             .SelectMany(path => File.ReadLines(path).Select((line, index) => (Path: path, Line: line, Number: index + 1)))
             .SelectMany(entry => FluentUi4OnlyReference().Matches(entry.Line).Select(match => $"{Path.GetRelativePath(root, entry.Path)}:{entry.Number} {match.Value}"))];
 
