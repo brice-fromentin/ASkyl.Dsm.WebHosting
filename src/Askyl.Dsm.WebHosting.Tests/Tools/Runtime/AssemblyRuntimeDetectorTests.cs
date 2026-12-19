@@ -73,85 +73,37 @@ public class AssemblyRuntimeDetectorTests : IDisposable
 
     #region Detect - Valid assemblies
 
-    [Fact]
-    public void Detect_ValidNet8Assembly_ReturnsCompatibleInfo()
+    [Theory]
+    [InlineData("8.0", "8.0.5", "8.0", true)]       // A net8 application, its runtime installed
+    [InlineData("9.0", "8.0.5", "9.0", false)]      // A net9 application where only 8.0 is installed
+    [InlineData("10.0.8", "10.0.1", "10.0", true)]  // A full version in the runtimeconfig, normalized to its channel
+    public void Detect_TheFrameworkVersion_GivesTheChannelAndWhetherItIsInstalled(string frameworkVersion, string installed, string channel, bool compatible)
     {
         // Arrange
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
-        WriteRuntimeConfig(path, "8.0");
-        InstallAspNetCore("8.0.5");
+        WriteRuntimeConfig(path, frameworkVersion);
+        InstallAspNetCore(installed);
 
         // Act
         var result = _detector.Detect(path);
 
         // Assert
         Assert.NotNull(result);
-        Assert.Equal("8.0", result.Channel);
-        Assert.True(result.IsCompatible);
+        Assert.Equal(channel, result.Channel);
+        Assert.Equal(compatible, result.IsCompatible);
     }
 
-    [Fact]
-    public void Detect_ValidNet9Assembly_ReturnsIncompatibleInfo()
+    [Theory]
+    [InlineData("{ invalid json content")]                 // Malformed JSON
+    [InlineData("""{"otherKey": "value"}""")]               // No runtimeOptions key
+    [InlineData("""{"runtimeOptions": {"tfm": "net"}}""")]  // A TFM without version digits
+    public void Detect_AnUnusableRuntimeConfig_ReturnsNull(string runtimeConfig)
     {
         // Arrange
         var path = Path.Combine(_tempDir, "App.dll");
         File.WriteAllText(path, "fake dll");
-        WriteRuntimeConfig(path, "9.0");
-        InstallAspNetCore("8.0.5");
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal("9.0", result.Channel);
-        Assert.False(result.IsCompatible);
-    }
-
-    [Fact]
-    public void Detect_MalformedJson_ReturnsNull()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "App.dll");
-        File.WriteAllText(path, "fake dll");
-        var directory = Path.GetDirectoryName(path) ?? String.Empty;
-        var configPath = Path.Combine(directory, "App.runtimeconfig.json");
-        File.WriteAllText(configPath, "{ invalid json content");
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void Detect_MissingRuntimeOptionsKey_ReturnsNull()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "App.dll");
-        File.WriteAllText(path, "fake dll");
-        var directory = Path.GetDirectoryName(path) ?? String.Empty;
-        var configPath = Path.Combine(directory, "App.runtimeconfig.json");
-        File.WriteAllText(configPath, """{"otherKey": "value"}""");
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void Detect_TfmWithoutVersionDigits_ReturnsNull()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "App.dll");
-        File.WriteAllText(path, "fake dll");
-        var directory = Path.GetDirectoryName(path) ?? String.Empty;
-        var configPath = Path.Combine(directory, "App.runtimeconfig.json");
-        File.WriteAllText(configPath, """{"runtimeOptions": {"tfm": "net"}}""");
+        File.WriteAllText(Path.Combine(_tempDir, "App.runtimeconfig.json"), runtimeConfig);
 
         // Act
         var result = _detector.Detect(path);
@@ -178,24 +130,6 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         Assert.True(result.IsCompatible);
     }
 
-    [Fact]
-    public void Detect_FullVersionInRuntimeConfig_NormalizesToChannel()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "App.dll");
-        File.WriteAllText(path, "fake dll");
-        WriteRuntimeConfig(path, "10.0.8");
-        InstallAspNetCore("10.0.1");
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal("10.0", result.Channel);
-        Assert.True(result.IsCompatible);
-    }
-
     #endregion
 
     #region Detect - Edge cases
@@ -210,41 +144,15 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         Assert.Null(result);
     }
 
-    [Fact]
-    public void Detect_NonDotNetFile_ReturnsNull()
+    [Theory]
+    [InlineData("App.dll", "fake dll")]                 // No .runtimeconfig.json written beside it
+    [InlineData("fake.dll", "this is not a .NET app")]  // Not a .NET file
+    [InlineData("empty.dll", "")]                       // An empty file
+    public void Detect_WithoutARuntimeConfig_ReturnsNull(string fileName, string content)
     {
         // Arrange
-        var path = Path.Combine(_tempDir, "fake.dll");
-        File.WriteAllText(path, "this is not a .NET app");
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void Detect_EmptyFile_ReturnsNull()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "empty.dll");
-        File.WriteAllBytes(path, []);
-
-        // Act
-        var result = _detector.Detect(path);
-
-        // Assert
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public void Detect_NoRuntimeConfig_ReturnsNull()
-    {
-        // Arrange
-        var path = Path.Combine(_tempDir, "App.dll");
-        File.WriteAllText(path, "fake dll");
-        // No .runtimeconfig.json written
+        var path = Path.Combine(_tempDir, fileName);
+        File.WriteAllText(path, content);
 
         // Act
         var result = _detector.Detect(path);
