@@ -6,7 +6,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <summary>
 /// Reads the license texts from wwwroot/licenses on the server, where the WebAssembly client fetched them over HTTP.
 /// </summary>
-public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<LicenseFileService> logger) : ILicenseService
+public sealed partial class LicenseFileService(IWebHostEnvironment environment, ILogger<LicenseFileService> logger) : ILicenseService
 {
     #region Constants
 
@@ -32,10 +32,20 @@ public sealed class LicenseFileService(IWebHostEnvironment environment, ILogger<
             }
             catch (IOException exception)
             {
-                logger.FailedToLoadLicenseFile(exception, file.Name);
+                LogFailedToLoadLicenseFile(exception, file.Name);
             }
         }
 
         return licenses;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs failure to load the license file.
+    /// </summary>
+    [LoggerMessage(EventId = 7000001, Level = LogLevel.Warning, Message = "Failed to load license file: {FileName}")]
+    private partial void LogFailedToLoadLicenseFile(Exception ex, string fileName);
+
+    #endregion
 }

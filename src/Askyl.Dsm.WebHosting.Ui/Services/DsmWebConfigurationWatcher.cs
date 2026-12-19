@@ -8,7 +8,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// no package, so the file is the only signal. Nothing is watched where its directory is missing (a developer machine).
 /// </summary>
 /// <param name="configuration">Application configuration, which may override the file's path.</param>
-public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, IConfiguration configuration, ILogger<DsmWebConfigurationWatcher> logger) : IHostedService, IDisposable
+public sealed partial class DsmWebConfigurationWatcher(IDsmSettingsService settings, IConfiguration configuration, ILogger<DsmWebConfigurationWatcher> logger) : IHostedService, IDisposable
 {
     readonly string _path = DsmSettingsService.WebConfigPath(configuration);
 
@@ -23,7 +23,7 @@ public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, ICo
             _watcher.Changed += OnChanged;
             _watcher.Created += OnChanged;
             _watcher.Renamed += OnChanged;
-            _watcher.Error += (_, e) => logger.WebConfigurationWatchFailed(_path, e.GetException());
+            _watcher.Error += (_, e) => LogWebConfigurationWatchFailed(_path, e.GetException());
             _watcher.EnableRaisingEvents = true;
         }
 
@@ -43,7 +43,17 @@ public sealed class DsmWebConfigurationWatcher(IDsmSettingsService settings, ICo
         }
         catch (Exception ex)
         {
-            logger.WebConfigurationWatchFailed(_path, ex);
+            LogWebConfigurationWatchFailed(_path, ex);
         }
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that watching DSM's web configuration failed, so a moved DSM port waits for the next diagnostic run.
+    /// </summary>
+    [LoggerMessage(EventId = 2800008, Level = LogLevel.Warning, Message = "Watching DSM web configuration failed, a moved DSM port waits for the next diagnostic: {Path}")]
+    private partial void LogWebConfigurationWatchFailed(string path, Exception? exception);
+
+    #endregion
 }

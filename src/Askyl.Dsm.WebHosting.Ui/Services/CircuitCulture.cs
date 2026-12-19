@@ -10,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// The culture one circuit or request renders in, resolved once: the DSM user's language and formats, then DSM's
 /// system language, then the browser's first language. A change of language reloads the page, hence a new circuit.
 /// </summary>
-public sealed class CircuitCulture(SessionContext sessionContext, SessionStore store, IGlobalizationSettings settings, ILogger<CircuitCulture> logger)
+public sealed partial class CircuitCulture(SessionContext sessionContext, SessionStore store, IGlobalizationSettings settings, ILogger<CircuitCulture> logger)
 {
     #region Constants
 
@@ -46,7 +46,7 @@ public sealed class CircuitCulture(SessionContext sessionContext, SessionStore s
 
         if (match is null)
         {
-            logger.UserCultureUnsupported(name, FindSupported(settings.SystemCulture)?.Name ?? GlobalizationConstants.DefaultCultureInfo.Name);
+            LogUserCultureUnsupported(name, FindSupported(settings.SystemCulture)?.Name ?? GlobalizationConstants.DefaultCultureInfo.Name);
         }
 
         return match;
@@ -106,4 +106,14 @@ public sealed class CircuitCulture(SessionContext sessionContext, SessionStore s
 
         return clone;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that the user's culture from login was not supported and fell back to system resolution.
+    /// </summary>
+    [LoggerMessage(EventId = 7600006, Level = LogLevel.Warning, Message = "User culture '{UserCulture}' not supported, falling back to '{FallbackCulture}'")]
+    private partial void LogUserCultureUnsupported(string userCulture, string fallbackCulture);
+
+    #endregion
 }

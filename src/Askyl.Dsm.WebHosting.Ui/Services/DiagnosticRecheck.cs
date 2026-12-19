@@ -12,7 +12,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// The login page's DSM re-check, throttled per client address in its own bucket, as its route was: anyone can reach
 /// the login page, and each re-check opens connections to DSM.
 /// </summary>
-public sealed class DiagnosticRecheck(
+public sealed partial class DiagnosticRecheck(
     IDsmConnectionDiagnosticService diagnosticService,
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyDiagnostic)] PartitionedRateLimiter<string> limiter,
@@ -28,10 +28,20 @@ public sealed class DiagnosticRecheck(
 
         if (!lease.IsAcquired)
         {
-            logger.DiagnosticRecheckThrottled(sessionContext.ClientAddress);
+            LogDiagnosticRecheckThrottled(sessionContext.ClientAddress);
             return ApiResult<DsmConnectionReport>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
         return await diagnosticService.RecheckAsync(cancellationToken);
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs a login-page re-check refused because its client address re-checked too often.
+    /// </summary>
+    [LoggerMessage(EventId = 3100006, Level = LogLevel.Warning, Message = "DSM re-check throttled for client {ClientAddress}")]
+    private partial void LogDiagnosticRecheckThrottled(string clientAddress);
+
+    #endregion
 }

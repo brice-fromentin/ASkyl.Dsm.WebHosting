@@ -13,7 +13,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// Runs one site's process, one start, stop or disposal at a time under the site's lock. Disposal is fire-and-forget:
 /// await StopAsync first when the process must actually be gone.
 /// </summary>
-public sealed class SiteLifecycleManager(
+public sealed partial class SiteLifecycleManager(
     ILogger<SiteLifecycleManager> logger,
     ILocalizer localizer,
     IProcessRunner processRunner,
@@ -65,13 +65,13 @@ public sealed class SiteLifecycleManager(
     /// Starts the site's process.
     /// </summary>
     public Task<ApiResult> StartAsync()
-        => RunExclusiveAsync(nameof(StartAsync), logger.CannotStartSiteDisposing, () => Task.FromResult(StartSite()));
+        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartSite()));
 
     /// <summary>
     /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped.
     /// </summary>
     public Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
-        => RunExclusiveAsync(nameof(StopAsync), logger.CannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));
+        => RunExclusiveAsync(nameof(StopAsync), LogCannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));
 
     /// <summary>
     /// Gets the current runtime state, without the lock: a stop in progress never delays it.
@@ -125,7 +125,7 @@ public sealed class SiteLifecycleManager(
         }
         catch (Exception ex)
         {
-            logger.LifecycleCommandFailed(ex, operationName, Configuration.Name);
+            LogLifecycleCommandFailed(ex, operationName, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
         finally
@@ -144,7 +144,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_process?.HasExited == false)
         {
-            logger.SiteAlreadyRunning(Configuration.Name);
+            LogSiteAlreadyRunning(Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAlreadyRunning, Configuration.Name]);
         }
 
@@ -157,12 +157,12 @@ public sealed class SiteLifecycleManager(
         }
         catch (UnauthorizedAccessException)
         {
-            logger.ApplicationNotReadable(Configuration.Name, Configuration.ApplicationRealPath);
+            LogApplicationNotReadable(Configuration.Name, Configuration.ApplicationRealPath);
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationNotReadable, Configuration.ApplicationPath]);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException)
         {
-            logger.ApplicationBinaryNotFound(Configuration.ApplicationRealPath);
+            LogApplicationBinaryNotFound(Configuration.ApplicationRealPath);
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, Configuration.ApplicationRealPath]);
         }
 
@@ -171,7 +171,7 @@ public sealed class SiteLifecycleManager(
         if (runtimeInfo is { IsCompatible: false })
         {
             // Only the result is localized: the log must stay greppable on a NAS set to any language
-            logger.SiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
+            LogSiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
 
             return ApiResult.CreateFailure(localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);
         }
@@ -187,12 +187,12 @@ public sealed class SiteLifecycleManager(
                 _process = processRunner.Start(startInfo);
             }
 
-            logger.SiteStarted(Configuration.Name, _process.Id);
+            LogSiteStarted(Configuration.Name, _process.Id);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStartSite(ex, Configuration.Name);
+            LogFailedToStartSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -201,7 +201,7 @@ public sealed class SiteLifecycleManager(
     {
         if (_process?.HasExited != false)
         {
-            logger.SiteAlreadyStopped(Configuration.Name);
+            LogSiteAlreadyStopped(Configuration.Name);
             DisposeStaleProcess();
             return ApiResult.CreateSuccess();
         }
@@ -212,17 +212,17 @@ public sealed class SiteLifecycleManager(
         try
         {
             await StopProcessAsync(processToStop, cancellationToken);
-            logger.SiteStopped(Configuration.Name);
+            LogSiteStopped(Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
         {
-            logger.SiteProcessNotFound(ex, Configuration.Name);
+            LogSiteProcessNotFound(ex, Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStopSite(ex, Configuration.Name);
+            LogFailedToStopSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -242,11 +242,11 @@ public sealed class SiteLifecycleManager(
             }
 
             _isDisposed = true;
-            logger.DisposingLifecycleManager(Configuration.Name);
+            LogDisposingLifecycleManager(Configuration.Name);
 
             if (_process?.HasExited == false)
             {
-                logger.ForceKillingProcessOnDispose(Configuration.Name);
+                LogForceKillingProcessOnDispose(Configuration.Name);
 
                 try
                 {
@@ -255,7 +255,7 @@ public sealed class SiteLifecycleManager(
                 }
                 catch (Exception ex)
                 {
-                    logger.FailedToKillProcessOnDispose(ex, Configuration.Name);
+                    LogFailedToKillProcessOnDispose(ex, Configuration.Name);
                 }
             }
 
@@ -264,7 +264,7 @@ public sealed class SiteLifecycleManager(
         catch (Exception ex)
         {
             // Nothing awaits disposal: a fault would go unobserved
-            logger.LifecycleCommandFailed(ex, nameof(Dispose), Configuration.Name);
+            LogLifecycleCommandFailed(ex, nameof(Dispose), Configuration.Name);
         }
         finally
         {
@@ -283,14 +283,14 @@ public sealed class SiteLifecycleManager(
     {
         if (process?.HasExited != false)
         {
-            logger.ProcessAlreadyDead(Configuration.Name);
+            LogProcessAlreadyDead(Configuration.Name);
             return;
         }
 
         process.SendGracefulShutdownSignal();
 
         int timeoutSeconds = Configuration.ProcessTimeoutSeconds;
-        logger.SentSigTerm(Configuration.Name, timeoutSeconds);
+        LogSentSigTerm(Configuration.Name, timeoutSeconds);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeoutSeconds * MillisecondsPerSecond);
@@ -303,7 +303,7 @@ public sealed class SiteLifecycleManager(
         {
             if (!process.HasExited)
             {
-                logger.ProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * MillisecondsPerSecond);
+                LogProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * MillisecondsPerSecond);
                 await ForceKillProcessAsync(process, cancellationToken);
             }
         }
@@ -311,7 +311,7 @@ public sealed class SiteLifecycleManager(
 
     private async Task ForceKillProcessAsync(IProcessHandle process, CancellationToken cancellationToken)
     {
-        logger.DidNotStopGracefully(Configuration.Name);
+        LogDidNotStopGracefully(Configuration.Name);
 
         try
         {
@@ -320,7 +320,7 @@ public sealed class SiteLifecycleManager(
         }
         catch (Exception killEx)
         {
-            logger.FailedToForceKill(killEx, Configuration.Name);
+            LogFailedToForceKill(killEx, Configuration.Name);
         }
     }
 
@@ -356,6 +356,138 @@ public sealed class SiteLifecycleManager(
         _process?.Dispose();
         _process = null;
     }
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs failure to start site due to disposal.
+    /// </summary>
+    [LoggerMessage(EventId = 1600001, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': lifecycle manager is disposing")]
+    private partial void LogCannotStartSiteDisposing(string siteName);
+
+    /// <summary>
+    /// Logs failure to stop site due to disposal.
+    /// </summary>
+    [LoggerMessage(EventId = 1600002, Level = LogLevel.Warning, Message = "Cannot stop site '{SiteName}': lifecycle manager is disposing")]
+    private partial void LogCannotStopSiteDisposing(string siteName);
+
+    /// <summary>
+    /// Logs that a site is already running.
+    /// </summary>
+    [LoggerMessage(EventId = 1600003, Level = LogLevel.Warning, Message = "Site '{SiteName}' is already running")]
+    private partial void LogSiteAlreadyRunning(string siteName);
+
+    /// <summary>
+    /// Logs that the application binary was not found.
+    /// </summary>
+    [LoggerMessage(EventId = 1600004, Level = LogLevel.Error, Message = "Application binary not found: {ApplicationPath}")]
+    private partial void LogApplicationBinaryNotFound(string applicationPath);
+
+    /// <summary>
+    /// Logs that site start was blocked due to incompatible framework.
+    /// </summary>
+    [LoggerMessage(EventId = 1600005, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': it requires .NET {Channel}, which is not installed")]
+    private partial void LogSiteStartBlockedIncompatible(string siteName, string channel);
+
+    /// <summary>
+    /// Logs successful site start with PID.
+    /// </summary>
+    [LoggerMessage(EventId = 1600006, Level = LogLevel.Information, Message = "Site '{SiteName}' started with PID {ProcessId}")]
+    private partial void LogSiteStarted(string siteName, int processId);
+
+    /// <summary>
+    /// Logs failure to start site.
+    /// </summary>
+    [LoggerMessage(EventId = 1600007, Level = LogLevel.Error, Message = "Failed to start site: {SiteName}")]
+    private partial void LogFailedToStartSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that a site is already stopped (idempotent operation).
+    /// </summary>
+    [LoggerMessage(EventId = 1600008, Level = LogLevel.Warning, Message = "Site '{SiteName}' is already stopped (idempotent operation)")]
+    private partial void LogSiteAlreadyStopped(string siteName);
+
+    /// <summary>
+    /// Logs successful site stop.
+    /// </summary>
+    [LoggerMessage(EventId = 1600009, Level = LogLevel.Information, Message = "Site '{SiteName}' stopped successfully")]
+    private partial void LogSiteStopped(string siteName);
+
+    /// <summary>
+    /// Logs that the site process no longer exists.
+    /// </summary>
+    [LoggerMessage(EventId = 1600010, Level = LogLevel.Warning, Message = "Site '{SiteName}' process no longer exists.")]
+    private partial void LogSiteProcessNotFound(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs failure to stop site.
+    /// </summary>
+    [LoggerMessage(EventId = 1600011, Level = LogLevel.Error, Message = "Failed to stop site: {SiteName}")]
+    private partial void LogFailedToStopSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs disposal of the lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1600012, Level = LogLevel.Information, Message = "Disposing lifecycle manager for site '{SiteName}'")]
+    private partial void LogDisposingLifecycleManager(string siteName);
+
+    /// <summary>
+    /// Logs force kill of process during dispose.
+    /// </summary>
+    [LoggerMessage(EventId = 1600013, Level = LogLevel.Warning, Message = "Force killing process during dispose for site '{SiteName}'")]
+    private partial void LogForceKillingProcessOnDispose(string siteName);
+
+    /// <summary>
+    /// Logs failure to kill process during dispose.
+    /// </summary>
+    [LoggerMessage(EventId = 1600014, Level = LogLevel.Error, Message = "Failed to kill process during dispose for site '{SiteName}'")]
+    private partial void LogFailedToKillProcessOnDispose(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that the site process was already dead during cleanup.
+    /// </summary>
+    [LoggerMessage(EventId = 1600015, Level = LogLevel.Warning, Message = "Site '{SiteName}' process was already dead. Cleaning up state.")]
+    private partial void LogProcessAlreadyDead(string siteName);
+
+    /// <summary>
+    /// Logs sending SIGTERM signal to the site process.
+    /// </summary>
+    [LoggerMessage(EventId = 1600016, Level = LogLevel.Information, Message = "Site '{SiteName}' sent SIGTERM (timeout {Timeout}s)")]
+    private partial void LogSentSigTerm(string siteName, int timeout);
+
+    /// <summary>
+    /// Logs failure to stop gracefully, triggering force kill.
+    /// </summary>
+    [LoggerMessage(EventId = 1600017, Level = LogLevel.Warning, Message = "Site '{SiteName}' did not stop gracefully. Force killing process.")]
+    private partial void LogDidNotStopGracefully(string siteName);
+
+    /// <summary>
+    /// Logs failure to force kill the process.
+    /// </summary>
+    [LoggerMessage(EventId = 1600018, Level = LogLevel.Error, Message = "Failed to force kill process for site '{SiteName}'. Process may still be running.")]
+    private partial void LogFailedToForceKill(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that a process did not exit within the specified timeout.
+    /// </summary>
+    [LoggerMessage(EventId = 1600019, Level = LogLevel.Warning, Message = "Site '{SiteName}' process {ProcessId} did not exit within {TimeoutMs}ms")]
+    private partial void LogProcessWaitTimeout(string siteName, int processId, long timeoutMs);
+
+    /// <summary>
+    /// Logs an unexpected failure of a lifecycle operation, returned to its caller as a failure.
+    /// </summary>
+    [LoggerMessage(EventId = 1600020, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' failed unexpectedly for site '{SiteName}'")]
+    private partial void LogLifecycleCommandFailed(Exception ex, string commandName, string siteName);
+
+    /// <summary>
+    /// Logs a site that cannot start because this process, which it would run as, may not read its application.
+    /// </summary>
+    [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
+    private partial void LogApplicationNotReadable(string siteName, string applicationPath);
+
+    // 1600022 (LifecycleCommandNotQueued) was removed in 0.8.7: never reuse it, compare-logs.sh matches events across builds
 
     #endregion
 }

@@ -16,7 +16,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Authorization;
 /// but the public ones without a session DSM still confirms, as the session filter of the former Web API refused every request. A refusal
 /// tears the circuit down: fail closed.
 /// </summary>
-public sealed class CircuitActivityGate(
+public sealed partial class CircuitActivityGate(
     SessionContext sessionContext,
     CircuitCulture circuitCulture,
     IDsmSession dsmSession,
@@ -39,7 +39,7 @@ public sealed class CircuitActivityGate(
         }
         else
         {
-            logger.CircuitOpenedWithoutHttpContext();
+            LogCircuitOpenedWithoutHttpContext();
         }
 
         return Task.CompletedTask;
@@ -56,7 +56,7 @@ public sealed class CircuitActivityGate(
         }
         catch (Exception exception)
         {
-            logger.CircuitSessionCheckFailed(exception);
+            LogCircuitSessionCheckFailed(exception);
 
             return false;
         }
@@ -95,7 +95,7 @@ public sealed class CircuitActivityGate(
                 return;
             }
 
-            logger.CircuitActivityRefused(sessionContext.ClientAddress);
+            LogCircuitActivityRefused(sessionContext.ClientAddress);
 
             // Its answer would be refused in turn. Sent before the exception tears the circuit down, so the browser leaves
             // for the login page instead of an error bar
@@ -103,4 +103,26 @@ public sealed class CircuitActivityGate(
 
             throw new UnauthorizedAccessException("The circuit has no valid DSM session.");
         };
+
+    #region Logging
+
+    /// <summary>
+    /// A circuit's activity refused: no session DSM still confirms, outside the public pages.
+    /// </summary>
+    [LoggerMessage(EventId = 2900012, Level = LogLevel.Warning, Message = "Circuit activity refused for client {ClientAddress}: no valid session")]
+    private partial void LogCircuitActivityRefused(string clientAddress);
+
+    /// <summary>
+    /// A circuit opened without the connection's HttpContext: it carries no session, so every protected page refuses it.
+    /// </summary>
+    [LoggerMessage(EventId = 2900013, Level = LogLevel.Warning, Message = "Circuit opened without its connection's HttpContext; it has no session")]
+    private partial void LogCircuitOpenedWithoutHttpContext();
+
+    /// <summary>
+    /// A circuit's session check failed instead of answering: the activity is refused, as for an invalid session.
+    /// </summary>
+    [LoggerMessage(EventId = 2900014, Level = LogLevel.Warning, Message = "Circuit session check failed; the activity is refused")]
+    private partial void LogCircuitSessionCheckFailed(Exception exception);
+
+    #endregion
 }
