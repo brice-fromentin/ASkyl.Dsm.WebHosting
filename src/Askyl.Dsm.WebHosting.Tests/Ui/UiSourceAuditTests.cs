@@ -33,6 +33,10 @@ public partial class UiSourceAuditTests
 
     const string ConstantsRegion = "Constants";
 
+    const string LoggingRegion = "Logging";
+
+    const string LoggerMessageAttribute = "[LoggerMessage";
+
     const string RegionDirective = "#region";
 
     const string EndRegionDirective = "#endregion";
@@ -218,7 +222,24 @@ public partial class UiSourceAuditTests
     /// leading <c>#region Constants</c>, opened before any member of the type. A field is a declaration whose innermost
     /// brace opens a type body, so a method's local <c>const</c> is not one.
     /// </summary>
-    static IEnumerable<(int Line, bool InRegion)> ConstantFields(string source)
+    static IEnumerable<(int Line, bool InRegion)> ConstantFields(string source) => RegionMembers(source, ConstantsRegion, mustLead: true, line =>
+        MemberModifiers().Match(line) is { Success: true } member
+        && member.Groups["modifier"].Captures.Select(capture => capture.Value).ToHashSet(StringComparer.Ordinal) is var modifiers
+        && (modifiers.Contains("const") || (modifiers.Contains("static") && modifiers.Contains("readonly"))));
+
+    /// <summary>
+    /// Each <c>[LoggerMessage]</c> method of a source, with its line and whether it sits in its own type's
+    /// <c>#region Logging</c>.
+    /// </summary>
+    static IEnumerable<(int Line, bool InRegion)> LogMethods(string source)
+        => RegionMembers(source, LoggingRegion, mustLead: false, line => line.StartsWith(LoggerMessageAttribute, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Each member of a type body that <paramref name="isMember"/> recognises, with its line and whether it sits in its own
+    /// type's region named <paramref name="regionName"/>; with <paramref name="mustLead"/>, only a region opened before any
+    /// member of the type counts.
+    /// </summary>
+    static IEnumerable<(int Line, bool InRegion)> RegionMembers(string source, string regionName, bool mustLead, Func<string, bool> isMember)
     {
         var lines = CSharpNoise().Replace(source, noise => Blank(noise.Value)).Split('\n');
         // One entry per open brace: whether it opens a type body, and whether that body has shown a member yet
@@ -257,16 +278,11 @@ public partial class UiSourceAuditTests
                 typeBodies.Push((true, true));
             }
 
-            if (inTypeBody && MemberModifiers().Match(line) is { Success: true } member)
+            if (inTypeBody && isMember(line))
             {
-                var modifiers = member.Groups["modifier"].Captures.Select(capture => capture.Value).ToHashSet(StringComparer.Ordinal);
+                var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && (region.Leading || !mustLead) && String.Equals(region.Name, regionName, StringComparison.Ordinal);
 
-                if (modifiers.Contains("const") || (modifiers.Contains("static") && modifiers.Contains("readonly")))
-                {
-                    var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && region.Leading && String.Equals(region.Name, ConstantsRegion, StringComparison.Ordinal);
-
-                    yield return (index + 1, inRegion);
-                }
+                yield return (index + 1, inRegion);
             }
 
             foreach (var character in line)
@@ -696,6 +712,38 @@ public partial class UiSourceAuditTests
         Assert.NotEmpty(fields);
         Assert.All(fields, field => Assert.True(field.InRegion));
     }
+
+    [Fact]
+    public void EveryLogMethod_IsInItsTypesLoggingRegion()
+    {
+        // The maintainer's layout: a class's [LoggerMessage] methods inside the class, in one region
+        var root = SourceRoot();
+
+        var methods = SourceFiles("*.cs")
+            .SelectMany(path => LogMethods(File.ReadAllText(path)).Select(method => (Location: $"{Path.GetRelativePath(root, path)}:{method.Line}", method.InRegion)))
+            .ToList();
+
+        // Guard: a scanner that saw no method at all would pass the assertion below
+        Assert.Contains(methods, method => method.InRegion);
+
+        AssertNone([.. methods.Where(method => !method.InRegion).Select(method => method.Location)]);
+    }
+
+    // A log method outside its own type's Logging region
+    [Theory]
+    [InlineData("partial class A\n{\n    [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M\")]\n    private partial void LogM();\n}")]
+    [InlineData("partial class A\n{\n    #region Helpers\n\n    [LoggerMessage(1, LogLevel.Debug, \"M\")]\n    private partial void LogM();\n\n    #endregion\n}")]
+    [InlineData("partial class A\n{\n    #region Logging\n\n    #endregion\n\n    [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M\")]\n    private static partial void LogM(ILogger logger);\n}")]
+    [InlineData("partial class A\n{\n    #region Logging\n\n    partial class B\n    {\n        [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M\")]\n        private partial void LogM();\n    }\n\n    #endregion\n}")]
+    public void TheLoggingAudit_FlagsAMethodOutsideItsRegion(string source)
+        => Assert.False(Assert.Single(LogMethods(source)).InRegion);
+
+    // The same method once in its region, a nested type's in its own, and a region placed anywhere in the type
+    [Theory]
+    [InlineData("partial class A\n{\n    void M()\n    {\n    }\n\n    #region Logging\n\n    [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M]\")]\n    private partial void LogM();\n\n    #endregion\n}")]
+    [InlineData("partial class A\n{\n    partial class B\n    {\n        #region Logging\n\n        [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M\")]\n        private partial void LogM();\n\n        #endregion\n    }\n}")]
+    public void TheLoggingAudit_AcceptsAMethodInItsRegion(string source)
+        => Assert.True(Assert.Single(LogMethods(source)).InRegion);
 
     static bool IsGridColumn(Type component)
     {
