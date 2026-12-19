@@ -150,7 +150,7 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
   - a grid column without a `ColumnId`;
   - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
     `#region Constants` (placed first in the type by convention; the audit does not check the position). Files made of
-    constants only are exempt by name; Razor `@code` blocks are not checked until they move to code-behind files.
+    constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file.
 
 ### Build Configuration
 
@@ -446,6 +446,10 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 
 **Components** (from the former client project):
 
+- **Code-behind** — a component with code keeps it in `<Name>.razor.cs`, its services in that class's primary
+  constructor (Blazor injects through the constructor since .NET 9); the `.razor` keeps the markup and the directives.
+  `MainLayout` and `ReconnectModal` have no code, so no code-behind, and keep their `@inject` lines.
+
 - **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click),  
   `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern; once a wait passes
   `LoadingElapsedThresholdSeconds`, 5 s, it adds a "Still working... N s" line, so a 10 to 25 s wait never
@@ -522,7 +526,8 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
 category interface per class and a registry of EventId ranges; both are gone.
 
 Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed —
-and, in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`. The custom ADWH03001 it replaced never fired
+and, in the markup of `.razor` files, which no analyzer sees, by `UiSourceAuditTests`; a component's code-behind is
+plain C#, where `CA1848` fires (measured). The custom ADWH03001 it replaced never fired
 on real code: `LogInformation` and its kin are extensions in `LoggerExtensions`, not members of `ILogger`, and its tests
 passed on a stub `ILogger` that declared them.
 
@@ -532,7 +537,8 @@ class's own type as the `ILogger<T>` category.
 **Placement and naming:** a class that logs injects `ILogger<ClassName>`; its log methods are extensions on that type
 in `static partial class {ClassName}Log`, in `{ClassName}Log.cs` beside it and in its namespace
 (`Services/FileSystemService.cs` and `Services/FileSystemServiceLog.cs`). A component does the same:
-`FileSelectionDialog.razor` injects `ILogger<FileSelectionDialog>`. Three classes borrow another type's category:
+`FileSelectionDialog.razor.cs` takes `ILogger<FileSelectionDialog>` in its primary constructor. Three classes borrow
+another type's category:
 
 - `Program` sits in the global namespace, outside the `Askyl.Dsm` level override: `ProgramLog` extends
   `ILogger<Components.App>`, written qualified because the logging generator cannot see the types Razor generates

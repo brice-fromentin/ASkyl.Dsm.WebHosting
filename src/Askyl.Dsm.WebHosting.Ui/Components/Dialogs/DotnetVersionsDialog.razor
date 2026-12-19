@@ -1,11 +1,4 @@
-@using System.Collections.Immutable
-@using Askyl.Dsm.WebHosting.Constants.Runtime
-@using Askyl.Dsm.WebHosting.Data.Domain.Runtime
 @using Askyl.Dsm.WebHosting.Globalization
-
-@inject RuntimeService RuntimeService
-@inject INotificationService ToastService
-@inject ILocalizer localizer
 
 <FluentDialogBody>
     <TitleTemplate>
@@ -57,61 +50,3 @@
         <FluentButton OnClick="CancelAsync" Appearance="ButtonAppearance.Primary">@localizer[LK.Common.Close]</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
-
-@code
-{
-    [CascadingParameter]
-    public IDialogInstance Dialog { get; set; } = default!;
-
-    private bool IsLoading { get; set; } = false;
-    private List<FrameworkInfo>? DotnetVersions { get; set; }
-    private string? ErrorMessage { get; set; }
-
-    protected override async Task OnParametersSetAsync()
-        => await LoadDotnetVersions();
-
-    private async Task CancelAsync()
-        => await Dialog.CancelAsync();
-
-    private async Task LoadDotnetVersions()
-    {
-        IsLoading = true;
-        ErrorMessage = null;
-
-        try
-        {
-            var versionsResult = await RuntimeService.GetInstalledVersionsAsync();
-
-            if (!versionsResult.Success)
-            {
-                ErrorMessage = versionsResult.Message ?? localizer[LK.DotnetVersions.FailedToLoad];
-                DotnetVersions = [];
-                return;
-            }
-
-            DotnetVersions = versionsResult.Value ?? [];
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = localizer[LK.DotnetVersions.ErrorSearching, ex.Message];
-            DotnetVersions = [];
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-
-    private Icon GetFrameworkIcon(string frameworkType)
-    {
-        return s_frameworkIcons.GetValueOrDefault(frameworkType, s_defaultIcon);
-    }
-
-    private static readonly ImmutableDictionary<string, Icon> s_frameworkIcons = new Dictionary<string, Icon>(StringComparer.Ordinal)
-    {
-        { DotNetFrameworkTypes.AspNetCore, new IconsRegular16.Globe() },
-        { DotNetFrameworkTypes.Runtime, new IconsRegular16.Play() }
-    }.ToImmutableDictionary();
-
-    private static readonly Icon s_defaultIcon = new IconsRegular16.Code();
-}

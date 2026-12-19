@@ -1,11 +1,8 @@
-@using Askyl.Dsm.WebHosting.Data.Domain.Licensing
 @using Askyl.Dsm.WebHosting.Globalization
 
 @inherits WorkingStateBase
 
 @using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
-@inject ILicenseService LicenseService
-@inject ILocalizer localizer
 
 <LoadingOverlay WorkingState="@this" />
 
@@ -35,26 +32,3 @@
         <FluentButton OnClick="CancelAsync" Appearance="ButtonAppearance.Primary" Class="flex-full-width">@localizer[LK.Common.Close]</FluentButton>
     </ActionTemplate>
 </FluentDialogBody>
-
-@code
-{
-    /// <summary>
-    /// A fluent-tab reserves its bold label width from it, filled on connect before Blazor inserts the label: left empty,
-    /// selecting the widest tab widens the tab list.
-    /// </summary>
-    internal const string TabLabelProperty = "--textContent";
-
-    [CascadingParameter]
-    public IDialogInstance Dialog { get; set; } = default!;
-
-    private IReadOnlyList<LicenseInfo>? _licenses;
-
-    protected override async Task OnInitializedAsync()
-    {
-        using var worker = this.CreateWorkingState(localizer[LK.Licenses.Loading]);
-
-        _licenses = await LicenseService.GetLicensesAsync();
-    }
-
-    private async Task CancelAsync() => await Dialog.CancelAsync();
-}

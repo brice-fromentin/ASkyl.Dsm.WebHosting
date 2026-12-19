@@ -1,10 +1,6 @@
 @page "/notfound"
 
-@using Askyl.Dsm.WebHosting.Constants.Application
 @using Askyl.Dsm.WebHosting.Globalization
-
-@inject ILocalizer localizer
-@inject NavigationManager navigation
 
 <PageTitle>@localizer[LK.NotFound.PageTitle]</PageTitle>
 
@@ -16,11 +12,3 @@
         </FluentButton>
     </FluentStack>
 </FluentStack>
-
-@code
-{
-    private void GoHome()
-    {
-        navigation.NavigateTo(ApplicationConstants.HomePagePath);
-    }
-}
