@@ -325,7 +325,8 @@ fi
 # Compile and publish UI project
 echo "🏗️  Building and publishing UI project..."
 cd "$UI_PROJECT_DIR"
-dotnet publish -c Release -o "$UI_PUBLISH_DIR" --self-contained false /nr:false
+# No apphost: the build machine's executable (a macOS one from a Mac); the package starts the dll with its own dotnet
+dotnet publish -c Release -o "$UI_PUBLISH_DIR" --self-contained false -p:UseAppHost=false /nr:false
 
 # Remove development-only files from publish output
 echo "🧹 Removing development artifacts..."
