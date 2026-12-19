@@ -370,6 +370,32 @@ public class WebSiteHostingServiceTests : IDisposable
         handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavingASite_StoresACopy_NotTheCallersObject(bool update)
+    {
+        // The site dialog keeps the object it saved: stored as passed, what it still wrote there edited the live site
+        SetupRunningProcess();
+        var service = CreateService();
+        var saved = CreateRunnableConfiguration();
+        var result = await service.AddWebsiteAsync(saved, _reverseProxyManager.Object);
+
+        if (update)
+        {
+            saved = CreateRunnableConfiguration();
+            saved.Id = result.Value!.Instance.Id;
+            saved.HostName = "updated.local";
+            result = await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object);
+        }
+
+        var stored = saved.HostName;
+        saved.HostName = "typed-after-the-save.local";
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(stored, (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.HostName);
+    }
+
     #endregion
 
     #region Reverse Proxy Compensation
@@ -481,8 +507,9 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        _reverseProxyManager.Verify(r => r.CreateAsync(duplicate, It.IsAny<CancellationToken>()), Times.Once);
-        _reverseProxyManager.Verify(r => r.DeleteAsync(duplicate, It.IsAny<CancellationToken>()), Times.Once);
+        // By value: the service keeps a copy of what it was given
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.Is<WebSiteConfiguration>(c => c.HostName == duplicate.HostName), It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.Is<WebSiteConfiguration>(c => c.HostName == duplicate.HostName), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -528,7 +555,7 @@ public class WebSiteHostingServiceTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => service.AddWebsiteAsync(configuration, _reverseProxyManager.Object, cancellation.Token));
 
-        _reverseProxyManager.Verify(r => r.DeleteAsync(configuration, It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.Is<WebSiteConfiguration>(c => c.Name == configuration.Name), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -772,11 +799,13 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        _reverseProxyManager.Verify(r => r.UpdateAsync(second, renamed, It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(
+            r => r.UpdateAsync(It.Is<WebSiteConfiguration>(c => c.Name == second.Name), It.Is<WebSiteConfiguration>(c => c.Name == renamed.Name), It.IsAny<CancellationToken>()),
+            Times.Once);
 
         // DSM must end up describing what is on disk, which is still the site under its own name.
         _reverseProxyManager.Verify(
-            r => r.UpdateAsync(renamed, It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
+            r => r.UpdateAsync(It.Is<WebSiteConfiguration>(c => c.Name == renamed.Name), It.Is<WebSiteConfiguration>(c => c.Name == "SecondSite"), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

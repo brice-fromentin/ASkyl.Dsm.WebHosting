@@ -88,6 +88,8 @@ public partial class WebSiteHostingService(
     /// </summary>
     public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
+        // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
+        configuration = configuration.Clone();
         await _lock.WaitAsync(cancellationToken);
 
         try
@@ -183,6 +185,8 @@ public partial class WebSiteHostingService(
     /// </summary>
     public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
+        // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
+        configuration = configuration.Clone();
         await _lock.WaitAsync(cancellationToken);
 
         try
