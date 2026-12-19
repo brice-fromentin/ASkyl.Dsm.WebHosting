@@ -19,6 +19,7 @@ conversation. `.local/vdsm.env`, memory and this file do not count.
 - **Ask the maintainer for the vDSM's short host name** as soon as the session's work is known to include an
   acceptance through a browser: at session start when it does, otherwise in the message that announces the plan.
   Once per session; never discover the need at the end, and never fall back silently to SSH-only checks.
-- In the same question, ask for the go to accept, during that session's manual installs of this package, DSM's
-  third-party publisher warning and the package's own licence. Any other agreement screen needs its own go.
+- Naming the host in the conversation also gives the go, for that session's acceptances on that host, to accept DSM's
+  third-party publisher warning, the package's own licence, and Synology's Package Center copyright notice and Terms
+  of Use. Any other agreement screen still needs its own go.
 - SSH, `sudo`, `synopkg` and `synowebapi` on the vDSM need no name.
