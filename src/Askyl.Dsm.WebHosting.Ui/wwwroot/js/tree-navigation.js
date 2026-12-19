@@ -26,13 +26,13 @@ function selectChildItem(childId, parentId) {
         window.getSelection().removeAllRanges();
     }
 
-    const parentItem = document.querySelector(`fluent-tree-item[id="${parentId}"]`);
+    const parentItem = document.querySelector(`fluent-tree-item[id="${CSS.escape(parentId)}"]`);
     if (parentItem) {
         parentItem.expanded = true;
 
         setTimeout(() => {
             const waitForElement = () => {
-                const childItem = parentItem.querySelector(`fluent-tree-item[id="${childId}"]`);
+                const childItem = parentItem.querySelector(`fluent-tree-item[id="${CSS.escape(childId)}"]`);
 
                 if (childItem) {
                     childItem.click();
