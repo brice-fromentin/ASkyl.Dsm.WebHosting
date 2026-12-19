@@ -65,8 +65,8 @@ public static partial class RuntimeServiceLog
     /// <summary>
     /// Logs a downloaded runtime archive left on disk because it could not be deleted after the installation.
     /// </summary>
-    [LoggerMessage(EventId = 1400008, Level = LogLevel.Warning, Message = "Could not delete the runtime archive {Archive}")]
-    public static partial void ArchiveDeletionFailed(this ILogger<RuntimeService> logger, Exception exception, string archive);
+    [LoggerMessage(EventId = 1400008, Level = LogLevel.Warning, Message = "Could not delete the runtime archive's folder {Folder}")]
+    public static partial void ArchiveDeletionFailed(this ILogger<RuntimeService> logger, Exception exception, string folder);
 
     /// <summary>
     /// Logs failure to retrieve installed .NET versions.

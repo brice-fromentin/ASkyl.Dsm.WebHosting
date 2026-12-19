@@ -62,7 +62,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
     private const char PrereleaseSeparator = '-';
 
-    // One install or uninstall at a time: two tabs installing one version shared its archive and deleted it under each other
+    // One extraction or uninstall at a time: they share the extraction folder and the version folders. Never held over a
+    // download, which no deadline bounds: one stalled would hold every later install
     private readonly SemaphoreSlim _operationLock = new(1, 1);
 
     /// <summary>
@@ -211,14 +212,24 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             return ApiResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
 
-        await _operationLock.WaitAsync(cancellationToken);
-        string? archive = null;
+        string? downloads = null;
 
         try
         {
-            archive = await downloader.DownloadVersionToAsync(version, channel, CreateDirectory(Path.Combine(RuntimesRoot, DownloadsFolder)), cancellationToken);
+            // A folder of its own: two installs of one version at once wrote one archive and deleted it under each other
+            downloads = CreateDirectory(Path.Combine(RuntimesRoot, DownloadsFolder, Guid.NewGuid().ToString("N")));
+            var archive = await downloader.DownloadVersionToAsync(version, channel, downloads, cancellationToken);
 
-            Extract(archive);
+            await _operationLock.WaitAsync(cancellationToken);
+
+            try
+            {
+                Extract(archive);
+            }
+            finally
+            {
+                _operationLock.Release();
+            }
 
             logger.FrameworkInstalled(version);
             return ApiResult.CreateSuccess(localizer[LK.Success.InstallationCompleted]);
@@ -235,8 +246,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         finally
         {
             // Extracted or not, the archive only takes disk space: the next install downloads it again, its hash checked
-            DeleteArchive(archive);
-            _operationLock.Release();
+            DeleteDownloads(downloads);
         }
     }
 
@@ -439,20 +449,20 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         }
     }
 
-    private void DeleteArchive(string? archive)
+    private void DeleteDownloads(string? downloads)
     {
-        if (archive is null)
+        if (downloads is null)
         {
             return;
         }
 
         try
         {
-            File.Delete(archive);
+            Directory.Delete(downloads, recursive: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger.ArchiveDeletionFailed(exception, archive);
+            logger.ArchiveDeletionFailed(exception, downloads);
         }
     }
 

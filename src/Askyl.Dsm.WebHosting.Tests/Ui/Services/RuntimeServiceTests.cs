@@ -305,10 +305,10 @@ public sealed class RuntimeServiceTests : IDisposable
         Assert.Equal(_localizer[LK.Success.InstallationCompleted], result.Message);
         Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.5")));
         Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
-        _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", Downloads, It.IsAny<CancellationToken>()), Times.Once);
+        _downloader.Verify(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.Is<string>(folder => Path.GetDirectoryName(folder) == Downloads), It.IsAny<CancellationToken>()), Times.Once);
 
-        // Extracted, the archive is only disk space on the NAS
-        Assert.False(File.Exists(Path.Combine(Downloads, ArchiveName)));
+        // Extracted, the archive is only disk space on the NAS, and its folder with it
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Downloads));
         Assert.False(Directory.Exists(Path.Combine(Runtimes, RuntimeService.ExtractionFolder)));
     }
 
@@ -355,31 +355,46 @@ public sealed class RuntimeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task InstallFrameworkAsync_TwoAtOnce_RunOneAfterTheOther()
+    public async Task InstallFrameworkAsync_TwoAtOnce_DownloadTogether_AndBothInstall()
     {
-        // Two tabs installing one version shared its archive path and deleted it under each other
-        var inFlight = 0;
-        var mostAtOnce = 0;
-        var released = new TaskCompletionSource();
+        // Two tabs installing one version wrote one archive path, and the first to extract deleted the other's archive.
+        // Their downloads also overlap: a download holding up the other would let a stalled one hold every install
+        var downloading = 0;
+        var bothDownloading = new TaskCompletionSource();
         _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<string>(), It.IsAny<CancellationToken>()))
                    .Returns(async (string _, string? _, string directory, CancellationToken _) =>
                    {
-                       mostAtOnce = Math.Max(mostAtOnce, Interlocked.Increment(ref inFlight));
-                       await released.Task;
+                       if (Interlocked.Increment(ref downloading) == 2)
+                       {
+                           bothDownloading.SetResult();
+                       }
+
+                       await bothDownloading.Task.WaitAsync(TimeSpan.FromSeconds(5));
                        var archive = Path.Combine(directory, ArchiveName);
                        WriteArchive(archive, "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt");
-                       Interlocked.Decrement(ref inFlight);
                        return archive;
                    });
         var service = CreateService();
 
-        var first = service.InstallFrameworkAsync("8.0.5", "8.0");
-        var second = service.InstallFrameworkAsync("8.0.5", "8.0");
-        released.SetResult();
+        var results = await Task.WhenAll(service.InstallFrameworkAsync("8.0.5", "8.0"), service.InstallFrameworkAsync("8.0.5", "8.0"));
 
-        Assert.True((await first).Success);
-        Assert.True((await second).Success);
-        Assert.Equal(1, mostAtOnce);
+        Assert.All(results, result => Assert.True(result.Success));
+        Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_ARenameFailing_NeverLeavesTheAspNetCoreFolderIn()
+    {
+        // Its version folder is what counts as installed, so it is renamed last: a rename failing before it leaves the
+        // version not installed rather than half there
+        DownloadsArchive(path => WriteArchive(path, "shared/Microsoft.NETCore.App/8.0.5/lib.so", "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt"));
+        Directory.CreateDirectory(Path.Combine(Runtimes, NetCore));
+        File.WriteAllText(Path.Combine(Runtimes, NetCore, "8.0.5"), "a file where the version folder goes");
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.False(result.Success);
+        Assert.False(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
     }
 
     [Fact]
@@ -392,7 +407,7 @@ public sealed class RuntimeServiceTests : IDisposable
         // Kept, it would only take space: the next install downloads it again, its hash checked
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
-        Assert.False(File.Exists(Path.Combine(Downloads, ArchiveName)));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Downloads));
     }
 
     [Fact]
