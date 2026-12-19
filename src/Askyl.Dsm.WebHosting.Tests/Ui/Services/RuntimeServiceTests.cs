@@ -317,6 +317,24 @@ public sealed class RuntimeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallFrameworkAsync_RemovesWhatAnInterruptedInstallLeft_KeepsARecentDownload()
+    {
+        // An install stopped mid-download, the application with it, never reaches the finally that deletes its folder; a
+        // recent folder may belong to an install still downloading
+        var stale = Directory.CreateDirectory(Path.Combine(Downloads, "stale")).FullName;
+        File.WriteAllText(Path.Combine(stale, ArchiveName), "partial");
+        Directory.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-2));
+        var recent = Directory.CreateDirectory(Path.Combine(Downloads, "recent")).FullName;
+        DownloadsArchive(path => WriteArchive(path, "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt"));
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.True(result.Success);
+        Assert.False(Directory.Exists(stale));
+        Assert.True(Directory.Exists(recent));
+    }
+
+    [Fact]
     public async Task InstallFrameworkAsync_AnArchiveCutShort_LeavesNoVersionHalfInstalled()
     {
         // The sites and the application read installed versions from the runtimes folder: what the archive held before

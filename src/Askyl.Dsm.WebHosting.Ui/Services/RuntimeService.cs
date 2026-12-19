@@ -19,6 +19,11 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     #region Constants
 
     /// <summary>
+    /// A download older than this was left by an install the application never finished; one still running is minutes old.
+    /// </summary>
+    private static readonly TimeSpan StaleDownloadAge = TimeSpan.FromDays(1);
+
+    /// <summary>
     /// Under the runtimes root: one folder per framework, holding one folder per installed version.
     /// </summary>
     internal const string SharedFrameworksFolder = "shared";
@@ -220,6 +225,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
         try
         {
+            DeleteStaleDownloads(Path.Combine(RuntimesRoot, DownloadsFolder));
+
             // A folder of its own: two installs of one version at once wrote one archive and deleted it under each other
             downloads = CreateDirectory(Path.Combine(RuntimesRoot, DownloadsFolder, Guid.NewGuid().ToString("N")));
             var archive = await downloader.DownloadVersionToAsync(version, channel, downloads, cancellationToken);
@@ -454,6 +461,39 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         if (Directory.Exists(extraction))
         {
             Directory.Delete(extraction, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Removes what an install stopped mid-download left: its folder is deleted only when the install ends, which an
+    /// application stopping on the way never reaches. A recent entry may belong to an install still downloading.
+    /// </summary>
+    private void DeleteStaleDownloads(string downloads)
+    {
+        if (!Directory.Exists(downloads))
+        {
+            return;
+        }
+
+        var staleBefore = DateTime.UtcNow - StaleDownloadAge;
+
+        foreach (var entry in new DirectoryInfo(downloads).EnumerateFileSystemInfos().Where(entry => entry.LastWriteTimeUtc < staleBefore))
+        {
+            try
+            {
+                if (entry is DirectoryInfo folder)
+                {
+                    folder.Delete(recursive: true);
+                }
+                else
+                {
+                    entry.Delete();
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                LogArchiveDeletionFailed(exception, entry.FullName);
+            }
         }
     }
 
