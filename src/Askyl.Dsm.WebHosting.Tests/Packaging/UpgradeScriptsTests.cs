@@ -334,6 +334,44 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ThePidCheck_ReadsTheWholeCommandLine_WhenPsCutsItToColumns()
+    {
+        // DSM's procps-ng cuts ps output to COLUMNS even into a pipe, unless given -ww (measured); this ps does the same
+        // over the real one, which on macOS never cuts
+        var realPs = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Select(folder => Path.Combine(folder, "ps")).First(File.Exists);
+        var bin = Directory.CreateDirectory(Path.Combine(_work, "bin")).FullName;
+        var ps = Path.Combine(bin, "ps");
+        await File.WriteAllTextAsync(ps, $"""
+            #!/bin/bash
+            out=$("{realPs}" "$@") || exit
+            case " $* " in *" -ww "*) echo "$out" ;; *) echo "$out" | cut -c "1-$COLUMNS" ;; esac
+            """);
+        File.SetUnixFileMode(ps, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Dictionary<string, string> narrow = new() { ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"), ["COLUMNS"] = "40" };
+        // The dll's name past column 40, as in the interface's own command line
+        using var host = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(Path.Combine(Var, "admin-ui.pid"), host.Id.ToString());
+
+            var (status, statusOutput) = await RunAsync("start-stop-status", argument: "status", environment: narrow);
+            var (_, stopOutput) = await RunAsync("start-stop-status", argument: "stop", environment: narrow);
+
+            Assert.True(status == 0, $"status took the live interface for stopped\n{statusOutput}");
+            Assert.True(host.WaitForExit(TimeSpan.FromSeconds(5)), $"stop left the interface running\n{stopOutput}");
+        }
+        finally
+        {
+            if (!host.HasExited)
+            {
+                host.Kill();
+            }
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
