@@ -779,7 +779,8 @@ host name can read or plant cookies for ADWH. Binding the ticket to the browser 
 an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`).
 
 A login that throws before DSM answers re-runs the connection diagnostic; when DSM is unreachable the result
-carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. `AuthenticationService` catches
+carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. An administrator check that gets no
+answer after DSM issued the SID revokes it first, as a refused one does. `AuthenticationService` catches
 anything from `ConnectAsync` except the caller's own cancellation, and gives it `DsmLoginTimeoutSeconds` (10 s,
 the `SYNO.API.Info` handshake included), so that a DSM that never answers still ends on the diagnostic while the
 overlay counts the seconds. DSM takes seconds to refuse a wrong password, which bounds the budget from below. There
@@ -798,7 +799,8 @@ anyway (measured in Chrome on the WebAssembly client, the home page shown to a v
    `SessionTimeoutMinutes`); none → false
 2. Check the 1-minute TTL validation cache, keyed by SID
 3. If expired: call `SYNO.Core.User.get` with the entry's user name
-4. Anything other than an explicit success → false
+4. Anything other than an explicit success → false; no response at all (a status other than 200, nginx's 502 while
+   DSM restarts its services for one) is no answer, and throws
 5. Cache result for 1 minute (absolute, so a session revoked on the NAS is not kept alive by clicks)
 
 `AuthenticationService.IsAuthenticatedAsync()` wraps it for the HTTP check and the router guard: a browser whose
@@ -806,10 +808,10 @@ session DSM refuses loses it (`Disconnect`: the entry is removed and its cache e
 `ValidateSessionAsync` itself and refuses the activity.
 
 The DSM call gets the login's budget, `DsmLoginTimeoutSeconds`. A DSM that takes connections and never answers
-used to hold every navigation until the browser gave up. Past the budget, or on any failure before DSM answers,
-`IsAuthenticatedAsync` refuses like step 4 (event 1000008, `LogSessionValidationTransportFailed`) but keeps the session,
-which DSM never refused, and re-runs the connection diagnostic, so the login page opens on it; the gate fails closed
-the same way (`LogCircuitSessionCheckFailed`).
+used to hold every navigation until the browser gave up. Past the budget, on any failure before DSM answers, or on
+a status other than 200, `IsAuthenticatedAsync` refuses like step 4 (event 1000008,
+`LogSessionValidationTransportFailed`) but keeps the session, which DSM never refused, and re-runs the connection
+diagnostic, so the login page opens on it; the gate fails closed the same way (`LogCircuitSessionCheckFailed`).
 
 **API Choice:** `SYNO.API.Auth` only has `login`/`logout`. `SYNO.Core.User.get` is the lightest API that validates session state.
 
@@ -854,7 +856,9 @@ are stateless (`DsmConnectionChecks`) and connect to `IDsmSettingsService.Server
   into `DsmCheckFailure.Unexpected` (event 3100003), so a run ends in a cached report, never an error.
 - **Triggers:** the first login-page visit computes the report; the Re-check button, a failed login and a session
   validation DSM never answered recompute it. A login page that receives an unhealthy report asks for one re-check
-  before showing it, since the failure may be over. Both re-checks from the page go through `DiagnosticRecheck`, five
+  before showing it, since the failure may be over. It asks whether the browser is still signed in only once the
+  report is not unhealthy, so a hanging DSM costs it no second timeout, and re-reads the report after a no, which a
+  check that never reached DSM refreshed. Both re-checks from the page go through `DiagnosticRecheck`, five
   a minute per client address in a bucket of their own (the login's is separate); a refused re-check leaves the kept
   report and says so.
 - **What anonymous visitors see:** a healthy report reaches the login page as nothing but `IsHealthy` and `CheckedAt`.
@@ -1382,7 +1386,7 @@ still alive at the deadline counts as started, a slow NAS's.
 | `postupgrade` | Port registration refresh; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), empties `var`: runtimes, sites and logs |
-| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. The PID file counts only while `ps -ww` shows its number running the interface's dll (unlimited width: DSM's `ps` cuts its output to `COLUMNS` even into a pipe), so a number reused by another process after a power cut is never taken for it; `status` only answers and deletes nothing; stopping a stopped interface succeeds. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
 | `common-functions.sh` | Shared utilities: logging, runtime install/verify, its version record and the superseded runtime's removal, port registration refresh, the admin UI's port and its checks |
 
 Every script runs under `set -euo pipefail` (0.8.6): a failing command stops it unless it says otherwise. Logging is
