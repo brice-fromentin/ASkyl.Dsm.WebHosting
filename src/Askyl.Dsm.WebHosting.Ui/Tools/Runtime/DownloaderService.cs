@@ -9,7 +9,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
-public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
+public sealed partial class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
 {
     #region Constants
 
@@ -189,20 +189,20 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
         var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
 
         var fullDestinationPath = GetDownloadPath(destinationPath, file.FileName);
-        logger.GettingFullPath(fullDestinationPath);
+        LogGettingFullPath(fullDestinationPath);
 
-        logger.DownloadStarted(file.FileName, fullDestinationPath);
+        LogDownloadStarted(file.FileName, fullDestinationPath);
 
         try
         {
             await RemoveOnFailureAsync(() => file.DownloadAsync(fullDestinationPath), fullDestinationPath).ConfigureAwait(false);
 
             var size = new FileInfo(fullDestinationPath).Length;
-            logger.DownloadCompleted(fullDestinationPath, size);
+            LogDownloadCompleted(fullDestinationPath, size);
         }
         catch (Exception ex)
         {
-            logger.DownloadFailed(ex, file.FileName);
+            LogDownloadFailed(ex, file.FileName);
             throw;
         }
 
@@ -260,11 +260,11 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
             var other => throw new NotSupportedException($"Architecture {other} is not supported")
         };
 
-        logger.DetectedArchitecture(architecture);
+        LogDetectedArchitecture(architecture);
 
         var os = DetectOS();
 
-        logger.DetectedOS(os);
+        LogDetectedOS(os);
 
         return $"{os}-{architecture}";
     }
@@ -318,4 +318,44 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
         result = null;
         return false;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs full file path resolution.
+    /// </summary>
+    [LoggerMessage(EventId = 1200006, Level = LogLevel.Debug, Message = "Getting full file path: {FullPath}")]
+    private partial void LogGettingFullPath(string fullPath);
+
+    /// <summary>
+    /// Logs download start with file name and destination.
+    /// </summary>
+    [LoggerMessage(EventId = 2400001, Level = LogLevel.Information, Message = "Downloading {FileName} to {Destination}")]
+    private partial void LogDownloadStarted(string fileName, string destination);
+
+    /// <summary>
+    /// Logs download completion with size.
+    /// </summary>
+    [LoggerMessage(EventId = 2400002, Level = LogLevel.Information, Message = "Download completed: {Destination} ({Size} bytes)")]
+    private partial void LogDownloadCompleted(string destination, long size);
+
+    /// <summary>
+    /// Logs download failure.
+    /// </summary>
+    [LoggerMessage(EventId = 2400004, Level = LogLevel.Error, Message = "Download failed: {FileName}")]
+    private partial void LogDownloadFailed(Exception ex, string fileName);
+
+    /// <summary>
+    /// Logs detected CPU architecture.
+    /// </summary>
+    [LoggerMessage(EventId = 2300001, Level = LogLevel.Information, Message = "Detected architecture = {Architecture}")]
+    private partial void LogDetectedArchitecture(string architecture);
+
+    /// <summary>
+    /// Logs detected operating system.
+    /// </summary>
+    [LoggerMessage(EventId = 2300002, Level = LogLevel.Information, Message = "Detected OS = {OperatingSystem}")]
+    private partial void LogDetectedOS(string operatingSystem);
+
+    #endregion
 }

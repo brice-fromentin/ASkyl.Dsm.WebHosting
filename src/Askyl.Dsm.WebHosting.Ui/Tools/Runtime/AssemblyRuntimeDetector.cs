@@ -28,8 +28,8 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
             if (runtimeConfigPath is null)
             {
-                logger.NoRuntimeConfigFile(assemblyPath);
-                logger.CouldNotDetectFramework(assemblyPath);
+                LogNoRuntimeConfigFile(assemblyPath);
+                LogCouldNotDetectFramework(assemblyPath);
                 return null;
             }
 
@@ -37,26 +37,26 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
             if (frameworkVersion is null)
             {
-                logger.CouldNotDetectFramework(assemblyPath);
+                LogCouldNotDetectFramework(assemblyPath);
                 return null;
             }
 
             var channel = ExtractChannelFromVersion(frameworkVersion);
 
-            logger.DetectedFramework(channel, assemblyPath);
+            LogDetectedFramework(channel, assemblyPath);
 
             var isCompatible = runtimeService.IsChannelInstalled(channel);
 
             if (!isCompatible)
             {
-                logger.FrameworkNotInstalled(assemblyPath, channel);
+                LogFrameworkNotInstalled(assemblyPath, channel);
             }
 
             return new AssemblyRuntimeInfo(channel, isCompatible);
         }
         catch (Exception ex)
         {
-            logger.FailedToReadAssembly(assemblyPath, ex);
+            LogFailedToReadAssembly(assemblyPath, ex);
             return null;
         }
     }
@@ -113,4 +113,38 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
         return match.Groups[1].Value;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs successful framework detection from assembly.
+    /// </summary>
+    [LoggerMessage(EventId = 2250001, Level = LogLevel.Debug, Message = "Detected framework {Channel} for assembly {AssemblyPath}")]
+    private partial void LogDetectedFramework(string channel, string assemblyPath);
+
+    /// <summary>
+    /// Logs that the assembly is not compatible with installed runtimes.
+    /// </summary>
+    [LoggerMessage(EventId = 2250002, Level = LogLevel.Warning, Message = "Assembly {AssemblyPath} requires .NET {Channel} which is not installed")]
+    private partial void LogFrameworkNotInstalled(string assemblyPath, string channel);
+
+    /// <summary>
+    /// Logs that the assembly is not a .NET assembly or the target framework could not be determined.
+    /// </summary>
+    [LoggerMessage(EventId = 2250003, Level = LogLevel.Warning, Message = "Could not detect target framework for assembly {AssemblyPath}")]
+    private partial void LogCouldNotDetectFramework(string assemblyPath);
+
+    /// <summary>
+    /// Logs that the assembly file could not be read.
+    /// </summary>
+    [LoggerMessage(EventId = 2250004, Level = LogLevel.Error, Message = "Failed to read assembly {AssemblyPath}")]
+    private partial void LogFailedToReadAssembly(string assemblyPath, Exception ex);
+
+    /// <summary>
+    /// Logs that no *.runtimeconfig.json was found in the assembly directory.
+    /// </summary>
+    [LoggerMessage(EventId = 2250005, Level = LogLevel.Debug, Message = "No *.runtimeconfig.json found in directory for assembly {AssemblyPath}")]
+    private partial void LogNoRuntimeConfigFile(string assemblyPath);
+
+    #endregion
 }

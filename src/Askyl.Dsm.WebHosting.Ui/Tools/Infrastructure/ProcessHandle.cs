@@ -24,7 +24,7 @@ public interface IProcessHandle : IDisposable
 /// <summary>
 /// <see cref="IProcessHandle"/> over a real <see cref="Process"/>.
 /// </summary>
-internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, Process process) : IProcessHandle
+internal sealed partial class SystemProcessHandle(ILogger<SystemProcessHandle> logger, Process process) : IProcessHandle
 {
     private bool _isDisposed;
 
@@ -38,7 +38,7 @@ internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, P
             return;
         }
 
-        logger.SigTermSent(process.Id);
+        LogSigTermSent(process.Id);
 
         try
         {
@@ -46,7 +46,7 @@ internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, P
         }
         catch (Exception ex)
         {
-            logger.FailedToTerminateProcess(ex, process.Id);
+            LogFailedToTerminateProcess(ex, process.Id);
             throw;
         }
     }
@@ -55,12 +55,12 @@ internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, P
     {
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
-        logger.ProcessExited(process.Id, process.ExitCode);
+        LogProcessExited(process.Id, process.ExitCode);
     }
 
     public void Kill()
     {
-        logger.SigKillSent(process.Id);
+        LogSigKillSent(process.Id);
         process.Kill();
     }
 
@@ -74,4 +74,32 @@ internal sealed class SystemProcessHandle(ILogger<SystemProcessHandle> logger, P
         process.Dispose();
         _isDisposed = true;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs SIGTERM signal sent to process.
+    /// </summary>
+    [LoggerMessage(EventId = 2600001, Level = LogLevel.Information, Message = "Sending SIGTERM to process {ProcessId}")]
+    private partial void LogSigTermSent(int processId);
+
+    /// <summary>
+    /// Logs failure to terminate process.
+    /// </summary>
+    [LoggerMessage(EventId = 2600002, Level = LogLevel.Error, Message = "Failed to terminate process {ProcessId}")]
+    private partial void LogFailedToTerminateProcess(Exception ex, int processId);
+
+    /// <summary>
+    /// Logs process exit with exit code.
+    /// </summary>
+    [LoggerMessage(EventId = 2600003, Level = LogLevel.Information, Message = "Process {ProcessId} exited with code {ExitCode}")]
+    private partial void LogProcessExited(int processId, int exitCode);
+
+    /// <summary>
+    /// Logs SIGKILL signal sent to process.
+    /// </summary>
+    [LoggerMessage(EventId = 2600004, Level = LogLevel.Warning, Message = "Sending SIGKILL to process {ProcessId}")]
+    private partial void LogSigKillSent(int processId);
+
+    #endregion
 }

@@ -82,7 +82,9 @@ public partial class LogEventIdTests
     }
 
     [Theory]
-    [InlineData(typeof(SystemProcessRunnerLog), nameof(SystemProcessRunnerLog.ProcessOutputReceived))]
+    [InlineData(typeof(SystemProcessRunner), "LogProcessOutputReceived")]
+    // Its nested SiteEntry class is declared above its log methods, and owns none of them
+    [InlineData(typeof(WebSiteHostingService), "LogReverseProxyCreationFailedAdd")]
     public async Task TheLogReview_NamesAnEventsOwner_AsTheCodeDeclaresIt(Type type, string methodName)
     {
         // compare-logs.sh reads the owners with awk: an offset one off would misname every owner, and its own check

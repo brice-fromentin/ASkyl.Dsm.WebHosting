@@ -13,14 +13,14 @@ public interface IProcessRunner
 /// <summary>
 /// Spawns real OS processes.
 /// </summary>
-public sealed class SystemProcessRunner(ILogger<SystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
+public sealed partial class SystemProcessRunner(ILogger<SystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
 {
     public IProcessHandle Start(ProcessStartInfo startInfo)
     {
         var workingDirectory = startInfo.WorkingDirectory ?? String.Empty;
         var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Failed to start process: {startInfo.FileName} {startInfo.Arguments}");
 
-        logger.ProcessSpawned(startInfo.FileName, startInfo.Arguments ?? String.Empty, workingDirectory);
+        LogProcessSpawned(startInfo.FileName, startInfo.Arguments ?? String.Empty, workingDirectory);
 
         DrainRedirectedStreams(process);
 
@@ -60,11 +60,33 @@ public sealed class SystemProcessRunner(ILogger<SystemProcessRunner> logger, ILo
 
         if (isError)
         {
-            logger.ProcessErrorReceived(processId, line);
+            LogProcessErrorReceived(processId, line);
         }
         else
         {
-            logger.ProcessOutputReceived(processId, line);
+            LogProcessOutputReceived(processId, line);
         }
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs process spawn with working directory and arguments.
+    /// </summary>
+    [LoggerMessage(EventId = 2500001, Level = LogLevel.Debug, Message = "Spawning process: {FileName} {Arguments} (WorkingDirectory: {WorkingDirectory})")]
+    private partial void LogProcessSpawned(string fileName, string arguments, string workingDirectory);
+
+    /// <summary>
+    /// Logs a line written by a hosted process to its standard output.
+    /// </summary>
+    [LoggerMessage(EventId = 2500002, Level = LogLevel.Information, Message = "Process {ProcessId} stdout: {Line}")]
+    private partial void LogProcessOutputReceived(int processId, string line);
+
+    /// <summary>
+    /// Logs a line written by a hosted process to its standard error.
+    /// </summary>
+    [LoggerMessage(EventId = 2500003, Level = LogLevel.Error, Message = "Process {ProcessId} stderr: {Line}")]
+    private partial void LogProcessErrorReceived(int processId, string line);
+
+    #endregion
 }

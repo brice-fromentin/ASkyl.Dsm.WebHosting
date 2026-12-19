@@ -232,7 +232,7 @@ public partial class FileSelectionDialog(
             }
             catch (JSException ex)
             {
-                logger.JsInteropFailed(ex);
+                LogJsInteropFailed(ex);
             }
 
             return;
@@ -319,6 +319,16 @@ public partial class FileSelectionDialog(
         var extension = Path.GetExtension(file.Name).ToLowerInvariant();
         return FileIcons.GetValueOrDefault(extension, DefaultIcon);
     }
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs a failed JS interop call.
+    /// </summary>
+    [LoggerMessage(EventId = 7100001, Level = LogLevel.Warning, Message = "JS interop call failed")]
+    private partial void LogJsInteropFailed(Exception exception);
 
     #endregion
 }
