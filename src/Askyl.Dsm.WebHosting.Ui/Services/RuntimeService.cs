@@ -262,7 +262,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     }
 
     /// <summary>
-    /// Deletes an ASP.NET Core version's folders, unless it is the configured channel's only installed release.
+    /// Deletes an ASP.NET Core version's folders, unless the interface runs on it or it is the configured channel's only
+    /// installed release.
     /// </summary>
     public async Task<ApiResult> UninstallFrameworkAsync(string version, CancellationToken cancellationToken = default)
     {
@@ -281,6 +282,14 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
         try
         {
+            // The interface runs on it until the package restarts, even beside a newer patch: the framework files it has not
+            // loaded yet would be gone
+            if (String.Equals(version, Environment.Version.ToString(), StringComparison.Ordinal))
+            {
+                LogRunningRuntimeUninstallRefused(version);
+                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
+
             if (await IsLastReleaseOfChannelAsync(version))
             {
                 LogLastReleaseUninstallRefused(version, ConfiguredChannel);
@@ -603,6 +612,12 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// </summary>
     [LoggerMessage(EventId = 1400006, Level = LogLevel.Warning, Message = "Cannot uninstall ASP.NET Core {Version}: it is the only installed release of channel {Channel}")]
     private partial void LogLastReleaseUninstallRefused(string version, string channel);
+
+    /// <summary>
+    /// Logs an uninstall refused because the interface itself runs on that version.
+    /// </summary>
+    [LoggerMessage(EventId = 1400009, Level = LogLevel.Warning, Message = "Cannot uninstall ASP.NET Core {Version}: the interface runs on it until the package restarts")]
+    private partial void LogRunningRuntimeUninstallRefused(string version);
 
     /// <summary>
     /// Logs an error during ASP.NET Core uninstallation.

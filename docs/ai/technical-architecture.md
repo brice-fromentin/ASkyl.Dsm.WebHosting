@@ -444,8 +444,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
 - **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
   operations, runtime management (`RuntimeService`: lists `runtimes/shared/<framework>/<version>` on every call, installs
-  through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the configured channel would lose
-  its last release, failing closed), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
+  through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the interface runs on that version
+  or the configured channel would lose its last release, failing closed), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
   ConcurrentDictionary), per-site lifecycle manager (one lock per site, SIGTERM graceful shutdown), log
   download, DSM session (SID in the session store, 1-min TTL validation cache); and the UI-level services listed below.
 - **wwwroot/js/** — `tree-navigation.js`, `session.js`, `files.js` (see _JavaScript interop_).

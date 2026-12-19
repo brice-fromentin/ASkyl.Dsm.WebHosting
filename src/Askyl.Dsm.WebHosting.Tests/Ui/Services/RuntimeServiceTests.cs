@@ -10,6 +10,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -42,8 +43,8 @@ public sealed class RuntimeServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_work, recursive: true);
 
-    RuntimeService CreateService(string? channel = "8.0")
-        => new(NullLogger<RuntimeService>.Instance, _localizer, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, channel)]).Build(), _downloader.Object)
+    RuntimeService CreateService(string? channel = "8.0", ILogger<RuntimeService>? logger = null)
+        => new(logger ?? NullLogger<RuntimeService>.Instance, _localizer, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, channel)]).Build(), _downloader.Object)
         {
             ApplicationDirectory = Path.Combine(_work, "app")
         };
@@ -518,6 +519,23 @@ public sealed class RuntimeServiceTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
+    }
+
+    [Fact]
+    public async Task UninstallFrameworkAsync_RefusesTheRuntimeTheInterfaceRunsOn_ThoughANewerPatchIsInstalled()
+    {
+        // Started before the newer patch arrived, the interface keeps loading framework files from its own until restarted
+        var running = Environment.Version;
+        var newer = new Version(running.Major, running.Minor, running.Build + 1).ToString();
+        Install(running.ToString(), newer);
+        var logger = new CapturingLogger<RuntimeService>();
+
+        var result = await CreateService($"{running.Major}.{running.Minor}", logger).UninstallFrameworkAsync(running.ToString());
+
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
+        Assert.Contains(1400009, logger.EventIds);
+        Assert.Equal([true, true, true], VersionFolders(running.ToString()).Select(Directory.Exists));
     }
 
     [Fact]
