@@ -90,10 +90,13 @@ public class SiteLifecycleManagerTests : IDisposable
 
     #region StartAsync
 
-    [Fact]
-    public async Task StartAsync_WhenStopped_StartsProcessViaRunner()
+    [Theory]
+    [InlineData(null, false)]  // Nothing detected, as for a non-.NET file: the start is never blocked
+    [InlineData("8.0", true)]  // A compatible framework
+    public async Task StartAsync_WhenStopped_StartsProcessViaRunner(string? channel, bool compatible)
     {
         // Arrange
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns(channel is null ? null : new AssemblyRuntimeInfo(channel, compatible));
         var manager = CreateManager();
 
         // Act
@@ -367,16 +370,6 @@ public class SiteLifecycleManagerTests : IDisposable
     #region Dispose
 
     [Fact]
-    public void Dispose_WhenStopped_CleansUpWithoutError()
-    {
-        // Arrange
-        var manager = CreateManager();
-
-        // Act
-        manager.Dispose();
-    }
-
-    [Fact]
     public async Task Dispose_WhenRunning_ForceKillsProcess()
     {
         // Arrange
@@ -398,7 +391,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public void Dispose_CalledTwice_IsIdempotent()
     {
-        // Arrange
+        // Arrange — the first call also covers disposing a manager that never started
         var manager = CreateManager();
 
         // Act
@@ -598,41 +591,6 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.DoesNotContain(localized, blocked, StringComparison.Ordinal);
         Assert.Contains("9.0", blocked, StringComparison.Ordinal);
         Assert.Contains(_configuration.Name, blocked, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task StartAsync_CompatibleFramework_StartsSuccessfully()
-    {
-        // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
-            .Returns(new AssemblyRuntimeInfo("8.0", true));
-        var manager = CreateManager();
-
-        // Act
-        var result = await manager.StartAsync();
-
-        // Assert
-        Assert.True(result.Success);
-        Assert.Single(_startedProcesses);
-
-        manager.Dispose();
-    }
-
-    [Fact]
-    public async Task StartAsync_DetectionFallsThrough_AllowsStart()
-    {
-        // Arrange - detection returns null (non-.NET file)
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns((AssemblyRuntimeInfo?)null);
-        var manager = CreateManager();
-
-        // Act
-        var result = await manager.StartAsync();
-
-        // Assert - should still start (no blocking)
-        Assert.True(result.Success);
-        Assert.Single(_startedProcesses);
-
-        manager.Dispose();
     }
 
     #endregion
