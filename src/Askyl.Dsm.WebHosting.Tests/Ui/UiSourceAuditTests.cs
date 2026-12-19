@@ -513,6 +513,9 @@ public partial class UiSourceAuditTests
     /// <summary>
     /// Whether a Razor source holds a <c>@code</c> or <c>@functions</c> block, its comments left out.
     /// </summary>
+    [GeneratedRegex(@"^\s*@inject\b", RegexOptions.Multiline)]
+    private static partial Regex InjectDirective();
+
     static bool HoldsCode(string razor) => CodeBlock().IsMatch(Comments().Replace(razor, comment => Blank(comment.Value)));
 
     [Fact]
@@ -524,6 +527,19 @@ public partial class UiSourceAuditTests
         string[] inline = [.. SourceFiles("*.razor").Where(path => HoldsCode(File.ReadAllText(path))).Select(path => Path.GetRelativePath(root, path))];
 
         AssertNone(inline);
+    }
+
+    [Fact]
+    public void Components_TakeTheirServicesThroughTheirConstructor()
+    {
+        // One way for every component, the maintainer's rule: services in the code-behind's primary constructor, never an
+        // @inject in the markup, a component without other code included
+        var root = SourceRoot();
+
+        string[] injecting = [.. SourceFiles("*.razor").Where(path => InjectDirective().IsMatch(Comments().Replace(File.ReadAllText(path), comment => Blank(comment.Value))))
+            .Select(path => Path.GetRelativePath(root, path))];
+
+        AssertNone(injecting);
     }
 
     [Theory]
