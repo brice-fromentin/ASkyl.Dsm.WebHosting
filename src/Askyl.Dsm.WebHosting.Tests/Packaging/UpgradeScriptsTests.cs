@@ -118,6 +118,21 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.Equal(kept, Directory.EnumerateFileSystemEntries(Var).Any());
     }
 
+    [Fact]
+    public async Task PostUninst_EmptiesVar_ThroughALink()
+    {
+        // DSM's /var/packages/<package>/var is a link to the volume's @appdata: find, without -H, would list nothing there
+        await InstallPackageAsync("10.0.16");
+        await File.WriteAllTextAsync(Path.Combine(Var, ".hidden"), Marker);
+        var link = Path.Combine(_work, "var-link");
+        Directory.CreateSymbolicLink(link, Var);
+
+        var (exitCode, output) = await RunAsync("postuninst", "UNINSTALL", environment: new() { ["SYNOPKG_PKGVAR"] = link });
+
+        Assert.True(exitCode == 0, output);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Var));
+    }
+
     [Theory]
     [InlineData(false, false, OtherPackage, true)]
     [InlineData(true, false, OtherPackage, false)]
