@@ -9,6 +9,16 @@ namespace Askyl.Dsm.WebHosting.Tests;
 
 public partial class LogEventIdTests
 {
+    #region Constants
+
+    // compare-logs.sh brackets a boot from the first to the second: Program's ApplicationStarting, the hosting
+    // service's HostingServiceStarted
+    private const int BootStartEventId = 3000001;
+
+    private const int BootEndEventId = 1800010;
+
+    #endregion
+
     /// <summary>
     /// A class declaration as compare-logs.sh reads it: its indentation and its name.
     /// </summary>
@@ -81,24 +91,17 @@ public partial class LogEventIdTests
         Assert.Empty(misplaced);
     }
 
-    [Theory]
-    [InlineData(typeof(SystemProcessRunner), "LogProcessOutputReceived")]
-    // Its nested SiteEntry class is declared above its log methods, and owns none of them
-    [InlineData(typeof(WebSiteHostingService), "LogReverseProxyCreationFailedAdd")]
-    public async Task TheLogReview_NamesAnEventsOwner_AsTheCodeDeclaresIt(Type type, string methodName)
+    /// <summary>
+    /// Runs compare-logs.sh from the repository root on two logs given as text, as the deployment review does.
+    /// </summary>
+    static async Task<(int ExitCode, string Output)> RunTheLogReviewAsync(string previous, string current)
     {
-        // compare-logs.sh reads the owners with awk: an offset one off would misname every owner, and its own check
-        // compares counts only
-        var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)!;
-        var id = method.GetCustomAttribute<LoggerMessageAttribute>()!.EventId;
-        var owner = method.DeclaringType!.Name;
         var folder = Directory.CreateTempSubdirectory("adwh-compare-logs-").FullName;
 
         try
         {
-            var line = $"2026-12-19 00:00:00.000 +01:00 [INF] [EventId:{{ Id: {id}, Name: \"{method.Name}\" }}] output\n";
-            File.WriteAllText(Path.Combine(folder, "old.txt"), line);
-            File.WriteAllText(Path.Combine(folder, "new.txt"), String.Concat(Enumerable.Repeat(line, 3)));
+            File.WriteAllText(Path.Combine(folder, "old.txt"), previous);
+            File.WriteAllText(Path.Combine(folder, "new.txt"), current);
             var startInfo = new ProcessStartInfo("bash")
             {
                 WorkingDirectory = Path.GetDirectoryName(Ui.UiSourceAuditTests.SourceRoot())!,
@@ -110,12 +113,49 @@ public partial class LogEventIdTests
             var output = await process.StandardOutput.ReadToEndAsync();
             await process.WaitForExitAsync();
 
-            Assert.Equal(0, process.ExitCode);
-            Assert.Matches($@"{id}\s+{owner}\s+1 -> 3\s", output);
+            return (process.ExitCode, output);
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    static string LogLine(int id, string name) => $"2026-12-19 00:00:00.000 +01:00 [INF] [EventId:{{ Id: {id}, Name: \"{name}\" }}] step\n";
+
+    [Theory]
+    [InlineData(typeof(SystemProcessRunner), "LogProcessOutputReceived")]
+    // Its nested SiteEntry class is declared above its log methods, and owns none of them
+    [InlineData(typeof(WebSiteHostingService), "LogReverseProxyCreationFailedAdd")]
+    public async Task TheLogReview_NamesAnEventsOwner_AsTheCodeDeclaresIt(Type type, string methodName)
+    {
+        // compare-logs.sh reads the owners with awk: an offset one off would misname every owner, and its own check
+        // compares counts only
+        var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)!;
+        var id = method.GetCustomAttribute<LoggerMessageAttribute>()!.EventId;
+        var owner = method.DeclaringType!.Name;
+        var line = LogLine(id, method.Name);
+
+        var (exitCode, output) = await RunTheLogReviewAsync(line, String.Concat(Enumerable.Repeat(line, 3)));
+
+        Assert.Equal(0, exitCode);
+        Assert.Matches($@"{id}\s+{owner}\s+1 -> 3\s", output);
+    }
+
+    [Fact]
+    public async Task TheLogReview_ComparesTheStartupSequenceById_ShowingItsNames()
+    {
+        // 0.8.7 prefixed every log method with Log, and so every event name: a boot compared by name came out wholly removed
+        // then added, burying the one step that really changed
+        var previous = LogLine(BootStartEventId, "ApplicationStarting") + LogLine(1800012, "InstanceCreated") + LogLine(BootEndEventId, "HostingServiceStarted");
+        var current = LogLine(BootStartEventId, "LogApplicationStarting") + LogLine(1800012, "LogInstanceCreated") + LogLine(1900006, "LogConfigurationLoaded")
+            + LogLine(BootEndEventId, "LogHostingServiceStarted");
+
+        var (exitCode, output) = await RunTheLogReviewAsync(previous, current);
+        var startup = output[output.IndexOf("── 4.", StringComparison.Ordinal)..output.IndexOf("── 5.", StringComparison.Ordinal)];
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("added:   LogConfigurationLoaded", startup, StringComparison.Ordinal);
+        Assert.DoesNotContain("removed:", startup, StringComparison.Ordinal);
     }
 }

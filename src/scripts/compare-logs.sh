@@ -257,13 +257,15 @@ fi
 # ResolvingConfigPath before) to 1800010 HostingServiceStarted. "Application started" is no marker:
 # Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
 # text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
+# Compared by event id, which a renamed log method keeps (0.8.7 prefixed every one with Log, and so every
+# event name), and shown by name.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 
 last_boot() {
     awk '
         /Id: 3000001,/ { block = ""; inside = 1 }
         /Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
-        inside && match($0, /Name: "[A-Za-z]+"/) { block = block substr($0, RSTART + 7, RLENGTH - 8) "\n" }
+        inside && match($0, /Id: [0-9]+/) { block = block substr($0, RSTART + 4, RLENGTH - 4) "\n" }
         /Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
         END { printf "%s", (inside ? block : last) }
     ' "$1"
@@ -290,7 +292,10 @@ else
             "$(wc -l < "$WORK_DIR/new-boot.txt" | tr -d ' ')"
         printf '  Compare two consecutive deployments instead, or inspect the boot blocks by hand.\n'
     else
-        sed 's/^</  removed:/; s/^>/  added:  /' "$WORK_DIR/boot-diff.txt"
+        while read -r sign id; do
+            if [ "$sign" = "<" ]; then label='removed:'; else label='added:  '; fi
+            printf '  %s %s\n' "$label" "$(name_of_id "$id")"
+        done < "$WORK_DIR/boot-diff.txt"
     fi
 fi
 
