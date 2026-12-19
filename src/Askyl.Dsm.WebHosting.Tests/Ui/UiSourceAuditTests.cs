@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
@@ -16,6 +17,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public partial class UiSourceAuditTests
 {
+    #region Constants
+
     /// <summary>
     /// Found by walking up from the test binaries; it marks the directory the projects live in.
     /// </summary>
@@ -28,7 +31,38 @@ public partial class UiSourceAuditTests
     /// </summary>
     const string IconPackage = "Microsoft.FluentUI.AspNetCore.Components.Icons";
 
+    const string ConstantsRegion = "Constants";
+
+    const string RegionDirective = "#region";
+
+    const string EndRegionDirective = "#endregion";
+
     static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui"];
+
+    /// <summary>
+    /// Where every type keeps its <c>const</c> and <c>static readonly</c> fields in one <c>#region Constants</c>.
+    /// </summary>
+    static readonly string[] ConstantsAuditedProjects = ["Askyl.Dsm.WebHosting.Ui", "Askyl.Dsm.WebHosting.Tests"];
+
+    /// <summary>
+    /// Files made of constants and nothing else, where a region would wrap the whole body. A new one is a decision.
+    /// </summary>
+    static readonly string[] ConstantHolders =
+    [
+        "Askyl.Dsm.WebHosting.Ui/Constants/Application/ApplicationConstants.cs", // configuration keys, paths and names, by topic
+        "Askyl.Dsm.WebHosting.Ui/Constants/Application/LogConstants.cs", // the logs folder's name
+        "Askyl.Dsm.WebHosting.Ui/Constants/Application/WebSiteConstants.cs", // website hosting limits and defaults, by topic
+        "Askyl.Dsm.WebHosting.Ui/Constants/DSM/API/ApiConstants.cs", // DSM API names, by family
+        "Askyl.Dsm.WebHosting.Ui/Constants/DSM/FileStation/FileStationDefaults.cs", // DSM's path separator
+        "Askyl.Dsm.WebHosting.Ui/Constants/DSM/System/SystemDefaults.cs", // DSM's default language code
+        "Askyl.Dsm.WebHosting.Ui/Constants/Globalization/GlobalizationConstants.cs", // the default culture, name and instance
+        "Askyl.Dsm.WebHosting.Ui/Constants/JSON/JsonOptionsCache.cs", // the one shared serializer options instance
+        "Askyl.Dsm.WebHosting.Ui/Constants/Runtime/DotNetFrameworkTypes.cs", // the .NET framework names
+        "Askyl.Dsm.WebHosting.Ui/Constants/UI/DialogConstants.cs", // a dialog width
+        "Askyl.Dsm.WebHosting.Ui/Constants/UI/JsFunctions.cs", // the JavaScript function names
+        "Askyl.Dsm.WebHosting.Ui/Constants/UI/LayoutConstants.cs", // the layout spacing tokens
+        "Askyl.Dsm.WebHosting.Ui/Globalization/LocalizationKeys.cs", // localization keys, one nested class per screen
+    ];
 
     /// <summary>
     /// Assemblies whose components the sources use. A tag that resolves to none of them is plain HTML, a
@@ -62,6 +96,29 @@ public partial class UiSourceAuditTests
         .Where(type => !type.IsNested && !type.IsAbstract && typeof(IComponent).IsAssignableFrom(type))
         .GroupBy(type => type.Name.Split('`')[0], StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+    /// <summary>
+    /// CSS Color 4's system colours follow <c>color-scheme</c>, which FluentUI 5 never sets: on its dark theme they stay
+    /// light, as the native dialogs' default text once did.
+    /// </summary>
+    static readonly string[] CssSystemColours =
+    [
+        "AccentColor", "AccentColorText", "ActiveText", "ButtonBorder", "ButtonFace", "ButtonText", "Canvas", "CanvasText",
+        "Field", "FieldText", "GrayText", "Highlight", "HighlightText", "LinkText", "Mark", "MarkText", "SelectedItem",
+        "SelectedItemText", "VisitedText",
+    ];
+
+    /// <summary>
+    /// CSS's named colours as .NET knows them, with the <c>grey</c> spellings .NET lacks, and the system colours;
+    /// <c>transparent</c> has no colour for a theme to switch. Declared after <see cref="CssSystemColours"/>, which it reads.
+    /// </summary>
+    static readonly HashSet<string> NamedColours = new(Enum.GetValues<KnownColor>()
+        .Where(known => known != KnownColor.Transparent && !System.Drawing.Color.FromKnownColor(known).IsSystemColor)
+        .Select(known => known.ToString())
+        .SelectMany(name => new[] { name, name.Replace("Gray", "Grey", StringComparison.Ordinal) })
+        .Concat(CssSystemColours), StringComparer.OrdinalIgnoreCase);
+
+    #endregion
 
     /// <summary>
     /// One component tag as written in a source file.
@@ -120,33 +177,12 @@ public partial class UiSourceAuditTests
     private static partial Regex Identifier();
 
     /// <summary>
-    /// CSS Color 4's system colours follow <c>color-scheme</c>, which FluentUI 5 never sets: on its dark theme they stay
-    /// light, as the native dialogs' default text once did.
-    /// </summary>
-    static readonly string[] CssSystemColours =
-    [
-        "AccentColor", "AccentColorText", "ActiveText", "ButtonBorder", "ButtonFace", "ButtonText", "Canvas", "CanvasText",
-        "Field", "FieldText", "GrayText", "Highlight", "HighlightText", "LinkText", "Mark", "MarkText", "SelectedItem",
-        "SelectedItemText", "VisitedText",
-    ];
-
-    /// <summary>
-    /// CSS's named colours as .NET knows them, with the <c>grey</c> spellings .NET lacks, and the system colours;
-    /// <c>transparent</c> has no colour for a theme to switch. Declared after <see cref="CssSystemColours"/>, which it reads.
-    /// </summary>
-    static readonly HashSet<string> NamedColours = new(Enum.GetValues<KnownColor>()
-        .Where(known => known != KnownColor.Transparent && !System.Drawing.Color.FromKnownColor(known).IsSystemColor)
-        .Select(known => known.ToString())
-        .SelectMany(name => new[] { name, name.Replace("Gray", "Grey", StringComparison.Ordinal) })
-        .Concat(CssSystemColours), StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
     /// Each declaration of a stylesheet whose value writes a colour, with its line. Comments, strings and URLs are blanked
     /// first, their line breaks kept so positions still give lines.
     /// </summary>
     static IEnumerable<(int Line, string Declaration)> LiteralColours(string css)
     {
-        var code = CssNoise().Replace(css, noise => new string([.. noise.Value.Select(character => character == '\n' ? character : ' ')]));
+        var code = CssNoise().Replace(css, noise => Blank(noise.Value));
 
         return Declaration().Matches(code)
             .Where(declaration => declaration.Groups["value"].Value is var value
@@ -154,6 +190,100 @@ public partial class UiSourceAuditTests
             .Select(declaration => (code.AsSpan(0, declaration.Groups["value"].Index).Count('\n') + 1,
                 declaration.Value.TrimStart(';', '{', '}').ReplaceLineEndings(" ").Trim()));
     }
+
+    /// <summary>
+    /// What a brace or a keyword means nothing in: comments, then raw, verbatim and regular strings and character
+    /// literals, in the order the compiler reads them, so <c>"//"</c> is a string and <c>// "</c> a comment.
+    /// </summary>
+    [GeneratedRegex(@"//[^\n]*|/\*.*?\*/|\$*(?<quotes>""{3,}).*?\k<quotes>|(?:\$@|@\$?)""(?:""""|[^""])*""|\$?""(?:\\.|[^""\\\n])*""|'(?:\\.|[^'\\\n])+'", RegexOptions.Singleline)]
+    private static partial Regex CSharpNoise();
+
+    /// <summary>
+    /// What precedes a type body's brace. <c>where T : class {</c> is a method's constraint: no name follows the keyword.
+    /// </summary>
+    [GeneratedRegex(@"\b(class|struct|interface|record)\s+@?[A-Za-z_]")]
+    private static partial Regex TypeBodyHeader();
+
+    /// <summary>
+    /// The modifiers a member declaration opens with, after its attributes.
+    /// </summary>
+    [GeneratedRegex(@"^(\[[^\]]*\]\s*)*((?<modifier>public|private|protected|internal|file|new|static|readonly|const|volatile|required)\s+)+")]
+    private static partial Regex MemberModifiers();
+
+    /// <summary>
+    /// Each <c>const</c> or <c>static readonly</c> field of a source, with its line and whether it sits in its own type's
+    /// <c>#region Constants</c>. A field is a declaration whose innermost brace opens a type body, so a method's local
+    /// <c>const</c> is not one.
+    /// </summary>
+    static IEnumerable<(int Line, bool InRegion)> ConstantFields(string source)
+    {
+        var lines = CSharpNoise().Replace(source, noise => Blank(noise.Value)).Split('\n');
+        Stack<bool> typeBodies = [];
+        Stack<(string Name, int Depth)> regions = [];
+        var header = new StringBuilder();
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index].Trim();
+
+            if (line.StartsWith(RegionDirective, StringComparison.Ordinal))
+            {
+                regions.Push((line[RegionDirective.Length..].Trim(), typeBodies.Count));
+                continue;
+            }
+
+            if (line.StartsWith(EndRegionDirective, StringComparison.Ordinal))
+            {
+                regions.Pop();
+                continue;
+            }
+
+            if (line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (typeBodies.TryPeek(out var inTypeBody) && inTypeBody && MemberModifiers().Match(line) is { Success: true } member)
+            {
+                var modifiers = member.Groups["modifier"].Captures.Select(capture => capture.Value).ToHashSet(StringComparer.Ordinal);
+
+                if (modifiers.Contains("const") || (modifiers.Contains("static") && modifiers.Contains("readonly")))
+                {
+                    var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && String.Equals(region.Name, ConstantsRegion, StringComparison.Ordinal);
+
+                    yield return (index + 1, inRegion);
+                }
+            }
+
+            foreach (var character in line)
+            {
+                switch (character)
+                {
+                    case '{':
+                        typeBodies.Push(TypeBodyHeader().IsMatch(header.ToString()));
+                        header.Clear();
+                        break;
+                    case '}':
+                        typeBodies.Pop();
+                        header.Clear();
+                        break;
+                    case ';':
+                        header.Clear();
+                        break;
+                    default:
+                        header.Append(character);
+                        break;
+                }
+            }
+
+            header.Append(' ');
+        }
+    }
+
+    /// <summary>
+    /// Spaces in place of every character but line breaks, so positions still give lines.
+    /// </summary>
+    static string Blank(string text) => new([.. text.Select(character => character == '\n' ? character : ' ')]);
 
     internal static string SourceRoot()
     {
@@ -168,12 +298,12 @@ public partial class UiSourceAuditTests
         throw new DirectoryNotFoundException($"{SolutionFileName} not found above {AppContext.BaseDirectory}");
     }
 
-    static IEnumerable<string> SourceFiles(string pattern)
+    static IEnumerable<string> SourceFiles(string pattern, string[]? projects = null)
     {
         var root = SourceRoot();
         var excluded = new[] { $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}" };
 
-        return AuditedProjects
+        return (projects ?? AuditedProjects)
             .SelectMany(project => Directory.EnumerateFiles(Path.Combine(root, project), pattern, SearchOption.AllDirectories))
             .Where(path => !excluded.Any(segment => path.Contains(segment, StringComparison.Ordinal)));
     }
@@ -450,6 +580,64 @@ public partial class UiSourceAuditTests
     [InlineData("#add-button {\n    border: 3px solid var(--colorBrandStroke1);\n}")]
     [InlineData("a {\n    background-image: url(red.png);\n}")]
     public void TheColourAudit_AcceptsWhatWritesNoColour(string css) => Assert.Empty(LiteralColours(css));
+
+    [Fact]
+    public void EveryConstantField_IsInItsTypesConstantsRegion()
+    {
+        // The maintainer's layout: a type's constants first, in one region, so none hides between two methods
+        var root = SourceRoot();
+        var holders = ConstantHolders.ToHashSet(StringComparer.Ordinal);
+
+        var fields = SourceFiles("*.cs", ConstantsAuditedProjects)
+            .Select(path => (File: Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'), Path: path))
+            .Where(source => !holders.Contains(source.File))
+            .SelectMany(source => ConstantFields(File.ReadAllText(source.Path))
+                .Select(field => (Location: $"{source.File}:{field.Line}", field.InRegion)))
+            .ToList();
+
+        // Guard: a scanner that saw no field at all would pass the assertion below
+        Assert.Contains(fields, field => field.InRegion);
+
+        AssertNone([.. ConstantHolders.Where(file => !File.Exists(Path.Combine(root, file))).Select(file => $"{file}: exempted, but missing")
+            .Concat(fields.Where(field => !field.InRegion).Select(field => field.Location))]);
+    }
+
+    // A field outside its own type's region, wherever the scan could lose track of where it stands
+    [Theory]
+    [InlineData("class A\n{\n    const int X = 1;\n}")]
+    [InlineData("class A\n{\n    private static readonly int[] X = [];\n}")]
+    [InlineData("class A\n{\n    readonly static int X = 1;\n}")]
+    [InlineData("sealed record A(int B) : C(B)\n{\n    [Obsolete] internal const int X = 1;\n}")]
+    [InlineData("class A\n{\n    #region Fields\n\n    const int X = 1;\n\n    #endregion\n}")]
+    [InlineData("class A\n{\n    #region Constants\n\n    class B\n    {\n        const int X = 1;\n    }\n\n    #endregion\n}")]
+    [InlineData("class A\n{\n    void M()\n    {\n    }\n\n    const int X = 1;\n}")]
+    [InlineData("class A\n{\n    string S => \"}{\" + '{' + @\"\"\"}\";\n\n    const int X = 1;\n}")]
+    [InlineData("class A\n{\n    string S = \"\"\"\n        }\n        \"\"\";\n\n    const int X = 1;\n}")]
+    public void TheConstantAudit_FlagsAFieldOutsideItsRegion(string source)
+        => Assert.False(Assert.Single(ConstantFields(source)).InRegion);
+
+    // Locals, other fields, and what only looks like a constant field
+    [Theory]
+    [InlineData("class A\n{\n    void M()\n    {\n        const int X = 1;\n    }\n}")]
+    [InlineData("class A\n{\n    void M<T>() where T : class\n    {\n        const int X = 1;\n    }\n}")]
+    [InlineData("class A\n{\n    int P\n    {\n        get\n        {\n            const int X = 1;\n            return X;\n        }\n    }\n}")]
+    [InlineData("class A\n{\n    Func<int> F = () =>\n    {\n        const int X = 1;\n        return X;\n    };\n}")]
+    [InlineData("class A\n{\n    static int X = 1;\n\n    readonly int Y = 2;\n}")]
+    [InlineData("class A\n{\n    // const int X = 1;\n    string S = \"\"\"\n        const int Y = 1;\n        \"\"\";\n}")]
+    [InlineData("const int X = 1;")]
+    public void TheConstantAudit_IgnoresWhatIsNoConstantField(string source) => Assert.Empty(ConstantFields(source));
+
+    // The same fields, once in their region
+    [Theory]
+    [InlineData("class A\n{\n    #region Constants\n\n    const int X = 1;\n\n    static readonly int Y = 2;\n\n    #endregion\n}")]
+    [InlineData("class A\n{\n    #region Constants\n\n    const int X = 1;\n\n    #endregion\n\n    class B\n    {\n        #region Constants\n\n        const int Y = 1;\n\n        #endregion\n    }\n}")]
+    public void TheConstantAudit_AcceptsFieldsInTheirRegion(string source)
+    {
+        var fields = ConstantFields(source).ToList();
+
+        Assert.NotEmpty(fields);
+        Assert.All(fields, field => Assert.True(field.InRegion));
+    }
 
     static bool IsGridColumn(Type component)
     {
