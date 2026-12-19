@@ -120,7 +120,7 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 25 s and exits 0 (820 tests on 2026-12-19; the lifecycle script
+**Test command:** a healthy run completes in about 25 s and exits 0 (855 tests on 2026-12-19; the lifecycle script
 tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
@@ -313,7 +313,8 @@ if (condition)
   no second name
 - Use named constants or enums instead of hard‑coded values
 - Inside a type, `const` and `static readonly` fields come first, grouped in one `#region Constants` (a nested type
-  gets its own); files made only of constants are exempt by name (enforced by `UiSourceAuditTests`)
+  gets its own); files made only of constants are exempt by name, and a test checks each holds nothing else (enforced
+  by `UiSourceAuditTests`)
 - When a second class needs a class's constant, move it to the matching file under `Constants/`; when only one user is
   left, move it back beside that user
 
@@ -371,8 +372,9 @@ logger.LogWarning("Login failed");   // ❌ direct ILogger call
 - **FluentUI usage** (`UiSourceAuditTests`): no attribute a component does not declare, no CDN-backed
   component, message boxes only through the `Show*TextAsync` helpers, no FluentUI 4 token, no colour written
   as a value in a stylesheet (FluentUI's tokens, which follow the dark theme), a `ColumnId` on every grid column
-- **Code layout** (`UiSourceAuditTests`): constants in their type's leading `#region Constants`, log methods in its
-  `#region Logging`, no `@code`, `@functions` or `@inject` in a `.razor` file
+- **Code layout** (`UiSourceAuditTests`): constants in their type's leading `#region Constants` (an exempted
+  constants-only file checked to hold nothing else), log methods in its `#region Logging`, which comes last, and no
+  `@code`, `@functions` or `@inject` in a `.razor` file; a member written after a brace on the same line is read too
 
 ### Manual Checks Required
 
