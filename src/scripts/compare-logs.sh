@@ -258,15 +258,16 @@ fi
 # Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
 # text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
 # Compared by event id, which a renamed log method keeps (0.8.7 prefixed every one with Log, and so every
-# event name), and shown by name.
+# event name), and shown by name. Only a line's EventId counts: a continuation line, such as an exception's,
+# may hold "SiteId: 3" in its text.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 
 last_boot() {
     awk '
-        /Id: 3000001,/ { block = ""; inside = 1 }
-        /Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
-        inside && match($0, /Id: [0-9]+/) { block = block substr($0, RSTART + 4, RLENGTH - 4) "\n" }
-        /Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
+        /EventId:[{] Id: 3000001,/ { block = ""; inside = 1 }
+        /EventId:[{] Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
+        inside && match($0, /EventId:[{] Id: [0-9]+/) { block = block substr($0, RSTART + 14, RLENGTH - 14) "\n" }
+        /EventId:[{] Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
         END { printf "%s", (inside ? block : last) }
     ' "$1"
 }
