@@ -239,6 +239,44 @@ compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing 
 *Why*). Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
 change the decision, since the circuit's cost is the RSS, measured equal or lower.
 
+### Saving a site under a name already taken reads as "The operation failed"
+
+`Ui/Services/WebSiteHostingService.cs:105` and `:209` check the address first (`ValidateRuleNotShared`, answered
+under the host name field); the name is only checked when the file is written, where
+`WebSitesConfigurationService.cs:155` and `:194` throw. By then the service has created (or updated) the site's rule
+in DSM: the save fails, the rule is deleted (or pointed back), and the user reads the generic "The operation failed".
+Two DSM writes for nothing, and no hint that the name is the problem (read from the code;
+`AddWebsiteAsync_WhenPersistenceFails_DeletesTheReverseProxyRuleItCreated` uses this very case as its failing save).
+Fix when taken up: check the name beside `ValidateRuleNotShared`, against the sites in memory, with a message of its
+own under the name field (one new resource key). Raised by the 0.8.7 final review, kept open by the maintainer
+(2026-12-20).
+
+### A runtime's extraction freezes the install dialog's counter
+
+`Ui/Services/RuntimeService.cs:238`: after the download, `Extract(archive)` runs synchronously on the circuit's own
+thread (`TarFile.ExtractToDirectory`, `:400`). For as long as the archive takes, tens of seconds on a slow NAS, that
+tab's circuit renders nothing and the overlay's elapsed-seconds counter stops; the install then ends normally. Read
+from the code, not measured; under WebAssembly the browser kept ticking. Fix when taken up: run `Extract` through
+`Task.Run` inside the lock. Raised by the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+
+### The log download gives up after one minute
+
+`Ui/Components/Pages/Home.razor.cs:257` streams the archive to `adwhFiles.save` through `InvokeVoidAsync` without a
+timeout, so Blazor's default for a JavaScript call applies (one minute; `JSInteropDefaultCallTimeout` is not set),
+and the call only returns once the whole archive has arrived. Over a slow link, several MB at about 1 Mbit/s, the
+call is cancelled, the toast shows "A task was canceled" and the stream is disposed mid-transfer. Read from the code,
+not measured; on a LAN nobody notices. Fix when taken up: pass a named timeout, ten minutes for instance. Raised by
+the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+
+### Two refusals by design read as failures
+
+`Ui/Services/RuntimeService.cs:287-296`: uninstalling the runtime the interface runs on (`Environment.Version`) and
+uninstalling the channel's last stable release are both refused on purpose, and both answer the generic "The
+operation failed. Check the logs for details." (`LK.Error.OperationFailed`); only the log names the reason
+(`LogRunningRuntimeUninstallRefused`, `LogLastReleaseUninstallRefused`), so the administrator may think something
+broke. Fix when taken up: one message of their own, shared by both refusals (one new resource key, so a new
+translation). Raised by the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+
 ### Resolved by Interactive Server (0.8.7)
 
 The admin UI moved from Interactive WebAssembly to Interactive Server (`blazor-server-migration-design.md`). What
@@ -360,6 +398,19 @@ Known behaviour of the diagnostic:
   calls have no budget of their own.
 - A login whose budget runs out after DSM accepted the password leaves that SID live on DSM, and held by no session
   here, until DSM expires it (read from the code, not measured).
+- A session check that never reached DSM refuses access but keeps the session (0.8.7). Measured on the Virtual DSM
+  on 2026-12-19, a signed-in administrator navigating with `synoscgi` frozen: one failed check at 10 s, then two
+  diagnostic runs of 3 s, the second ending about 17 s after the freeze, with no second session check; once thawed,
+  home opened without signing in again. Three slower paths remain, read from the code, not measured:
+  - A tab already open when DSM starts to hang pays two timeouts on its first action: the circuit gate refuses after
+    10 s without refreshing the report, so the login page, finding a healthy one, asks DSM again.
+  - When the diagnostic still passes but `SYNO.Core.User.get` alone hangs, the login page asks DSM about the session
+    as well: a second 10 s wait.
+  - A signed-in browser that reaches the login page while an unhealthy report is kept and its re-check is refused
+    (five a minute per address) sees the diagnostic instead of being sent home.
+- A sign-in whose administrator check gets no answer revokes the fresh SID; DSM likely answers that revocation with
+  the same 502, and the log then reads "DSM refused the session revocation (error 0)" (event 2900006), though DSM
+  never answered (read from the code).
 
 ## Tooling and dependencies
 
