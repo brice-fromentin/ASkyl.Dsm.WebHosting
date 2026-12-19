@@ -37,6 +37,11 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     internal const string DownloadsFolder = "downloads";
 
     /// <summary>
+    /// Where an archive is extracted before its folders are renamed into place, inside the runtimes folder: one file system.
+    /// </summary>
+    internal const string ExtractionFolder = ".extracting";
+
+    /// <summary>
     /// Each framework type listed and its folder, in the order they are listed.
     /// </summary>
     private static readonly (string Type, string Folder)[] Frameworks =
@@ -56,6 +61,9 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     ];
 
     private const char PrereleaseSeparator = '-';
+
+    // One install or uninstall at a time: two tabs installing one version shared its archive and deleted it under each other
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
 
     /// <summary>
     /// major.minor[.patch] with an optional prerelease suffix such as <c>-rc.2.26504.105</c>.
@@ -203,6 +211,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             return ApiResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
 
+        await _operationLock.WaitAsync(cancellationToken);
         string? archive = null;
 
         try
@@ -227,6 +236,7 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             // Extracted or not, the archive only takes disk space: the next install downloads it again, its hash checked
             DeleteArchive(archive);
+            _operationLock.Release();
         }
     }
 
@@ -245,6 +255,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             return ApiResult.CreateFailure(localizer[LK.Validation.InvalidVersionFormat]);
         }
+
+        await _operationLock.WaitAsync(cancellationToken);
 
         try
         {
@@ -267,6 +279,10 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             logger.FrameworkUninstallError(ex, version);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+        finally
+        {
+            _operationLock.Release();
         }
     }
 
@@ -332,21 +348,29 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     }
 
     /// <summary>
-    /// Extracts a runtime archive into the runtimes folder.
+    /// Extracts a runtime archive aside, then renames its folders into the runtimes folder: the sites and the application
+    /// read installed versions from there, and must never see one half extracted.
     /// </summary>
     private void Extract(string archive)
     {
         var targetDirectory = CreateDirectory(RuntimesRoot);
+        var extraction = Path.Combine(targetDirectory, ExtractionFolder);
 
         try
         {
-            using var archiveStream = File.OpenRead(archive);
-            using var gzipStream = new GZipStream(archiveStream, CompressionMode.Decompress);
+            // An install interrupted before its renames left it behind
+            DeleteExtraction(extraction);
+            Directory.CreateDirectory(extraction);
 
-            // .NET's own extraction refuses an entry that would land outside the target, a sibling folder included,
-            // which a prefix check on a target without its trailing separator let through
-            TarFile.ExtractToDirectory(gzipStream, targetDirectory, overwriteFiles: true);
+            using (var archiveStream = File.OpenRead(archive))
+            using (var gzipStream = new GZipStream(archiveStream, CompressionMode.Decompress))
+            {
+                // .NET's own extraction refuses an entry that would land outside the target, a sibling folder included,
+                // which a prefix check on a target without its trailing separator let through
+                TarFile.ExtractToDirectory(gzipStream, extraction, overwriteFiles: true);
+            }
 
+            MergeInto(extraction, targetDirectory);
             logger.ArchiveExtracted(archive, targetDirectory);
         }
         catch (InvalidDataException exception)
@@ -363,6 +387,55 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         {
             logger.ArchiveExtractionIoError(exception, archive);
             throw;
+        }
+        finally
+        {
+            try
+            {
+                DeleteExtraction(extraction);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Left for the next install, which removes it first: the outcome above is the one to report
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves what <paramref name="source"/> holds into <paramref name="target"/> by renames, replacing files: a folder the
+    /// target lacks, such as a new version's, arrives whole in one rename. The ASP.NET Core framework's comes last, as
+    /// the shared frameworks after the host: its version folder is what counts as installed.
+    /// </summary>
+    private static void MergeInto(string source, string target)
+    {
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            File.Move(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(source).OrderBy(folder => RenameOrder(Path.GetFileName(folder))))
+        {
+            var destination = Path.Combine(target, Path.GetFileName(folder));
+
+            if (Directory.Exists(destination))
+            {
+                MergeInto(folder, destination);
+            }
+            else
+            {
+                Directory.Move(folder, destination);
+            }
+        }
+    }
+
+    private static int RenameOrder(string name)
+        => name == AspNetCoreFrameworkName ? 2 : name == SharedFrameworksFolder ? 1 : 0;
+
+    private static void DeleteExtraction(string extraction)
+    {
+        if (Directory.Exists(extraction))
+        {
+            Directory.Delete(extraction, recursive: true);
         }
     }
 

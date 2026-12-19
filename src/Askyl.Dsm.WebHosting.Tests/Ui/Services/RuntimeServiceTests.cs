@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -308,6 +309,77 @@ public sealed class RuntimeServiceTests : IDisposable
 
         // Extracted, the archive is only disk space on the NAS
         Assert.False(File.Exists(Path.Combine(Downloads, ArchiveName)));
+        Assert.False(Directory.Exists(Path.Combine(Runtimes, RuntimeService.ExtractionFolder)));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_AnArchiveCutShort_LeavesNoVersionHalfInstalled()
+    {
+        // The sites and the application read installed versions from the runtimes folder: what the archive held before
+        // the cut must not appear there
+        DownloadsArchive(path =>
+        {
+            using (var stream = File.Create(path))
+            using (var gzip = new GZipStream(stream, CompressionLevel.Fastest))
+            using (var tar = new TarWriter(gzip))
+            {
+                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "shared/Microsoft.AspNetCore.App/8.0.5/first.txt") { DataStream = new MemoryStream("content"u8.ToArray()) });
+                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "shared/Microsoft.AspNetCore.App/8.0.5/second.bin") { DataStream = new MemoryStream(RandomNumberGenerator.GetBytes(256 * 1024)) });
+            }
+
+            using var cut = File.OpenWrite(path);
+            cut.SetLength(cut.Length / 2);
+        });
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.False(result.Success);
+        Assert.False(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
+        Assert.False(Directory.Exists(Path.Combine(Runtimes, RuntimeService.ExtractionFolder)));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_OverAnInstalledVersion_ReplacesItsFiles()
+    {
+        // Installing again repairs a version, the dotnet host at the top included, as extracting in place did
+        Install("8.0.5");
+        File.WriteAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt"), "stale");
+        File.WriteAllText(Path.Combine(Runtimes, "dotnet"), "stale");
+        DownloadsArchive(path => WriteArchive(path, "dotnet", "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt"));
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.True(result.Success);
+        Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
+        Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, "dotnet")));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_TwoAtOnce_RunOneAfterTheOther()
+    {
+        // Two tabs installing one version shared its archive path and deleted it under each other
+        var inFlight = 0;
+        var mostAtOnce = 0;
+        var released = new TaskCompletionSource();
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                   .Returns(async (string _, string? _, string directory, CancellationToken _) =>
+                   {
+                       mostAtOnce = Math.Max(mostAtOnce, Interlocked.Increment(ref inFlight));
+                       await released.Task;
+                       var archive = Path.Combine(directory, ArchiveName);
+                       WriteArchive(archive, "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt");
+                       Interlocked.Decrement(ref inFlight);
+                       return archive;
+                   });
+        var service = CreateService();
+
+        var first = service.InstallFrameworkAsync("8.0.5", "8.0");
+        var second = service.InstallFrameworkAsync("8.0.5", "8.0");
+        released.SetResult();
+
+        Assert.True((await first).Success);
+        Assert.True((await second).Success);
+        Assert.Equal(1, mostAtOnce);
     }
 
     [Fact]
