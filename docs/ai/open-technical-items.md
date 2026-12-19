@@ -66,7 +66,7 @@ cost of a counter in `CircuitActivityGate`. The maintainer decides; found in the
 `preuninst` stops the application, and nothing removes the rules created for sites. Measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
-protocol reuses the rule (`ReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
+protocol reuses the rule (`LogReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
 port, and deleting that site removes it. A new site never gets the port another rule forwards to, the package's or
 one made in DSM, and the add is refused when DSM does not list its rules: a leftover keeps answering 502 rather than
 serving the new site. A rule whose site is never recreated stays until it is removed in DSM by hand.
@@ -82,8 +82,8 @@ remains.
 ### A cleanup or rollback DSM refuses is only logged
 
 Four paths undo a reverse-proxy change after a failure and discard the undo's own result, so a refusal by DSM leaves
-the rules out of step with the sites, reported in the log alone (`FailedToCreateReverseProxyRule`,
-`FailedToUpdateReverseProxyRule`, `FailedToDeleteReverseProxyRule`):
+the rules out of step with the sites, reported in the log alone (`LogFailedToCreateReverseProxyRule`,
+`LogFailedToUpdateReverseProxyRule`, `LogFailedToDeleteReverseProxyRule`):
 
 - **Adding a site whose save fails** deletes the rule just created (`AddWebsiteAsync`): refused, the rule stays,
   pointing at a port no site uses.
@@ -378,7 +378,7 @@ checks the arguments of log lines against reality, and reads the scripts' logs a
 
 Since the logs moved to the package's var folder (0.8.7), an upgrade keeps them: an archive downloaded after one also
 holds the previous build's days, up to the 7 files kept, so its count changes and vanished ids mix both builds.
-Reasoned, not measured. Trimming each set to the lines after its build's `ApplicationStarting` (3000001) would remove
+Reasoned, not measured. Trimming each set to the lines after its build's `LogApplicationStarting` (3000001) would remove
 the overlap.
 
 ### FluentUI 5: what the tests cannot see

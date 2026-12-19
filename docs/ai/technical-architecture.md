@@ -68,7 +68,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ SIGTERM process termination fix (cross-platform `ProcessTerminator`)
 - ✅ Unit test implementation
 - ✅ IProcessRunner abstraction for SiteLifecycleManager — co-located interface + implementation
-- ✅ LoggerMessage migration — source-generated `[LoggerMessage]` extension methods across all services
+- ✅ LoggerMessage migration — source-generated `[LoggerMessage]` methods across all services
 - ✅ Runtime detection — `AssemblyRuntimeDetector` parses `*.runtimeconfig.json`
 - ✅ Session validation — every circuit activity on a protected page is checked against DSM, with a 1-minute TTL cache
 - ⏳ Certificate management for reverse proxy
@@ -152,7 +152,8 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
     logger call is looked for in both;
   - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
-    of constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file.
+    of constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file;
+  - in the `.cs` files of the UI project, a `[LoggerMessage]` method outside its own type's `#region Logging`.
 
 ### Build Configuration
 
@@ -383,8 +384,8 @@ apply every rule either way.
 - Singleton, a private `SemaphoreSlim` for thread-safe lazy `ApiInformations` initialization
 - `ExecuteAsync<R>` with compile-time `where R : IApiResponse` constraint (no reflection)
 - Sends the body `IApiParameters.ToContent()` builds, without knowing its encoding
-- Structured logging: request timing, auth failures, API errors via `[LoggerMessage]` extensions. A refused call
-  (`ApiError`, 2000002) is logged at Debug with the API's name: each caller reports the outcome at the level it
+- Structured logging: request timing, auth failures, API errors via `[LoggerMessage]` methods. A refused call
+  (`LogApiError`, 2000002) is logged at Debug with the API's name: each caller reports the outcome at the level it
   deserves, since a wrong password, a non-administrator or an expired session is expected. Logged as an error, every
   typo counted as one in a log review
 - `ProbeAsync` sends `SYNO.API.Info` for the connection diagnostic without touching the handshake cache, through the
@@ -523,9 +524,10 @@ load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and
 
 ### 6. Logging
 
-**Purpose:** source-generated `[LoggerMessage]` log methods, in a static class beside each class that logs. Until
-0.8.7 they lived apart, in the `Askyl.Dsm.WebHosting.Logging` project and then folder, behind one `ILog{ClassName}`
-category interface per class and a registry of EventId ranges; both are gone.
+**Purpose:** source-generated `[LoggerMessage]` log methods, inside each class that logs. Until 0.8.7 they lived
+apart, in the `Askyl.Dsm.WebHosting.Logging` project and then folder, behind one `ILog{ClassName}` category interface
+per class and a registry of EventId ranges; both are gone, and so are the `{ClassName}Log` extension classes that
+followed them beside each class.
 
 Enforced by the built-in `CA1848`, at error in `src/.editorconfig` — no direct `ILogger.LogXxx()` calls allowed —
 and, in the markup of `.razor` files, which no analyzer sees, by `UiSourceAuditTests`; a component's code-behind is
@@ -536,27 +538,33 @@ passed on a stub `ILogger` that declared them.
 **Key features:** compile-time message validation, zero-allocation logging for performance-critical paths, the
 class's own type as the `ILogger<T>` category.
 
-**Placement and naming:** a class that logs injects `ILogger<ClassName>`; its log methods are extensions on that type
-in `static partial class {ClassName}Log`, in `{ClassName}Log.cs` beside it and in its namespace
-(`Services/FileSystemService.cs` and `Services/FileSystemServiceLog.cs`). A component does the same:
-`FileSelectionDialog.razor.cs` takes `ILogger<FileSelectionDialog>` in its primary constructor. Three classes borrow
-another type's category:
+**Placement and naming:** a class that logs injects `ILogger<ClassName>` and is `partial`; its log methods sit in its
+own `#region Logging`, the last region of the type, as `private partial void Log{Name}(...)` without a logger
+parameter: the generator takes the primary constructor's `ILogger<ClassName>`, and a call reads
+`LogSiteStarted(name)`. Code that runs without an instance calls `private static partial void Log{Name}(ILogger
+logger, ...)` instead, in the same region, one form per method: `DsmSettingsService` and `GlobalizationSettings`, whose
+static helpers run before the instance exists, `DsmApiClient`'s static error check, and the classes below. A component
+does the same in its code-behind (`FileSelectionDialog.razor.cs`): the generator never sees a `.razor` file. An event's
+name in the log line is its method's, `LogSiteStarted`. Three classes borrow another type's category:
 
-- `Program` sits in the global namespace, outside the `Askyl.Dsm` level override: `ProgramLog` extends
-  `ILogger<Components.App>`, written qualified because the logging generator cannot see the types Razor generates
+- `Program` sits in the global namespace, outside the `Askyl.Dsm` level override: its static methods, in the
+  `public partial class Program` of `Program.cs`, take the `ILogger<App>` the top-level code resolves, and name
+  `Microsoft.Extensions.Logging.ILogger` in full because the file also imports Serilog's
 - `SessionEndpoints`, a static class, logs under `SessionStore`, whose tickets it redeems
 - `GlobalizationExtensions`, a static class, logs under `GlobalizationSettings`, whose system culture it sets
 
 Every category is therefore the full name of a type under `Askyl.Dsm`, which the Serilog override below covers.
 
 **EventId management:** every `[LoggerMessage]` carries an inline literal that never changes once shipped:
-`compare-logs.sh` matches events across versions by id, and names each id's owner from the `{Name}Log` class that
-declares it. Each class's ids sit in a block of their own, normally 100,000 apart (`FileSystemServiceLog` from 1100001,
-`SiteLifecycleManagerLog` from 1600001); the classes that once shared a category interface kept their ids and share
-its block (`DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx). A new log method takes the next
-number no method uses in its class's block; a new class opens the next free block. `LogEventIdTests` fails if two
-methods share an id.
-All services use `[LoggerMessage]` extensions — zero CA2254 warnings.
+`compare-logs.sh` matches events across versions by id, and names each id's owner from the class that declares it:
+the class declared nearest above the id and less indented, in any `.cs` file of the UI project, so a nested class
+declared earlier in the body is passed over. Each class's ids sit in a block of their own, normally 100,000 apart
+(`FileSystemService` from 1100001, `SiteLifecycleManager` from 1600001); the classes that once shared a category
+interface kept their ids and share its block (`DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx).
+A new log method takes the next number no method uses in its class's block; a new class opens the next free block.
+`LogEventIdTests` fails if two methods share an id, or if a method sits where `compare-logs.sh` would credit it to
+another class.
+All services use `[LoggerMessage]` methods — zero CA2254 warnings.
 
 **Serilog Configuration:**
 
@@ -692,7 +700,7 @@ the bytes of every class).
 
 ### 6. Request Timing
 
-`DsmApiClient` times each DSM request with `Stopwatch.GetTimestamp()` and logs it (`ApiRequest`, event 2000001)
+`DsmApiClient` times each DSM request with `Stopwatch.GetTimestamp()` and logs it (`LogApiRequest`, event 2000001)
 in a `finally`, success or exception, in whole milliseconds as `compare-logs.sh` reads them. The log reads a
 captured status rather than the response, because the response is disposed first.
 
@@ -792,8 +800,8 @@ session fails loses it (`Disconnect`: the entry is removed and its cache entry e
 
 The DSM call gets the login's budget, `DsmLoginTimeoutSeconds`. A DSM that takes connections and never answers
 used to hold every navigation until the browser gave up. Past the budget, or on any failure before DSM answers,
-`IsAuthenticatedAsync` fails closed like step 4 (event 1000008, `SessionValidationTransportFailed`) and re-runs the
-connection diagnostic, so the login page opens on it; the gate fails closed the same way (`CircuitSessionCheckFailed`).
+`IsAuthenticatedAsync` fails closed like step 4 (event 1000008, `LogSessionValidationTransportFailed`) and re-runs the
+connection diagnostic, so the login page opens on it; the gate fails closed the same way (`LogCircuitSessionCheckFailed`).
 
 **API Choice:** `SYNO.API.Auth` only has `login`/`logout`. `SYNO.Core.User.get` is the lightest API that validates session state.
 
@@ -1149,7 +1157,7 @@ culture drives `dir` through its `TextInfo.IsRightToLeft`.
 5. UI uses `Format="d"` / `Format="g"` — automatically respects user patterns
 
 **Defensive:** a DSM language with no supported culture falls back to the system culture and logs
-`UserCultureUnsupported` (7600006); only cultures `GlobalizationSettings` found, or a neutral culture .NET lists,
+`LogUserCultureUnsupported` (7600006); only cultures `GlobalizationSettings` found, or a neutral culture .NET lists,
 are ever used.
 
 ### Culture Resolution Priority
@@ -1382,7 +1390,7 @@ the build's number. Every pull request that changes the shipped package bumps it
 
 The number alone names every build made between two bumps, so the application reports the full informational
 version instead: the SDK appends the commit it was built from (`0.7.0+<sha>`, Source Link default).
-`Tools/Diagnostics/ApplicationVersion` reads it once. `Program.cs` logs it in full at startup (`ApplicationStarting`,
+`Tools/Diagnostics/ApplicationVersion` reads it once. `Program.cs` logs it in full at startup (`LogApplicationStarting`,
 EventId 3000001), so every log archive names the build that wrote it. The `MainLayout` header shows the number,
 followed by the 7-character commit in superscript, linked to the commit on GitHub, with the full hash as its
 tooltip. A build made outside a git checkout carries no commit: the superscript disappears and nothing fails.
