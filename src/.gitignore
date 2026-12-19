@@ -1,5 +1,7 @@
 # .NET Build Artifacts
 bin/
+# Not build output: the package's /usr/local/bin/dotnet script
+!spk-project/package/bin/
 obj/
 logs/
 

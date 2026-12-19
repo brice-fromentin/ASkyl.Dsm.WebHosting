@@ -77,8 +77,8 @@ start_app() {
     log_info "START: Starting .NET application"
     # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
     echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"
-    # By the package's own runtime, not PATH: DSM's usr-local-linker made no /usr/local/bin/dotnet once target/runtimes
-    # became a link, and the start failed with ENOENT (vDSM, DSM 7.2.2); the package no longer declares it
+    # By the package's own runtime, not PATH: the start never depends on DSM's /usr/local/bin/dotnet link, which once
+    # went missing and failed it with ENOENT (vDSM, DSM 7.2.2)
     nohup "$PACKAGE_DIR/runtimes/dotnet" "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 

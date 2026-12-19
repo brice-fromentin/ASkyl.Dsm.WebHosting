@@ -1246,9 +1246,12 @@ The SPK is a fat package containing runtimes for all three architectures. At ins
 into `var/runtimes/` and records its version in `var/runtimes/bundled-version`. It then replaces the package's
 `target/runtimes/` folder, which holds the three source archives in `downloads/`, with a link to `var/runtimes/`: the
 start script, which runs `runtimes/dotnet` by its path, and the application (`../runtimes` from its own folder) go
-through it. DSM's `usr-local-linker` made no `/usr/local/bin/dotnet` through that link (DSM 7.2.2, measured), so the
-package no longer declares it and `dotnet` is not on PATH over SSH: run `target/runtimes/dotnet`. Hosted sites still
-start as `dotnet`, which .NET resolves beside the running host before PATH. The archives, 144 MB (137.5 MiB) the package kept until 0.8.6, measured on 10.0.16, go with that folder.
+through it, and so does `bin/dotnet`. DSM's `usr-local-linker` links only a real file of `target`: declared as
+`runtimes/dotnet`, reached through the link, or as a link inside `target`, it logs success and creates nothing (DSM
+7.2.2, measured). So `conf/resource` declares `bin/dotnet`, a script that runs `../runtimes/dotnet` from its own real
+place, and `/usr/local/bin/dotnet` keeps `dotnet` on PATH over SSH. The start script runs `runtimes/dotnet` by its path,
+never depending on that link; hosted sites start as `dotnet`, which .NET resolves beside the running host before PATH.
+The archives, 144 MB (137.5 MiB) the package kept until 0.8.6, measured on 10.0.16, go with that folder.
 The application downloads into `var/runtimes/downloads/` and deletes each archive once it is extracted.
 
 ### Nginx Reverse Proxy Integration

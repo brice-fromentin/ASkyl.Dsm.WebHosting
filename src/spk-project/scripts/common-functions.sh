@@ -122,7 +122,7 @@ archive_runtime_version() {
 }
 
 # The runtimes, the bundled one and those installed from the application alike, live in var, which DSM keeps across
-# upgrades; target/runtimes, by which the start script and the application reach them, is a link to it
+# upgrades; target/runtimes, by which the start script, bin/dotnet and the application reach them, is a link to it
 RUNTIMES_DIR="$VAR_DIR/runtimes"
 
 # The bundled runtime's version, recorded when it is extracted: the next upgrade reads the one it replaces there

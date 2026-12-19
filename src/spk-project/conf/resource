@@ -1,4 +1,9 @@
 {
+  "usr-local-linker": {
+    "bin": [
+      "bin/dotnet"
+    ]
+  },
   "port-config": {
     "protocol-file": "etc/adwh.sc"
   },

@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
@@ -69,5 +72,56 @@ public partial class ServiceConfigurationTests
 
         Assert.StartsWith("[adwh_http]", services, StringComparison.Ordinal);
         Assert.Contains("grep -v \"ServiceName: adwh_http$\"", functions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UsrLocalLinker_DeclaresOnlyRealExecutableFilesOfThePackage()
+    {
+        // DSM links only a real file of target: through target/runtimes, a link to var once installed, or to a link, it logs
+        // success and creates nothing (DSM 7.2.2, measured), and dotnet left PATH over SSH
+        using var resource = JsonDocument.Parse(File.ReadAllText(Path.Combine(Package, "conf", "resource")));
+        string[] entries = [.. resource.RootElement.GetProperty("usr-local-linker").GetProperty("bin").EnumerateArray().Select(e => e.GetString()!)];
+
+        Assert.Contains("bin/dotnet", entries);
+
+        foreach (var entry in entries)
+        {
+            var file = new FileInfo(Path.Combine(Package, "package", entry));
+
+            Assert.True(file.Exists, entry);
+            Assert.Null(file.LinkTarget);
+            Assert.False(entry.StartsWith("runtimes/", StringComparison.Ordinal), entry);
+            Assert.True(file.UnixFileMode.HasFlag(UnixFileMode.UserExecute), entry);
+        }
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task BinDotnet_ReachedThroughALink_RunsThePackagesRuntimeWithItsArguments()
+    {
+        // As on the NAS: /usr/local/bin/dotnet links to target/bin/dotnet, and target/runtimes links to var
+        var root = Directory.CreateTempSubdirectory("adwh-bin-dotnet-").FullName;
+
+        try
+        {
+            var runtimes = Directory.CreateDirectory(Path.Combine(root, "var", "runtimes")).FullName;
+            var target = Directory.CreateDirectory(Path.Combine(root, "target", "bin")).Parent!.FullName;
+            Directory.CreateSymbolicLink(Path.Combine(target, "runtimes"), runtimes);
+            File.WriteAllText(Path.Combine(runtimes, "dotnet"), "#!/bin/sh\nprintf '%s|' \"$@\"\n");
+            File.SetUnixFileMode(Path.Combine(runtimes, "dotnet"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            File.Copy(Path.Combine(Package, "package", "bin", "dotnet"), Path.Combine(target, "bin", "dotnet"));
+            var linked = File.CreateSymbolicLink(Path.Combine(root, "dotnet"), Path.Combine(target, "bin", "dotnet")).FullName;
+
+            using var process = Process.Start(new ProcessStartInfo(linked) { ArgumentList = { "--list-runtimes", "two words" }, RedirectStandardOutput = true })!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal("--list-runtimes|two words|", output);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }
