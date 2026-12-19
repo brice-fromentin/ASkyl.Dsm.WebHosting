@@ -142,8 +142,8 @@
 
             if (!channelsResult.Success)
             {
-                await ShowErrorAsync(channelsResult.Message ?? localizer[LK.Error.FailedToLoadChannels]);
                 ClearChannels();
+                await ShowErrorAsync(channelsResult.Message ?? localizer[LK.Error.FailedToLoadChannels]);
                 return;
             }
 
@@ -157,8 +157,8 @@
         }
         catch (Exception ex)
         {
-            await ShowErrorAsync(ex.Message);
             ClearChannels();
+            await ShowErrorAsync(ex.Message);
         }
     }
 

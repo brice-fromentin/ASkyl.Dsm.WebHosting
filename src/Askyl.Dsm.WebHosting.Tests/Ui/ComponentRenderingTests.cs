@@ -1063,7 +1063,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // The first load shows the release: without it the last check would prove nothing
         cut.WaitForAssertion(() => Assert.Contains(listed, dialog.Markup, StringComparison.Ordinal));
         dialog.FindAll("fluent-button").Single(button => button.GetAttribute("title") == _localizer[LK.Common.Refresh]).Click();
-        cut.WaitForAssertion(() => cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxOkKey)).Click());
+
+        // Gone while the error box is open already, not once it is closed
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("fluent-button"), button => button.TextContent.Trim() == MessageBoxButton(MessageBoxOkKey)));
+        Assert.DoesNotContain(listed, dialog.Markup, StringComparison.Ordinal);
+        cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxOkKey)).Click();
 
         cut.WaitForAssertion(() => Assert.DoesNotContain(listed, dialog.Markup, StringComparison.Ordinal));
     }
