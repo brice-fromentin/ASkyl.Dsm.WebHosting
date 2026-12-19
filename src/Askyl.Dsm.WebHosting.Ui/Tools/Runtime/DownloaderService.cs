@@ -191,7 +191,7 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
 
         try
         {
-            await file.DownloadAsync(fullDestinationPath).ConfigureAwait(false);
+            await RemoveOnFailureAsync(() => file.DownloadAsync(fullDestinationPath), fullDestinationPath).ConfigureAwait(false);
 
             var size = new FileInfo(fullDestinationPath).Length;
             logger.DownloadCompleted(fullDestinationPath, size);
@@ -203,6 +203,32 @@ public sealed class DownloaderService(ILogger<DownloaderService> logger, IConfig
         }
 
         return fullDestinationPath;
+    }
+
+    /// <summary>
+    /// Runs the download, and deletes what it left at <paramref name="path"/> if it fails: the release library writes the
+    /// archive in place and deletes it only on a hash mismatch, so a failed write (a full volume) left part of it behind,
+    /// which no install of another version replaces.
+    /// </summary>
+    internal static async Task RemoveOnFailureAsync(Func<Task> download, string path)
+    {
+        try
+        {
+            await download().ConfigureAwait(false);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The download's own failure is the one to report, and the caller logs it
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

@@ -47,6 +47,30 @@ public sealed class DownloaderServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveOnFailureAsync_ADownloadFailingWhileWriting_LeavesNoPartialArchive()
+    {
+        // As the release library on a full volume: part of the archive written in place, then the write fails
+        var folder = Directory.CreateTempSubdirectory("adwh-download-").FullName;
+
+        try
+        {
+            var archive = Path.Combine(folder, "aspnetcore-runtime.tar.gz");
+
+            await Assert.ThrowsAsync<IOException>(() => DownloaderService.RemoveOnFailureAsync(async () =>
+            {
+                await File.WriteAllBytesAsync(archive, new byte[4096]);
+                throw new IOException("No space left on device");
+            }, archive));
+
+            Assert.False(File.Exists(archive));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void GetDownloadPath_KeepsOnlyTheFileNameTheIndexGives()
     {
         // The release index names the file: a path in that name must not move the download out of its folder
