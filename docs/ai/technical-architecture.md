@@ -779,8 +779,10 @@ host name can read or plant cookies for ADWH. Binding the ticket to the browser 
 an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`).
 
 A login that throws before DSM answers re-runs the connection diagnostic; when DSM is unreachable the result
-carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. An administrator check that gets no
-answer after DSM issued the SID revokes it first, as a refused one does. `AuthenticationService` catches
+carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. An administrator check that fails
+without DSM's answer after DSM issued the SID (a transport error, a status other than 200) revokes it first, as a
+refused one does; one cut off by a cancellation, the login's own budget included, does not, since the revocation
+would run on the cancelled token, and that SID stays live on DSM until it expires. `AuthenticationService` catches
 anything from `ConnectAsync` except the caller's own cancellation, and gives it `DsmLoginTimeoutSeconds` (10 s,
 the `SYNO.API.Info` handshake included), so that a DSM that never answers still ends on the diagnostic while the
 overlay counts the seconds. DSM takes seconds to refuse a wrong password, which bounds the budget from below. There

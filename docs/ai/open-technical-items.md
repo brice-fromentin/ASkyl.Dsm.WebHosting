@@ -359,7 +359,7 @@ Known behaviour of the diagnostic:
   password, which is why the budget is not shorter: at 5 s, two refusals in three ran the diagnostic. Other DSM
   calls have no budget of their own.
 - A login whose budget runs out after DSM accepted the password leaves that SID live on DSM, and held by no session
-  here, until DSM expires it, as any transport failure at that point already did (read from the code, not measured).
+  here, until DSM expires it (read from the code, not measured).
 
 ## Tooling and dependencies
 
