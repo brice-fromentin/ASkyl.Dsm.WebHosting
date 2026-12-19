@@ -381,7 +381,7 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
 
         // Wait for the background disposal
-        await _processHandle.KillCompleted;
+        await _processHandle.KillCompleted.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert
         Assert.True(_processHandle.KillCalled);
@@ -680,7 +680,8 @@ public class SiteLifecycleManagerTests : IDisposable
         var manager = CreateManager();
 
         var start = Task.Run(manager.StartAsync);
-        await entered.Task;
+        // Bounded: a start that never reached the runner would otherwise hang the test host instead of failing
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var stop = manager.StopAsync();
 
         try
@@ -741,7 +742,8 @@ public class SiteLifecycleManagerTests : IDisposable
         var manager = new SiteLifecycleManager(recorder, _localizer, _processRunner, _detector.Object, _configuration);
 
         var start = Task.Run(manager.StartAsync);
-        await entered.Task;
+        // Bounded: a start that never reached the runner would otherwise hang the test host instead of failing
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         manager.Dispose();
 
         try
@@ -754,7 +756,7 @@ public class SiteLifecycleManagerTests : IDisposable
         }
 
         Assert.True((await start).Success);
-        await _processHandle.KillCompleted;
+        await _processHandle.KillCompleted.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(_processHandle.GracefulShutdownCalled);
     }
 
