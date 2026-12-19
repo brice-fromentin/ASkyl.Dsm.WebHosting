@@ -92,30 +92,24 @@ public class DsmSessionTests : IDisposable
         Assert.False(result);
     }
 
-    [Fact]
-    public async Task ValidateSessionAsync_SuccessfulResponse_ReturnsTrue()
+    public static TheoryData<string, string, HttpStatusCode, bool> DsmAnswersToTheValidation => new()
+    {
+        // A successful answer
+        { "admin", "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}", HttpStatusCode.OK, true },
+        // 105 is "insufficient user privilege", the code a non-administrator gets from SYNO.Core.User.get
+        { "guest", $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}", HttpStatusCode.OK, false },
+        // A non-OK status code
+        { "admin", String.Empty, HttpStatusCode.InternalServerError, false }
+    };
+
+    [Theory]
+    [MemberData(nameof(DsmAnswersToTheValidation))]
+    public async Task ValidateSessionAsync_IsWhatDsmAnswers(string username, string json, HttpStatusCode statusCode, bool expected)
     {
         // Arrange
-        SeedAuthenticatedSession("admin");
+        SeedAuthenticatedSession(username);
 
-        SetupHttpResponse("{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}");
-
-        var session = CreateSession();
-
-        // Act
-        var result = await session.ValidateSessionAsync();
-
-        // Assert
-        Assert.True(result);
-    }
-
-    [Fact]
-    public async Task ValidateSessionAsync_PermissionError_ReturnsFalse()
-    {
-        // Arrange — 105 is "insufficient user privilege", the code a non-administrator gets from SYNO.Core.User.get.
-        SeedAuthenticatedSession("guest");
-
-        SetupHttpResponse($"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}");
+        SetupHttpResponse(json, statusCode);
 
         var session = CreateSession();
 
@@ -123,24 +117,7 @@ public class DsmSessionTests : IDisposable
         var result = await session.ValidateSessionAsync();
 
         // Assert
-        Assert.False(result);
-    }
-
-    [Fact]
-    public async Task ValidateSessionAsync_NonOkStatusCode_ReturnsFalse()
-    {
-        // Arrange
-        SeedAuthenticatedSession("admin");
-
-        SetupHttpResponse(String.Empty, HttpStatusCode.InternalServerError);
-
-        var session = CreateSession();
-
-        // Act
-        var result = await session.ValidateSessionAsync();
-
-        // Assert
-        Assert.False(result);
+        Assert.Equal(expected, result);
     }
 
     [Fact]
