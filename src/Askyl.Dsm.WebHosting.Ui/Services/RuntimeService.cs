@@ -416,6 +416,10 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     /// target lacks, such as a new version's, arrives whole in one rename. The ASP.NET Core framework's comes last, as
     /// the shared frameworks after the host: its version folder is what counts as installed.
     /// </summary>
+    /// <remarks>
+    /// A folder the target has is merged file by file, not atomically: only reinstalling an installed version gets there,
+    /// which the releases dialog does not offer (it offers Uninstall), and its files are the same.
+    /// </remarks>
     private static void MergeInto(string source, string target)
     {
         foreach (var file in Directory.EnumerateFiles(source))
