@@ -216,7 +216,8 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     {
         // The host stops its sites within their own timeouts: killed after 2 s, none got its graceful shutdown
         var finished = Path.Combine(_work, "finished");
-        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done" } };
+        // The dll's name in its command line, as the interface's: stop signals no other process
+        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } };
         using var host = Process.Start(startInfo)!;
 
         try
@@ -233,6 +234,44 @@ public sealed partial class UpgradeScriptsTests : IDisposable
             if (!host.HasExited)
             {
                 host.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("stop")]
+    [InlineData("start")]
+    public async Task APidFileNamingAnotherProcess_IsNotTakenForTheInterface(string command)
+    {
+        // var keeps the PID file across a power cut, when its number may name another process: taken for the interface,
+        // it kept start from starting, had status answer running, and stop signal a stranger
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        using var stranger = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, stranger.Id.ToString());
+
+            // The fake interface exits at once: the start fails, and removes the PID file it wrote
+            var (exitCode, output) = command == "start"
+                ? await StartWithFakeDotnetAsync("exit 1")
+                : await RunAsync("start-stop-status", argument: command);
+
+            Assert.False(stranger.HasExited, output);
+            Assert.False(File.Exists(pidFile), output);
+
+            if (command == "status")
+            {
+                Assert.NotEqual(0, exitCode);
+            }
+        }
+        finally
+        {
+            if (!stranger.HasExited)
+            {
+                stranger.Kill();
             }
         }
     }

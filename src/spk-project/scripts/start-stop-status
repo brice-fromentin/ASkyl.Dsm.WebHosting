@@ -33,13 +33,21 @@ if [ "${1:-}" != "status" ]; then
     start_log "start-stop-status" "$SERVICE_LOG_FILE"
 fi
 
+# Whether the PID is this package's interface: var keeps the PID file across a power cut, when the number may name
+# another process. ps -o args= answers on DSM and on macOS, where the script tests run; /proc does not exist on macOS
+is_app_process() {
+    local args
+    args=$(ps -p "$1" -o args= 2>/dev/null) || return 1
+    [[ "$args" == *"$APP_NAME.dll"* ]]
+}
+
 # Start application function
 start_app() {
     log_info "START: Checking if application is already running"
 
     # Check if already running
     if [ -f "$PID_FILE" ]; then
-        if ps -p $(cat "$PID_FILE") > /dev/null 2>&1; then
+        if is_app_process "$(cat "$PID_FILE")"; then
             log_info "START: Application already running (PID: $(cat "$PID_FILE"))"
             return 1
         else
@@ -113,19 +121,19 @@ stop_app() {
 
     if [ -f "$PID_FILE" ]; then
         PID=$(cat "$PID_FILE")
-        if ps -p $PID > /dev/null 2>&1; then
+        if is_app_process "$PID"; then
             log_info "STOP: Signalling process with PID: $PID"
             # It may have exited since the check
             kill "$PID" 2>/dev/null || true
 
             # The host is stopping its sites, each within its own timeout: killed early, none would shut down gracefully
             local waited=0
-            while ps -p $PID > /dev/null 2>&1 && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
+            while is_app_process "$PID" && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
                 sleep 1
                 waited=$((waited + 1))
             done
 
-            if ps -p $PID > /dev/null 2>&1; then
+            if is_app_process "$PID"; then
                 log_warning "STOP: Process still running after ${STOP_TIMEOUT_SECONDS}s, force killing"
                 kill -9 "$PID" 2>/dev/null || true
             fi
@@ -147,7 +155,7 @@ stop_app() {
 status_app() {
     if [ -f "$PID_FILE" ]; then
         PID=$(cat "$PID_FILE")
-        if ps -p $PID > /dev/null 2>&1; then
+        if is_app_process "$PID"; then
             return 0
         else
             rm -f "$PID_FILE"
