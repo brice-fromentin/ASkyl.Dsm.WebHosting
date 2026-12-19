@@ -55,6 +55,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         Path.Combine(SharedFrameworksFolder, NetCoreFrameworkName)
     ];
 
+    private const char PrereleaseSeparator = '-';
+
     /// <summary>
     /// major.minor[.patch] with an optional prerelease suffix such as <c>-rc.2.26504.105</c>.
     /// </summary>
@@ -303,7 +305,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     }
 
     /// <summary>
-    /// Whether the version is the only installed release of the configured channel, which the package itself runs on.
+    /// Whether the version is the only installed stable release of the configured channel, which the package itself runs
+    /// on. A prerelease does not count: 10.0.0-rc.2 sorts below the 10.0.0 the package references, so it cannot run it.
     /// </summary>
     private async Task<bool> IsLastReleaseOfChannelAsync(string version)
     {
@@ -319,7 +322,8 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
         var channelPrefix = $"{configuredChannel}.";
 
-        var releasesInChannel = installed.Where(f => f.Type == DotNetFrameworkTypes.AspNetCore && f.Version.StartsWith(channelPrefix, StringComparison.OrdinalIgnoreCase))
+        var releasesInChannel = installed.Where(f => f.Type == DotNetFrameworkTypes.AspNetCore && f.Version.StartsWith(channelPrefix, StringComparison.OrdinalIgnoreCase)
+                                                     && !f.Version.Contains(PrereleaseSeparator))
                                       .Select(f => f.Version)
                                       .Distinct(StringComparer.OrdinalIgnoreCase)
                                       .ToList();

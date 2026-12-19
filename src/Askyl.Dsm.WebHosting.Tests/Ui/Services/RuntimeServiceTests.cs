@@ -412,6 +412,29 @@ public sealed class RuntimeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UninstallFrameworkAsync_RefusesTheLastStableRelease_ThoughAPrereleaseOfTheChannelRemains()
+    {
+        // 8.0.0-rc.2 sorts below the 8.0.0 the package references: left alone, the package could not start again
+        Install("8.0.5", "8.0.0-rc.2.23502.2");
+
+        var result = await CreateService().UninstallFrameworkAsync("8.0.5");
+
+        Assert.False(result.Success);
+        Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
+    }
+
+    [Fact]
+    public async Task UninstallFrameworkAsync_RemovesAPrerelease_BesideTheLastStableRelease()
+    {
+        Install("8.0.5", "8.0.0-rc.2.23502.2");
+
+        var result = await CreateService().UninstallFrameworkAsync("8.0.0-rc.2.23502.2");
+
+        Assert.True(result.Success);
+        Assert.Equal([false, false, false], VersionFolders("8.0.0-rc.2.23502.2").Select(Directory.Exists));
+    }
+
+    [Fact]
     public async Task UninstallFrameworkAsync_ReturnsFailure_WhenTheInstalledReleasesCannotBeListed()
     {
         // An unreadable runtimes folder, where the release may well be the channel's last
