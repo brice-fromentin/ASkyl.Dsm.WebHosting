@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -218,6 +219,88 @@ public partial class UiSourceAuditTests
     private static partial Regex MemberModifiers();
 
     /// <summary>
+    /// A source's namespace, file-scoped or not.
+    /// </summary>
+    [GeneratedRegex(@"^\s*namespace\s+(?<name>[\w.]+)", RegexOptions.Multiline)]
+    private static partial Regex NamespaceDeclaration();
+
+    /// <summary>
+    /// The name a type declaration gives; each keyword is read on its own, so <c>record struct A</c> gives <c>A</c>.
+    /// </summary>
+    [GeneratedRegex(@"(?<=\b(?:class|struct|interface|record|enum)\s+@?)[A-Za-z_]\w*")]
+    private static partial Regex DeclaredTypeName();
+
+    /// <summary>
+    /// A C# source with its comments, strings and character literals blanked.
+    /// </summary>
+    static string CSharpCode(string source) => CSharpNoise().Replace(source, noise => Blank(noise.Value));
+
+    /// <summary>
+    /// The top-level types a source declares, found in the compiled application by namespace and name.
+    /// </summary>
+    static List<Type> DeclaredTypes(string source)
+    {
+        var code = CSharpCode(source);
+        var name = NamespaceDeclaration().Match(code).Groups["name"].Value;
+        var types = DeclaredTypeName().Matches(code).Select(type => type.Value).ToHashSet(StringComparer.Ordinal);
+
+        return [.. typeof(Routes).Assembly.GetTypes().Where(type => !type.IsNested && String.Equals(type.Namespace, name, StringComparison.Ordinal) && types.Contains(type.Name))];
+    }
+
+    /// <summary>
+    /// Each member of a type, its nested types' included, that is neither a <c>const</c> nor a <c>static readonly</c>
+    /// field. What the compiler generates is skipped, the static constructor that runs the fields' initializers too: the
+    /// compiler marks a type <c>beforefieldinit</c> only when it declares no static constructor of its own.
+    /// </summary>
+    static IEnumerable<string> NonConstantMembers(Type type) => type
+        .GetMembers(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)
+        .Where(member => !member.IsDefined(typeof(CompilerGeneratedAttribute)))
+        .SelectMany(member => member switch
+        {
+            FieldInfo field when field.IsLiteral || (field.IsStatic && field.IsInitOnly) => [],
+            ConstructorInfo { IsStatic: true } when type.Attributes.HasFlag(TypeAttributes.BeforeFieldInit) => [],
+            Type nested => NonConstantMembers(nested),
+            _ => [$"{type.Name}.{member.Name}"],
+        });
+
+    /// <summary>
+    /// Each line that follows a <c>#region Logging</c> inside its type, where only the type's closing brace may: the
+    /// region is the type's last. Comments are blanked, so they may follow it.
+    /// </summary>
+    static IEnumerable<int> LinesAfterLoggingRegion(string source)
+    {
+        var lines = CSharpCode(source).Split('\n');
+        Stack<string> regions = [];
+        var regionClosed = false;
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index].Trim();
+
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            if (regionClosed && !line.StartsWith('}'))
+            {
+                yield return index + 1;
+            }
+
+            regionClosed = false;
+
+            if (line.StartsWith(RegionDirective, StringComparison.Ordinal))
+            {
+                regions.Push(line[RegionDirective.Length..].Trim());
+            }
+            else if (line.StartsWith(EndRegionDirective, StringComparison.Ordinal))
+            {
+                regionClosed = String.Equals(regions.Pop(), LoggingRegion, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>
     /// Each <c>const</c> or <c>static readonly</c> field of a source, with its line and whether it sits in its own type's
     /// leading <c>#region Constants</c>, opened before any member of the type. A field is a declaration whose innermost
     /// brace opens a type body, so a method's local <c>const</c> is not one.
@@ -241,7 +324,7 @@ public partial class UiSourceAuditTests
     /// </summary>
     static IEnumerable<(int Line, bool InRegion)> RegionMembers(string source, string regionName, bool mustLead, Func<string, bool> isMember)
     {
-        var lines = CSharpNoise().Replace(source, noise => Blank(noise.Value)).Split('\n');
+        var lines = CSharpCode(source).Split('\n');
         // One entry per open brace: whether it opens a type body, and whether that body has shown a member yet
         Stack<(bool IsType, bool HasMember)> typeBodies = [];
         Stack<(string Name, int Depth, bool Leading)> regions = [];
@@ -280,13 +363,13 @@ public partial class UiSourceAuditTests
 
             if (inTypeBody && isMember(line))
             {
-                var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && (region.Leading || !mustLead) && String.Equals(region.Name, regionName, StringComparison.Ordinal);
-
-                yield return (index + 1, inRegion);
+                yield return (index + 1, IsInRegion());
             }
 
-            foreach (var character in line)
+            for (var position = 0; position < line.Length; position++)
             {
+                var character = line[position];
+
                 switch (character)
                 {
                     case '{':
@@ -304,10 +387,19 @@ public partial class UiSourceAuditTests
                         header.Append(character);
                         break;
                 }
+
+                // A member can also start mid-line: after its type's opening brace, or where the member before it ends
+                if (character is '{' or '}' or ';' && typeBodies.TryPeek(out var current) && current.IsType && isMember(line[(position + 1)..].TrimStart()))
+                {
+                    yield return (index + 1, IsInRegion());
+                }
             }
 
             header.Append(' ');
         }
+
+        bool IsInRegion() => regions.TryPeek(out var region) && region.Depth == typeBodies.Count && (region.Leading || !mustLead)
+            && String.Equals(region.Name, regionName, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -687,12 +779,17 @@ public partial class UiSourceAuditTests
     [InlineData("class A\n{\n    string S = \"\"\"\n        }\n        \"\"\";\n\n    const int X = 1;\n}")]
     [InlineData("class A\n{\n    int Y;\n\n    #region Constants\n\n    const int X = 1;\n\n    #endregion\n}")]
     [InlineData("class A\n{\n    class B\n    {\n        void M()\n        {\n        }\n\n        #region Constants\n\n        const int X = 1;\n\n        #endregion\n    }\n}")]
+    [InlineData("class A { const int X = 1; }")]
+    [InlineData("class A\n{\n    int Y; const int X = 1;\n}")]
+    [InlineData("class A\n{\n    void M() { } const int X = 1;\n}")]
+    [InlineData("class A\n{\n    #region Constants\n\n    class B { const int X = 1; }\n\n    #endregion\n}")]
     public void TheConstantAudit_FlagsAFieldOutsideItsRegion(string source)
         => Assert.False(Assert.Single(ConstantFields(source)).InRegion);
 
     // Locals, other fields, and what only looks like a constant field
     [Theory]
     [InlineData("class A\n{\n    void M()\n    {\n        const int X = 1;\n    }\n}")]
+    [InlineData("class A\n{\n    void M() { const int X = 1; }\n}")]
     [InlineData("class A\n{\n    void M<T>() where T : class\n    {\n        const int X = 1;\n    }\n}")]
     [InlineData("class A\n{\n    int P\n    {\n        get\n        {\n            const int X = 1;\n            return X;\n        }\n    }\n}")]
     [InlineData("class A\n{\n    Func<int> F = () =>\n    {\n        const int X = 1;\n        return X;\n    };\n}")]
@@ -704,6 +801,7 @@ public partial class UiSourceAuditTests
     // The same fields, once in their region
     [Theory]
     [InlineData("class A\n{\n    #region Constants\n\n    const int X = 1;\n\n    static readonly int Y = 2;\n\n    #endregion\n}")]
+    [InlineData("class A\n{\n    #region Constants\n\n    const int X = 1; static readonly int Y = 2;\n\n    #endregion\n}")]
     [InlineData("class A\n{\n    #region Constants\n\n    const int X = 1;\n\n    #endregion\n\n    class B\n    {\n        #region Constants\n\n        const int Y = 1;\n\n        #endregion\n    }\n}")]
     public void TheConstantAudit_AcceptsFieldsInTheirRegion(string source)
     {
@@ -714,9 +812,66 @@ public partial class UiSourceAuditTests
     }
 
     [Fact]
+    public void EveryExemptedFile_HoldsOnlyConstants()
+    {
+        // The exemption is by name: without this, a holder that gained a method would keep it
+        var root = SourceRoot();
+
+        string[] findings = [.. ConstantHolders
+            .Where(file => File.Exists(Path.Combine(root, file)))
+            .Select(file => (File: file, Types: DeclaredTypes(File.ReadAllText(Path.Combine(root, file)))))
+            .SelectMany(holder => holder.Types.Count == 0
+                ? [$"{holder.File}: exempted, but declares no type the application holds"]
+                : holder.Types.SelectMany(NonConstantMembers).Select(member => $"{holder.File}: exempted, but declares {member}"))];
+
+        AssertNone(findings);
+    }
+
+    /// <summary>
+    /// What an exempted file must not declare: a mutable field, an explicit static constructor, an instance one (the
+    /// class is not static), a property, a method, and the same in a nested type.
+    /// </summary>
+    sealed class NotOnlyConstants
+    {
+        #region Constants
+
+        public const int Constant = 1;
+
+        public static readonly int ReadOnly = Constant;
+
+        #endregion
+
+        public static int Mutable;
+
+        static NotOnlyConstants() => Mutable = Constant;
+
+        public static int Property => Mutable;
+
+        public static void Method()
+        {
+        }
+
+        public static class Nested
+        {
+            public static void Method()
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void TheHolderAudit_FlagsEveryMemberButConstants()
+    {
+        string[] expected = ["Nested.Method", "NotOnlyConstants..cctor", "NotOnlyConstants..ctor", "NotOnlyConstants.Method", "NotOnlyConstants.Mutable",
+            "NotOnlyConstants.Property", "NotOnlyConstants.get_Property"];
+
+        Assert.Equal(expected, NonConstantMembers(typeof(NotOnlyConstants)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void EveryLogMethod_IsInItsTypesLoggingRegion()
     {
-        // The maintainer's layout: a class's [LoggerMessage] methods inside the class, in one region
+        // The maintainer's layout: a class's [LoggerMessage] methods inside the class, in one region, its last
         var root = SourceRoot();
 
         var methods = SourceFiles("*.cs")
@@ -726,7 +881,9 @@ public partial class UiSourceAuditTests
         // Guard: a scanner that saw no method at all would pass the assertion below
         Assert.Contains(methods, method => method.InRegion);
 
-        AssertNone([.. methods.Where(method => !method.InRegion).Select(method => method.Location)]);
+        AssertNone([.. methods.Where(method => !method.InRegion).Select(method => method.Location)
+            .Concat(SourceFiles("*.cs").SelectMany(path => LinesAfterLoggingRegion(File.ReadAllText(path))
+                .Select(line => $"{Path.GetRelativePath(root, path)}:{line}: follows the Logging region")))]);
     }
 
     // A log method outside its own type's Logging region
@@ -744,6 +901,21 @@ public partial class UiSourceAuditTests
     [InlineData("partial class A\n{\n    partial class B\n    {\n        #region Logging\n\n        [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = \"M\")]\n        private partial void LogM();\n\n        #endregion\n    }\n}")]
     public void TheLoggingAudit_AcceptsAMethodInItsRegion(string source)
         => Assert.True(Assert.Single(LogMethods(source)).InRegion);
+
+    // Whatever follows a type's Logging region but the type's closing brace: a member, a region, a nested type, the end
+    // of a region around it
+    [Theory]
+    [InlineData("partial class A\n{\n    #region Logging\n\n    #endregion\n\n    void M()\n    {\n    }\n}")]
+    [InlineData("partial class A\n{\n    #region Logging\n\n    #endregion\n\n    #region Helpers\n\n    #endregion\n}")]
+    [InlineData("partial class A\n{\n    #region Logging\n\n    #endregion\n\n    class B\n    {\n    }\n}")]
+    [InlineData("partial class A\n{\n    #region Members\n\n    #region Logging\n\n    #endregion\n\n    #endregion\n}")]
+    public void TheLoggingAudit_FlagsWhatFollowsItsRegion(string source) => Assert.Single(LinesAfterLoggingRegion(source));
+
+    // Comments may follow it, and a nested type's region is followed by the nested type's own brace
+    [Theory]
+    [InlineData("partial class A\n{\n    void M()\n    {\n    }\n\n    #region Logging\n\n    #endregion\n\n    // The type's last region\n}")]
+    [InlineData("partial class A\n{\n    partial class B\n    {\n        #region Logging\n\n        #endregion\n    }\n\n    void M()\n    {\n    }\n}")]
+    public void TheLoggingAudit_AcceptsItsRegionLast(string source) => Assert.Empty(LinesAfterLoggingRegion(source));
 
     static bool IsGridColumn(Type component)
     {
