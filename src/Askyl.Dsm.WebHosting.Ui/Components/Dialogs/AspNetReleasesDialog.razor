@@ -143,8 +143,7 @@
             if (!channelsResult.Success)
             {
                 await ShowErrorAsync(channelsResult.Message ?? localizer[LK.Error.FailedToLoadChannels]);
-                Channels.Clear();
-                SelectedChannel = null;
+                ClearChannels();
                 return;
             }
 
@@ -159,9 +158,20 @@
         catch (Exception ex)
         {
             await ShowErrorAsync(ex.Message);
-            Channels.Clear();
-            SelectedChannel = null;
+            ClearChannels();
         }
+    }
+
+    /// <summary>
+    /// After a failed load: the releases and the selection go with their channel, or the grid and its action would stay
+    /// on a channel no longer listed.
+    /// </summary>
+    private void ClearChannels()
+    {
+        Channels.Clear();
+        SelectedChannel = null;
+        SelectedItem = null;
+        Releases = AutoDataGrid<AspNetRelease>.Empty();
     }
 
     private async Task LoadReleasesAsync(AspNetCoreReleaseInfo? channel)

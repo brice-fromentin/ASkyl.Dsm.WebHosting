@@ -1047,6 +1047,27 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.Empty(dialog.FindAll("fluent-option")));
     }
 
+    [Fact]
+    public async Task ReleasesDialog_ShowsNoRelease_AfterARefreshFails()
+    {
+        // The releases of a channel the failed refresh no longer lists must go with it, its grid and its action alike
+        var listed = $"{MissingChannel}.4";
+        _downloader.SetupSequence(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([AspNetCoreReleaseInfo.CreateChannel(MissingChannel, true, AspNetCoreReleaseType.LTS)])
+            .ThrowsAsync(new HttpRequestException());
+        _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new AspNetCoreReleaseInfo(listed, MissingChannel)]);
+        var cut = await OpenReleasesDialogAsync();
+        var dialog = cut.FindComponent<AspNetReleasesDialog>();
+
+        // The first load shows the release: without it the last check would prove nothing
+        cut.WaitForAssertion(() => Assert.Contains(listed, dialog.Markup, StringComparison.Ordinal));
+        dialog.FindAll("fluent-button").Single(button => button.GetAttribute("title") == _localizer[LK.Common.Refresh]).Click();
+        cut.WaitForAssertion(() => cut.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxOkKey)).Click());
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(listed, dialog.Markup, StringComparison.Ordinal));
+    }
+
     async Task<IRenderedComponent<FluentDialogProvider>> OpenReleasesDialogAsync()
     {
         var cut = _ctx.Render<FluentDialogProvider>();
