@@ -291,38 +291,19 @@ public partial class DsmApiClientTests : IDisposable
         return new DsmApiClient(factory.Object, _settingsService, logger ?? NullLogger<DsmApiClient>.Instance);
     }
 
-    [Fact]
-    public async Task ProbeAsync_WhenDsmAnswers_ReportsItWithoutTouchingTheCache()
+    [Theory]
+    [InlineData(HttpStatusCode.OK, ApiInformationJson, true)]  // DSM answers
+    [InlineData(HttpStatusCode.BadGateway, "", false)]         // Something else answers: its status is reported
+    [InlineData(HttpStatusCode.OK, "<html></html>", false)]    // A page answers: not DSM
+    public async Task ProbeAsync_ReportsWhetherDsmAnswered_WithoutTouchingTheCache(HttpStatusCode status, string body, bool expected)
     {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.OK, ApiInformationJson);
+        var client = CreateClientWithEmptyCache(status, body);
 
         var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
 
-        Assert.True(answered);
-        Assert.Equal((int)HttpStatusCode.OK, statusCode);
+        Assert.Equal(expected, answered);
+        Assert.Equal((int)status, statusCode);
         Assert.Null(client.ApiInformations.Get(ApiConstants.Auth));
-    }
-
-    [Fact]
-    public async Task ProbeAsync_WhenSomethingElseAnswers_ReportsItsStatus()
-    {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.BadGateway, String.Empty);
-
-        var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
-
-        Assert.False(answered);
-        Assert.Equal((int)HttpStatusCode.BadGateway, statusCode);
-    }
-
-    [Fact]
-    public async Task ProbeAsync_WhenAPageAnswers_ReportsNotDsm()
-    {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.OK, "<html></html>");
-
-        var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
-
-        Assert.False(answered);
-        Assert.Equal((int)HttpStatusCode.OK, statusCode);
     }
 
     [Fact]
