@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
 
@@ -49,5 +51,40 @@ public class LogEventIdTests
 
         Assert.NotEmpty(sources);
         Assert.Empty(misplaced);
+    }
+
+    [Fact]
+    public async Task TheLogReview_NamesAnEventsOwner_AsTheCodeDeclaresIt()
+    {
+        // compare-logs.sh reads the owners with awk: an offset one off would misname every owner, and its own check
+        // compares counts only
+        var method = typeof(SystemProcessRunnerLog).GetMethod(nameof(SystemProcessRunnerLog.ProcessOutputReceived))!;
+        var id = method.GetCustomAttribute<LoggerMessageAttribute>()!.EventId;
+        var owner = method.DeclaringType!.Name[..^"Log".Length];
+        var folder = Directory.CreateTempSubdirectory("adwh-compare-logs-").FullName;
+
+        try
+        {
+            var line = $"2026-12-19 00:00:00.000 +01:00 [INF] [EventId:{{ Id: {id}, Name: \"{method.Name}\" }}] output\n";
+            File.WriteAllText(Path.Combine(folder, "old.txt"), line);
+            File.WriteAllText(Path.Combine(folder, "new.txt"), String.Concat(Enumerable.Repeat(line, 3)));
+            var startInfo = new ProcessStartInfo("bash")
+            {
+                WorkingDirectory = Path.GetDirectoryName(Ui.UiSourceAuditTests.SourceRoot())!,
+                RedirectStandardOutput = true,
+                ArgumentList = { Path.Combine("src", "scripts", "compare-logs.sh"), Path.Combine(folder, "old.txt"), Path.Combine(folder, "new.txt") }
+            };
+
+            using var process = Process.Start(startInfo)!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Matches($@"{id}\s+{owner}\s+1 -> 3\s", output);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }
