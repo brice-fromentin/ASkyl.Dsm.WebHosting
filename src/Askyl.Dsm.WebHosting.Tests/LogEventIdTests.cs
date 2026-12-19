@@ -158,5 +158,7 @@ public partial class LogEventIdTests
         Assert.Equal(0, exitCode);
         Assert.Equal(["added:   LogConfigurationLoaded"], startup.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("added:", StringComparison.Ordinal)));
         Assert.DoesNotContain("removed:", startup, StringComparison.Ordinal);
+        // Nor any other section: no event id 77, a new one or a count, comes out of the continuation line
+        Assert.DoesNotMatch(@"(?m)^\s*77\s", output);
     }
 }

@@ -33,6 +33,9 @@ WORK_DIR="$(mktemp -d)"
 
 trap 'rm -rf "$WORK_DIR"' EXIT
 
+# Every event id below is read after its "EventId:{ Id: " prefix, never as a bare "Id: N": a continuation
+# line, such as an exception's, may hold "SiteId: 3" in its text.
+
 # --- input resolution ---------------------------------------------------------------------------
 
 # Turns a .zip, a directory or a single file into one flat text stream: the application's *.txt and the
@@ -164,11 +167,11 @@ owner_of() {
     awk -v id="$1" 'int($1 / 100000) == int(id / 100000) && $1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/owners.txt"
 }
 
-ids_of() { grep -oE 'Id: [0-9]+' "$1" | awk '{print $2}'; }
+ids_of() { grep -oE 'EventId:[{] Id: [0-9]+' "$1" | awk '{print $NF}'; }
 
 # From either set: an id that disappeared is named only in the previous one
 name_of_id() {
-    grep -hoE "Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" "$WORK_DIR/old.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
+    grep -hoE "EventId:[{] Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" "$WORK_DIR/old.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
 }
 
 # --- 1. event ids that never appeared before ------------------------------------------------------
@@ -228,10 +231,10 @@ APP_PROBLEM='^[0-9-]+ [0-9:.]+ [+-][0-9:]+ \[(WRN|ERR|FTL)\]'
 SCRIPT_PROBLEM="^[0-9-]+ [0-9:]+$(printf '\t')\\[(WRN|ERR|FTL)\\]"
 
 grep -E "$APP_PROBLEM" "$WORK_DIR/new.txt" > "$WORK_DIR/app-problems.txt" || true
-grep -oE 'Id: [0-9]+' "$WORK_DIR/app-problems.txt" | awk '{print $2}' | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt" || true
+grep -oE 'EventId:[{] Id: [0-9]+' "$WORK_DIR/app-problems.txt" | awk '{print $NF}' | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt" || true
 
-without_id=$(grep -vc 'Id: [0-9]' "$WORK_DIR/app-problems.txt" || true)
-site_problems=$(grep 'Id: 2500002,' "$WORK_DIR/new.txt" | grep -cE '(fail|warn|crit): ' || true)
+without_id=$(grep -vc 'EventId:[{] Id: [0-9]' "$WORK_DIR/app-problems.txt" || true)
+site_problems=$(grep 'EventId:[{] Id: 2500002,' "$WORK_DIR/new.txt" | grep -cE '(fail|warn|crit): ' || true)
 script_problems=$(grep -cE "$SCRIPT_PROBLEM" "$WORK_DIR/new.txt" || true)
 
 if [ -s "$WORK_DIR/problems.txt" ]; then
@@ -258,8 +261,7 @@ fi
 # Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
 # text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
 # Compared by event id, which a renamed log method keeps (0.8.7 prefixed every one with Log, and so every
-# event name), and shown by name. Only a line's EventId counts: a continuation line, such as an exception's,
-# may hold "SiteId: 3" in its text.
+# event name), and shown by name.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 
 last_boot() {
@@ -309,7 +311,7 @@ printf '\n── 5. Slowest DSM calls ──────────────
 
 # milliseconds, API, status, method: one line per call
 dsm_calls() {
-    grep 'Id: 2000001,' "$1" | sed -nE 's#.*DSM API request: ([A-Z]+) [^ ]*/([^/ ]+) - Status ([0-9]+) \(([0-9.]+)ms\).*#\4 \2 \3 \1#p' | sort -rn
+    grep 'EventId:[{] Id: 2000001,' "$1" | sed -nE 's#.*DSM API request: ([A-Z]+) [^ ]*/([^/ ]+) - Status ([0-9]+) \(([0-9.]+)ms\).*#\4 \2 \3 \1#p' | sort -rn
 }
 
 summarise() {
