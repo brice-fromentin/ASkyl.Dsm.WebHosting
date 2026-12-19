@@ -151,8 +151,8 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
   - a `@code` or `@functions` block in a `.razor` file: a component's code lives in its `.razor.cs`, and a direct
     logger call is looked for in both;
   - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
-    `#region Constants` (placed first in the type by convention; the audit does not check the position). Files made of
-    constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file.
+    `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
+    of constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file.
 
 ### Build Configuration
 

@@ -215,14 +215,15 @@ public partial class UiSourceAuditTests
 
     /// <summary>
     /// Each <c>const</c> or <c>static readonly</c> field of a source, with its line and whether it sits in its own type's
-    /// <c>#region Constants</c>. A field is a declaration whose innermost brace opens a type body, so a method's local
-    /// <c>const</c> is not one.
+    /// leading <c>#region Constants</c>, opened before any member of the type. A field is a declaration whose innermost
+    /// brace opens a type body, so a method's local <c>const</c> is not one.
     /// </summary>
     static IEnumerable<(int Line, bool InRegion)> ConstantFields(string source)
     {
         var lines = CSharpNoise().Replace(source, noise => Blank(noise.Value)).Split('\n');
-        Stack<bool> typeBodies = [];
-        Stack<(string Name, int Depth)> regions = [];
+        // One entry per open brace: whether it opens a type body, and whether that body has shown a member yet
+        Stack<(bool IsType, bool HasMember)> typeBodies = [];
+        Stack<(string Name, int Depth, bool Leading)> regions = [];
         var header = new StringBuilder();
 
         for (var index = 0; index < lines.Length; index++)
@@ -231,7 +232,8 @@ public partial class UiSourceAuditTests
 
             if (line.StartsWith(RegionDirective, StringComparison.Ordinal))
             {
-                regions.Push((line[RegionDirective.Length..].Trim(), typeBodies.Count));
+                var leading = typeBodies.TryPeek(out var opened) && opened.IsType && !opened.HasMember;
+                regions.Push((line[RegionDirective.Length..].Trim(), typeBodies.Count, leading));
                 continue;
             }
 
@@ -246,13 +248,22 @@ public partial class UiSourceAuditTests
                 continue;
             }
 
-            if (typeBodies.TryPeek(out var inTypeBody) && inTypeBody && MemberModifiers().Match(line) is { Success: true } member)
+            var inTypeBody = typeBodies.TryPeek(out var body) && body.IsType;
+
+            // The type's first member: a region opened after it is not the type's leading one
+            if (inTypeBody && !body.HasMember && line.Length > 0)
+            {
+                typeBodies.Pop();
+                typeBodies.Push((true, true));
+            }
+
+            if (inTypeBody && MemberModifiers().Match(line) is { Success: true } member)
             {
                 var modifiers = member.Groups["modifier"].Captures.Select(capture => capture.Value).ToHashSet(StringComparer.Ordinal);
 
                 if (modifiers.Contains("const") || (modifiers.Contains("static") && modifiers.Contains("readonly")))
                 {
-                    var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && String.Equals(region.Name, ConstantsRegion, StringComparison.Ordinal);
+                    var inRegion = regions.TryPeek(out var region) && region.Depth == typeBodies.Count && region.Leading && String.Equals(region.Name, ConstantsRegion, StringComparison.Ordinal);
 
                     yield return (index + 1, inRegion);
                 }
@@ -263,7 +274,7 @@ public partial class UiSourceAuditTests
                 switch (character)
                 {
                     case '{':
-                        typeBodies.Push(TypeBodyHeader().IsMatch(header.ToString()));
+                        typeBodies.Push((TypeBodyHeader().IsMatch(header.ToString()), false));
                         header.Clear();
                         break;
                     case '}':
@@ -631,7 +642,7 @@ public partial class UiSourceAuditTests
             .Concat(fields.Where(field => !field.InRegion).Select(field => field.Location))]);
     }
 
-    // A field outside its own type's region, wherever the scan could lose track of where it stands
+    // A field outside its own type's leading region, wherever the scan could lose track of where it stands
     [Theory]
     [InlineData("class A\n{\n    const int X = 1;\n}")]
     [InlineData("class A\n{\n    private static readonly int[] X = [];\n}")]
@@ -642,6 +653,8 @@ public partial class UiSourceAuditTests
     [InlineData("class A\n{\n    void M()\n    {\n    }\n\n    const int X = 1;\n}")]
     [InlineData("class A\n{\n    string S => \"}{\" + '{' + @\"\"\"}\";\n\n    const int X = 1;\n}")]
     [InlineData("class A\n{\n    string S = \"\"\"\n        }\n        \"\"\";\n\n    const int X = 1;\n}")]
+    [InlineData("class A\n{\n    int Y;\n\n    #region Constants\n\n    const int X = 1;\n\n    #endregion\n}")]
+    [InlineData("class A\n{\n    class B\n    {\n        void M()\n        {\n        }\n\n        #region Constants\n\n        const int X = 1;\n\n        #endregion\n    }\n}")]
     public void TheConstantAudit_FlagsAFieldOutsideItsRegion(string source)
         => Assert.False(Assert.Single(ConstantFields(source)).InRegion);
 
