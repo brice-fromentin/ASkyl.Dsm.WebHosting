@@ -55,8 +55,8 @@ Key structural facts that span several folders:
 - **Style analyzers, no custom one**: Roslynator's RCS0008 (blank line after a block) and RCS0063 (no blank line before
   `else`/`catch`/`finally`, at either end of a block, or doubled) at error in `src/.editorconfig`; IDE0049 for the
   `String.`/`string` pattern, run by `dotnet format`. No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at
-  error in `src/.editorconfig`; it never analyzes Razor's generated code, so `UiSourceAuditTests` covers the `.razor`
-  files.
+  error in `src/.editorconfig`; it never analyzes Razor's generated code: a component's code sits in its `.razor.cs`, where it
+  fires, and `UiSourceAuditTests` covers the markup of the `.razor` files.
 - **Result pattern over exceptions**: `Data/Results/` (`ApiResult` and `ApiResult<T>`, no named subclasses; a value that carries
   more is a small record, such as a site save's `SavedWebSite` with its runtime warning). `IOptions<T>`/config binding are deliberately not
   used — configuration is read directly.
@@ -120,7 +120,7 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 25 s and exits 0 (783 tests on 2026-12-19; the lifecycle script
+**Test command:** a healthy run completes in about 25 s and exits 0 (820 tests on 2026-12-19; the lifecycle script
 tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
@@ -293,6 +293,9 @@ if (condition)
 - Ternary operators acceptable in expression-bodied members
 - Properties with both get/set: always multi-line format
 - Blank line after `#region`, before `#endregion` (enforced)
+- **Razor components**: a component's code lives in its `<Name>.razor.cs`, its services in that class's primary
+  constructor; no `@code`, `@functions` or `@inject` in a `.razor` file, a component that only injects services
+  included; one without code or service has no code-behind (enforced by `UiSourceAuditTests`)
 
 ### 6.4 Collections and Type Inference
 
@@ -309,40 +312,46 @@ if (condition)
   when two or more classes use it. A value returned by a property that already names it (a DSM call's `Method`) needs
   no second name
 - Use named constants or enums instead of hard‑coded values
+- Inside a type, `const` and `static readonly` fields come first, grouped in one `#region Constants` (a nested type
+  gets its own); files made only of constants are exempt by name (enforced by `UiSourceAuditTests`)
 - When a second class needs a class's constant, move it to the matching file under `Constants/`; when only one user is
   left, move it back beside that user
 
 ### 6.6 Logging Standards
 
-**ALL logging must use `[LoggerMessage]` source-generated extension methods.** Enforced by the built-in `CA1848`, at error in `src/.editorconfig`,
-and in `.razor` files, which no analyzer sees, by `UiSourceAuditTests`.
+**ALL logging must use `[LoggerMessage]` source-generated methods.** Enforced by the built-in `CA1848`, at error in `src/.editorconfig`,
+and in the markup of `.razor` files, which no analyzer sees, by `UiSourceAuditTests`.
 
 **Rules:**
 
 - **No direct ILogger calls** — Never write `logger.LogInformation("...")`, `logger.LogError("...")`, etc.
-- **Use extension methods** — `logger.LoginFailed(login)`
+- **Call the class's own log method** — `LogLoginFailed(login)`
 - **Specialized `ILogger<T>`** — A class injects `ILogger<ClassName>`, not bare `ILogger`. A static class, or `Program`
   (global namespace, outside the `Askyl.Dsm` level override), borrows the type it acts on: `SessionStore`,
   `GlobalizationSettings`, `Components.App`
-- **EventId assignment** — An id never changes once shipped: `compare-logs.sh` matches events across versions by it and
-  names its owner from the `<Name>Log` class that declares it
-- **Extension file location** — `static partial class <ClassName>Log` in `<ClassName>Log.cs`, beside the class and in its
-  namespace
+- **EventId assignment** — An id never changes once shipped: `compare-logs.sh` matches events across versions by it,
+  the startup sequence included, and names its owner from the class that declares it (the class declared nearest above
+  the id and less indented). An event's name is its method's, `LogLoginFailed`: a rename changes the name, never the id
+- **Location** — inside the class it serves, made `partial`, in a `#region Logging` that is the type's last region:
+  `private partial void Log<Name>(...)`, on the primary constructor's `ILogger<ClassName>`. Code without an instance (a
+  static class, a static helper, `Program`) uses `private static partial void Log<Name>(ILogger logger, ...)` in the
+  same region, one form per method. A component's methods go in its `.razor.cs`
 - **XML doc comments** — Every `[LoggerMessage]` method must have `<summary>`
 
 ```csharp
-logger.LoginFailed(login);           // ✅ extension method
+LogLoginFailed(login);              // ✅ the class's [LoggerMessage] method
 logger.LogWarning("Login failed");   // ❌ direct ILogger call
 ```
 
 **When adding new log methods:**
 
-1. Open the class's `<ClassName>Log.cs` beside it; a class that has none gets one, and the next free block of 100,000,
-   past every id in use
+1. Open the class's `#region Logging`; a class that has none gets one at the end of the type, becomes `partial`, and
+   takes the next free block of 100,000, past every id in use
 2. Take the next number no method uses in the class's block (classes that once shared a category share its block:
    `DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx)
-3. Add the `[LoggerMessage]` method with its XML doc comment, as an extension on `ILogger<ClassName>`
-4. Nothing else to update: `LogEventIdTests` fails if two methods share an id. There used to be a registry of
+3. Add the `[LoggerMessage]` method with its XML doc comment, as `private partial void Log<Name>(...)`
+4. Nothing else to update: `LogEventIdTests` fails if two methods share an id, or if one sits where `compare-logs.sh`
+   would credit it to another class. There used to be a registry of
    `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and went in 0.8.7
 
 ---
@@ -356,12 +365,14 @@ logger.LogWarning("Login failed");   // ❌ direct ILogger call
 - **Primary constructors**: Mandatory for classes with constructor parameters
 - **Collection expressions**: `[..]` over `.ToList()`, `.ToArray()` (when inferable)
 - **String/String Pattern** (IDE0049, in `dotnet format`)
-- **Logger Call Compliance** (`CA1848`, built in, at error in `src/.editorconfig`; `.razor` files by `UiSourceAuditTests`)
+- **Logger Call Compliance** (`CA1848`, built in, at error in `src/.editorconfig`; `.razor` markup by `UiSourceAuditTests`)
 - **Blank Lines** (RCS0008, RCS0063, Roslynator): all but the blank line before a control statement
 - **Warnings**: `TreatWarningsAsErrors` in `src/Directory.Build.props`, so a removed FluentUI component fails the build
 - **FluentUI usage** (`UiSourceAuditTests`): no attribute a component does not declare, no CDN-backed
   component, message boxes only through the `Show*TextAsync` helpers, no FluentUI 4 token, no colour written
   as a value in a stylesheet (FluentUI's tokens, which follow the dark theme), a `ColumnId` on every grid column
+- **Code layout** (`UiSourceAuditTests`): constants in their type's leading `#region Constants`, log methods in its
+  `#region Logging`, no `@code`, `@functions` or `@inject` in a `.razor` file
 
 ### Manual Checks Required
 
@@ -385,14 +396,14 @@ After EVERY code modification:
 
 - [ ] Read "Compliance Enforcement" section
 - [ ] Identify required constants (no magic strings/numbers)
-- [ ] Identify correct `[LoggerMessage]` extension method (or plan new one)
+- [ ] Identify the class's `[LoggerMessage]` method (or plan a new one in its `#region Logging`)
 - [ ] Review Git Safety Rules if git operations are needed
 
 ### During Writing
 
 - [ ] Name every literal: a constant of the class that uses it, or a shared one from `Askyl.Dsm.WebHosting.Constants`
   when several classes use it
-- [ ] Use `[LoggerMessage]` extension methods (no direct `ILogger` calls)
+- [ ] Use the class's `[LoggerMessage]` methods (no direct `ILogger` calls)
 - [ ] Method declarations with ≤ 4 params on one line (unless > 200 chars)
 - [ ] Comments/messages ONLY in English
 - [ ] Apply architectural guidelines from `docs/ai/technical-architecture.md`
