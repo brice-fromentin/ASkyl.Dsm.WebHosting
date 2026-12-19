@@ -239,6 +239,28 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stop_WhenNothingRuns_Succeeds(bool stalePidFile)
+    {
+        // Stopping what is stopped is done, not failed: an interface that crashed must still stop cleanly
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+
+        if (stalePidFile)
+        {
+            using var ended = Process.Start("true");
+            await ended.WaitForExitAsync();
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, ended.Id.ToString());
+        }
+
+        var (exitCode, output) = await RunAsync("start-stop-status", argument: "stop");
+
+        Assert.True(exitCode == 0, output);
+        Assert.False(File.Exists(pidFile), output);
+    }
+
+    [Theory]
     [InlineData("status")]
     [InlineData("stop")]
     [InlineData("start")]

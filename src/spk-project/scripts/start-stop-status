@@ -144,11 +144,12 @@ stop_app() {
         else
             log_info "STOP: Process not running, removing stale PID file"
             rm -f "$PID_FILE"
-            return 1
+            # Stopping what is stopped succeeds, as after a crash
+            return 0
         fi
     else
         log_info "STOP: PID file not found"
-        return 1
+        return 0
     fi
 }
 
