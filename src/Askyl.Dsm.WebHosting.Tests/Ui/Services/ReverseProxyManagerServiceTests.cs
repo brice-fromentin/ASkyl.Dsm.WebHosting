@@ -507,14 +507,15 @@ public class ReverseProxyManagerServiceTests
 
     #region DeleteAsync
 
-    [Fact]
-    public async Task DeleteAsync_ExistingProxy_DeletesSuccessfully()
+    [Theory]
+    [InlineData(null)]                                          // The rule is there: deleted
+    [InlineData(ReverseProxyManagerService.ErrorCodeNotFound)]  // Already deleted externally: no error
+    public async Task DeleteAsync_ExistingProxy_DeletesIt_GracefullyIfAlreadyGone(int? errorCode)
     {
         // Arrange
         var service = CreateService();
         var site = CreateSite();
-        var proxyUuid = Guid.NewGuid();
-        var existingProxy = CreateProxy(uuid: proxyUuid);
+        var existingProxy = CreateProxy(uuid: Guid.NewGuid());
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
@@ -522,12 +523,12 @@ public class ReverseProxyManagerServiceTests
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()))
-            .ReturnsAsync(new ApiResponseBase<object> { Success = true });
+            .ReturnsAsync(new ApiResponseBase<object> { Success = errorCode is null, Error = errorCode is { } code ? new ApiError { Code = code } : null });
 
-        // Act
+        // Act - should not throw
         await service.DeleteAsync(site);
 
-        // Assert
+        // Assert - delete was attempted
         _dsmSession.Verify(
             s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
             Times.Once);
@@ -537,32 +538,20 @@ public class ReverseProxyManagerServiceTests
             Times.Once);
     }
 
-    [Fact]
-    public async Task DeleteAsync_ARuleThePackageDidNotCreate_IsLeftAlone()
-    {
-        var handMade = CreateProxy() with { Description = "Made in DSM" };
-        _dsmSession
-            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [handMade] } });
-
-        await CreateService().DeleteAsync(CreateSite());
-
-        _dsmSession.Verify(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task DeleteAsync_NotFound_IsGraceful()
+    [Theory]
+    [InlineData(false)]  // No rule at all
+    [InlineData(true)]   // Only a rule made in DSM by hand at the site's address: left alone
+    public async Task DeleteAsync_WithoutARuleOfItsOwn_DeletesNothing(bool handMadeRule)
     {
         // Arrange
-        var service = CreateService();
-        var site = CreateSite();
+        List<ReverseProxy> entries = handMadeRule ? [CreateProxy() with { Description = "Made in DSM" }] : [];
 
         _dsmSession
             .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [] } });
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = entries } });
 
         // Act - should not throw
-        await service.DeleteAsync(site);
+        await CreateService().DeleteAsync(CreateSite());
 
         // Assert - no delete call should be made
         _dsmSession.Verify(
@@ -587,40 +576,6 @@ public class ReverseProxyManagerServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite()));
 
         Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{PermissionDeniedCode}", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task DeleteAsync_AlreadyDeletedExternally_IsGraceful()
-    {
-        // Arrange
-        var service = CreateService();
-        var site = CreateSite();
-        var proxyUuid = Guid.NewGuid();
-        var existingProxy = CreateProxy(uuid: proxyUuid);
-
-        _dsmSession
-            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
-            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [existingProxy] } });
-
-        _dsmSession
-            .Setup(s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()))
-            .ReturnsAsync(new ApiResponseBase<object>
-            {
-                Success = false,
-                Error = new ApiError { Code = ReverseProxyManagerService.ErrorCodeNotFound }
-            });
-
-        // Act - should not throw
-        await service.DeleteAsync(site);
-
-        // Assert - delete was attempted
-        _dsmSession.Verify(
-            s => s.ExecuteAsync<ReverseProxyListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.AppPortal.ReverseProxy" && p.Method == "list")),
-            Times.Once);
-
-        _dsmSession.Verify(
-            s => s.ExecuteAsync<ApiResponseBase<object>>(It.IsAny<ReverseProxyDeleteParameters>()),
-            Times.Once);
     }
 
     #endregion
