@@ -181,7 +181,7 @@ on the server its forced reload cancels nothing (found in the final review, fixe
 3. Per-circuit culture.
 4. Streamed log download, rate limits in the services, translated reconnect modal.
 5. Removal of the Web API, MVC and the ASP.NET session.
-6. Documentation and version (`update-version.sh 0.8.7`).
+6. Documentation and version (0.8.7, set in `<Version>` of `src/Directory.Build.props`, its only place since).
 
 **New tests**, each proven by reverting what it guards: atomic ticket consumption (N concurrent attempts, exactly
 one success); the rotation endpoint (valid ticket gives a fresh cookie, replayed or expired ticket is refused, a
