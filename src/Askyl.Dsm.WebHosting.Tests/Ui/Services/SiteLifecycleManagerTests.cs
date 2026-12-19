@@ -150,6 +150,31 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task StartAsync_HandsAPathWithASpaceAsOneArgument()
+    {
+        // In Arguments, a space split the path in two: dotnet got the part before it and exited at once, while the start
+        // reported a success. A NAS's shared folders often carry spaces
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"adwh my site {Guid.NewGuid():N}")).FullName;
+
+        try
+        {
+            var dll = Path.Combine(folder, "My App.dll");
+            File.WriteAllText(dll, String.Empty);
+            _configuration.ApplicationRealPath = dll;
+            var manager = CreateManager();
+
+            Assert.True((await manager.StartAsync()).Success);
+            Assert.Equal([dll], _startedProcesses.Single().ArgumentList);
+
+            manager.Dispose();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task StartAsync_ConfiguresProcessStartInfoCorrectly()
     {
         // Arrange
@@ -162,7 +187,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // Assert
         var startInfo = _startedProcesses.Single();
         Assert.Equal(SiteLifecycleManager.DotnetExecutable, startInfo.FileName);
-        Assert.Equal(_configuration.ApplicationRealPath, startInfo.Arguments);
+        Assert.Equal([_configuration.ApplicationRealPath], startInfo.ArgumentList);
         Assert.Equal(Path.GetDirectoryName(_configuration.ApplicationRealPath), startInfo.WorkingDirectory);
         Assert.False(startInfo.UseShellExecute);
         Assert.True(startInfo.RedirectStandardOutput);

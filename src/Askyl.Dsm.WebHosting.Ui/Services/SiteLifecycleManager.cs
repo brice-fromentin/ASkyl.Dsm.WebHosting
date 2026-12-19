@@ -331,7 +331,8 @@ public sealed partial class SiteLifecycleManager(
         var startInfo = new ProcessStartInfo
         {
             FileName = DotnetExecutable,
-            Arguments = Configuration.ApplicationRealPath,
+            // One argument whatever it holds: in Arguments, a space split the path and dotnet exited at once
+            ArgumentList = { Configuration.ApplicationRealPath },
             WorkingDirectory = Path.GetDirectoryName(Configuration.ApplicationRealPath)!,
             UseShellExecute = false,
             RedirectStandardOutput = true,

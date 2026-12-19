@@ -18,9 +18,10 @@ public sealed partial class SystemProcessRunner(ILogger<SystemProcessRunner> log
     public IProcessHandle Start(ProcessStartInfo startInfo)
     {
         var workingDirectory = startInfo.WorkingDirectory ?? String.Empty;
-        var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Failed to start process: {startInfo.FileName} {startInfo.Arguments}");
+        var arguments = startInfo.ArgumentList.Count > 0 ? String.Join(' ', startInfo.ArgumentList) : startInfo.Arguments;
+        var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Failed to start process: {startInfo.FileName} {arguments}");
 
-        LogProcessSpawned(startInfo.FileName, startInfo.Arguments ?? String.Empty, workingDirectory);
+        LogProcessSpawned(startInfo.FileName, arguments, workingDirectory);
 
         DrainRedirectedStreams(process);
 
