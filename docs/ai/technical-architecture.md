@@ -150,6 +150,8 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
   - a grid column without a `ColumnId`;
   - a `@code` or `@functions` block in a `.razor` file: a component's code lives in its `.razor.cs`, and a direct
     logger call is looked for in both;
+  - an `@inject` in a `.razor` file: a component takes its services through its code-behind's primary constructor,
+    one without other code included;
   - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
     of constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file;
@@ -451,7 +453,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 
 - **Code-behind** — a component with code keeps it in `<Name>.razor.cs`, its services in that class's primary
   constructor (Blazor injects through the constructor since .NET 9); the `.razor` keeps the markup and the directives.
-  `MainLayout` and `ReconnectModal` have no code, so no code-behind, and keep their `@inject` lines.
+  A component that only injects services, such as `MainLayout` and `ReconnectModal`, has a code-behind holding just its
+  primary constructor: no `@inject` is left in any `.razor` file.
 
 - **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click),  
   `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern; once a wait passes
