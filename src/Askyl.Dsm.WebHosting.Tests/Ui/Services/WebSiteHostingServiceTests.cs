@@ -1037,19 +1037,21 @@ public class WebSiteHostingServiceTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task AddWebsiteAsync_ReturnsFailure_WhenEnvVarKeyTooLong()
+    [Theory]
+    [InlineData(300)]  // Too long
+    [InlineData(0)]    // Empty
+    public async Task AddWebsiteAsync_ReturnsFailure_WhenEnvVarKeyIsEmptyOrTooLong(int keyLength)
     {
         // Arrange
         var service = CreateService();
-        var longKey = new string('A', 300);
+        var key = new string('A', keyLength);
         var config = new WebSiteConfiguration
         {
             Name = "TestSite",
             ApplicationPath = "/volume1/web",
             ApplicationRealPath = "/volume1/web/app.dll",
             HostName = "test.local",
-            AdditionalEnvironmentVariables = new Dictionary<string, string> { [longKey] = "value" }
+            AdditionalEnvironmentVariables = new Dictionary<string, string> { [key] = "value" }
         };
 
         // Act
@@ -1057,7 +1059,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, longKey, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
+        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, key, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
     }
 
     [Fact]
@@ -1083,30 +1085,11 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal(_localizer[LK.Validation.EnvVarValueTooLong, "KEY", WebSiteHostingService.EnvVarValueMaxLength], result.Message);
     }
 
-    [Fact]
-    public async Task AddWebsiteAsync_ReturnsFailure_WhenEnvVarKeyIsEmpty()
-    {
-        // Arrange
-        var service = CreateService();
-        var config = new WebSiteConfiguration
-        {
-            Name = "TestSite",
-            ApplicationPath = "/volume1/web",
-            ApplicationRealPath = "/volume1/web/app.dll",
-            HostName = "test.local",
-            AdditionalEnvironmentVariables = new Dictionary<string, string> { [""] = "value" }
-        };
-
-        // Act
-        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, String.Empty, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
-    }
-
-    [Fact]
-    public async Task AddWebsiteAsync_Succeeds_WithValidConfiguration()
+    [Theory]
+    [InlineData(null, false, RuntimeWarning.DetectionFailed)]   // Nothing detected
+    [InlineData("8.0", true, RuntimeWarning.None)]              // A framework installed
+    [InlineData("9.0", false, RuntimeWarning.FrameworkMissing)] // A framework missing: a success all the same, the site is saved
+    public async Task AddWebsiteAsync_Succeeds_WithWhatTheRuntimeDetectionFound(string? channel, bool compatible, RuntimeWarning warning)
     {
         // Arrange
         var service = CreateService();
@@ -1121,43 +1104,18 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
-            .Returns((AssemblyRuntimeInfo?)null);
+            .Returns(channel is null ? null : new AssemblyRuntimeInfo(channel, compatible));
 
         // Act
         var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
-        // Assert
+        // Assert: the warning is what the dialog acts on
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
-        Assert.Equal("TestSite", result.Value!.Instance.Configuration.Name);
-    }
-
-    [Fact]
-    public async Task AddWebsiteAsync_Succeeds_WithRuntimeDetection()
-    {
-        // Arrange
-        var service = CreateService();
-        var config = new WebSiteConfiguration
-        {
-            Name = "TestSite",
-            ApplicationPath = "/volume1/web/app",
-            ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            HostName = "test.local"
-        };
-
-        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
-            .Returns(new AssemblyRuntimeInfo("8.0", true));
-
-        // Act
-        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
-
-        // Assert
-        Assert.True(result.Success);
-        Assert.NotNull(result.Value);
-        Assert.Equal("8.0", result.Value!.Instance.RequiredFramework);
-        Assert.Equal(RuntimeWarning.None, result.Value!.RuntimeWarning);
+        Assert.Equal("TestSite", result.Value.Instance.Configuration.Name);
+        Assert.Equal(channel, result.Value.Instance.RequiredFramework);
+        Assert.Equal(warning, result.Value.RuntimeWarning);
+        Assert.Null(result.Message);
     }
 
     [Fact]
@@ -1180,34 +1138,6 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(result.Success, result.Message);
         Assert.Null(result.Value!.Instance.RequiredFramework);
         Assert.Equal(RuntimeWarning.DetectionFailed, result.Value!.RuntimeWarning);
-    }
-
-    [Fact]
-    public async Task AddWebsiteAsync_ReturnsWarning_WhenRuntimeNotInstalled()
-    {
-        // Arrange
-        var service = CreateService();
-        var config = new WebSiteConfiguration
-        {
-            Name = "TestSite",
-            ApplicationPath = "/volume1/web/app",
-            ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            HostName = "test.local"
-        };
-
-        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
-            .Returns(new AssemblyRuntimeInfo("9.0", false));
-
-        // Act
-        var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
-
-        // Assert: a success, since the site is saved, with the warning the dialog acts on
-        Assert.True(result.Success);
-        Assert.NotNull(result.Value);
-        Assert.Equal(RuntimeWarning.FrameworkMissing, result.Value!.RuntimeWarning);
-        Assert.Null(result.Message);
     }
 
     #endregion
