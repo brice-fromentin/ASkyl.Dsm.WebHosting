@@ -130,10 +130,25 @@ public sealed class AuthenticationServiceTests : IDisposable
         // Act — WaitAsync turns a check that never gives up into a failure, not a hang
         var result = await CreateService().IsAuthenticatedAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Assert — refused; cleared, so the login page's own check answers at once; and the report it reads refreshed
+        // Assert — refused; kept, as DSM never said the session was dead; and the report the login page reads refreshed
         Assert.False(result.Value);
-        _dsmSession.Verify(s => s.Disconnect(), Times.Once);
+        _dsmSession.Verify(s => s.Disconnect(), Times.Never);
         _diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task IsAuthenticatedAsync_WhenDsmCannotBeReached_RefusesButKeepsTheSession()
+    {
+        // Removed on a transport error, the session signed every tab out and left its SID live on DSM with no holder
+        _dsmSession.SetupGet(s => s.HasSession).Returns(true);
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("reset"));
+        DiagnosticReports(isHealthy: false);
+
+        var result = await CreateService().IsAuthenticatedAsync();
+
+        Assert.True(result.Success);
+        Assert.False(result.Value);
+        _dsmSession.Verify(s => s.Disconnect(), Times.Never);
     }
 
     [Fact]

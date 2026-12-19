@@ -801,13 +801,14 @@ anyway (measured in Chrome on the WebAssembly client, the home page shown to a v
 5. Cache result for 1 minute (absolute, so a session revoked on the NAS is not kept alive by clicks)
 
 `AuthenticationService.IsAuthenticatedAsync()` wraps it for the HTTP check and the router guard: a browser whose
-session fails loses it (`Disconnect`: the entry is removed and its cache entry evicted). The circuit gate calls
+session DSM refuses loses it (`Disconnect`: the entry is removed and its cache entry evicted). The circuit gate calls
 `ValidateSessionAsync` itself and refuses the activity.
 
 The DSM call gets the login's budget, `DsmLoginTimeoutSeconds`. A DSM that takes connections and never answers
 used to hold every navigation until the browser gave up. Past the budget, or on any failure before DSM answers,
-`IsAuthenticatedAsync` fails closed like step 4 (event 1000008, `LogSessionValidationTransportFailed`) and re-runs the
-connection diagnostic, so the login page opens on it; the gate fails closed the same way (`LogCircuitSessionCheckFailed`).
+`IsAuthenticatedAsync` refuses like step 4 (event 1000008, `LogSessionValidationTransportFailed`) but keeps the session,
+which DSM never refused, and re-runs the connection diagnostic, so the login page opens on it; the gate fails closed
+the same way (`LogCircuitSessionCheckFailed`).
 
 **API Choice:** `SYNO.API.Auth` only has `login`/`logout`. `SYNO.Core.User.get` is the lightest API that validates session state.
 

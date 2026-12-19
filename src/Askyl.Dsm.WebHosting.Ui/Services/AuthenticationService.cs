@@ -121,10 +121,11 @@ public partial class AuthenticationService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Fails closed; the refreshed report sends the login page straight to the diagnostic
+            // Fails closed; the refreshed report sends the login page straight to the diagnostic. The session stays: DSM never
+            // said it was dead, and removing it would sign every tab out and leave its SID live on DSM
             LogSessionValidationTransportFailed(ex);
             await diagnosticService.RecheckAsync(CancellationToken.None);
-            isValid = false;
+            return ApiResult<bool>.CreateSuccess(false, localizer[LK.Error.SessionExpired]);
         }
 
         if (!isValid)
