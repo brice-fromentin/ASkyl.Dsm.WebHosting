@@ -8,7 +8,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 /// <summary>
 /// Server-only globalization settings — discovers supported cultures from satellite resources at construction time.
 /// </summary>
-public class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlobalizationSettings
+public partial class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlobalizationSettings
 {
     public CultureInfo[] SupportedCultures { get; } = DiscoverSupportedCultures(logger);
 
@@ -19,7 +19,7 @@ public class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlo
         var assembly = typeof(SharedResource).Assembly;
         var assemblyName = assembly.GetName().Name!;
 
-        log.DiscoveringCultures(assemblyName);
+        LogDiscoveringCultures(log, assemblyName);
 
         var assemblyPath = assembly.Location;
 
@@ -54,12 +54,34 @@ public class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlo
             }
             catch (CultureNotFoundException)
             {
-                log.CultureSkippedNotSupported(name);
+                LogCultureSkippedNotSupported(log, name);
             }
         }
 
-        log.CulturesDiscovered(cultures.Count);
+        LogCulturesDiscovered(log, cultures.Count);
 
         return [.. cultures];
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs the start of supported culture discovery from satellite resources.
+    /// </summary>
+    [LoggerMessage(EventId = 2700001, Level = LogLevel.Information, Message = "Discovering supported cultures from assembly {AssemblyName}")]
+    private static partial void LogDiscoveringCultures(ILogger logger, string assemblyName);
+
+    /// <summary>
+    /// Logs a culture skipped because it exists in the file system but not in the runtime.
+    /// </summary>
+    [LoggerMessage(EventId = 2700002, Level = LogLevel.Debug, Message = "Culture '{CultureName}' exists in file system but not supported by runtime — skipping")]
+    private static partial void LogCultureSkippedNotSupported(ILogger logger, string cultureName);
+
+    /// <summary>
+    /// Logs the total number of supported cultures discovered.
+    /// </summary>
+    [LoggerMessage(EventId = 2700003, Level = LogLevel.Information, Message = "Discovered {CultureCount} supported cultures")]
+    private static partial void LogCulturesDiscovered(ILogger logger, int cultureCount);
+
+    #endregion
 }

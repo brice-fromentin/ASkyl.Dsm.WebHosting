@@ -8,7 +8,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 /// The one HTTP endpoint the session needs: a circuit cannot set a cookie, so the browser posts the ticket its
 /// sign-in received and gets the session cookie in return.
 /// </summary>
-public static class SessionEndpoints
+public static partial class SessionEndpoints
 {
     #region Constants
 
@@ -34,7 +34,7 @@ public static class SessionEndpoints
 
         if (redeemed is null)
         {
-            logger.SessionTicketRefused(clientAddress);
+            LogSessionTicketRefused(logger, clientAddress);
             return TypedResults.Redirect($"{context.Request.PathBase}/{ApplicationConstants.LoginPagePath}");
         }
 
@@ -53,8 +53,24 @@ public static class SessionEndpoints
             });
         }
 
-        logger.SessionOpened(clientAddress);
+        LogSessionOpened(logger, clientAddress);
 
         return TypedResults.Redirect($"{context.Request.PathBase}/");
     }
+
+    #region Logging
+
+    /// <summary>
+    /// A sign-in ticket redeemed: the browser now holds a fresh session identifier.
+    /// </summary>
+    [LoggerMessage(EventId = 2900010, Level = LogLevel.Information, Message = "Session opened for client {ClientAddress}")]
+    private static partial void LogSessionOpened(ILogger logger, string clientAddress);
+
+    /// <summary>
+    /// A ticket presented to the rotation endpoint was unknown, replayed or expired.
+    /// </summary>
+    [LoggerMessage(EventId = 2900011, Level = LogLevel.Warning, Message = "Sign-in ticket refused for client {ClientAddress}")]
+    private static partial void LogSessionTicketRefused(ILogger logger, string clientAddress);
+
+    #endregion
 }

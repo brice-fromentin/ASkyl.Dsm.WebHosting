@@ -11,7 +11,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 
 namespace Askyl.Dsm.WebHosting.Tools.Network;
 
-public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
+public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable
 {
     #region Constants
@@ -146,12 +146,12 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
 
         if (result?.Success != true || result.Data is null || result.Data.Count == 0)
         {
-            logger.HandshakeFailure();
+            LogHandshakeFailure();
             throw new InvalidOperationException("DSM API handshake failed");
         }
 
         ApiInformations.Replace(result.Data);
-        logger.HandshakeSuccess();
+        LogHandshakeSuccess();
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
     {
         if (result is { Success: false, Error: { } error })
         {
-            logger.ApiError(apiName, error.Code, error.Errors?.Reason ?? NoReasonGiven);
+            LogApiError(logger, apiName, error.Code, error.Errors?.Reason ?? NoReasonGiven);
         }
     }
 
@@ -224,9 +224,37 @@ public class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsServ
         finally
         {
             // Whole milliseconds, as compare-logs.sh reads them
-            logger.ApiRequest(request.Method.Method, url, statusCode, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            LogApiRequest(request.Method.Method, url, statusCode, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs a DSM API request with method, URL, and duration.
+    /// </summary>
+    [LoggerMessage(EventId = 2000001, Level = LogLevel.Debug, Message = "DSM API request: {Method} {Url} - Status {StatusCode} ({Duration}ms)")]
+    private partial void LogApiRequest(string method, string url, int statusCode, long duration);
+
+    /// <summary>
+    /// Logs a DSM refusal at Debug: each caller logs the outcome at its own level, as a wrong password is no error.
+    /// </summary>
+    [LoggerMessage(EventId = 2000002, Level = LogLevel.Debug, Message = "DSM API {ApiName} refused the call with code {ErrorCode}: {ErrorMessage}")]
+    private static partial void LogApiError(ILogger logger, string apiName, int? errorCode, string errorMessage);
+
+    /// <summary>
+    /// Logs successful handshake with the DSM API.
+    /// </summary>
+    [LoggerMessage(EventId = 2000003, Level = LogLevel.Debug, Message = "DSM API handshake completed successfully")]
+    private partial void LogHandshakeSuccess();
+
+    /// <summary>
+    /// Logs failed handshake with the DSM API.
+    /// </summary>
+    [LoggerMessage(EventId = 2000004, Level = LogLevel.Warning, Message = "DSM API handshake failed")]
+    private partial void LogHandshakeFailure();
 
     #endregion
 }

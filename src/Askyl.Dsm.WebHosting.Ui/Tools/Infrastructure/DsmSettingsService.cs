@@ -9,7 +9,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// Reads DSM's endpoint (at startup and on <see cref="Reload"/>) and the language of synoinfo.conf (at startup): loopback
 /// on DSM.json's HTTPS port on a NAS, ADWH_DSM_URL on a developer machine.
 /// </summary>
-public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
+public sealed partial class DsmSettingsService(ILogger<DsmSettingsService> logger, IFileReader fileReader, IConfiguration configuration) : IDsmSettingsService
 {
     #region Constants
 
@@ -106,14 +106,14 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
             // Punycode, as the HTTP client sends it; an IPv6 literal keeps the brackets a URL needs, which the certificate policy strips
             var host = dsm.HostNameType == UriHostNameType.IPv6 ? dsm.Host : dsm.IdnHost;
 
-            logger.ReachingDsmFromUrl(host, dsm.Port);
+            LogReachingDsmFromUrl(logger, host, dsm.Port);
 
             return new(host, dsm.Port, language);
         }
 
         var port = ReadLoopbackPort(logger, fileReader, configuration);
 
-        logger.ReachingDsmOverLoopback(port);
+        LogReachingDsmOverLoopback(logger, port);
 
         return new(LoopbackAddress, port, language);
     }
@@ -123,12 +123,12 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
         var configuredPath = configuration.GetValue<string>(ConfigKeySynoInfoPath);
         var configPath = configuredPath ?? SynoInfoConfPath;
 
-        logger.ResolvingConfigPath(configPath, configuredPath != null);
+        LogResolvingConfigPath(logger, configPath, configuredPath != null);
 
         // A developer machine has no synoinfo.conf, and the default language defers to the browser's
         if (!fileReader.FileExists(configPath))
         {
-            logger.ConfigurationFileNotFound(configPath);
+            LogConfigurationFileNotFound(logger, configPath);
             return SystemDefaults.DefaultLanguage;
         }
 
@@ -138,13 +138,13 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
                                      .Where(x => x.Contains('='))
                                      .ToDictionary(k => k.Split(['='], 2)[0], v => v.Split(['='], 2)[1].Replace("\"", String.Empty));
 
-            logger.ConfigurationLoaded(settings.Count);
+            LogConfigurationLoaded(logger, settings.Count);
 
             return settings.TryGetValue(KeyLanguage, out var language) && language.Length > 0 ? language : SystemDefaults.DefaultLanguage;
         }
         catch (Exception ex)
         {
-            logger.SettingsReadFailed(ex);
+            LogSettingsReadFailed(logger, ex);
             return SystemDefaults.DefaultLanguage;
         }
     }
@@ -176,8 +176,54 @@ public sealed class DsmSettingsService(ILogger<DsmSettingsService> logger, IFile
             failure = ex;
         }
 
-        logger.WebConfigurationUnreadable(DefaultHttpsPort, path, failure);
+        LogWebConfigurationUnreadable(logger, DefaultHttpsPort, path, failure);
 
         return DefaultHttpsPort;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that the DSM configuration file was not found at the expected path.
+    /// </summary>
+    [LoggerMessage(EventId = 2800001, Level = LogLevel.Warning, Message = "Configuration file not found: {ConfigurationFileName}")]
+    private static partial void LogConfigurationFileNotFound(ILogger logger, string configurationFileName);
+
+    /// <summary>
+    /// Logs the number of settings parsed from the configuration file.
+    /// </summary>
+    [LoggerMessage(EventId = 2800002, Level = LogLevel.Information, Message = "Configuration loaded with {Count} settings")]
+    private static partial void LogConfigurationLoaded(ILogger logger, int count);
+
+    /// <summary>
+    /// Logs that reading the configuration file failed with an unexpected exception.
+    /// </summary>
+    [LoggerMessage(EventId = 2800003, Level = LogLevel.Error, Message = "Failed to read DSM settings")]
+    private static partial void LogSettingsReadFailed(ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs the resolved configuration file path for debugging local development setup.
+    /// </summary>
+    [LoggerMessage(EventId = 2800004, Level = LogLevel.Debug, Message = "Resolving DSM settings from: {ConfigPath} (configured: {HasConfigurationOverride})")]
+    private static partial void LogResolvingConfigPath(ILogger logger, string configPath, bool hasConfigurationOverride);
+
+    /// <summary>
+    /// Logs that DSM is reached over loopback on the port named by its web configuration.
+    /// </summary>
+    [LoggerMessage(EventId = 2800005, Level = LogLevel.Information, Message = "Reaching DSM over loopback on port {Port}")]
+    private static partial void LogReachingDsmOverLoopback(ILogger logger, int port);
+
+    /// <summary>
+    /// Logs that DSM's web configuration is missing or cannot give a port, so DSM's default HTTPS port is used.
+    /// </summary>
+    [LoggerMessage(EventId = 2800006, Level = LogLevel.Warning, Message = "DSM web configuration missing or unreadable, using the default port {Port}: {Path}")]
+    private static partial void LogWebConfigurationUnreadable(ILogger logger, int port, string path, Exception? exception);
+
+    /// <summary>
+    /// Logs that DSM is reached at the URL a developer set in ADWH_DSM_URL instead of over loopback.
+    /// </summary>
+    [LoggerMessage(EventId = 2800007, Level = LogLevel.Information, Message = "Reaching DSM at {Host}:{Port} from ADWH_DSM_URL")]
+    private static partial void LogReachingDsmFromUrl(ILogger logger, string host, int port);
+
+    #endregion
 }

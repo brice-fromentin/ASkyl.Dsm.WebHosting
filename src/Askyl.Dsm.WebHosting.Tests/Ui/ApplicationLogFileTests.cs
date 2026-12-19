@@ -47,7 +47,7 @@ public partial class ApplicationLogFileTests : IDisposable
             .Select(entry => (entry.File, entry.Line, Time: DateTimeOffset.ParseExact(entry.Match.Groups["time"].Value, TimestampFormat, CultureInfo.InvariantCulture)))
             .ToList();
 
-        var expectedStart = $"[INF] [EventId:{{ Id: 3000001, Name: \"ApplicationStarting\" }}] Application starting, version {ApplicationVersion.Current}";
+        var expectedStart = $"[INF] [EventId:{{ Id: 3000001, Name: \"LogApplicationStarting\" }}] Application starting, version {ApplicationVersion.Current}";
         Assert.Contains(lines, entry => entry.Line.EndsWith(expectedStart, StringComparison.Ordinal));
         var starting = lines.First(entry => entry.Line.EndsWith(expectedStart, StringComparison.Ordinal));
 
@@ -56,7 +56,7 @@ public partial class ApplicationLogFileTests : IDisposable
         Assert.StartsWith($"adwh-{starting.Time:yyyyMMdd}", starting.File, StringComparison.Ordinal);
 
         // The application's own categories log from Debug, the framework's from Warning
-        Assert.Contains(lines, entry => entry.Line.Contains("[DBG] [EventId:{ Id: 2800004, Name: \"ResolvingConfigPath\" }]", StringComparison.Ordinal));
+        Assert.Contains(lines, entry => entry.Line.Contains("[DBG] [EventId:{ Id: 2800004, Name: \"LogResolvingConfigPath\" }]", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, entry => entry.Line.Contains("Request starting", StringComparison.Ordinal));
     }
 

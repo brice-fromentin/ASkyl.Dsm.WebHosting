@@ -7,7 +7,6 @@ using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
-using Askyl.Dsm.WebHosting.Ui;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
@@ -149,7 +148,7 @@ var app = builder.Build();
 
 // Program sits in the global namespace, outside the Askyl.Dsm level override: the root component names the category
 var applicationLogger = app.Services.GetRequiredService<ILogger<App>>();
-applicationLogger.ApplicationStarting(ApplicationVersion.Current);
+LogApplicationStarting(applicationLogger, ApplicationVersion.Current);
 
 // Hosted sites run as this same user. Production only: a debugger must still attach to a local run, and the tests'
 // host must stay inspectable
@@ -157,11 +156,11 @@ if (OperatingSystem.IsLinux() && app.Environment.IsProduction())
 {
     if (ProcessHardening.TryForbidSameUserInspection(out var prctlError))
     {
-        applicationLogger.ProcessMemoryClosed();
+        LogProcessMemoryClosed(applicationLogger);
     }
     else
     {
-        applicationLogger.ProcessMemoryNotClosed(prctlError);
+        LogProcessMemoryNotClosed(applicationLogger, prctlError);
     }
 }
 
@@ -324,6 +323,29 @@ public partial class Program
     /// Added to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
     /// </summary>
     internal const int HostShutdownMarginSeconds = 5;
+
+    #endregion
+
+    #region Logging
+
+    // ILogger qualified: this file also imports Serilog, which declares its own
+    /// <summary>
+    /// Logs the full version at startup, so every log archive names the build that wrote it.
+    /// </summary>
+    [LoggerMessage(EventId = 3000001, Level = LogLevel.Information, Message = "Application starting, version {Version}")]
+    private static partial void LogApplicationStarting(Microsoft.Extensions.Logging.ILogger logger, string version);
+
+    /// <summary>
+    /// Logs that other processes of the package user, hosted sites included, can no longer read this one's memory.
+    /// </summary>
+    [LoggerMessage(EventId = 3000002, Level = LogLevel.Information, Message = "Process memory closed to other processes of the same user")]
+    private static partial void LogProcessMemoryClosed(Microsoft.Extensions.Logging.ILogger logger);
+
+    /// <summary>
+    /// Logs that the kernel refused to close this process's memory to other processes of the same user.
+    /// </summary>
+    [LoggerMessage(EventId = 3000003, Level = LogLevel.Warning, Message = "Process memory stays readable by other processes of the same user: prctl failed with errno {Error}")]
+    private static partial void LogProcessMemoryNotClosed(Microsoft.Extensions.Logging.ILogger logger, int error);
 
     #endregion
 }
