@@ -68,7 +68,8 @@ public sealed partial class SiteLifecycleManager(
         => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartSite()));
 
     /// <summary>
-    /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped.
+    /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped. A cancelled token
+    /// ends the wait at once: the process is killed without waiting out the timeout.
     /// </summary>
     public Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
         => RunExclusiveAsync(nameof(StopAsync), LogCannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));

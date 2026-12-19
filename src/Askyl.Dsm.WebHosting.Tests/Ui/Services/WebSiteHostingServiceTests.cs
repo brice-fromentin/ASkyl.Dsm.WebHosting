@@ -301,6 +301,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(result.Success);
         handle.Verify(h => h.Kill(), Times.Once);
+        Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
         Assert.DoesNotContain(recorder.Messages, message => message.StartsWith("Failed to force kill", StringComparison.Ordinal));
     }
 
