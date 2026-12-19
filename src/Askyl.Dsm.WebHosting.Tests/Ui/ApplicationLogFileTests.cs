@@ -28,7 +28,10 @@ public partial class ApplicationLogFileTests : IDisposable
     public async Task Host_WritesTheDailyLogFile_InTheVarFolder_InTheFormatTheLogReviewParses()
     {
         // Beside the binaries, the log went with target at every upgrade
-        await using (var host = new ApplicationHostFactory().WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
+        // Disposed too: the factory a derived host comes from keeps a state folder of its own until then
+        await using var factory = new ApplicationHostFactory();
+
+        await using (var host = factory.WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
         {
             await host.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
         }

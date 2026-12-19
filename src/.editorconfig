@@ -121,7 +121,7 @@ dotnet_diagnostic.IDE0005.severity = warning
 
 # A blank line between a closing brace and the next statement
 dotnet_diagnostic.RCS0008.severity = error
-# No blank line before else, catch or finally
+# No unnecessary blank line, such as one before else, catch or finally
 dotnet_diagnostic.RCS0063.severity = error
 
 # ============================================================================

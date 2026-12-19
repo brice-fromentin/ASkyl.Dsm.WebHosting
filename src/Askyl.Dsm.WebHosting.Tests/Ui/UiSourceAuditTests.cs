@@ -391,9 +391,10 @@ public partial class UiSourceAuditTests
     [Fact]
     public void EveryGeneratedIcon_IsUsed()
     {
-        // The generator writes the icons the sources name; one left behind is a stale run, and a run now would drop it
+        // The generator writes the icons the sources name; one left behind is a stale run, and a run now would drop it. The
+        // pattern below restates the generator's own (src/scripts/generate-icons.cs): change both
         var iconsFolder = Path.Combine(SourceRoot(), AuditedProjects[0], "Icons", "Regular");
-        var usages = String.Concat(SourceFiles("*.razor").Concat(SourceFiles("*.cs"))
+        var usages = String.Join('\n', SourceFiles("*.razor").Concat(SourceFiles("*.cs"))
             .Where(path => !path.StartsWith(iconsFolder, StringComparison.Ordinal))
             .Select(File.ReadAllText));
 

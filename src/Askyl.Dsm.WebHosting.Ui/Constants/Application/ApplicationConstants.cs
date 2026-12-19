@@ -11,7 +11,8 @@ public static class ApplicationConstants
 
     /// <summary>
     /// The package's var folder, which DSM keeps across upgrades: start-stop-status exports it, and websites.json and the
-    /// logs live there. Unset in a local run and in the tests, which keep them beside the application.
+    /// logs live there. Unset in a local run, which keeps them beside the application; the tests point it at a folder of
+    /// their own (ApplicationHostFactory).
     /// </summary>
     public const string VarDirectoryVariable = "ADWH_VAR_DIR";
 
