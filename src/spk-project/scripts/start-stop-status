@@ -34,10 +34,11 @@ if [ "${1:-}" != "status" ]; then
 fi
 
 # Whether the PID is this package's interface: var keeps the PID file across a power cut, when the number may name
-# another process. ps -o args= answers on DSM and on macOS, where the script tests run; /proc does not exist on macOS
+# another process. ps -o args= answers on DSM and on macOS, where the script tests run; /proc does not exist on macOS.
+# -ww: DSM's procps-ng cuts the line to COLUMNS even into a pipe, which drops the dll's name (measured, COLUMNS=40)
 is_app_process() {
     local args
-    args=$(ps -p "$1" -o args= 2>/dev/null) || return 1
+    args=$(ps -ww -p "$1" -o args= 2>/dev/null) || return 1
     [[ "$args" == *"$APP_NAME.dll"* ]]
 }
 
@@ -153,18 +154,9 @@ stop_app() {
     fi
 }
 
+# A question deletes nothing: start and stop already deal with a stale PID file
 status_app() {
-    if [ -f "$PID_FILE" ]; then
-        PID=$(cat "$PID_FILE")
-        if is_app_process "$PID"; then
-            return 0
-        else
-            rm -f "$PID_FILE"
-            return 1
-        fi
-    else
-        return 1
-    fi
+    [ -f "$PID_FILE" ] && is_app_process "$(cat "$PID_FILE")"
 }
 
 case "${1:-}" in

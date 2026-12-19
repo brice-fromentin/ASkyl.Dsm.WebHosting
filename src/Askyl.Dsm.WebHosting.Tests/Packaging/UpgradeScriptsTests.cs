@@ -282,7 +282,8 @@ public sealed partial class UpgradeScriptsTests : IDisposable
                 : await RunAsync("start-stop-status", argument: command);
 
             Assert.False(stranger.HasExited, output);
-            Assert.False(File.Exists(pidFile), output);
+            // status only answers: start and stop remove the stale file
+            Assert.Equal(command == "status", File.Exists(pidFile));
 
             if (command == "status")
             {
@@ -294,6 +295,41 @@ public sealed partial class UpgradeScriptsTests : IDisposable
             if (!stranger.HasExited)
             {
                 stranger.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Status_Answers_WithoutDeletingThePidFile(bool running)
+    {
+        // A question deletes nothing: a wrong "no" for a live interface would lose the only record of it
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        // The dll's name in its command line, as the interface's
+        using var process = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            if (!running)
+            {
+                process.Kill();
+                await process.WaitForExitAsync();
+            }
+
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, process.Id.ToString());
+
+            var (exitCode, output) = await RunAsync("start-stop-status", argument: "status");
+
+            Assert.True(running == (exitCode == 0), output);
+            Assert.True(File.Exists(pidFile), $"status deleted the PID file\n{output}");
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
             }
         }
     }
