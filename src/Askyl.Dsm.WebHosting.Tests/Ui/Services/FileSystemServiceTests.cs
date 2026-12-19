@@ -375,18 +375,6 @@ public class FileSystemServiceTests
     }
 
     [Fact]
-    public async Task GrantSiteAccessAsync_RefusesAnApplicationAtTheRootOfItsShare()
-    {
-        // Its folder is the share itself: Read there would open every file in it
-        var service = CreateService();
-
-        var result = await service.GrantSiteAccessAsync(new("/data/App.dll", "/volume1/data/App.dll"));
-
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.Invocations);
-    }
-
-    [Fact]
     public async Task GrantSiteAccessAsync_StopsAtTheFirstRefusal()
     {
         var service = CreateService();
@@ -406,9 +394,11 @@ public class FileSystemServiceTests
     [InlineData("/data/%252e%252e/Blog.dll", "/volume1/data/%252e%252e/Blog.dll")]
     [InlineData("data/blog/Blog.dll", "/volume1/data/blog/Blog.dll")]
     [InlineData("/Blog.dll", "/volume1/Blog.dll")]
+    [InlineData("/data/App.dll", "/volume1/data/App.dll")]
     public async Task GrantSiteAccessAsync_RefusesPathsItCannotTrust_WithoutCallingDsm(string applicationPath, string realPath)
     {
-        // Both paths come from the browser: the share path must be the real path's tail, inside a shared folder
+        // Both paths come from the browser: the share path must be the real path's tail, inside a shared folder. At the
+        // root of its share, the last row, the site's folder is the share itself: Read there would open every file in it
         var service = CreateService();
 
         var result = await service.GrantSiteAccessAsync(new(applicationPath, realPath));
