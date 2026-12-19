@@ -191,38 +191,24 @@ public sealed class AuthenticationServiceTests : IDisposable
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task LoginAsync_ReturnsFailure_WithInvalidCredentials()
+    [Theory]
+    [InlineData(ApiErrorCode.Unauthorized, "admin", "wrongpassword", LK.Error.AuthenticationFailed)]
+    // Valid credentials without administrator rights get a distinct message, not the generic failure
+    [InlineData(ApiErrorCode.Forbidden, "guest", "password123", LK.Error.AdministratorRequired)]
+    public async Task LoginAsync_WhenDsmRefuses_SaysWhy(ApiErrorCode errorCode, string login, string password, string messageKey)
     {
         // Arrange
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
+            .ReturnsAsync(ApiResult<string>.CreateFailure(null, errorCode));
 
         var service = CreateService();
 
         // Act
-        var result = await service.LoginAsync("admin", "wrongpassword", null);
+        var result = await service.LoginAsync(login, password, null);
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Error.AuthenticationFailed], result.Message);
-    }
-
-    [Fact]
-    public async Task LoginAsync_ReturnsAdministratorMessage_WhenUserIsNotAdministrator()
-    {
-        // Arrange — valid credentials without administrator rights get a distinct message, not the generic failure.
-        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Forbidden));
-
-        var service = CreateService();
-
-        // Act
-        var result = await service.LoginAsync("guest", "password123", null);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Error.AdministratorRequired], result.Message);
+        Assert.Equal(_localizer[messageKey], result.Message);
     }
 
     [Fact]
@@ -348,23 +334,6 @@ public sealed class AuthenticationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task IsAuthenticatedAsync_ClearsTheSession_WhenAnEstablishedOneIsRejected()
-    {
-        // Arrange — the genuine case: a session existed and DSM no longer accepts it.
-        _dsmSession.SetupGet(s => s.HasSession).Returns(true);
-        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
-
-        var service = CreateService();
-
-        // Act
-        var result = await service.IsAuthenticatedAsync();
-
-        // Assert
-        Assert.False(result.Value);
-        _dsmSession.Verify(s => s.Disconnect(), Times.Once);
-    }
-
-    [Fact]
     public async Task IsAuthenticatedAsync_ReturnsTrue_WhenSessionValid()
     {
         // Arrange
@@ -385,7 +354,8 @@ public sealed class AuthenticationServiceTests : IDisposable
     [Fact]
     public async Task IsAuthenticatedAsync_ReturnsFalse_WhenSessionInvalid()
     {
-        // Arrange — a session existed: an anonymous caller is never cleared nor warned about.
+        // Arrange — the genuine case: a session existed and DSM no longer accepts it. An anonymous caller is never
+        // cleared nor warned about.
         _dsmSession.SetupGet(s => s.HasSession).Returns(true);
         _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
