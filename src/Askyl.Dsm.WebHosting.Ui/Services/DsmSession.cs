@@ -41,6 +41,11 @@ public sealed partial class DsmSession(
     /// </summary>
     internal const string SessionValidationCacheKeyPrefix = "dsm-session-valid:";
 
+    /// <summary>
+    /// The session check's response was missing: a status other than 200, nginx's 502 while DSM restarts for one.
+    /// </summary>
+    private const string NoAnswerToTheSessionCheck = "DSM gave no response to the session check";
+
     #endregion
 
     private readonly DsmApiClient _client = client;
@@ -68,8 +73,21 @@ public sealed partial class DsmSession(
         // A cached entry for a recycled SID must never skip the administrator check below
         validationCache.Remove(BuildValidationCacheKey(sid));
 
-        // DSM authenticates non-administrators too
-        if (!await ConfirmWithDsmAsync(sid, model.Login, cancellationToken))
+        bool isAdministrator;
+
+        try
+        {
+            // DSM authenticates non-administrators too
+            isAdministrator = await ConfirmWithDsmAsync(sid, model.Login, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // No answer is not a refusal, but the SID is live all the same
+            await RevokeSessionAsync(sid, cancellationToken);
+            throw;
+        }
+
+        if (!isAdministrator)
         {
             // The SID is live: revoke it rather than leave a usable session on the NAS
             LogNotAnAdministrator(model.Login);
@@ -91,6 +109,7 @@ public sealed partial class DsmSession(
     /// <summary>
     /// Confirms the SID with the admin-only SYNO.Core.User.get, which doubles as the administrator check.
     /// Cached in a shared cache because IDsmSession is Scoped: instance state resets every request.
+    /// A missing response throws: no answer must never read as DSM's refusal, which ends the session.
     /// </summary>
     private async Task<bool> ConfirmWithDsmAsync(string sid, string username, CancellationToken cancellationToken)
     {
@@ -111,10 +130,11 @@ public sealed partial class DsmSession(
             }
 
             var parameters = new CoreUserGetParameters(new CoreUserGetEntry(username));
-            var response = await _client.ExecuteAsync<CoreUserGetResponse>(sid, parameters, cancellationToken);
+            var response = await _client.ExecuteAsync<CoreUserGetResponse>(sid, parameters, cancellationToken)
+                ?? throw new HttpRequestException(NoAnswerToTheSessionCheck);
 
             // Fail closed: a permission error is precisely a non-administrator session
-            if (response?.Success != true)
+            if (response.Success != true)
             {
                 validationCache.Remove(cacheKey);
                 return false;

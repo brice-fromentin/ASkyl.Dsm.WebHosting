@@ -1,15 +1,21 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
+using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
@@ -46,6 +52,8 @@ public class DsmSessionTests : IDisposable
     readonly DsmSettingsService _settingsService;
     readonly MemoryCache _cache;            // sessions, tickets and validations in one cache, as Program.cs registers it
     readonly SessionStore _store;
+    readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
+    readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
     SessionContext _context = new();
 
     public DsmSessionTests()
@@ -74,11 +82,16 @@ public class DsmSessionTests : IDisposable
 
     DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, NullLogger<DsmSession>.Instance);
 
+    // Over the real session: what DsmApiClient returns must reach the verdict the pages act on
+    AuthenticationService CreateAuthenticationService()
+        => new(CreateSession(), _diagnostic.Object, new LoginCredentialsValidator(), _context, _loginLimiter, TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
+
     public void Dispose()
     {
         _httpClient.Dispose();
         _httpHandler.Object.Dispose();
         _cache.Dispose();
+        _loginLimiter.Dispose();
     }
 
     #region ValidateSessionAsync
@@ -101,9 +114,7 @@ public class DsmSessionTests : IDisposable
         // A successful answer
         { "admin", "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}", HttpStatusCode.OK, true },
         // 105 is "insufficient user privilege", the code a non-administrator gets from SYNO.Core.User.get
-        { "guest", $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}", HttpStatusCode.OK, false },
-        // A non-OK status code
-        { "admin", String.Empty, HttpStatusCode.InternalServerError, false }
+        { "guest", $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}", HttpStatusCode.OK, false }
     };
 
     [Theory]
@@ -122,6 +133,30 @@ public class DsmSessionTests : IDisposable
 
         // Assert
         Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task ValidateSessionAsync_AStatusOtherThan200_IsNoAnswer(HttpStatusCode statusCode)
+    {
+        // nginx answers 502 while DSM restarts its services: taken for DSM's refusal, it signed every tab out
+        SeedAuthenticatedSession("admin");
+        SetupHttpResponse(String.Empty, statusCode);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => CreateSession().ValidateSessionAsync());
+    }
+
+    [Fact]
+    public async Task IsAuthenticatedAsync_OnAStatusOtherThan200_RefusesButKeepsTheSession()
+    {
+        SeedAuthenticatedSession("admin");
+        SetupHttpResponse(String.Empty, HttpStatusCode.BadGateway);
+
+        var result = await CreateAuthenticationService().IsAuthenticatedAsync();
+
+        Assert.False(result.Value);
+        Assert.True(CreateSession().HasSession);
     }
 
     [Fact]
@@ -169,21 +204,10 @@ public class DsmSessionTests : IDisposable
     public async Task ConnectAsync_NonAdministrator_ReturnsForbidden_AndIssuesNoTicket()
     {
         // Arrange — any DSM user can log in; a permission error from the admin-only SYNO.Core.User.get must reject it.
-        // Read during the call: DsmApiClient disposes each request, its body with it, once DSM has answered
-        List<(string Body, string? Cookie)> sent = [];
-        Queue<string> answers = new([
-            "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
-            $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}",
-            "{\"success\":true}"]);
-
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .Callback<HttpRequestMessage, CancellationToken>((request, _) => sent.Add((
-                request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? String.Empty,
-                request.Headers.TryGetValues(DsmApiClient.CookieHeader, out var values) ? String.Join("; ", values) : null)))
-            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers.Dequeue()) });
-
-        AnswerTheHandshake();
+        var sent = AnswerInTurn(
+            (HttpStatusCode.OK, "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}"),
+            (HttpStatusCode.OK, $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}"),
+            (HttpStatusCode.OK, "{\"success\":true}"));
 
         var session = CreateSession();
 
@@ -194,8 +218,24 @@ public class DsmSessionTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal(ApiErrorCode.Forbidden, result.ErrorCode);
         Assert.Null(result.Value);
-        Assert.Contains(sent, request => request.Body.Contains($"method={new AuthLogoutParameters().Method}", StringComparison.Ordinal)
-            && request.Cookie == DsmApiClient.SessionCookiePrefix + "test-sid");
+        Assert.Contains(sent, IsTheRevocationOfTestSid);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenTheAdministratorCheckGetsNoAnswer_RevokesTheSid_AndFailsAsUnreachable()
+    {
+        // DSM signs the user in, then nginx answers its administrator check with a 502: no refusal, yet a live SID
+        var sent = AnswerInTurn(
+            (HttpStatusCode.OK, "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}"),
+            (HttpStatusCode.BadGateway, String.Empty),
+            (HttpStatusCode.OK, "{\"success\":true}"));
+        _diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult<DsmConnectionReport>.CreateSuccess(new DsmConnectionReport(false, DateTimeOffset.UtcNow, 0, [])));
+
+        var result = await CreateAuthenticationService().LoginAsync("admin", "password123", null);
+
+        Assert.Equal(ApiErrorCode.DsmUnreachable, result.ErrorCode);
+        Assert.Contains(sent, IsTheRevocationOfTestSid);
     }
 
     [Fact]
@@ -470,6 +510,35 @@ public class DsmSessionTests : IDisposable
         context.Capture(http);
         return context;
     }
+
+    /// <summary>
+    /// Answers each call but the handshake in turn, and records what it sent. Read during the call: DsmApiClient disposes
+    /// each request, its body with it, once DSM has answered.
+    /// </summary>
+    List<(string Body, string? Cookie)> AnswerInTurn(params (HttpStatusCode Status, string Json)[] answers)
+    {
+        List<(string Body, string? Cookie)> sent = [];
+        Queue<(HttpStatusCode Status, string Json)> queue = new(answers);
+
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) => sent.Add((
+                request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? String.Empty,
+                request.Headers.TryGetValues(DsmApiClient.CookieHeader, out var values) ? String.Join("; ", values) : null)))
+            .ReturnsAsync(() =>
+            {
+                var (status, json) = queue.Dequeue();
+                return new HttpResponseMessage(status) { Content = new StringContent(json) };
+            });
+
+        AnswerTheHandshake();
+
+        return sent;
+    }
+
+    static bool IsTheRevocationOfTestSid((string Body, string? Cookie) request)
+        => request.Body.Contains($"method={new AuthLogoutParameters().Method}", StringComparison.Ordinal)
+            && request.Cookie == DsmApiClient.SessionCookiePrefix + "test-sid";
 
     void SetupHttpResponse(string json, HttpStatusCode statusCode = HttpStatusCode.OK)
     {
