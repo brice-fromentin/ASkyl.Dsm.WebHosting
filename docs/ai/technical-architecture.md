@@ -154,8 +154,11 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
     one without other code included;
   - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
-    of constants only are exempt by name; the components' `.razor.cs` code-behinds are checked like any other `.cs` file;
-  - in the `.cs` files of the UI project, a `[LoggerMessage]` method outside its own type's `#region Logging`.
+    of constants only are exempt by name, and a test checks, by reflection over the compiled assembly, that each holds
+    nothing but `const` and `static readonly` fields; a member starting mid-line, after a type's `{` or a previous
+    member's end, is read too; the components' `.razor.cs` code-behinds are checked like any other `.cs` file;
+  - in the `.cs` files of the UI project, a `[LoggerMessage]` method outside its own type's `#region Logging`, or
+    anything but the type's closing brace after that region, which comes last.
 
 ### Build Configuration
 
