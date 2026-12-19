@@ -51,13 +51,13 @@ public partial class ReverseProxyManagerService(
     /// <returns>Whether this call created the rule, rather than finding one of the package's already in place.</returns>
     public async Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        logger.CreatingReverseProxy(site.Name);
+        LogCreatingReverseProxy(site.Name);
 
         var existingProxy = await FindByCompositeKeyAsync(site, cancellationToken);
 
         if (existingProxy is not null)
         {
-            logger.ReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
+            LogReverseProxyAlreadyExists(site.Name, existingProxy.UUID);
 
             // Left by an uninstall, or a removal DSM refused: it carries that site's name, HSTS and port, not this one's
             await UpdateAsync(site, site, cancellationToken);
@@ -80,7 +80,7 @@ public partial class ReverseProxyManagerService(
 
         if (!response.IsValid())
         {
-            logger.FailedToCreateReverseProxy(site.Name, response?.Error?.Code);
+            LogFailedToCreateReverseProxy(site.Name, response?.Error?.Code);
             throw new InvalidOperationException($"Failed to create reverse proxy for site '{site.Name}'");
         }
 
@@ -89,11 +89,11 @@ public partial class ReverseProxyManagerService(
 
         if (createdProxy is null)
         {
-            logger.ReverseProxyCreationNotVerified(site.Name);
+            LogReverseProxyCreationNotVerified(site.Name);
             throw new InvalidOperationException($"Reverse proxy creation succeeded but could not verify existence for site '{site.Name}'");
         }
 
-        logger.ReverseProxyCreated(site.Name, createdProxy.UUID);
+        LogReverseProxyCreated(site.Name, createdProxy.UUID);
 
         return true;
     }
@@ -103,7 +103,7 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     public async Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration config, CancellationToken cancellationToken = default)
     {
-        logger.UpdatingReverseProxy(config.Name);
+        LogUpdatingReverseProxy(config.Name);
 
         // The rule carries the previous key, or already the new one when DSM is ahead of the disk: an update whose
         // answer was lost, or a rule edited in DSM by hand. Required: a refused list read as a rule gone
@@ -135,11 +135,11 @@ public partial class ReverseProxyManagerService(
         if (!response.IsValid())
         {
             var exception = new InvalidOperationException($"Failed to update reverse proxy for site '{config.Name}'. API error code: {response?.Error?.Code}");
-            logger.FailedToUpdateReverseProxy(exception, config.Name);
+            LogFailedToUpdateReverseProxy(exception, config.Name);
             throw exception;
         }
 
-        logger.ReverseProxyUpdated(config.Name);
+        LogReverseProxyUpdated(config.Name);
     }
 
     /// <summary>
@@ -154,11 +154,11 @@ public partial class ReverseProxyManagerService(
 
         if (proxy?.UUID is not { } uuid)
         {
-            logger.NoReverseProxyToDelete(site.Name);
+            LogNoReverseProxyToDelete(site.Name);
             return;
         }
 
-        logger.DeletingReverseProxy(uuid, site.Name);
+        LogDeletingReverseProxy(uuid, site.Name);
 
         try
         {
@@ -170,7 +170,7 @@ public partial class ReverseProxyManagerService(
         }
         catch (Exception ex)
         {
-            logger.FailedToDeleteReverseProxy(ex, uuid, site.Name);
+            LogFailedToDeleteReverseProxy(ex, uuid, site.Name);
             throw;
         }
     }
@@ -239,7 +239,7 @@ public partial class ReverseProxyManagerService(
         // Nothing else reports it: the DSM client leaves the severity of a refusal to its callers
         if (response?.Success != true)
         {
-            logger.FailedToListReverseProxies(response?.Error?.Code);
+            LogFailedToListReverseProxies(response?.Error?.Code);
 
             // A create that misses meets DSM's refusal next; an update, a delete or a set of ports to avoid has nothing
             // behind it
@@ -266,20 +266,108 @@ public partial class ReverseProxyManagerService(
         {
             if (deleteResponse?.Error?.Code == ErrorCodeNotFound)
             {
-                logger.ReverseProxyAlreadyDeleted(siteName);
+                LogReverseProxyAlreadyDeleted(siteName);
                 return;
             }
 
             throw new InvalidOperationException($"Failed to delete reverse proxy for site '{siteName}'. API error code: {deleteResponse?.Error?.Code}");
         }
 
-        logger.ReverseProxyDeleted(uuid);
+        LogReverseProxyDeleted(uuid);
     }
 
     /// <summary>
     /// Gets the description for a reverse proxy entry.
     /// </summary>
     private static string GetDescription(string siteName) => $"{DescriptionPrefix}{siteName}";
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs creation of a reverse proxy for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1700001, Level = LogLevel.Information, Message = "Creating reverse proxy for site {SiteName}")]
+    private partial void LogCreatingReverseProxy(string siteName);
+
+    /// <summary>
+    /// Logs that a reverse proxy already exists for the site (idempotency).
+    /// </summary>
+    [LoggerMessage(EventId = 1700002, Level = LogLevel.Warning, Message = "Reverse proxy already exists for site {SiteName} with UUID {Uuid}.")]
+    private partial void LogReverseProxyAlreadyExists(string siteName, Guid? uuid);
+
+    /// <summary>
+    /// Logs failure to create a reverse proxy with API error code.
+    /// </summary>
+    [LoggerMessage(EventId = 1700003, Level = LogLevel.Error, Message = "Failed to create reverse proxy for site {SiteName}. API error code: {ApiErrorCode}")]
+    private partial void LogFailedToCreateReverseProxy(string siteName, int? apiErrorCode);
+
+    /// <summary>
+    /// Logs that reverse proxy creation succeeded but verification failed.
+    /// </summary>
+    [LoggerMessage(EventId = 1700004, Level = LogLevel.Error, Message = "Reverse proxy creation succeeded but could not verify existence for site {SiteName}")]
+    private partial void LogReverseProxyCreationNotVerified(string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy creation with UUID.
+    /// </summary>
+    [LoggerMessage(EventId = 1700005, Level = LogLevel.Information, Message = "Reverse proxy created successfully for site {SiteName} with UUID {Uuid}")]
+    private partial void LogReverseProxyCreated(string siteName, Guid? uuid);
+
+    /// <summary>
+    /// Logs update of a reverse proxy for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1700006, Level = LogLevel.Information, Message = "Updating reverse proxy for site {SiteName}")]
+    private partial void LogUpdatingReverseProxy(string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy update.
+    /// </summary>
+    [LoggerMessage(EventId = 1700007, Level = LogLevel.Information, Message = "Reverse proxy updated successfully for site {SiteName}")]
+    private partial void LogReverseProxyUpdated(string siteName);
+
+    /// <summary>
+    /// Logs that no reverse proxy was found for deletion.
+    /// </summary>
+    [LoggerMessage(EventId = 1700008, Level = LogLevel.Information, Message = "No reverse proxy found for site {SiteName}. Nothing to delete.")]
+    private partial void LogNoReverseProxyToDelete(string siteName);
+
+    /// <summary>
+    /// Logs deletion of a reverse proxy by UUID.
+    /// </summary>
+    [LoggerMessage(EventId = 1700009, Level = LogLevel.Information, Message = "Deleting reverse proxy {Uuid} for site {SiteName}")]
+    private partial void LogDeletingReverseProxy(Guid? uuid, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy deletion.
+    /// </summary>
+    [LoggerMessage(EventId = 1700010, Level = LogLevel.Information, Message = "Deleted reverse proxy {Uuid} successfully")]
+    private partial void LogReverseProxyDeleted(Guid? uuid);
+
+    /// <summary>
+    /// Logs that reverse proxy was already deleted (idempotent delete).
+    /// </summary>
+    [LoggerMessage(EventId = 1700013, Level = LogLevel.Information, Message = "Reverse proxy for site {SiteName} already deleted (idempotent)")]
+    private partial void LogReverseProxyAlreadyDeleted(string siteName);
+
+    /// <summary>
+    /// Logs failure to update a reverse proxy.
+    /// </summary>
+    [LoggerMessage(EventId = 1700011, Level = LogLevel.Error, Message = "Failed to update reverse proxy for site {SiteName}")]
+    private partial void LogFailedToUpdateReverseProxy(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs failure to delete a reverse proxy.
+    /// </summary>
+    [LoggerMessage(EventId = 1700012, Level = LogLevel.Error, Message = "Failed to delete reverse proxy {Uuid} for site {SiteName}")]
+    private partial void LogFailedToDeleteReverseProxy(Exception ex, Guid? uuid, string siteName);
+
+    /// <summary>
+    /// Logs that DSM refused or failed the reverse proxy list, which then reads as empty.
+    /// </summary>
+    [LoggerMessage(EventId = 1700014, Level = LogLevel.Error, Message = "Failed to list reverse proxies (DSM error code {ErrorCode}); treating the list as empty")]
+    private partial void LogFailedToListReverseProxies(int? errorCode);
 
     #endregion
 }

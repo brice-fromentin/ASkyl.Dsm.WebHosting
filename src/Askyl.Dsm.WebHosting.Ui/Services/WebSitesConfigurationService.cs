@@ -4,7 +4,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
-public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
+public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> logger, string? configurationDirectory = null)
 {
     #region Constants
 
@@ -39,7 +39,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
         if (_cachedConfiguration == null)
         {
             _cachedConfiguration = await LoadConfigurationAsync(cancellationToken);
-            logger.ConfigurationLoadedAndCached(_cachedConfiguration.Sites.Count);
+            LogConfigurationLoadedAndCached(_cachedConfiguration.Sites.Count);
         }
     }
 
@@ -51,7 +51,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
     {
         if (!File.Exists(_configurationFilePath))
         {
-            logger.ConfigurationFileNotFound();
+            LogConfigurationFileNotFound();
             return new();
         }
 
@@ -61,7 +61,7 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
 
             if (String.IsNullOrWhiteSpace(jsonContent))
             {
-                logger.ConfigurationFileEmpty();
+                LogConfigurationFileEmpty();
                 return new();
             }
 
@@ -69,22 +69,22 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
 
             if (collection is null)
             {
-                logger.ConfigurationDeserializationNull();
+                LogConfigurationDeserializationNull();
                 return new();
             }
 
-            logger.ConfigurationLoadedSuccessfully(collection.Sites.Count);
+            LogConfigurationLoadedSuccessfully(collection.Sites.Count);
             return collection;
         }
         catch (JsonException jsonEx)
         {
-            logger.ConfigurationCorrupted(jsonEx);
+            LogConfigurationCorrupted(jsonEx);
 
             throw;
         }
         catch (Exception ex)
         {
-            logger.FailedToLoadConfiguration(ex, _configurationFilePath);
+            LogFailedToLoadConfiguration(ex, _configurationFilePath);
 
             throw;
         }
@@ -101,11 +101,11 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
             await File.WriteAllTextAsync(tempPath, jsonContent, cancellationToken);
             File.Move(tempPath, _configurationFilePath, true);
 
-            logger.ConfigurationSaved(_configurationFilePath);
+            LogConfigurationSaved(_configurationFilePath);
         }
         catch (Exception ex)
         {
-            logger.FailedToSaveConfiguration(ex, _configurationFilePath);
+            LogFailedToSaveConfiguration(ex, _configurationFilePath);
 
             // The cache is kept, not dropped: each mutator undoes its own change, so it still matches the file
             throw;
@@ -249,6 +249,64 @@ public class WebSitesConfigurationService(ILogger<WebSitesConfigurationService> 
             _lock.Release();
         }
     }
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that configuration was loaded and cached with site count.
+    /// </summary>
+    [LoggerMessage(EventId = 1900001, Level = LogLevel.Information, Message = "Configuration loaded and cached. Found {SiteCount} sites")]
+    private partial void LogConfigurationLoadedAndCached(int siteCount);
+
+    /// <summary>
+    /// Logs that configuration file was not found and empty collection created.
+    /// </summary>
+    [LoggerMessage(EventId = 1900003, Level = LogLevel.Information, Message = "Configuration file not found, creating empty collection")]
+    private partial void LogConfigurationFileNotFound();
+
+    /// <summary>
+    /// Logs that configuration file is empty.
+    /// </summary>
+    [LoggerMessage(EventId = 1900004, Level = LogLevel.Warning, Message = "Configuration file is empty, creating new collection")]
+    private partial void LogConfigurationFileEmpty();
+
+    /// <summary>
+    /// Logs that configuration deserialization returned null.
+    /// </summary>
+    [LoggerMessage(EventId = 1900005, Level = LogLevel.Warning, Message = "Configuration deserialization returned null, creating new collection")]
+    private partial void LogConfigurationDeserializationNull();
+
+    /// <summary>
+    /// Logs successful configuration load with site count.
+    /// </summary>
+    [LoggerMessage(EventId = 1900006, Level = LogLevel.Debug, Message = "Configuration loaded successfully with {SiteCount} sites")]
+    private partial void LogConfigurationLoadedSuccessfully(int siteCount);
+
+    /// <summary>
+    /// Logs that configuration file is corrupted (invalid JSON).
+    /// </summary>
+    [LoggerMessage(EventId = 1900007, Level = LogLevel.Error, Message = "Configuration file is corrupted (invalid JSON). It is left untouched and no site is loaded — repair or restore it, then restart")]
+    private partial void LogConfigurationCorrupted(Exception ex);
+
+    /// <summary>
+    /// Logs failure to load configuration from file path.
+    /// </summary>
+    [LoggerMessage(EventId = 1900008, Level = LogLevel.Error, Message = "Failed to load configuration from {FilePath}")]
+    private partial void LogFailedToLoadConfiguration(Exception ex, string filePath);
+
+    /// <summary>
+    /// Logs successful configuration save to file path.
+    /// </summary>
+    [LoggerMessage(EventId = 1900009, Level = LogLevel.Information, Message = "Configuration saved successfully to {FilePath}")]
+    private partial void LogConfigurationSaved(string filePath);
+
+    /// <summary>
+    /// Logs failure to save configuration to file path.
+    /// </summary>
+    [LoggerMessage(EventId = 1900010, Level = LogLevel.Error, Message = "Failed to save configuration to {FilePath}")]
+    private partial void LogFailedToSaveConfiguration(Exception ex, string filePath);
 
     #endregion
 }

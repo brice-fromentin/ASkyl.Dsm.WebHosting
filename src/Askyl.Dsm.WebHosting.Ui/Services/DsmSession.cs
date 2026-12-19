@@ -72,7 +72,7 @@ public sealed partial class DsmSession(
         if (!await ConfirmWithDsmAsync(sid, model.Login, cancellationToken))
         {
             // The SID is live: revoke it rather than leave a usable session on the NAS
-            logger.NotAnAdministrator(model.Login);
+            LogNotAnAdministrator(model.Login);
             await RevokeSessionAsync(sid, cancellationToken);
             return ApiResult<string>.CreateFailure(null, ApiErrorCode.Forbidden);
         }
@@ -127,7 +127,7 @@ public sealed partial class DsmSession(
             });
 
             // Tells a DSM round trip from a cache hit in the log; the caller logs both alike
-            logger.SessionValidatedAgainstDsm(SessionValidationTtlMinutes);
+            LogSessionValidatedAgainstDsm(SessionValidationTtlMinutes);
 
             return true;
         }
@@ -168,16 +168,16 @@ public sealed partial class DsmSession(
 
             if (response?.Success == true)
             {
-                logger.SessionRevoked();
+                LogSessionRevoked();
             }
             else
             {
-                logger.SessionRevocationRefused(response?.Error?.Code ?? 0);
+                LogSessionRevocationRefused(response?.Error?.Code ?? 0);
             }
         }
         catch (Exception ex)
         {
-            logger.SessionRevocationFailed(ex);
+            LogSessionRevocationFailed(ex);
         }
     }
 
@@ -213,11 +213,11 @@ public sealed partial class DsmSession(
         if (response?.Success != true || response.Data is null)
         {
             var errorMessage = response?.Error?.Errors?.Reason ?? "Authentication failed";
-            logger.AuthenticationFailed(errorMessage);
+            LogAuthenticationFailed(errorMessage);
             return (null, null);
         }
 
-        logger.AuthenticationSuccess(model.Login);
+        LogAuthenticationSuccess(model.Login);
 
         // DSM gives a device token at every login: kept with the ticket, the endpoint sets it as a cookie
         var deviceToken = response.Data.Did is { } did && DeviceTokenPattern().IsMatch(did) ? did : null;
@@ -252,7 +252,7 @@ public sealed partial class DsmSession(
         }
         catch (Exception ex)
         {
-            logger.FetchUserPreferencesFailed(ex);
+            LogFetchUserPreferencesFailed(ex);
             return entry;
         }
     }
@@ -262,4 +262,56 @@ public sealed partial class DsmSession(
         _validationLock.Dispose();
         return default;
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that authentication succeeded for the given login.
+    /// </summary>
+    [LoggerMessage(EventId = 2900001, Level = LogLevel.Information, Message = "Authentication successful: {Login}")]
+    private partial void LogAuthenticationSuccess(string login);
+
+    /// <summary>
+    /// Logs that authentication failed with an error message.
+    /// </summary>
+    [LoggerMessage(EventId = 2900002, Level = LogLevel.Warning, Message = "Authentication failed: {ErrorMessage}")]
+    private partial void LogAuthenticationFailed(string errorMessage);
+
+    /// <summary>
+    /// Logs that fetching user preferences failed.
+    /// </summary>
+    [LoggerMessage(EventId = 2900003, Level = LogLevel.Debug, Message = "Failed to fetch user preferences")]
+    private partial void LogFetchUserPreferencesFailed(Exception exception);
+
+    /// <summary>
+    /// Logs that a user authenticated against DSM but lacks administrator rights.
+    /// </summary>
+    [LoggerMessage(EventId = 2900004, Level = LogLevel.Warning, Message = "Login rejected, not a DSM administrator: {Login}")]
+    private partial void LogNotAnAdministrator(string login);
+
+    /// <summary>
+    /// Logs that the DSM session was revoked server-side, so the SID is no longer usable on the NAS.
+    /// </summary>
+    [LoggerMessage(EventId = 2900005, Level = LogLevel.Information, Message = "DSM session revoked")]
+    private partial void LogSessionRevoked();
+
+    /// <summary>
+    /// Logs that DSM refused the logout call, leaving the SID valid on the NAS until it expires.
+    /// </summary>
+    [LoggerMessage(EventId = 2900006, Level = LogLevel.Warning, Message = "DSM refused the session revocation (error {ErrorCode}); the SID stays valid on the NAS until it expires")]
+    private partial void LogSessionRevocationRefused(int errorCode);
+
+    /// <summary>
+    /// Logs that the logout call could not be made at all, for example because the NAS was unreachable.
+    /// </summary>
+    [LoggerMessage(EventId = 2900007, Level = LogLevel.Warning, Message = "DSM session revocation call failed; the SID stays valid on the NAS until it expires")]
+    private partial void LogSessionRevocationFailed(Exception exception);
+
+    /// <summary>
+    /// Logs a session validated by an actual call to DSM, as opposed to one served from the cache.
+    /// </summary>
+    [LoggerMessage(EventId = 2900008, Level = LogLevel.Debug, Message = "DSM session validated against SYNO.Core.User and cached for {TtlMinutes} minutes")]
+    private partial void LogSessionValidatedAgainstDsm(int ttlMinutes);
+
+    #endregion
 }

@@ -1,3 +1,4 @@
+using System.Net.Security;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
@@ -12,7 +13,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// <param name="settings">DSM settings, reloaded at the start of every run.</param>
 /// <param name="apiClient">DSM API client, for the SYNO.API.Info probe.</param>
 /// <param name="certificatePolicy">The certificate policy of the DSM HTTP client, so the checklist decides as it does.</param>
-public sealed class DsmConnectionDiagnosticService(
+public sealed partial class DsmConnectionDiagnosticService(
     IDsmSettingsService settings, DsmApiClient apiClient, DsmCertificatePolicy certificatePolicy, ILogger<DsmConnectionDiagnosticService> logger)
     : IDsmConnectionDiagnosticService, IDisposable
 {
@@ -98,11 +99,11 @@ public sealed class DsmConnectionDiagnosticService(
 
                 if (failure == DsmCheckFailure.NotTrusted)
                 {
-                    logger.DsmConnectionNotTrusted(settings.Server, settings.Port, errors);
+                    LogDsmConnectionNotTrusted(settings.Server, settings.Port, errors);
                 }
                 else if (cause is not null)
                 {
-                    logger.DsmConnectionCheckCause(DsmConnectionCheck.ConnectionTrusted.ToString(), cause);
+                    LogDsmConnectionCheckCause(DsmConnectionCheck.ConnectionTrusted.ToString(), cause);
                 }
 
                 results.Add(Result(DsmConnectionCheck.ConnectionTrusted, failure));
@@ -118,7 +119,7 @@ public sealed class DsmConnectionDiagnosticService(
             // Whatever a check fails to classify still ends in a report, never an error page
             var running = Enum.GetValues<DsmConnectionCheck>()[results.Count];
 
-            logger.DsmConnectionCheckThrew(running.ToString(), ex);
+            LogDsmConnectionCheckThrew(running.ToString(), ex);
             results.Add(new(running, DsmCheckStatus.Failed, DsmCheckFailure.Unexpected));
         }
 
@@ -142,7 +143,7 @@ public sealed class DsmConnectionDiagnosticService(
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or TimeoutException)
         {
-            logger.DsmConnectionCheckCause(DsmConnectionCheck.ApiAnswers.ToString(), ex);
+            LogDsmConnectionCheckCause(DsmConnectionCheck.ApiAnswers.ToString(), ex);
 
             return new(DsmConnectionCheck.ApiAnswers, DsmCheckStatus.Failed, DsmCheckFailure.UnexpectedResponse);
         }
@@ -154,15 +155,49 @@ public sealed class DsmConnectionDiagnosticService(
 
         if (failed is null)
         {
-            logger.DsmConnectionHealthy(settings.Server, report.Port);
+            LogDsmConnectionHealthy(settings.Server, report.Port);
             return;
         }
 
-        logger.DsmConnectionFailed(failed.Check.ToString(), failed.Failure.ToString(), failed.HttpStatus, settings.Server, report.Port);
+        LogDsmConnectionFailed(failed.Check.ToString(), failed.Failure.ToString(), failed.HttpStatus, settings.Server, report.Port);
     }
 
     static DsmConnectionCheckResult Result(DsmConnectionCheck check, DsmCheckFailure failure)
         => new(check, failure == DsmCheckFailure.None ? DsmCheckStatus.Passed : DsmCheckStatus.Failed, failure);
 
     static bool LastPassed(List<DsmConnectionCheckResult> results) => results[^1].Status == DsmCheckStatus.Passed;
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that every check of the DSM connection passed.
+    /// </summary>
+    [LoggerMessage(EventId = 3100001, Level = LogLevel.Information, Message = "DSM connection healthy: {Host}:{Port}")]
+    private partial void LogDsmConnectionHealthy(string host, int port);
+
+    /// <summary>
+    /// Logs the first failing check of the DSM connection and why it failed.
+    /// </summary>
+    [LoggerMessage(EventId = 3100002, Level = LogLevel.Warning, Message = "DSM connection check {Check} failed ({Failure}, HTTP status {HttpStatus}) for {Host}:{Port}")]
+    private partial void LogDsmConnectionFailed(string check, string failure, int? httpStatus, string host, int port);
+
+    /// <summary>
+    /// Logs a check that threw instead of reporting a failure.
+    /// </summary>
+    [LoggerMessage(EventId = 3100003, Level = LogLevel.Error, Message = "DSM connection check {Check} threw")]
+    private partial void LogDsmConnectionCheckThrew(string check, Exception exception);
+
+    /// <summary>
+    /// Logs why the certificate policy refused DSM's connection, which the report itself does not carry.
+    /// </summary>
+    [LoggerMessage(EventId = 3100004, Level = LogLevel.Warning, Message = "DSM connection not trusted on {Host}:{Port}: {SslPolicyErrors}")]
+    private partial void LogDsmConnectionNotTrusted(string host, int port, SslPolicyErrors sslPolicyErrors);
+
+    /// <summary>
+    /// Logs the exception behind a failed API probe or TLS handshake, which the failure kind alone cannot tell apart.
+    /// </summary>
+    [LoggerMessage(EventId = 3100005, Level = LogLevel.Debug, Message = "DSM connection check {Check} failed on")]
+    private partial void LogDsmConnectionCheckCause(string check, Exception exception);
+
+    #endregion
 }

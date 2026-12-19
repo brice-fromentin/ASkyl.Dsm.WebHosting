@@ -16,7 +16,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// Hosts the websites: their configuration, their DSM rule and their process. Holds no DSM session: an operation that
 /// reaches DSM does so only through the caller's reverse proxy service, passed in, and with no other.
 /// </summary>
-public class WebSiteHostingService(
+public partial class WebSiteHostingService(
     ILogger<WebSiteHostingService> logger,
     ILoggerFactory loggerFactory,
     IProcessRunner processRunner,
@@ -128,7 +128,7 @@ public class WebSiteHostingService(
 
                 if (configuration.InternalPort == 0)
                 {
-                    logger.NoFreeInternalPort(configuration.Name);
+                    LogNoFreeInternalPort(configuration.Name);
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
@@ -136,7 +136,7 @@ public class WebSiteHostingService(
 
                 if (!proxyResult.Success)
                 {
-                    logger.ReverseProxyCreationFailedAdd(configuration.Name);
+                    LogReverseProxyCreationFailedAdd(configuration.Name);
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
                 }
 
@@ -168,7 +168,7 @@ public class WebSiteHostingService(
             }
             catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
             {
-                logger.ErrorAddingWebsite(ex, configuration.Name);
+                LogErrorAddingWebsite(ex, configuration.Name);
                 return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
         }
@@ -189,7 +189,7 @@ public class WebSiteHostingService(
         {
             if (!_sites.TryGetValue(configuration.Id, out var entry))
             {
-                logger.InstanceNotFoundUpdate(configuration.Name);
+                LogInstanceNotFoundUpdate(configuration.Name);
                 return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.InstanceNotFound]);
             }
 
@@ -229,7 +229,7 @@ public class WebSiteHostingService(
 
                 if (!proxyResult.Success)
                 {
-                    logger.ReverseProxyUpdateFailed(configuration.Name);
+                    LogReverseProxyUpdateFailed(configuration.Name);
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
                 }
 
@@ -255,7 +255,7 @@ public class WebSiteHostingService(
             }
             catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
             {
-                logger.ErrorUpdatingWebsite(ex, configuration.Name);
+                LogErrorUpdatingWebsite(ex, configuration.Name);
                 return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
         }
@@ -289,7 +289,7 @@ public class WebSiteHostingService(
     {
         if (!_sites.TryGetValue(id, out var entry))
         {
-            logger.CannotStartSiteNotFound(id);
+            LogCannotStartSiteNotFound(id);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
@@ -311,7 +311,7 @@ public class WebSiteHostingService(
     {
         if (!_sites.TryGetValue(id, out var entry))
         {
-            logger.CannotStopSiteNotFound(id);
+            LogCannotStopSiteNotFound(id);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
@@ -340,7 +340,7 @@ public class WebSiteHostingService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.HostingServiceStarted();
+        LogHostingServiceStarted();
 
         try
         {
@@ -354,7 +354,7 @@ public class WebSiteHostingService(
 
     public override async Task StopAsync(CancellationToken stoppingToken)
     {
-        logger.StoppingAllWebsites();
+        LogStoppingAllWebsites();
         await StopAllSitesAsync(stoppingToken);
         await base.StopAsync(stoppingToken);
     }
@@ -375,7 +375,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.InstanceInitializationSkipped(ex);
+            LogInstanceInitializationSkipped(ex);
 
             return;
         }
@@ -393,10 +393,10 @@ public class WebSiteHostingService(
             var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, site);
             _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
 
-            logger.InstanceCreated(site.Name);
+            LogInstanceCreated(site.Name);
         }
 
-        logger.AllInstancesInitialized(_sites.Count);
+        LogAllInstancesInitialized(_sites.Count);
     }
 
     private async Task StartEligibleSitesAsync()
@@ -409,7 +409,7 @@ public class WebSiteHostingService(
 
         if (failed.Count != 0)
         {
-            logger.SitesFailedToStart(failed.Count, String.Join(", ", failed));
+            LogSitesFailedToStart(failed.Count, String.Join(", ", failed));
         }
     }
 
@@ -423,7 +423,7 @@ public class WebSiteHostingService(
         var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
         _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
 
-        logger.InstanceAdded(configuration.Name);
+        LogInstanceAdded(configuration.Name);
 
         if (configuration.IsEnabled && configuration.AutoStart)
         {
@@ -449,7 +449,7 @@ public class WebSiteHostingService(
 
         if (wasRunning && (!newConfiguration.IsEnabled || requiresRestart))
         {
-            logger.StoppingSiteDisabledOrRestart(newConfiguration.Name);
+            LogStoppingSiteDisabledOrRestart(newConfiguration.Name);
             await StopWebsiteAsync(existingInstance.Id);
         }
 
@@ -463,7 +463,7 @@ public class WebSiteHostingService(
             entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
         }
 
-        logger.InstanceUpdated(newConfiguration.Name);
+        LogInstanceUpdated(newConfiguration.Name);
 
         if (newConfiguration.IsEnabled && !existingInstance.IsRunning && (wasRunning || newConfiguration.AutoStart))
         {
@@ -489,7 +489,7 @@ public class WebSiteHostingService(
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
-            logger.CannotRemoveInstanceNotFound(instanceId);
+            LogCannotRemoveInstanceNotFound(instanceId);
             return ApiResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
         }
 
@@ -504,7 +504,7 @@ public class WebSiteHostingService(
 
                 if (!stopResult.Success)
                 {
-                    logger.FailedToStopBeforeDeletion(siteName);
+                    LogFailedToStopBeforeDeletion(siteName);
                     // Continue with cleanup anyway
                 }
             }
@@ -514,7 +514,7 @@ public class WebSiteHostingService(
 
             if (!proxyDeleteResult.Success)
             {
-                logger.ReverseProxyDeletionFailed(siteName);
+                LogReverseProxyDeletionFailed(siteName);
             }
 
             // Must succeed before the site leaves memory
@@ -537,7 +537,7 @@ public class WebSiteHostingService(
             _ = _sites.TryRemove(instanceId, out var removedEntry);
             removedEntry?.LifecycleManager.Dispose();
 
-            logger.InstanceRemoved(siteName);
+            LogInstanceRemoved(siteName);
 
             return proxyDeleteResult.Success
                 ? ApiResult.CreateSuccess()
@@ -549,7 +549,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToRemoveSite(ex, siteName);
+            LogFailedToRemoveSite(ex, siteName);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -604,7 +604,7 @@ public class WebSiteHostingService(
         try
         {
             var created = await reverseProxy.CreateAsync(configuration, cancellationToken);
-            logger.ReverseProxyRuleCreated(configuration.Name);
+            LogReverseProxyRuleCreated(configuration.Name);
             return ApiResult<bool>.CreateSuccess(created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -613,7 +613,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToCreateReverseProxyRule(ex, configuration.Name);
+            LogFailedToCreateReverseProxyRule(ex, configuration.Name);
             return ApiResult<bool>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -627,7 +627,7 @@ public class WebSiteHostingService(
         try
         {
             await reverseProxy.UpdateAsync(previous, configuration, cancellationToken);
-            logger.ReverseProxyRuleUpdated(configuration.Name);
+            LogReverseProxyRuleUpdated(configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -636,7 +636,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToUpdateReverseProxyRule(ex, configuration.Name);
+            LogFailedToUpdateReverseProxyRule(ex, configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -649,7 +649,7 @@ public class WebSiteHostingService(
         try
         {
             await reverseProxy.DeleteAsync(configuration, cancellationToken);
-            logger.ReverseProxyRuleDeleted(configuration.Name);
+            LogReverseProxyRuleDeleted(configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -658,7 +658,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToDeleteReverseProxyRule(ex, configuration.Name);
+            LogFailedToDeleteReverseProxyRule(ex, configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -732,7 +732,7 @@ public class WebSiteHostingService(
             failure = ex;
         }
 
-        logger.SitesNotLoaded(failure, configuration.Name);
+        LogSitesNotLoaded(failure, configuration.Name);
         return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
     }
 
@@ -778,7 +778,7 @@ public class WebSiteHostingService(
         }
         catch (UnauthorizedAccessException)
         {
-            logger.ApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
+            LogApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
             return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], ApiErrorCode.ApplicationNotReadable);
         }
         catch (IOException)
@@ -814,6 +814,190 @@ public class WebSiteHostingService(
 
         return null;
     }
+
+    #endregion
+
+    #region Logging
+
+    /// <summary>
+    /// Logs reverse proxy creation failure during website addition; the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800002, Level = LogLevel.Error, Message = "Reverse proxy creation failed for '{SiteName}'")]
+    private partial void LogReverseProxyCreationFailedAdd(string siteName);
+
+    /// <summary>
+    /// Logs error during website addition.
+    /// </summary>
+    [LoggerMessage(EventId = 1800003, Level = LogLevel.Error, Message = "Error adding website: {SiteName}")]
+    private partial void LogErrorAddingWebsite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that no instance was found for site during update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800004, Level = LogLevel.Error, Message = "Instance not found for site: {SiteName}")]
+    private partial void LogInstanceNotFoundUpdate(string siteName);
+
+    /// <summary>
+    /// Logs reverse proxy update failure during website update; the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800006, Level = LogLevel.Error, Message = "Reverse proxy update failed for '{SiteName}'")]
+    private partial void LogReverseProxyUpdateFailed(string siteName);
+
+    /// <summary>
+    /// Logs error during website update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800007, Level = LogLevel.Error, Message = "Error updating website: {SiteName}")]
+    private partial void LogErrorUpdatingWebsite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that site cannot be started (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800008, Level = LogLevel.Warning, Message = "Cannot start site: site with ID {InstanceId} not found")]
+    private partial void LogCannotStartSiteNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs that site cannot be stopped (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800009, Level = LogLevel.Warning, Message = "Cannot stop site: site with ID {InstanceId} not found")]
+    private partial void LogCannotStopSiteNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs that the WebSite hosting service has started.
+    /// </summary>
+    [LoggerMessage(EventId = 1800010, Level = LogLevel.Information, Message = "WebSite hosting service started")]
+    private partial void LogHostingServiceStarted();
+
+    /// <summary>
+    /// Logs stopping of all websites.
+    /// </summary>
+    [LoggerMessage(EventId = 1800011, Level = LogLevel.Information, Message = "Stopping all websites")]
+    private partial void LogStoppingAllWebsites();
+
+    /// <summary>
+    /// Logs instance creation for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800012, Level = LogLevel.Information, Message = "Instance created for site: {SiteName}")]
+    private partial void LogInstanceCreated(string siteName);
+
+    /// <summary>
+    /// Logs total instances initialized.
+    /// </summary>
+    [LoggerMessage(EventId = 1800013, Level = LogLevel.Information, Message = "All instances initialized: {Count} sites")]
+    private partial void LogAllInstancesInitialized(int count);
+
+    /// <summary>
+    /// Logs the sites autostart could not start, by name; each cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800014, Level = LogLevel.Warning, Message = "{Count} site(s) failed to start: {SiteNames}")]
+    private partial void LogSitesFailedToStart(int count, string siteNames);
+
+    /// <summary>
+    /// Logs instance addition for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800015, Level = LogLevel.Information, Message = "Instance added for site: {SiteName}")]
+    private partial void LogInstanceAdded(string siteName);
+
+    /// <summary>
+    /// Logs site stopping due to disable or restart requirement.
+    /// </summary>
+    [LoggerMessage(EventId = 1800016, Level = LogLevel.Information, Message = "Stopping site: {SiteName} (disabled or restart required)")]
+    private partial void LogStoppingSiteDisabledOrRestart(string siteName);
+
+    /// <summary>
+    /// Logs instance update for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800017, Level = LogLevel.Information, Message = "Instance updated for site: {SiteName}")]
+    private partial void LogInstanceUpdated(string siteName);
+
+    /// <summary>
+    /// Logs that instance cannot be removed (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800018, Level = LogLevel.Warning, Message = "Cannot remove instance: instance {InstanceId} not found")]
+    private partial void LogCannotRemoveInstanceNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs failure to stop a site before its deletion; the cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800019, Level = LogLevel.Warning, Message = "Failed to stop site '{SiteName}' before deletion")]
+    private partial void LogFailedToStopBeforeDeletion(string siteName);
+
+    /// <summary>
+    /// Logs reverse proxy deletion failure (non-blocking); the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800020, Level = LogLevel.Warning, Message = "Reverse proxy deletion failed for '{SiteName}' (site will be removed anyway)")]
+    private partial void LogReverseProxyDeletionFailed(string siteName);
+
+    /// <summary>
+    /// Logs instance removal for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800021, Level = LogLevel.Information, Message = "Instance removed for site: {SiteName}")]
+    private partial void LogInstanceRemoved(string siteName);
+
+    /// <summary>
+    /// Logs error during site removal.
+    /// </summary>
+    [LoggerMessage(EventId = 1800022, Level = LogLevel.Error, Message = "Failed to remove site: {SiteName}")]
+    private partial void LogFailedToRemoveSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule creation.
+    /// </summary>
+    [LoggerMessage(EventId = 1800025, Level = LogLevel.Information, Message = "Reverse proxy rule created for site '{SiteName}'")]
+    private partial void LogReverseProxyRuleCreated(string siteName);
+
+    /// <summary>
+    /// Logs error creating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800026, Level = LogLevel.Error, Message = "Failed to create reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToCreateReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800027, Level = LogLevel.Information, Message = "Reverse proxy rule updated for '{SiteName}'")]
+    private partial void LogReverseProxyRuleUpdated(string siteName);
+
+    /// <summary>
+    /// Logs error updating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800028, Level = LogLevel.Error, Message = "Failed to update reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToUpdateReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule deletion.
+    /// </summary>
+    [LoggerMessage(EventId = 1800029, Level = LogLevel.Information, Message = "Reverse proxy rule deleted for site '{SiteName}'")]
+    private partial void LogReverseProxyRuleDeleted(string siteName);
+
+    /// <summary>
+    /// Logs error deleting reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800030, Level = LogLevel.Error, Message = "Failed to delete reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToDeleteReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that no instance could be initialized because the configuration could not be read.
+    /// </summary>
+    [LoggerMessage(EventId = 1800031, Level = LogLevel.Error, Message = "No website was initialized: the configuration could not be read. The host starts so the interface and logs stay reachable, and no write is attempted over an unreadable file")]
+    private partial void LogInstanceInitializationSkipped(Exception ex);
+
+    /// <summary>
+    /// Logs a site refused because this process, which its process would run as, cannot read its application.
+    /// </summary>
+    [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: this process cannot read {Path}, so the site could not start from it")]
+    private partial void LogApplicationNotReadable(string siteName, string path);
+
+    /// <summary>
+    /// Logs a site refused because every port of the package's range is held by a site or a listening process.
+    /// </summary>
+    [LoggerMessage(EventId = 1800033, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: every port of the package's range is taken")]
+    private partial void LogNoFreeInternalPort(string siteName);
+
+    /// <summary>
+    /// Logs a site refused because the configuration holds sites this process did not load at startup.
+    /// </summary>
+    [LoggerMessage(EventId = 1800034, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: the configuration holds sites this process did not load at startup; restart the package once it is readable")]
+    private partial void LogSitesNotLoaded(Exception? exception, string siteName);
 
     #endregion
 }

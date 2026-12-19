@@ -15,7 +15,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// </summary>
 /// <param name="diagnosticService">Decides whether a failed login means DSM is unreachable.</param>
 /// <param name="timeProvider">Times the login's DSM budget.</param>
-public class AuthenticationService(
+public partial class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
     IValidator<LoginCredentials> credentialsValidator,
@@ -44,7 +44,7 @@ public class AuthenticationService(
 
         if (!lease.IsAcquired)
         {
-            logger.LoginThrottled(clientAddress);
+            LogLoginThrottled(clientAddress);
             return ApiResult<string>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
@@ -53,7 +53,7 @@ public class AuthenticationService(
 
         if (!validation.IsValid)
         {
-            logger.LoginFailed(clientAddress);
+            LogLoginFailed(clientAddress);
             return ApiResult<string>.CreateFailure(validation.ToMessage());
         }
 
@@ -70,7 +70,7 @@ public class AuthenticationService(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Whatever broke on the way to DSM, the diagnostic decides whether DSM itself is the problem
-            logger.LoginTransportFailed(clientAddress, ex);
+            LogLoginTransportFailed(clientAddress, ex);
 
             var report = await diagnosticService.RecheckAsync(CancellationToken.None);
 
@@ -81,7 +81,7 @@ public class AuthenticationService(
 
         if (!connection.Success)
         {
-            logger.LoginFailed(clientAddress);
+            LogLoginFailed(clientAddress);
 
             var reason = connection.ErrorCode == ApiErrorCode.Forbidden
                 ? LK.Error.AdministratorRequired
@@ -90,7 +90,7 @@ public class AuthenticationService(
             return ApiResult<string>.CreateFailure(localizer[reason]);
         }
 
-        logger.LoginSuccessful(login);
+        LogLoginSuccessful(login);
         return ApiResult<string>.CreateSuccess(connection.Value!);
     }
 
@@ -100,7 +100,7 @@ public class AuthenticationService(
         // Revoked on the NAS too: a captured SID would otherwise stay usable until DSM expires it
         await dsmSession.DisconnectAsync(cancellationToken);
 
-        logger.UserLoggedOut();
+        LogUserLoggedOut();
 
         return ApiResult.CreateSuccess(localizer[LK.Success.LogoutSuccessful]);
     }
@@ -122,7 +122,7 @@ public class AuthenticationService(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Fails closed; the refreshed report sends the login page straight to the diagnostic
-            logger.SessionValidationTransportFailed(ex);
+            LogSessionValidationTransportFailed(ex);
             await diagnosticService.RecheckAsync(CancellationToken.None);
             isValid = false;
         }
@@ -131,15 +131,73 @@ public class AuthenticationService(
         {
             if (hadSession)
             {
-                logger.SessionValidationFailed();
+                LogSessionValidationFailed();
                 dsmSession.Disconnect();
-                logger.SessionInvalidated();
+                LogSessionInvalidated();
             }
 
             return ApiResult<bool>.CreateSuccess(false, localizer[LK.Error.SessionExpired]);
         }
 
-        logger.SessionValidationSuccess();
+        LogSessionValidationSuccess();
         return ApiResult<bool>.CreateSuccess(true);
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs a login failure and the client that tried. Never what was typed as the account: it may be a password.
+    /// </summary>
+    [LoggerMessage(EventId = 1000001, Level = LogLevel.Warning, Message = "Login failed from {ClientAddress}")]
+    private partial void LogLoginFailed(string? clientAddress);
+
+    /// <summary>
+    /// Logs a successful login event for the specified user.
+    /// </summary>
+    [LoggerMessage(EventId = 1000002, Level = LogLevel.Information, Message = "Login successful for user: {Login} - SID stored")]
+    private partial void LogLoginSuccessful(string login);
+
+    /// <summary>
+    /// Logs a user logout event.
+    /// </summary>
+    [LoggerMessage(EventId = 1000003, Level = LogLevel.Information, Message = "User logged out")]
+    private partial void LogUserLoggedOut();
+
+    /// <summary>
+    /// Logs that the DSM session was validated successfully against the server.
+    /// </summary>
+    [LoggerMessage(EventId = 1000004, Level = LogLevel.Debug, Message = "DSM session is valid")]
+    private partial void LogSessionValidationSuccess();
+
+    /// <summary>
+    /// Logs that the DSM session validation failed — session is expired or invalid on the server.
+    /// </summary>
+    [LoggerMessage(EventId = 1000005, Level = LogLevel.Warning, Message = "DSM session validation failed — session expired or invalid on server")]
+    private partial void LogSessionValidationFailed();
+
+    /// <summary>
+    /// Logs that an invalid DSM session was detected and cleared from the local session store.
+    /// </summary>
+    [LoggerMessage(EventId = 1000006, Level = LogLevel.Information, Message = "Invalid DSM session detected — cleared from local session")]
+    private partial void LogSessionInvalidated();
+
+    /// <summary>
+    /// Logs a login that failed before DSM answered, and the client that tried; never what was typed as the account.
+    /// </summary>
+    [LoggerMessage(EventId = 1000007, Level = LogLevel.Warning, Message = "Login from {ClientAddress} failed before DSM answered")]
+    private partial void LogLoginTransportFailed(string? clientAddress, Exception exception);
+
+    /// <summary>
+    /// Logs a session validation that failed before DSM answered.
+    /// </summary>
+    [LoggerMessage(EventId = 1000008, Level = LogLevel.Warning, Message = "Session validation failed before DSM answered")]
+    private partial void LogSessionValidationTransportFailed(Exception exception);
+
+    /// <summary>
+    /// A sign-in refused before reaching DSM: the client address used up its attempts for the window.
+    /// </summary>
+    [LoggerMessage(EventId = 1000009, Level = LogLevel.Warning, Message = "Sign-in throttled for client {ClientAddress}")]
+    private partial void LogLoginThrottled(string clientAddress);
+
+    #endregion
 }
