@@ -126,18 +126,31 @@ printf '  current  : %s  (%s)\n\n' "$NEW_SOURCE" "$(build_of "$WORK_DIR/new.txt"
 
 # --- service attribution ------------------------------------------------------------------------
 
-# Each class that logs declares its events beside it, in `static partial class <Name>Log`, one `EventId = N` per
-# `[LoggerMessage]`, wherever it sits in the attribute: the owner of N is <Name>. An id no longer declared, from an
-# older set, goes to the nearest id declared below it in its own block of 100,000, the end of the block its class used;
-# none there reads `?`.
+# Each class that logs declares its events inside itself, one `EventId = N` per `[LoggerMessage]`, wherever it sits in
+# the attribute: the owner of N is the class declared nearest above it and less indented, so a nested class declared
+# earlier in the body is passed over. An id no longer declared, from an older set, goes to the nearest id declared below
+# it in its own block of 100,000, the end of the block its class used; none there reads `?`.
 if [ -d "$EVENT_ID_SOURCES" ]; then
-    find "$EVENT_ID_SOURCES" -name '*Log.cs' -exec awk '
-        FNR == 1 { owner = "" }
-        match($0, /static partial class [A-Za-z]+Log/) { owner = substr($0, RSTART + 21, RLENGTH - 24) }
-        match($0, /EventId = [0-9]+/) { print substr($0, RSTART + 10, RLENGTH - 10), owner }
+    find "$EVENT_ID_SOURCES" -name '*.cs' -exec awk '
+        FNR == 1 { split("", owner) }
+        /^[ \t]*([a-z]+[ \t]+)*class[ \t]+[A-Za-z_]/ {
+            depth = match($0, /[^ \t]/) - 1
+            name = $0
+            sub(/^[ \t]*([a-z]+[ \t]+)*class[ \t]+/, "", name)
+            match(name, /^[A-Za-z_][A-Za-z0-9_]*/)
+            for (level in owner) if (level + 0 >= depth) delete owner[level]
+            owner[depth] = substr(name, 1, RLENGTH)
+        }
+        match($0, /EventId = [0-9]+/) {
+            id = substr($0, RSTART + 10, RLENGTH - 10)
+            depth = match($0, /[^ \t]/) - 1
+            enclosing = -1
+            for (level in owner) if (level + 0 < depth && level + 0 > enclosing) enclosing = level + 0
+            if (enclosing >= 0) print id, owner[enclosing]
+        }
     ' {} + | sort -n > "$WORK_DIR/owners.txt"
 
-    # An attribute written another way (a positional id, or outside a <Name>Log.cs) would be credited to a neighbour
+    # An attribute written another way (a positional id, or outside any class) would be credited to a neighbour
     attributes=$(find "$EVENT_ID_SOURCES" -name '*.cs' -exec grep -ho '\[LoggerMessage' {} + | wc -l | tr -d ' ')
     read_ids=$(wc -l < "$WORK_DIR/owners.txt" | tr -d ' ')
     if [ "$attributes" != "$read_ids" ]; then
