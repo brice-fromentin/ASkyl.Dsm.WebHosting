@@ -91,12 +91,12 @@ public class SiteLifecycleManagerTests : IDisposable
     #region StartAsync
 
     [Theory]
-    [InlineData(null, false)]  // Nothing detected, as for a non-.NET file: the start is never blocked
-    [InlineData("8.0", true)]  // A compatible framework
-    public async Task StartAsync_WhenStopped_StartsProcessViaRunner(string? channel, bool compatible)
+    [InlineData(null)]   // Nothing detected, as for a non-.NET file: the start is never blocked
+    [InlineData("8.0")]  // A compatible framework
+    public async Task StartAsync_WhenStopped_StartsProcessViaRunner(string? detectedChannel)
     {
         // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns(channel is null ? null : new AssemblyRuntimeInfo(channel, compatible));
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns(detectedChannel is null ? null : new AssemblyRuntimeInfo(detectedChannel, true));
         var manager = CreateManager();
 
         // Act

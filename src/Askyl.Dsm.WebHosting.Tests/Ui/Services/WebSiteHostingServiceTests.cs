@@ -1107,11 +1107,19 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal(_localizer[LK.Validation.EnvVarValueTooLong, "KEY", WebSiteHostingService.EnvVarValueMaxLength], result.Message);
     }
 
+    public static TheoryData<AssemblyRuntimeInfo?, RuntimeWarning> RuntimeDetections => new()
+    {
+        // Nothing detected
+        { null, RuntimeWarning.DetectionFailed },
+        // A framework installed
+        { new AssemblyRuntimeInfo("8.0", true), RuntimeWarning.None },
+        // A framework missing: a success all the same, the site is saved
+        { new AssemblyRuntimeInfo("9.0", false), RuntimeWarning.FrameworkMissing },
+    };
+
     [Theory]
-    [InlineData(null, false, RuntimeWarning.DetectionFailed)]   // Nothing detected
-    [InlineData("8.0", true, RuntimeWarning.None)]              // A framework installed
-    [InlineData("9.0", false, RuntimeWarning.FrameworkMissing)] // A framework missing: a success all the same, the site is saved
-    public async Task AddWebsiteAsync_Succeeds_WithWhatTheRuntimeDetectionFound(string? channel, bool compatible, RuntimeWarning warning)
+    [MemberData(nameof(RuntimeDetections))]
+    public async Task AddWebsiteAsync_SavesTheSite_WithTheRuntimeWarningOfItsDetection(AssemblyRuntimeInfo? detection, RuntimeWarning warning)
     {
         // Arrange
         var service = CreateService();
@@ -1125,8 +1133,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath))
-            .Returns(channel is null ? null : new AssemblyRuntimeInfo(channel, compatible));
+        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(detection);
 
         // Act
         var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
@@ -1135,7 +1142,7 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
         Assert.Equal("TestSite", result.Value.Instance.Configuration.Name);
-        Assert.Equal(channel, result.Value.Instance.RequiredFramework);
+        Assert.Equal(detection?.Channel, result.Value.Instance.RequiredFramework);
         Assert.Equal(warning, result.Value.RuntimeWarning);
         Assert.Null(result.Message);
     }
