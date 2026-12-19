@@ -304,19 +304,20 @@ public sealed partial class SiteLifecycleManager(
             if (!process.HasExited)
             {
                 LogProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * MillisecondsPerSecond);
-                await ForceKillProcessAsync(process, cancellationToken);
+                await ForceKillProcessAsync(process);
             }
         }
     }
 
-    private async Task ForceKillProcessAsync(IProcessHandle process, CancellationToken cancellationToken)
+    private async Task ForceKillProcessAsync(IProcessHandle process)
     {
         LogDidNotStopGracefully(Configuration.Name);
 
         try
         {
             process.Kill();
-            await Task.Delay(ProcessKillCleanupDelayMs, cancellationToken);
+            // Not the caller's token: a cancelled stop still kills, and cutting this short would report the kill as failed
+            await Task.Delay(ProcessKillCleanupDelayMs);
         }
         catch (Exception killEx)
         {

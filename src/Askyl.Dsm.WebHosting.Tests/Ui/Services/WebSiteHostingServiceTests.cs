@@ -283,6 +283,28 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task StopWebsiteAsync_HandsTheCallersCancellationToTheStop()
+    {
+        // The token reached nothing: a caller that cancelled still waited out the site's whole stop timeout. And the kill
+        // it falls back on must not report a failure when only its cleanup delay is cut short
+        var handle = SetupRunningProcess();
+        handle.Setup(h => h.SendGracefulShutdownSignal());
+        handle.Setup(h => h.WaitForExitAsync(It.IsAny<CancellationToken>())).Returns((CancellationToken token) => Task.Delay(Timeout.Infinite, token));
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(SiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
+        var service = CreateService();
+        var configuration = CreateRunnableConfiguration();
+        configuration.ProcessTimeoutSeconds = WebSiteConstants.MaxProcessTimeoutSeconds;
+        var added = await service.AddWebsiteAsync(configuration, _reverseProxyManager.Object);
+
+        var result = await service.StopWebsiteAsync(added.Value!.Instance.Id, new CancellationToken(canceled: true)).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(result.Success);
+        handle.Verify(h => h.Kill(), Times.Once);
+        Assert.DoesNotContain(recorder.Messages, message => message.StartsWith("Failed to force kill", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_RestartingDuringAStopUnderWay_StartsTheNewProcessOnceTheOldOneExited()
     {
         // A stop under way already reads as stopped: the restart must still wait for it, or the new process meets the old

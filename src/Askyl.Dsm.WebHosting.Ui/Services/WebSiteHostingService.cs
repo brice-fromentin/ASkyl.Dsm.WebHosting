@@ -315,7 +315,7 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
-        var result = await entry.LifecycleManager.StopAsync();
+        var result = await entry.LifecycleManager.StopAsync(cancellationToken);
 
         if (result.Success)
         {
