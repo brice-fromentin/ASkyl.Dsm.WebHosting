@@ -57,19 +57,27 @@ public partial class Login(
 
         try
         {
-            var isAuthenticatedResult = await authService.IsAuthenticatedAsync();
-            if (isAuthenticatedResult.Success && isAuthenticatedResult.Value == true)
-            {
-                navigation.NavigateTo(ApplicationConstants.HomePagePath);
-                return;
-            }
-
             _report = (await diagnosticService.GetReportAsync()).Value;
 
             // The server keeps its last report, maybe stale: re-check once; if throttled, the kept report stays
             if (_report is { IsHealthy: false } && await diagnosticRecheck.RecheckAsync() is { Success: true, Value: { } current })
             {
                 _report = current;
+            }
+
+            // Not asked of a DSM judged unreachable: a hanging one would cost the page a second full timeout
+            if (_report is not { IsHealthy: false })
+            {
+                var isAuthenticatedResult = await authService.IsAuthenticatedAsync();
+
+                if (isAuthenticatedResult.Success && isAuthenticatedResult.Value == true)
+                {
+                    navigation.NavigateTo(ApplicationConstants.HomePagePath);
+                    return;
+                }
+
+                // A check that never reached DSM refreshed the report
+                _report = (await diagnosticService.GetReportAsync()).Value;
             }
         }
         finally

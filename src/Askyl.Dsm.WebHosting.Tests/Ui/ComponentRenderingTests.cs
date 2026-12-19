@@ -244,12 +244,42 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.Diagnostic.FailurePortRefused, DsmPort], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("[name=username]"));
+        // Asked of a DSM that hangs, the session check would cost the page a second full timeout
+        _authService.Verify(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Login_SendsABrowserStillSignedInHome()
+    {
+        var navigation = _ctx.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(ApplicationConstants.LoginPagePath);
+        _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<bool>.CreateSuccess(true));
+
+        _ctx.Render<Login>();
+
+        Assert.Equal(navigation.ToAbsoluteUri(ApplicationConstants.HomePagePath).ToString(), navigation.Uri);
+    }
+
+    [Fact]
+    public void Login_ShowsTheDiagnostic_WhenTheSessionCheckFindsDsmUnreachable()
+    {
+        // A session check that never reached DSM refreshed the report the page read before it
+        _diagnosticService.SetupSequence(service => service.GetReportAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Report(isHealthy: true))
+            .ReturnsAsync(Report(isHealthy: false));
+
+        var cut = _ctx.Render<Login>();
+
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.Diagnostic.FailurePortRefused, DsmPort], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        Assert.Empty(cut.FindAll("[name=username]"));
     }
 
     [Fact]
     public void Login_SwitchesToTheDiagnostic_WhenTheLoginFindsDsmUnreachable()
     {
+        // Read before and after the session check, then after the failed login
         _diagnosticService.SetupSequence(service => service.GetReportAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Report(isHealthy: true))
             .ReturnsAsync(Report(isHealthy: true))
             .ReturnsAsync(Report(isHealthy: false));
         _authService.Setup(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -285,8 +315,11 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void Login_ReChecksAFailureKeptFromEarlier_AndShowsTheFormOnceDsmIsBack()
     {
-        // The server keeps the last report, so a failure seen during an earlier login outlives DSM's recovery
-        _diagnosticService.Setup(service => service.GetReportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: false));
+        // The server keeps the last report, so a failure seen during an earlier login outlives DSM's recovery; the
+        // re-check's report is then the one kept
+        _diagnosticService.SetupSequence(service => service.GetReportAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Report(isHealthy: false))
+            .ReturnsAsync(Report(isHealthy: true));
         _diagnosticService.Setup(service => service.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Report(isHealthy: true));
 
         var cut = _ctx.Render<Login>();
