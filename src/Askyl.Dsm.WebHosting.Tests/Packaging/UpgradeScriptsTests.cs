@@ -108,7 +108,8 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         await InstallPackageAsync("10.0.16");
         await File.WriteAllTextAsync(Path.Combine(Var, "websites.json"), Marker);
         await File.WriteAllTextAsync(Path.Combine(Var, "logs", ApplicationLogName), Marker);
-        string[] state = [Path.Combine(Var, "websites.json"), Path.Combine(Var, "logs", ApplicationLogName), Path.Combine(Var, "runtimes", "dotnet")];
+        await File.WriteAllTextAsync(Path.Combine(Var, ".hidden"), Marker);
+        string[] state = [Path.Combine(Var, "websites.json"), Path.Combine(Var, "logs", ApplicationLogName), Path.Combine(Var, "runtimes", "dotnet"), Path.Combine(Var, ".hidden")];
 
         var (exitCode, output) = await RunAsync("postuninst", status);
 

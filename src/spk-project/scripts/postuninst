@@ -12,7 +12,8 @@ start_log "postuninst"
 # sites, the logs, this script's own included. An upgrade runs the old package's postuninst too, with UPGRADE: var is
 # then what the new package keeps
 if [ "${SYNOPKG_PKG_STATUS:-}" = "UNINSTALL" ]; then
-    rm -rf "${VAR_DIR:?}"/*
+    # Dotfiles too, which a /* glob leaves
+    find "${VAR_DIR:?}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     exit 0
 fi
 
