@@ -23,7 +23,7 @@ From the repository root, run:
 ./src/scripts/build-spk.sh
 ```
 
-The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`, `dotnet`, `jq`, `awk`, `pigz`.
+The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`, `dotnet`, `jq`, `shasum`, `pigz`.
 
 ### Install on DSM
 
@@ -33,6 +33,10 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 4. Follow the installation wizard
 
 The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
+
+An upgrade from 0.8.6 or older starts from scratch: no site, only the bundled runtime. Read the wiki's
+[Installation and Upgrade](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Installation-and-Upgrade) page
+first.
 
 ---
 

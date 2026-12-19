@@ -110,13 +110,14 @@ methods now sit beside the class that logs (see [Logging](#6-logging)). They kee
 ### Test Project (`Askyl.Dsm.WebHosting.Tests`)
 
 **Purpose:** Unit tests for domain models, globalization, tools, and UI services, plus one in-memory
-startup test class: `ApplicationStartupTests` (eleven tests) boots the real `Program.cs` through `ApplicationHostFactory`
+startup test class: `ApplicationStartupTests` (twelve tests) boots the real `Program.cs` through `ApplicationHostFactory`
 (`WebApplicationFactory<App>`) and asserts on the served host page, its CSP without the WebAssembly grant, the security
-headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, a start without synoinfo.conf, the browser's
-language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the anonymous diagnostic over loopback. Two
-more classes go through the same host: `AppRedirectTests` (the HTTP redirect to the login page, and the circuit gate
-registered for every circuit) and `BlazorHubTransportTests` (long polling refused on the hub's path, its negotiation
-and a WebSocket without negotiation still served, the negotiation refused once the server is stopping).
+headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, the site list in the var folder, a start
+without synoinfo.conf, the browser's language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the
+anonymous diagnostic over loopback. Two more classes go through the same host: `AppRedirectTests` (the HTTP redirect
+to the login page, and the circuit gate registered for every circuit) and `BlazorHubTransportTests` (long polling
+refused on the hub's path, its negotiation and a WebSocket without negotiation still served, the negotiation refused
+once the server is stopping).
 
 **Frameworks:** xUnit, Moq, coverlet (code coverage), bunit (BunitContext), Microsoft.AspNetCore.Mvc.Testing,
 AngleSharp.
