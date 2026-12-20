@@ -78,13 +78,13 @@ public static partial class LogEndpoints
     /// <summary>
     /// A log archive refused: no session DSM still confirms.
     /// </summary>
-    [LoggerMessage(EventId = 1300008, Level = LogLevel.Warning, Message = "Log archive refused for client {ClientAddress}: no valid session")]
+    [LoggerMessage(EventId = 7700001, Level = LogLevel.Warning, Message = "Log archive refused for client {ClientAddress}: no valid session")]
     private static partial void LogArchiveRefused(ILogger logger, string clientAddress);
 
     /// <summary>
     /// The log archive's session check failed instead of answering: the download is refused, as for an invalid session.
     /// </summary>
-    [LoggerMessage(EventId = 1300009, Level = LogLevel.Warning, Message = "Log archive session check failed; the download is refused")]
+    [LoggerMessage(EventId = 7700002, Level = LogLevel.Warning, Message = "Log archive session check failed; the download is refused")]
     private static partial void LogArchiveSessionCheckFailed(ILogger logger, Exception exception);
 
     #endregion

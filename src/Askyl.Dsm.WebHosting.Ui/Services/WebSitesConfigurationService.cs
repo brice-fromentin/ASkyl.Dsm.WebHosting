@@ -268,11 +268,16 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
     [LoggerMessage(EventId = 1900001, Level = LogLevel.Information, Message = "Configuration loaded and cached. Found {SiteCount} sites")]
     private partial void LogConfigurationLoadedAndCached(int siteCount);
 
+    // 1900002 (ServiceInitializationCompleted) was removed in 0.8.7: never reuse it, compare-logs.sh matches events across builds
+
     /// <summary>
     /// Logs that configuration file was not found and empty collection created.
     /// </summary>
     [LoggerMessage(EventId = 1900003, Level = LogLevel.Information, Message = "Configuration file not found, creating empty collection")]
     private partial void LogConfigurationFileNotFound();
+
+    // 1900004 (ConfigurationFileEmpty) and 1900005 (ConfigurationDeserializationNull) were removed in 0.8.8, when an empty or
+    // null file became corrupted: never reuse them
 
     /// <summary>
     /// Logs successful configuration load with site count.
