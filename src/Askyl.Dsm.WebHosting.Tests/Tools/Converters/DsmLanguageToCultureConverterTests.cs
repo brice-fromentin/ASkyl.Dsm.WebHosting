@@ -26,8 +26,10 @@ public class DsmLanguageToCultureConverterTests
     [InlineData("tha", "th-TH")]
     [InlineData("nor", "nb-NO")]
     [InlineData("dan", "da-DK")]
-    [InlineData("ptb", "pt-PT")]
-    [InlineData("ptg", "pt-BR")]
+    // Synology's DSM 7 Developer Guide, INFO optional fields: "ptb (Brazilian Portuguese)", "ptg (European Portuguese)"
+    // https://help.synology.com/developer-guide/synology_package/INFO_optional_fields.html
+    [InlineData("ptb", "pt-BR")]
+    [InlineData("ptg", "pt-PT")]
     public void Convert_ValidCodes_ReturnsCulture(string code, string expected)
     {
         // Act
