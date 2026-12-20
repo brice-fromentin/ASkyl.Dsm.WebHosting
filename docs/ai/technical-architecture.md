@@ -488,9 +488,10 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   primary constructor: no `@inject` is left in any `.razor` file.
 
 - **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click),  
-  `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern; once a wait passes
-  `LoadingElapsedThresholdSeconds`, 5 s, it adds a "Still working... N s" line, so a 10 to 25 s wait never
-  looks frozen),  
+  `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern: its spinner, message and counter on a
+  `FluentCard` over the dimmed page, the message a polite `role="status"` region that labels the spinner; once a
+  wait passes `LoadingElapsedThresholdSeconds`, 5 s, it adds a "Still working... N s" line outside that region, so
+  a 10 to 25 s wait never looks frozen and is not read out every second),  
   `DsmDiagnosticPanel` (the login page's connection diagnostic: the checks, their remedies, Re-check),
   `InsecureConnectionPanel` (the card offering HTTPS when the page was opened over plain HTTP),
   `RealTimeNumberField` and `RealTimeTextField` (numeric/text input bound on every keystroke). Both wrap
@@ -1115,11 +1116,24 @@ compiles. What the move established, for whoever touches the UI or the next majo
     test awaits a dialog that never closes.
 - **Overlay.** Without `FullScreen`, `FluentOverlay` centres its content on its parent, which inside a dialog
   is a 0x0 box in a corner of the screen. Its content sits in a native `<dialog>` that gives text the
-  browser's own colour, so `LoadingOverlay` sets `Color.Default`. **End a wait before any message or question
-  it leads to.** Once its elapsed counter shows, a live overlay comes back over dialogs opened after it, and
-  nothing under it can be clicked: measured on the Virtual DSM with the site dialog's overlay over the framework
-  releases dialog, uncovered for 4 s, covered from the counter on. `WebSiteConfigurationDialog` and the framework
-  install and uninstall therefore close their working state before showing the outcome.
+  browser's own colour, so `LoadingOverlay` puts it on a `FluentCard`, which sets the theme's background and
+  foreground, and its texts keep `Color.Default`. `Opacity` is a share of `--colorBackgroundOverlay`, a token
+  translucent already: at FluentUI's default 40% a dialog and the page around it were 1.18:1 apart on the dark
+  theme, and the form stayed sharp under the message, so `LoadingOverlay` applies it whole, as FluentUI's dialogs
+  and `ReconnectModal` do.
+  - **A live region needs the open dialog.** Full screen, the web component opens its dialog with `showModal()`,
+    two animation frames after `Visible` (its 5.1.0 source): until then the content is not displayed, and from
+    then on everything outside the dialog is inert. A region outside it would fall silent, and one inside would
+    appear together with its text, which screen readers often skip. The message therefore enters its region once
+    `VisibleChanged` reports the dialog open.
+  - **End a wait before any message or question it leads to.** `CloseMode` defaults to `All`, so the web
+    component closes the overlay on any click in the page, one inside a dialog opened after it included (its
+    source). It then stays closed for the rest of the wait: its `visible` attribute does not change (bUnit), and
+    the web component reopens only on a change. Before 0.9.0, when nothing handled `VisibleChanged`, it came back
+    at the elapsed counter's next render over any dialog opened after it, and nothing under it could be clicked:
+    measured on the Virtual DSM with the site dialog's overlay over the framework releases dialog, uncovered for
+    4 s, covered from the counter on. `WebSiteConfigurationDialog` and the framework install and uninstall
+    therefore close their working state before showing the outcome.
 - **Toasts.** Moq cannot stand in for `INotificationService` (Castle cannot implement one of its setters): a
   bUnit test renders a `FluentToastProvider` and reads its markup. `ShowErrorToastAsync` says it waits for the
   close result, yet a page's overlay was gone while its error toast still showed, in bUnit and in Chrome.
