@@ -272,7 +272,9 @@ app.Use((context, next) =>
 // The page's own origin only: the circuit's session comes from a cookie, and cookies ignore ports, so a page on the
 // NAS's name and another port (a hosted site, a container) could open a circuit with the administrator's session.
 // Browsers send Origin with every WebSocket handshake and every POST, the negotiation's included; the expected origin
-// is the request's as this process sees it after the forwarded headers, which carry nginx's scheme and the browser's Host
+// is the request's as this process sees it after the forwarded headers, which carry nginx's scheme and the browser's Host.
+// Seen over HTTP, the HTTPS page of that same host and port is accepted too: a proxy that ends TLS in front of DSM
+// reaches it over HTTP, and only that proxy serves HTTPS there. Never the reverse, which would be a downgrade
 var originRefusalLog = app.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyCircuitOriginLog);
 
 // Origin and Host are anyone's text: the log keeps no more of either than a real origin needs
@@ -288,9 +290,10 @@ app.Use((context, next) =>
     }
 
     var origin = context.Request.Headers.Origin.ToString();
-    var ownOrigin = $"{context.Request.Scheme}://{context.Request.Host}";
+    var ownOrigin = $"{context.Request.Scheme}{Uri.SchemeDelimiter}{context.Request.Host}";
 
-    if (String.Equals(origin, ownOrigin, StringComparison.OrdinalIgnoreCase))
+    if (String.Equals(origin, ownOrigin, StringComparison.OrdinalIgnoreCase)
+        || (!context.Request.IsHttps && String.Equals(origin, $"{Uri.UriSchemeHttps}{Uri.SchemeDelimiter}{context.Request.Host}", StringComparison.OrdinalIgnoreCase)))
     {
         return next();
     }

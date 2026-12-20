@@ -32,9 +32,10 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
     #endregion
 
     /// <summary>
-    /// Origins the hub must refuse: another host, another port and another scheme of the same host, and none at all.
+    /// Origins the hub must refuse, the page it sees being HTTP: another host and another port, over either scheme, and
+    /// none at all. HTTPS on its own host and port is the page behind a proxy that ends TLS, which it accepts.
     /// </summary>
-    public static TheoryData<string?> ForeignOrigins => [ForeignOrigin, "http://localhost:5001", "https://localhost", null];
+    public static TheoryData<string?> ForeignOrigins => [ForeignOrigin, "http://localhost:5001", "https://evil.example", "https://localhost:5001", null];
 
     static HttpRequestMessage Negotiation(string? origin, string trailingSlash = "")
     {
@@ -138,6 +139,55 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         Assert.Equal(2, refusals.Count);
         Assert.All(refusals, message => Assert.Contains(longOrigin[..Program.MaxLoggedOriginLength], message, StringComparison.Ordinal));
         Assert.All(refusals, message => Assert.DoesNotContain(longOrigin[..(Program.MaxLoggedOriginLength + 1)], message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Hub_AnswersItsNegotiation_FromTheHttpsPage_BehindAProxyEndingTls()
+    {
+        // A front proxy ends TLS and reaches DSM over HTTP: nginx reports http, the browser's page is https on the same
+        // host and port, which only that proxy can serve
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new("http://dsm.example.test") });
+        using var request = Negotiation("https://dsm.example.test");
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttp);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hub_AcceptsAWebSocket_FromTheHttpsPage_OfItsOwnHostAndPort()
+    {
+        using var socket = await ConnectAsync("https://localhost");
+
+        Assert.Equal(WebSocketState.Open, socket.State);
+    }
+
+    [Theory]
+    [InlineData("https://dsm.example.test:8443")]
+    [InlineData("https://other.example.test")]
+    public async Task Hub_SeeingHttp_StillRefusesAnHttpsPage_OnAnotherHostOrPort(string origin)
+    {
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new("http://dsm.example.test") });
+        using var request = Negotiation(origin);
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttp);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hub_SeeingHttps_RefusesAnHttpPage_OfItsOwnHost()
+    {
+        // Never a downgrade: an HTTP page cannot open the circuit of an HTTPS one
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new("http://nas.example.test:5001") });
+        using var request = Negotiation("http://nas.example.test:5001");
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttps);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
