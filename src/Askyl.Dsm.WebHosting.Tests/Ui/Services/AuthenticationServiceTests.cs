@@ -267,6 +267,25 @@ public sealed class AuthenticationServiceTests : IDisposable
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
     }
 
+    [Fact]
+    public async Task LoginAsync_OnceTheHourIsSpent_RefusesWithTheThrottlesMessage_WithoutContactingDsm()
+    {
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
+        using var hour = LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginHourlyPermitLimit; i++)
+        {
+            hour.AttemptAcquire(_sessionContext.ClientAddress);
+        }
+
+        var result = await CreateService().LoginAsync("admin", "wrong", null);
+
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.RateLimitExceeded], result.Message);
+        _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     #endregion
 
     #region LoginAsync — What the Log Keeps

@@ -38,7 +38,7 @@ public partial class AuthenticationService(
         // Failures log who tried, never what was typed as the account: a password lands there by mistake
         var clientAddress = sessionContext.ClientAddress;
 
-        // Five attempts a minute per client address, as the login route had: the form now signs in from its circuit
+        // Five attempts a minute and twenty an hour per client address: the form signs in from its circuit, no middleware sees it
         using var lease = loginLimiter.AttemptAcquire(clientAddress);
 
         if (!lease.IsAcquired)

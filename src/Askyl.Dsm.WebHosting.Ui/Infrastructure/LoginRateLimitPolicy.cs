@@ -19,6 +19,14 @@ public static class LoginRateLimitPolicy
 
     private const int LoginRateLimitWindowMinutes = 1;
 
+    /// <summary>
+    /// Per client, within <see cref="LoginHourlyWindowMinutes"/>, beside the minute's: DSM sees every sign-in through the
+    /// package come from loopback, which its Auto Block exempts, so this is the only limit a guesser meets for long.
+    /// </summary>
+    internal const int LoginHourlyPermitLimit = 20;
+
+    private const int LoginHourlyWindowMinutes = 60;
+
     #endregion
 
     /// <summary>
@@ -27,6 +35,7 @@ public static class LoginRateLimitPolicy
     public enum Window
     {
         LoginMinute,
+        LoginHour,
         DiagnosticRecheck
     }
 
@@ -39,14 +48,16 @@ public static class LoginRateLimitPolicy
     static FixedWindowRateLimiterOptions WindowOptions(Window window) => window switch
     {
         Window.LoginMinute or Window.DiagnosticRecheck => new() { PermitLimit = LoginRateLimitPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.LoginHour => new() { PermitLimit = LoginHourlyPermitLimit, Window = TimeSpan.FromMinutes(LoginHourlyWindowMinutes) },
         _ => throw new ArgumentOutOfRangeException(nameof(window), window, null)
     };
 
     /// <summary>
-    /// The sign-in's throttle, for checks made inside a circuit, which no middleware sees.
+    /// The sign-in's throttle, for checks made inside a circuit, which no middleware sees: both windows, the minute first,
+    /// so an attempt it refuses spends none of the hour's.
     /// </summary>
     public static PartitionedRateLimiter<string> ForLogin(PartitionedRateLimiter<(Window Window, string ClientAddress)> limiter)
-        => For(limiter, Window.LoginMinute);
+        => PartitionedRateLimiter.CreateChained(For(limiter, Window.LoginMinute), For(limiter, Window.LoginHour));
 
     /// <summary>
     /// One window's buckets, keyed by client address. The shared limiter stays open: disposing this disposes nothing of it.

@@ -48,6 +48,40 @@ public class LoginRateLimitPolicyTests
     }
 
     [Fact]
+    public void ForLogin_RefusesOnceTheHourIsSpent_ThoughTheMinuteIsFresh()
+    {
+        // Five a minute alone let a guesser go on for ever: DSM's Auto Block never sees the package's loopback address
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+        using var hour = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginHour);
+        using var login = LoginRateLimitPolicy.ForLogin(throttles);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginHourlyPermitLimit; i++)
+        {
+            Assert.True(hour.AttemptAcquire("192.0.2.1").IsAcquired);
+        }
+
+        Assert.False(login.AttemptAcquire("192.0.2.1").IsAcquired);
+        Assert.True(login.AttemptAcquire("192.0.2.2").IsAcquired);
+    }
+
+    [Fact]
+    public void ForLogin_AnAttemptTheMinuteRefuses_SpendsNoneOfTheHour()
+    {
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+        using var hour = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginHour);
+        using var login = LoginRateLimitPolicy.ForLogin(throttles);
+
+        for (var i = 0; i <= LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            login.AttemptAcquire("192.0.2.1");
+        }
+
+        var left = Enumerable.Range(0, LoginRateLimitPolicy.LoginHourlyPermitLimit).Count(_ => hour.AttemptAcquire("192.0.2.1").IsAcquired);
+
+        Assert.Equal(LoginRateLimitPolicy.LoginHourlyPermitLimit - LoginRateLimitPolicy.LoginRateLimitPermitLimit, left);
+    }
+
+    [Fact]
     public void OneSharedLimiter_KeepsTheLoginAndTheRecheck_InBucketsOfTheirOwn()
     {
         // Re-running the diagnostic never spends a sign-in attempt, nor the reverse, though both draw from one limiter
