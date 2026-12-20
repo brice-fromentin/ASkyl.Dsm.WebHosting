@@ -72,6 +72,27 @@ public class ProcessRunnerTests
         }
     }
 
+    [Fact]
+    public async Task Exited_IsRaisedWithTheExitCode_EvenWhenTheProcessExitedBeforeTheSubscription()
+    {
+        // The lifecycle manager subscribes once the process is started: one that dies at once must not go unseen. Its
+        // exit is watched from outside: reading the handle's HasExited first would raise the event to no handler
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var runner = new SystemProcessRunner(NullLogger<SystemProcessRunner>.Instance, NullLoggerFactory.Instance);
+        using var handle = runner.Start(new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", "exit 3" } });
+        Assert.True(await WaitUntilAsync(() => !IsAlive(handle.Id)), "the process never exited");
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        handle.Exited += (_, _) => exited.TrySetResult();
+
+        await exited.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, handle.ExitCode);
+    }
+
     /// <summary>
     /// Polls <paramref name="condition"/> for at most five seconds; false if it never holds.
     /// </summary>

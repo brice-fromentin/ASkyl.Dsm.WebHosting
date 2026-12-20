@@ -12,6 +12,18 @@ public interface IProcessHandle : IDisposable
     bool HasExited { get; }
 
     /// <summary>
+    /// The process's exit code, once it has exited.
+    /// </summary>
+    int ExitCode { get; }
+
+    /// <summary>
+    /// Raised once the process has exited, whoever ended it; never after disposal. Subscribe before anything reads
+    /// <see cref="HasExited"/>: a process that exited before the first subscription raises it then, unless that read saw
+    /// the exit first, which raises it to no handler (<see cref="Process.Exited"/>).
+    /// </summary>
+    event EventHandler? Exited;
+
+    /// <summary>
     /// Sends a graceful shutdown signal (SIGTERM).
     /// </summary>
     void SendGracefulShutdownSignal();
@@ -33,6 +45,18 @@ internal sealed partial class SystemProcessHandle(ILogger<SystemProcessHandle> l
 
     public int Id => process.Id;
     public bool HasExited => process.HasExited;
+    public int ExitCode => process.ExitCode;
+
+    public event EventHandler? Exited
+    {
+        // Watched once a handler is in place, so the exit of a process that died before still reaches it
+        add
+        {
+            process.Exited += value;
+            process.EnableRaisingEvents = true;
+        }
+        remove => process.Exited -= value;
+    }
 
     public void SendGracefulShutdownSignal()
     {

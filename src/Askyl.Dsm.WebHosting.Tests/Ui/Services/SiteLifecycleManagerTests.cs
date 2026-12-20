@@ -7,6 +7,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -19,6 +20,7 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class SiteLifecycleManagerTests : IDisposable
 {
     private readonly Localizer _localizer = new();
+    private readonly ManualTimeProvider _time = new();
     private readonly FakeProcessRunner _processRunner;
     private readonly FakeProcessHandle _processHandle;
     private readonly Mock<IAssemblyRuntimeDetector> _detector;
@@ -71,9 +73,9 @@ public class SiteLifecycleManagerTests : IDisposable
         }
     }
 
-    private SiteLifecycleManager CreateManager(ILocalizer? localizer = null)
+    private SiteLifecycleManager CreateManager(ILocalizer? localizer = null, ILogger<SiteLifecycleManager>? logger = null)
     {
-        return new SiteLifecycleManager(NullLogger<SiteLifecycleManager>.Instance, localizer ?? _localizer, _processRunner, _detector.Object, _configuration);
+        return new SiteLifecycleManager(logger ?? NullLogger<SiteLifecycleManager>.Instance, localizer ?? _localizer, _processRunner, _detector.Object, _time, _configuration);
     }
 
     public void Dispose()
@@ -467,6 +469,162 @@ public class SiteLifecycleManagerTests : IDisposable
 
     #endregion
 
+    #region Automatic restart
+
+    private static TimeSpan RestartDelay => TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds);
+
+    [Fact]
+    public async Task AnExitNobodyAskedFor_IsLoggedWithItsCode_ThenRestartedAfterTheDelay()
+    {
+        // A site the kernel killed for memory left no line in the log, and stayed down until someone pressed Start
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+        _processRunner.HandleToReturn = new FakeProcessHandle();
+
+        _processHandle.Crash(137);
+
+        Assert.Contains("Site 'TestSite' process 9999 exited unexpectedly with code 137", recorder.Messages);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+        _time.AdvanceInline(RestartDelay - TimeSpan.FromTicks(1));
+        Assert.Single(_startedProcesses);
+
+        _time.AdvanceInline(TimeSpan.FromTicks(1));
+
+        Assert.True(manager.GetRuntimeState().IsRunning, "the site was not restarted");
+        Assert.Equal(2, _startedProcesses.Count);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task PastItsRestartsWithinTheWindow_TheSiteIsLeftStopped_WithAWarning()
+    {
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+        var running = _processHandle;
+
+        for (var restart = 0; restart < SiteLifecycleManager.MaxAutomaticRestarts; restart++)
+        {
+            running = CrashAndRestart(manager, running);
+        }
+
+        running.Crash(1);
+        _time.AdvanceInline(RestartDelay);
+
+        var leftStopped = Assert.Single(recorder.Entries, entry => entry.Message.Contains("is left stopped", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Warning, leftStopped.Level);
+        Assert.Equal(SiteLifecycleManager.MaxAutomaticRestarts + 1, _startedProcesses.Count);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task RestartsOlderThanTheWindow_AreForgotten()
+    {
+        var manager = CreateManager();
+        await manager.StartAsync();
+        var running = _processHandle;
+
+        for (var restart = 0; restart < SiteLifecycleManager.MaxAutomaticRestarts; restart++)
+        {
+            running = CrashAndRestart(manager, running);
+        }
+
+        _time.AdvanceInline(TimeSpan.FromMinutes(SiteLifecycleManager.AutomaticRestartWindowMinutes));
+        CrashAndRestart(manager, running);
+
+        Assert.Equal(SiteLifecycleManager.MaxAutomaticRestarts + 2, _startedProcesses.Count);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ARequestedStop_RestartsNothing()
+    {
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+
+        await manager.StopAsync();
+        _processHandle.RaiseExited();
+        _time.AdvanceInline(RestartDelay);
+
+        Assert.Single(_startedProcesses);
+        Assert.DoesNotContain(recorder.Messages, message => message.Contains("exited unexpectedly", StringComparison.Ordinal));
+        manager.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AStopOrADisposalDuringTheRestartDelay_CancelsTheRestart(bool disposal)
+    {
+        // A delete and the host's shutdown end with a disposal
+        var manager = CreateManager();
+        await manager.StartAsync();
+        _processHandle.Crash(1);
+
+        if (disposal)
+        {
+            await manager.DisposeAsync();
+        }
+        else
+        {
+            await manager.StopAsync();
+        }
+
+        _time.AdvanceInline(RestartDelay);
+
+        Assert.Single(_startedProcesses);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+        manager.Dispose();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADisabledSite_IsNotRestarted(bool disabledBeforeItsExit)
+    {
+        // Disabled before its exit, or by an edit while its restart waits: a disabled site never starts
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        _configuration.IsEnabled = !disabledBeforeItsExit;
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+        _processHandle.Crash(1);
+
+        if (!disabledBeforeItsExit)
+        {
+            var disabled = _configuration.Clone();
+            disabled.IsEnabled = false;
+            manager.Configuration = disabled;
+        }
+
+        _time.AdvanceInline(RestartDelay);
+
+        Assert.Contains(recorder.Messages, message => message.Contains("exited unexpectedly", StringComparison.Ordinal));
+        // Disabled before its exit, no restart is even announced
+        Assert.Equal(!disabledBeforeItsExit, recorder.Messages.Any(message => message.Contains("restarts in", StringComparison.Ordinal)));
+        Assert.Single(_startedProcesses);
+        manager.Dispose();
+    }
+
+    /// <summary>
+    /// Crashes the running process and waits out its restart's delay; returns the process restarted.
+    /// </summary>
+    private FakeProcessHandle CrashAndRestart(SiteLifecycleManager manager, FakeProcessHandle running)
+    {
+        var restarted = new FakeProcessHandle();
+        _processRunner.HandleToReturn = restarted;
+
+        running.Crash(1);
+        _time.AdvanceInline(RestartDelay);
+
+        Assert.True(manager.GetRuntimeState().IsRunning, "the site was not restarted");
+        return restarted;
+    }
+
+    #endregion
+
     #region Fake Implementations
 
     private sealed class FakeProcessRunner : IProcessRunner
@@ -507,11 +665,30 @@ public class SiteLifecycleManagerTests : IDisposable
 
         public int Id => FakeId;
         public bool HasExited => !_isRunning;
+        public int ExitCode { get; private set; }
+
+        public event EventHandler? Exited;
 
         internal void SetRunning(bool running)
         {
             _isRunning = running;
         }
+
+        /// <summary>
+        /// Ends the process on its own, as a crash or the kernel's OOM killer does, and says so.
+        /// </summary>
+        public void Crash(int exitCode)
+        {
+            ExitCode = exitCode;
+            _isRunning = false;
+            RaiseExited();
+        }
+
+        /// <summary>
+        /// Raised only when a test says so: after the operation that ended the process, which is when a real handler,
+        /// waiting for the site's lock behind that operation, gets to decide.
+        /// </summary>
+        public void RaiseExited() => Exited?.Invoke(this, EventArgs.Empty);
 
         public void SendGracefulShutdownSignal()
         {
@@ -554,6 +731,13 @@ public class SiteLifecycleManagerTests : IDisposable
 
         public int Id => FakeId;
         public bool HasExited => _hasExited;
+        public int ExitCode => 0;
+
+        public event EventHandler? Exited
+        {
+            add { }
+            remove { }
+        }
 
         public void SendGracefulShutdownSignal()
         {
@@ -615,7 +799,7 @@ public class SiteLifecycleManagerTests : IDisposable
         var localizer = new Mock<ILocalizer>();
         localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"]).Returns(localized);
 
-        using var manager = new SiteLifecycleManager(recorder, localizer.Object, _processRunner, _detector.Object, _configuration);
+        using var manager = new SiteLifecycleManager(recorder, localizer.Object, _processRunner, _detector.Object, _time, _configuration);
 
         // Act
         var result = await manager.StartAsync();
@@ -776,7 +960,7 @@ public class SiteLifecycleManagerTests : IDisposable
             entered.SetResult();
             release.Wait();
         };
-        var manager = new SiteLifecycleManager(recorder, _localizer, _processRunner, _detector.Object, _configuration);
+        var manager = new SiteLifecycleManager(recorder, _localizer, _processRunner, _detector.Object, _time, _configuration);
 
         var start = Task.Run(manager.StartAsync);
         // Bounded: a start that never reached the runner would otherwise hang the test host instead of failing

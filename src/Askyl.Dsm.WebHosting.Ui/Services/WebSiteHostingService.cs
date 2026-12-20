@@ -22,7 +22,8 @@ public partial class WebSiteHostingService(
     IProcessRunner processRunner,
     WebSitesConfigurationService configService,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    ILocalizer localizer) : BackgroundService, IWebSiteHostingService
+    ILocalizer localizer,
+    TimeProvider timeProvider) : BackgroundService, IWebSiteHostingService
 {
     #region Constants
 
@@ -396,8 +397,7 @@ public partial class WebSiteHostingService(
                 instance.RequiredFramework = runtimeInfo?.Channel;
             }
 
-            var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, site);
-            _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
+            _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(site));
 
             LogInstanceCreated(site.Name);
         }
@@ -426,8 +426,7 @@ public partial class WebSiteHostingService(
     private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
     {
         var instance = new WebSiteInstance(configuration);
-        var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
-        _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
+        _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(configuration));
 
         LogInstanceAdded(configuration.Name);
 
@@ -466,7 +465,7 @@ public partial class WebSiteHostingService(
         if (requiresRestart)
         {
             await entry.LifecycleManager.DisposeAsync();
-            entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
+            entry.LifecycleManager = CreateLifecycleManager(newConfiguration);
         }
 
         LogInstanceUpdated(newConfiguration.Name);
@@ -476,6 +475,9 @@ public partial class WebSiteHostingService(
             await StartWebsiteAsync(existingInstance.Id);
         }
     }
+
+    private SiteLifecycleManager CreateLifecycleManager(WebSiteConfiguration configuration)
+        => new(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, timeProvider, configuration);
 
     private static bool ConfigurationRequiresRestart(WebSiteConfiguration oldConfig, WebSiteConfiguration newConfig)
     {

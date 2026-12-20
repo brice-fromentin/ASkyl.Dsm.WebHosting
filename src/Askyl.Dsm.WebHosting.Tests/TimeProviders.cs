@@ -39,6 +39,26 @@ public sealed class ManualTimeProvider : TimeProvider
         _timestamp = end;
     }
 
+    /// <summary>
+    /// <see cref="Advance"/> off the caller's synchronization context: what the timers complete then continues inline, as
+    /// on a server's timer thread, and is done when this returns. On xUnit's context it would be posted, and an assertion
+    /// that something did not happen could run before it does.
+    /// </summary>
+    public void AdvanceInline(TimeSpan duration)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+
+        try
+        {
+            Advance(duration);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
     sealed class ManualTimer(Action fire, Func<long> now, Action<ManualTimer> stop) : ITimer
     {
         TimeSpan _period;

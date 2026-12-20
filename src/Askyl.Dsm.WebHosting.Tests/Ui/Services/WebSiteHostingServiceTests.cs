@@ -27,6 +27,7 @@ public class WebSiteHostingServiceTests : IDisposable
     readonly Mock<IProcessRunner> _processRunner;
     readonly Mock<IAssemblyRuntimeDetector> _assemblyRuntimeDetector;
     readonly Localizer _localizer = new();
+    readonly ManualTimeProvider _time = new();
     readonly Mock<IReverseProxyManagerService> _reverseProxyManager;
     readonly string _tempDir;
 
@@ -64,7 +65,8 @@ public class WebSiteHostingServiceTests : IDisposable
             _processRunner.Object,
             configService,
             _assemblyRuntimeDetector.Object,
-            localizer ?? _localizer);
+            localizer ?? _localizer,
+            _time);
     }
 
     /// <summary>
@@ -107,6 +109,36 @@ public class WebSiteHostingServiceTests : IDisposable
 
         return handle;
     }
+
+    /// <summary>
+    /// As <see cref="SetupRunningProcess"/>, with a new handle at each start, as each start is a new process; the handles
+    /// in their start order.
+    /// </summary>
+    List<Mock<IProcessHandle>> SetupAProcessPerStart()
+    {
+        SetupRunningProcess();
+        List<Mock<IProcessHandle>> handles = [];
+
+        _processRunner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(() =>
+        {
+            var exited = false;
+            var handle = new Mock<IProcessHandle>();
+            handle.SetupGet(h => h.HasExited).Returns(() => exited);
+            handle.Setup(h => h.SendGracefulShutdownSignal()).Callback(() => exited = true);
+            handle.Setup(h => h.Kill()).Callback(() => exited = true);
+            handles.Add(handle);
+
+            return handle.Object;
+        });
+
+        return handles;
+    }
+
+    /// <summary>
+    /// Says the process exited: after the operation that ended it, which is when a real handler, waiting for the site's
+    /// lock behind that operation, gets to decide.
+    /// </summary>
+    static void RaiseExited(Mock<IProcessHandle> handle) => handle.Raise(h => h.Exited += null, EventArgs.Empty);
 
     /// <summary>
     /// Adds a site and returns its id; AddWebsiteAsync starts it, IsEnabled and AutoStart both defaulting to true.
@@ -443,6 +475,55 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(result.Success, result.Message);
         Assert.Equal(stored, (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.HostName);
+    }
+
+    #endregion
+
+    #region Automatic restart
+
+    [Fact]
+    public async Task DeletingASite_RestartsNothing()
+    {
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+
+        await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
+        RaiseExited(handles[0]);
+        _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
+
+        Assert.Single(handles);
+    }
+
+    [Fact]
+    public async Task TheHostsShutdown_RestartsNothing()
+    {
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        await AddRunningSiteAsync(service);
+
+        await service.StopAsync(CancellationToken.None);
+        RaiseExited(handles[0]);
+        _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
+
+        Assert.Single(handles);
+    }
+
+    [Fact]
+    public async Task AnEditThatRestartsTheSite_RestartsNothingMore()
+    {
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var edited = CreateRunnableConfiguration();
+        edited.Id = id;
+        edited.Environment = "Staging";
+
+        await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object);
+        RaiseExited(handles[0]);
+        _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
+
+        Assert.Equal(2, handles.Count);
     }
 
     #endregion

@@ -10,14 +10,15 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Runs one site's process, one start, stop or disposal at a time under the site's lock. Disposal is fire-and-forget:
-/// await StopAsync first when the process must actually be gone.
+/// Runs one site's process, one start, stop or disposal at a time under the site's lock, and restarts it when it exits
+/// on its own. Disposal is fire-and-forget: await StopAsync first when the process must actually be gone.
 /// </summary>
 public sealed partial class SiteLifecycleManager(
     ILogger<SiteLifecycleManager> logger,
     ILocalizer localizer,
     IProcessRunner processRunner,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
+    TimeProvider timeProvider,
     WebSiteConfiguration configuration) : IDisposable, IAsyncDisposable
 {
     #region Constants
@@ -32,6 +33,19 @@ public sealed partial class SiteLifecycleManager(
     private const int ProcessKillCleanupDelayMs = 500;
 
     private const int MillisecondsPerSecond = 1000;
+
+    /// <summary>
+    /// Automatic restarts of a site whose process exits on its own, within <see cref="AutomaticRestartWindowMinutes"/>:
+    /// past them, the site is left stopped.
+    /// </summary>
+    internal const int MaxAutomaticRestarts = 3;
+
+    internal const int AutomaticRestartWindowMinutes = 10;
+
+    /// <summary>
+    /// The wait before each automatic restart, so a site that dies at once does not spin.
+    /// </summary>
+    internal const int AutomaticRestartDelaySeconds = 5;
 
     #endregion
 
@@ -55,6 +69,17 @@ public sealed partial class SiteLifecycleManager(
     /// Disposal done, under the lock: a call that waited behind it is refused rather than start a process nothing owns.
     /// </summary>
     private bool _isDisposed;
+
+    /// <summary>
+    /// When each automatic restart still in the window was decided, as timestamps; under the lock.
+    /// </summary>
+    private readonly Queue<long> _automaticRestarts = new();
+
+    /// <summary>
+    /// The automatic restart waiting out its delay, under the lock: a requested start or stop clears it, and the restart
+    /// runs only if it is still the one pending.
+    /// </summary>
+    private object? _pendingRestart;
 
     /// <summary>
     /// The site's configuration, replaced here by an edit that keeps this manager.
@@ -143,6 +168,8 @@ public sealed partial class SiteLifecycleManager(
 
     private ApiResult StartSite()
     {
+        _pendingRestart = null;
+
         if (_process?.HasExited == false)
         {
             LogSiteAlreadyRunning(Configuration.Name);
@@ -183,12 +210,17 @@ public sealed partial class SiteLifecycleManager(
 
             // The process's output readers run as long as the site: they must not keep the session and culture of the
             // administrator who started it, which the execution context carries
+            IProcessHandle started;
+
             using (ExecutionContext.SuppressFlow())
             {
-                _process = processRunner.Start(startInfo);
+                started = processRunner.Start(startInfo);
+                // Watched before GetRuntimeState can read its HasExited: a read that saw the exit first would swallow it
+                started.Exited += (_, _) => _ = OnProcessExitedAsync(started);
+                _process = started;
             }
 
-            LogSiteStarted(Configuration.Name, _process.Id);
+            LogSiteStarted(Configuration.Name, started.Id);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
@@ -200,6 +232,8 @@ public sealed partial class SiteLifecycleManager(
 
     private async Task<ApiResult> StopSiteAsync(CancellationToken cancellationToken)
     {
+        _pendingRestart = null;
+
         if (_process?.HasExited != false)
         {
             LogSiteAlreadyStopped(Configuration.Name);
@@ -272,6 +306,98 @@ public sealed partial class SiteLifecycleManager(
         {
             _lock.Release();
         }
+    }
+
+    #endregion
+
+    #region Automatic Restart
+
+    /// <summary>
+    /// Handles an exit: one nobody asked for is logged with its code, then an enabled site restarts after a delay, at most
+    /// <see cref="MaxAutomaticRestarts"/> times within the window. A requested stop clears the process before signalling
+    /// it, and disposal is flagged before its kill: their exits restart nothing.
+    /// </summary>
+    private async Task OnProcessExitedAsync(IProcessHandle process)
+    {
+        // The disposal flag only: an exit raised at once can come before StartSite, which holds the lock, publishes the process
+        if (_isDisposing)
+        {
+            return;
+        }
+
+        try
+        {
+            object? restart;
+
+            await _lock.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+                // Not the current process: a requested stop, or a start that found it exited, came first
+                restart = _isDisposed || _process != process ? null : ScheduleRestartAfterExit(process);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+
+            if (restart is null)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(AutomaticRestartDelaySeconds), timeProvider).ConfigureAwait(false);
+            await _lock.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+                // A requested start, stop or disposal during the wait came first; an edit may have disabled the site
+                if (!_isDisposed && _pendingRestart == restart && Configuration.IsEnabled)
+                {
+                    StartSite();
+                }
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Nothing awaits this: a fault would go unobserved
+            LogLifecycleCommandFailed(ex, nameof(OnProcessExitedAsync), Configuration.Name);
+        }
+    }
+
+    /// <summary>
+    /// Logs an exit nobody asked for and releases its process, then schedules the restart its window allows; returns the
+    /// pending restart, or null when the site stays stopped. Under the lock.
+    /// </summary>
+    private object? ScheduleRestartAfterExit(IProcessHandle process)
+    {
+        LogSiteExitedUnexpectedly(Configuration.Name, process.Id, process.ExitCode);
+        DisposeStaleProcess();
+
+        if (!Configuration.IsEnabled)
+        {
+            return null;
+        }
+
+        while (_automaticRestarts.TryPeek(out var decidedAt) && timeProvider.GetElapsedTime(decidedAt) >= TimeSpan.FromMinutes(AutomaticRestartWindowMinutes))
+        {
+            _ = _automaticRestarts.Dequeue();
+        }
+
+        if (_automaticRestarts.Count >= MaxAutomaticRestarts)
+        {
+            LogSiteLeftStopped(Configuration.Name, MaxAutomaticRestarts, AutomaticRestartWindowMinutes);
+            return null;
+        }
+
+        _automaticRestarts.Enqueue(timeProvider.GetTimestamp());
+        LogSiteRestarting(Configuration.Name, AutomaticRestartDelaySeconds, _automaticRestarts.Count, MaxAutomaticRestarts);
+
+        return _pendingRestart = new();
     }
 
     #endregion
@@ -492,6 +618,24 @@ public sealed partial class SiteLifecycleManager(
     private partial void LogApplicationNotReadable(string siteName, string applicationPath);
 
     // 1600022 (LifecycleCommandNotQueued) was removed in 0.8.7: never reuse it, compare-logs.sh matches events across builds
+
+    /// <summary>
+    /// Logs a site's process that exited without a requested stop, with its exit code.
+    /// </summary>
+    [LoggerMessage(EventId = 1600023, Level = LogLevel.Warning, Message = "Site '{SiteName}' process {ProcessId} exited unexpectedly with code {ExitCode}")]
+    private partial void LogSiteExitedUnexpectedly(string siteName, int processId, int exitCode);
+
+    /// <summary>
+    /// Logs an automatic restart scheduled after an unexpected exit.
+    /// </summary>
+    [LoggerMessage(EventId = 1600024, Level = LogLevel.Information, Message = "Site '{SiteName}' restarts in {DelaySeconds}s: automatic restart {Restart} of {MaxRestarts}")]
+    private partial void LogSiteRestarting(string siteName, int delaySeconds, int restart, int maxRestarts);
+
+    /// <summary>
+    /// Logs a site left stopped because it used up its automatic restarts.
+    /// </summary>
+    [LoggerMessage(EventId = 1600025, Level = LogLevel.Warning, Message = "Site '{SiteName}' is left stopped: it exited again after {MaxRestarts} automatic restarts within {WindowMinutes} minutes")]
+    private partial void LogSiteLeftStopped(string siteName, int maxRestarts, int windowMinutes);
 
     #endregion
 }
