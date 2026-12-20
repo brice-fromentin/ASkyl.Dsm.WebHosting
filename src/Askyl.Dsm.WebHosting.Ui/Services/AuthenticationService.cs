@@ -6,6 +6,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -21,6 +22,7 @@ public partial class AuthenticationService(
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLoginFailures)] PartitionedRateLimiter<string> failedLoginLimiter,
+    [FromKeyedServices(ApplicationConstants.RateLimitPolicyLoginThrottledLog)] PartitionedRateLimiter<string> throttledLog,
     TimeProvider timeProvider,
     ILogger<AuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
@@ -48,7 +50,7 @@ public partial class AuthenticationService(
 
         if (!hourLease.IsAcquired)
         {
-            LogLoginThrottled(clientAddress);
+            LogThrottled(clientAddress);
             return ApiResult<string>.CreateFailure(localizer[LK.Error.LoginBlockedForTheHour]);
         }
 
@@ -56,7 +58,7 @@ public partial class AuthenticationService(
 
         if (!minuteLease.IsAcquired)
         {
-            LogLoginThrottled(clientAddress);
+            LogThrottled(clientAddress);
             return ApiResult<string>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
@@ -76,6 +78,15 @@ public partial class AuthenticationService(
             {
                 failedLoginLimiter.AttemptAcquire(clientAddress).Dispose();
             }
+        }
+    }
+
+    // The login page is public: one throttle refusal line per client address and window, whatever their number
+    private void LogThrottled(string clientAddress)
+    {
+        if (LoginRateLimitPolicy.MayLog(throttledLog, clientAddress))
+        {
+            LogLoginThrottled(clientAddress);
         }
     }
 
@@ -225,7 +236,8 @@ public partial class AuthenticationService(
     private partial void LogSessionValidationTransportFailed(Exception exception);
 
     /// <summary>
-    /// A sign-in refused before reaching DSM: the client address used up its attempts for the window.
+    /// A sign-in refused before reaching DSM: the client address used up its attempts for the window; at most one line per
+    /// client address and window.
     /// </summary>
     [LoggerMessage(EventId = 1000009, Level = LogLevel.Warning, Message = "Sign-in throttled for client {ClientAddress}")]
     private partial void LogLoginThrottled(string clientAddress);

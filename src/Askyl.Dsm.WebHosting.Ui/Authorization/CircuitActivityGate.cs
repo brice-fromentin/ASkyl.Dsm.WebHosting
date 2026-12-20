@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components;
@@ -24,6 +26,7 @@ public sealed partial class CircuitActivityGate(
     IJSRuntime jsRuntime,
     IHttpContextAccessor httpContextAccessor,
     TimeProvider timeProvider,
+    [FromKeyedServices(ApplicationConstants.RateLimitPolicyCircuitActivityLog)] PartitionedRateLimiter<string> refusalLog,
     ILogger<CircuitActivityGate> logger) : CircuitHandler
 {
     // Whether this circuit, signed out by its user, already sent the browser to the login page itself
@@ -99,7 +102,11 @@ public sealed partial class CircuitActivityGate(
                 return;
             }
 
-            LogCircuitActivityRefused(sessionContext.ClientAddress);
+            // Anyone can open circuit after circuit on a protected page: one refusal line per client address and window
+            if (LoginRateLimitPolicy.MayLog(refusalLog, sessionContext.ClientAddress))
+            {
+                LogCircuitActivityRefused(sessionContext.ClientAddress);
+            }
 
             // Its answer would be refused in turn. Sent before the exception tears the circuit down, so the browser leaves
             // for the login page instead of an error bar
@@ -111,7 +118,8 @@ public sealed partial class CircuitActivityGate(
     #region Logging
 
     /// <summary>
-    /// A circuit's activity refused: no session DSM still confirms, outside the public pages.
+    /// A circuit's activity refused: no session DSM still confirms, outside the public pages; at most one line per client
+    /// address and window.
     /// </summary>
     [LoggerMessage(EventId = 2900012, Level = LogLevel.Warning, Message = "Circuit activity refused for client {ClientAddress}: no valid session")]
     private partial void LogCircuitActivityRefused(string clientAddress);

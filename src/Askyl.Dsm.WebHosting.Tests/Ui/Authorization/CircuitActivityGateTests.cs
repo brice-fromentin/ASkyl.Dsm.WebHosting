@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components;
@@ -17,7 +19,7 @@ using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Authorization;
 
-public class CircuitActivityGateTests
+public sealed class CircuitActivityGateTests : IDisposable
 {
     #region Constants
 
@@ -33,6 +35,10 @@ public class CircuitActivityGateTests
     readonly Mock<IHttpContextAccessor> _httpContextAccessor = new();
     readonly CapturingLogger<CircuitActivityGate> _logger = new();
     readonly SessionContext _sessionContext = new();
+    readonly PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> _throttles = LoginRateLimitPolicy.CreateLimiter();
+
+    // A partitioned limiter keeps an idle-sweep timer until disposed
+    public void Dispose() => _throttles.Dispose();
 
     CircuitActivityGate CreateGate(string page, string? culture = null)
     {
@@ -40,7 +46,16 @@ public class CircuitActivityGateTests
         var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System, new DsmApiClient(Mock.Of<IHttpClientFactory>(), FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance), NullLogger<SessionStore>.Instance);
         var circuitCulture = new CircuitCulture(_sessionContext, store, settings, NullLogger<CircuitCulture>.Instance);
 
-        return new(_sessionContext, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
+        return new(
+            _sessionContext,
+            circuitCulture,
+            _dsmSession.Object,
+            new FixedNavigationManager(BaseUri, page),
+            _jsRuntime.Object,
+            _httpContextAccessor.Object,
+            TimeProvider.System,
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.CircuitActivityLog),
+            _logger);
     }
 
     static async Task<bool> RunAsync(CircuitActivityGate gate)
@@ -74,6 +89,20 @@ public class CircuitActivityGateTests
 
         Assert.False(ran);
         _jsRuntime.Verify(js => js.InvokeAsync<IJSVoidResult>(JsFunctions.LocationReplace, It.IsAny<object?[]>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RefusedCircuits_FromOneClientAddress_AreLoggedOncePerWindow_NotOncePerCircuit()
+    {
+        // Anyone can open circuit after circuit on a protected page: a line per refusal let a script fill the log
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        for (var circuit = 0; circuit < 10; circuit++)
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RunAsync(CreateGate(ApplicationConstants.HomePagePath)));
+        }
+
+        Assert.Single(_logger.Entries, entry => entry.EventId == 2900012);
     }
 
     [Fact]

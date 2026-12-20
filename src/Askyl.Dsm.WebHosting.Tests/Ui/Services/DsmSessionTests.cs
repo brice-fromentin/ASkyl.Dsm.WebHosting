@@ -104,6 +104,7 @@ public class DsmSessionTests : IDisposable
             _context,
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginThrottledLog),
             time ?? TimeProvider.System,
             NullLogger<AuthenticationService>.Instance,
             new Localizer());

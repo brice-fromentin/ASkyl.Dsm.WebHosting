@@ -137,7 +137,13 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_fileSystemService.Object);
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
-        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck), NullLogger<DiagnosticRecheck>.Instance, new Localizer()));
+        ctx.Services.AddSingleton(new DiagnosticRecheck(
+            _diagnosticService.Object,
+            new SessionContext(),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheckLog),
+            NullLogger<DiagnosticRecheck>.Instance,
+            new Localizer()));
         // The framework dialog the site dialog opens
         ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));

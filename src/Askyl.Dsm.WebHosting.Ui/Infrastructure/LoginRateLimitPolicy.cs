@@ -36,7 +36,8 @@ public static class LoginRateLimitPolicy
 
     /// <summary>
     /// Refusal lines per client, within <see cref="LoginRateLimitWindowMinutes"/>, at each refusal anyone can reach: the
-    /// ticket's redemption, the hub's origin check, the log archive.
+    /// ticket's redemption, the hub's origin check, the log archive, the sign-in's and the re-check's throttles, the
+    /// circuit gate.
     /// </summary>
     private const int RefusalLogPermitLimit = 1;
 
@@ -53,7 +54,10 @@ public static class LoginRateLimitPolicy
         SessionRotate,
         SessionRotateLog,
         CircuitOriginLog,
-        LogArchiveLog
+        LogArchiveLog,
+        LoginThrottledLog,
+        DiagnosticRecheckLog,
+        CircuitActivityLog
     }
 
     /// <summary>
@@ -67,7 +71,8 @@ public static class LoginRateLimitPolicy
         Window.LoginMinute or Window.DiagnosticRecheck => new() { PermitLimit = LoginRateLimitPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         Window.LoginHour => new() { PermitLimit = LoginHourlyPermitLimit, Window = TimeSpan.FromMinutes(LoginHourlyWindowMinutes) },
         Window.SessionRotate => new() { PermitLimit = SessionRotatePermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
-        Window.SessionRotateLog or Window.CircuitOriginLog or Window.LogArchiveLog => new() { PermitLimit = RefusalLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.SessionRotateLog or Window.CircuitOriginLog or Window.LogArchiveLog or Window.LoginThrottledLog or Window.DiagnosticRecheckLog or Window.CircuitActivityLog
+            => new() { PermitLimit = RefusalLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         _ => throw new ArgumentOutOfRangeException(nameof(window), window, null)
     };
 

@@ -39,6 +39,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             _sessionContext,
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginThrottledLog),
             _time,
             logger ?? NullLogger<AuthenticationService>.Instance,
             _localizer);
@@ -267,6 +268,22 @@ public sealed class AuthenticationServiceTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.RateLimitExceeded], result.Message);
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
+    }
+
+    [Fact]
+    public async Task LoginAsync_ThrottledAttempts_AreLoggedOncePerWindow_NotOncePerAttempt()
+    {
+        // The login page is public: a script looping on its form wrote a line per refused attempt
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
+        var logger = new CapturingLogger<AuthenticationService>();
+        var service = CreateService(logger);
+
+        for (var i = 0; i < 4 * LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            await service.LoginAsync("admin", "wrong", null);
+        }
+
+        Assert.Single(logger.Entries, entry => entry.EventId == 1000009);
     }
 
     /// <summary>

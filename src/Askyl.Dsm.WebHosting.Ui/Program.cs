@@ -106,6 +106,9 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRo
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotateLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotateLog));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyCircuitOriginLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.CircuitOriginLog));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogArchiveLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LogArchiveLog));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginThrottledLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LoginThrottledLog));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnosticRecheckLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheckLog));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyCircuitActivityLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.CircuitActivityLog));
 
 // DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
