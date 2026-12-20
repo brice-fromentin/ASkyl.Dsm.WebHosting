@@ -66,7 +66,7 @@ spk-project/
 - TLS and its certificate are DSM's own: the package configures none
 - Signing in needs HTTPS, since the session cookies are Secure; opened over HTTP, the login page offers HTTPS
 - X-Frame-Options, X-Content-Type-Options, Referrer-Policy and a Content Security Policy on the application's
-  responses; HSTS when nginx reports HTTPS
+  responses; no HSTS, which would cover DSM's whole host name on every port: DSM's own setting decides
 
 ## Building the Package
 
