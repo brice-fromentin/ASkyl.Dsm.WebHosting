@@ -956,6 +956,32 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     /// </summary>
     sealed class Worker : WorkingStateBase;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebsiteDialog_SaysASiteRunsWithTheInterfacesRights_WhenOneIsAdded(bool edit)
+    {
+        // Said where the decision is made: a hosted site's code can take the interface's place, and with it the next
+        // administrator's DSM sign-in
+        var site = new WebSiteInstance(new WebSiteConfiguration { Id = edit ? Guid.NewGuid() : Guid.Empty, Name = SiteName });
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.ShutdownTimeoutLabel], cut.Markup, StringComparison.Ordinal));
+        var notices = cut.FindComponents<FluentMessageBar>()
+            .Where(bar => WebUtility.HtmlDecode(bar.Markup).Contains(_localizer[LK.WebsiteConfig.HostedSiteRightsNotice], StringComparison.Ordinal));
+
+        if (edit)
+        {
+            Assert.Empty(notices);
+        }
+        else
+        {
+            Assert.Equal(MessageBarIntent.Info, Assert.Single(notices).Instance.Intent);
+        }
+    }
+
     [Fact]
     public async Task WebsiteDialog_EndsItsWait_BeforeAskingToInstallTheMissingFramework()
     {

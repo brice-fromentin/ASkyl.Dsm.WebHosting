@@ -284,6 +284,9 @@
   <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
     <value>All fields are required, except the environment variables.</value>
   </data>
+  <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
+    <value>A hosted site runs with this interface's rights: host only applications you would trust with a DSM administrator account.</value>
+  </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
   </data>

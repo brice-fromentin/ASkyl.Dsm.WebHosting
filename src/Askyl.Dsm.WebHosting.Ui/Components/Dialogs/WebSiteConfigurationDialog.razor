@@ -19,6 +19,14 @@
             @* The forms' one model: sections and the buttons one Fluent step apart, fields 12px apart within a section,
                the stacks doing all the spacing (fields and headings keep no margin of their own) *@
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">
+                @if (!IsEditMode)
+                {
+                    @* Said where the decision is made: a site runs as the package user, as this interface does *@
+                    <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+                        <FluentText>@localizer[LK.WebsiteConfig.HostedSiteRightsNotice]</FluentText>
+                    </FluentMessageBar>
+                }
+
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap">
                     @* Every field is: one sentence, as Fluent 2 advises, rather than marks whose built-in message doubled ours *@
                     <FluentText>@localizer[LK.WebsiteConfig.AllFieldsRequired]</FluentText>

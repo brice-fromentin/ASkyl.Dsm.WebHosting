@@ -34,6 +34,9 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 
 The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
 
+**Before hosting a site:** a hosted site runs with the interface's rights, so host only applications you would trust
+with a DSM administrator account.
+
 An upgrade from 0.8.6 or older starts from scratch: no site, only the bundled runtime. Read the wiki's
 [Installation and Upgrade](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Installation-and-Upgrade) page
 first.

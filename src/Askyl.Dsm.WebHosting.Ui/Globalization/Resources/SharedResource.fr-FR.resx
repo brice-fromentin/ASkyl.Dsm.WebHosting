@@ -284,6 +284,9 @@
   <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
     <value>Tous les champs sont obligatoires, sauf les variables d'environnement.</value>
   </data>
+  <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
+    <value>Un site hébergé s'exécute avec les droits de cette interface : n'hébergez que des applications auxquelles vous confieriez un compte administrateur DSM.</value>
+  </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Nom</value>
   </data>
