@@ -83,12 +83,12 @@ public static class LoginRateLimitPolicy
         => limiter.WithTranslatedKey<string>(clientAddress => (window, clientAddress), leaveOpen: true);
 
     /// <summary>
-    /// Whether a refusal from this client address may still be logged in its window: anyone can reach these refusals, so
-    /// each takes one line per address and window, whatever their number.
+    /// Whether a refusal from this client address may still be logged in its window, one of the <c>…Log</c> ones: anyone
+    /// can reach these refusals, so each takes one line per address and window, whatever their number.
     /// </summary>
-    public static bool MayLog(PartitionedRateLimiter<string> refusalLog, string clientAddress)
+    public static bool MayLog(PartitionedRateLimiter<(Window Window, string ClientAddress)> limiter, Window window, string clientAddress)
     {
-        using var lease = refusalLog.AttemptAcquire(clientAddress);
+        using var lease = limiter.AttemptAcquire((window, clientAddress));
         return lease.IsAcquired;
     }
 

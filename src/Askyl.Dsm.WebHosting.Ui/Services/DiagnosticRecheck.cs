@@ -17,7 +17,7 @@ public sealed partial class DiagnosticRecheck(
     IDsmConnectionDiagnosticService diagnosticService,
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyDiagnostic)] PartitionedRateLimiter<string> limiter,
-    [FromKeyedServices(ApplicationConstants.RateLimitPolicyDiagnosticRecheckLog)] PartitionedRateLimiter<string> throttledLog,
+    PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> throttles,
     ILogger<DiagnosticRecheck> logger,
     ILocalizer localizer)
 {
@@ -31,7 +31,7 @@ public sealed partial class DiagnosticRecheck(
         if (!lease.IsAcquired)
         {
             // The login page is public: one refusal line per client address and window, whatever their number
-            if (LoginRateLimitPolicy.MayLog(throttledLog, sessionContext.ClientAddress))
+            if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheckLog, sessionContext.ClientAddress))
             {
                 LogDiagnosticRecheckThrottled(sessionContext.ClientAddress);
             }

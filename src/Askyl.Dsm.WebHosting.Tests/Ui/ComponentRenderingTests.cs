@@ -141,7 +141,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             _diagnosticService.Object,
             new SessionContext(),
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck),
-            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheckLog),
+            _throttles,
             NullLogger<DiagnosticRecheck>.Instance,
             new Localizer()));
         // The framework dialog the site dialog opens

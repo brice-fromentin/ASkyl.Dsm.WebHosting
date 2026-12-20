@@ -54,7 +54,7 @@ public sealed class CircuitActivityGateTests : IDisposable
             _jsRuntime.Object,
             _httpContextAccessor.Object,
             TimeProvider.System,
-            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.CircuitActivityLog),
+            _throttles,
             _logger);
     }
 

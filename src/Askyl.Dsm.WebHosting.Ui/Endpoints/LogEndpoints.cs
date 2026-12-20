@@ -43,7 +43,7 @@ public static partial class LogEndpoints
         IDsmSession dsmSession,
         LogDownloadService logs,
         TimeProvider timeProvider,
-        [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogArchiveLog)] PartitionedRateLimiter<string> refusalLog,
+        PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> throttles,
         ILogger<LogDownloadService> logger)
     {
         if (!await CircuitActivityGate.IsSessionValidAsync(dsmSession, timeProvider, exception => LogArchiveSessionCheckFailed(logger, exception)))
@@ -51,7 +51,7 @@ public static partial class LogEndpoints
             var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
 
             // Anyone can ask: one refusal line per client address and window, whatever their number
-            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
+            if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.LogArchiveLog, clientAddress))
             {
                 LogArchiveRefused(logger, clientAddress);
             }

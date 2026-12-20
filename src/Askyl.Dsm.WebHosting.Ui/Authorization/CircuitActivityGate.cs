@@ -26,7 +26,7 @@ public sealed partial class CircuitActivityGate(
     IJSRuntime jsRuntime,
     IHttpContextAccessor httpContextAccessor,
     TimeProvider timeProvider,
-    [FromKeyedServices(ApplicationConstants.RateLimitPolicyCircuitActivityLog)] PartitionedRateLimiter<string> refusalLog,
+    PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> throttles,
     ILogger<CircuitActivityGate> logger) : CircuitHandler
 {
     // Whether this circuit, signed out by its user, already sent the browser to the login page itself
@@ -103,7 +103,7 @@ public sealed partial class CircuitActivityGate(
             }
 
             // Anyone can open circuit after circuit on a protected page: one refusal line per client address and window
-            if (LoginRateLimitPolicy.MayLog(refusalLog, sessionContext.ClientAddress))
+            if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.CircuitActivityLog, sessionContext.ClientAddress))
             {
                 LogCircuitActivityRefused(sessionContext.ClientAddress);
             }

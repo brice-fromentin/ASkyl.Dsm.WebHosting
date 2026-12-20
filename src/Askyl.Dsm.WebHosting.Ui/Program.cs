@@ -1,5 +1,4 @@
 using System.Net;
-using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
@@ -103,12 +102,6 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (p
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginFailures, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LoginHour));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotate, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotate));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotateLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotateLog));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyCircuitOriginLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.CircuitOriginLog));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogArchiveLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LogArchiveLog));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginThrottledLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LoginThrottledLog));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnosticRecheckLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheckLog));
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyCircuitActivityLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.CircuitActivityLog));
 
 // DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
@@ -277,9 +270,10 @@ app.Use((context, next) =>
 // NAS's name and another port (a hosted site, a container) could open a circuit with the administrator's session.
 // Browsers send Origin with every WebSocket handshake and every POST, the negotiation's included; the expected origin
 // is the request's as this process sees it after the forwarded headers, which carry nginx's scheme and the browser's Host.
-// Seen over HTTP, the HTTPS page of that same host and port is accepted too: a proxy that ends TLS in front of DSM
-// reaches it over HTTP, and only that proxy serves HTTPS there. Never the reverse, which would be a downgrade
-var originRefusalLog = app.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyCircuitOriginLog);
+// The HTTPS page of that same host and port is accepted too, seen over HTTP (over HTTPS it is the page's own origin): a
+// proxy that ends TLS in front of DSM reaches it over HTTP, and only that proxy serves HTTPS there. Never the reverse,
+// which would be a downgrade
+var throttles = app.Services.GetRequiredService<SharedRateLimiter>();
 
 // Origin and Host are anyone's text: the log keeps no more of either than a real origin needs
 static string ForLog(string origin) => origin.Length > MaxLoggedOriginLength ? origin[..MaxLoggedOriginLength] : origin;
@@ -297,7 +291,7 @@ app.Use((context, next) =>
     var ownOrigin = $"{context.Request.Scheme}{Uri.SchemeDelimiter}{context.Request.Host}";
 
     if (String.Equals(origin, ownOrigin, StringComparison.OrdinalIgnoreCase)
-        || (!context.Request.IsHttps && String.Equals(origin, $"{Uri.UriSchemeHttps}{Uri.SchemeDelimiter}{context.Request.Host}", StringComparison.OrdinalIgnoreCase)))
+        || String.Equals(origin, $"{Uri.UriSchemeHttps}{Uri.SchemeDelimiter}{context.Request.Host}", StringComparison.OrdinalIgnoreCase))
     {
         return next();
     }
@@ -305,7 +299,7 @@ app.Use((context, next) =>
     var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
 
     // Anyone can send this: one refusal line per client address and window, whatever their number
-    if (LoginRateLimitPolicy.MayLog(originRefusalLog, clientAddress))
+    if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.CircuitOriginLog, clientAddress))
     {
         LogCircuitOriginRefused(applicationLogger, clientAddress, ForLog(origin), ForLog(ownOrigin));
     }

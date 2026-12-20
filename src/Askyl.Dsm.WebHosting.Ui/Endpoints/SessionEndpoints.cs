@@ -31,7 +31,7 @@ public static partial class SessionEndpoints
         HttpContext context,
         SessionStore store,
         [FromKeyedServices(ApplicationConstants.RateLimitPolicySessionRotate)] PartitionedRateLimiter<string> throttle,
-        [FromKeyedServices(ApplicationConstants.RateLimitPolicySessionRotateLog)] PartitionedRateLimiter<string> refusalLog,
+        PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> throttles,
         ILogger<SessionStore> logger)
     {
         var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
@@ -43,7 +43,7 @@ public static partial class SessionEndpoints
 
         if (!lease.IsAcquired)
         {
-            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
+            if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.SessionRotateLog, clientAddress))
             {
                 LogSessionRotateThrottled(logger, clientAddress);
             }
@@ -55,7 +55,7 @@ public static partial class SessionEndpoints
 
         if (redeemed is null)
         {
-            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
+            if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.SessionRotateLog, clientAddress))
             {
                 LogSessionTicketRefused(logger, clientAddress);
             }

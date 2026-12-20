@@ -108,36 +108,6 @@ public static class ApplicationConstants
     public const string RateLimitPolicySessionRotate = "session-rotate-throttle";
 
     /// <summary>
-    /// The redemption's refusals, logged once per client address and window rather than once per request.
-    /// </summary>
-    public const string RateLimitPolicySessionRotateLog = "session-rotate-log-throttle";
-
-    /// <summary>
-    /// The hub's origin refusals, logged once per client address and window rather than once per request.
-    /// </summary>
-    public const string RateLimitPolicyCircuitOriginLog = "circuit-origin-log-throttle";
-
-    /// <summary>
-    /// The log archive's refusals, logged once per client address and window rather than once per request.
-    /// </summary>
-    public const string RateLimitPolicyLogArchiveLog = "log-archive-log-throttle";
-
-    /// <summary>
-    /// The sign-in's throttle refusals, logged once per client address and window rather than once per attempt.
-    /// </summary>
-    public const string RateLimitPolicyLoginThrottledLog = "login-throttled-log-throttle";
-
-    /// <summary>
-    /// The DSM re-check's throttle refusals, logged once per client address and window rather than once per click.
-    /// </summary>
-    public const string RateLimitPolicyDiagnosticRecheckLog = "diagnostic-recheck-log-throttle";
-
-    /// <summary>
-    /// The circuit gate's refusals, logged once per client address and window rather than once per circuit.
-    /// </summary>
-    public const string RateLimitPolicyCircuitActivityLog = "circuit-activity-log-throttle";
-
-    /// <summary>
     /// Clients without a known address share this bucket: throttled together rather than unlimited.
     /// </summary>
     public const string RateLimitUnknownPartitionKey = "unknown-client";

@@ -39,7 +39,7 @@ public sealed class AuthenticationServiceTests : IDisposable
             _sessionContext,
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
-            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginThrottledLog),
+            _throttles,
             _time,
             logger ?? NullLogger<AuthenticationService>.Instance,
             _localizer);

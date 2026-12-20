@@ -22,7 +22,7 @@ public partial class AuthenticationService(
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLoginFailures)] PartitionedRateLimiter<string> failedLoginLimiter,
-    [FromKeyedServices(ApplicationConstants.RateLimitPolicyLoginThrottledLog)] PartitionedRateLimiter<string> throttledLog,
+    PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> throttles,
     TimeProvider timeProvider,
     ILogger<AuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
@@ -84,7 +84,7 @@ public partial class AuthenticationService(
     // The login page is public: one throttle refusal line per client address and window, whatever their number
     private void LogThrottled(string clientAddress)
     {
-        if (LoginRateLimitPolicy.MayLog(throttledLog, clientAddress))
+        if (LoginRateLimitPolicy.MayLog(throttles, LoginRateLimitPolicy.Window.LoginThrottledLog, clientAddress))
         {
             LogLoginThrottled(clientAddress);
         }
