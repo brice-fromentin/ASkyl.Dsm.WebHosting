@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Authorization;
@@ -18,5 +19,6 @@ public class PageAccessTests
     [InlineData("login/x")]
     [InlineData("login/../x")]
     [InlineData("notfound")]
+    [InlineData(ApplicationConstants.LogArchiveRoute)]
     public void IsPublic_AnyOtherPage_IsProtected(string path) => Assert.False(PageAccess.IsPublic(path));
 }

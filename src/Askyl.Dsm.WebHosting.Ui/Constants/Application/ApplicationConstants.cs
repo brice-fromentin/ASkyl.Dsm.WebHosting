@@ -72,6 +72,11 @@ public static class ApplicationConstants
     public const string SessionRotateRoute = "session/rotate";
 
     /// <summary>
+    /// The log archive's download, below the path base: the home page links to it, the endpoint checks the session.
+    /// </summary>
+    public const string LogArchiveRoute = "logs/archive";
+
+    /// <summary>
     /// The form field carrying the ticket.
     /// </summary>
     public const string SessionTicketFormField = "t";

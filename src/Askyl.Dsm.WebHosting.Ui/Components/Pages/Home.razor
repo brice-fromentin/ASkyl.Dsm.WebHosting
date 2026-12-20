@@ -5,6 +5,7 @@
 @using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
 @using Askyl.Dsm.WebHosting.Data.Domain.WebSites
 @using Askyl.Dsm.WebHosting.Globalization
+@using Askyl.Dsm.WebHosting.Constants.Application
 
 <PageTitle>@localizer[LK.Home.PageTitle]</PageTitle>
 
@@ -38,9 +39,10 @@
     <FluentButton OnClick="ShowLicensesDialog" Appearance="ButtonAppearance.Outline">
         @localizer[LK.Home.LicensesButton]
     </FluentButton>
-    <FluentButton OnClick="DownloadLogs" Appearance="ButtonAppearance.Outline">
+    @* A full browser navigation, past Blazor's router: the endpoint answers with an attachment, so the page stays *@
+    <FluentAnchorButton Href="@ApplicationConstants.LogArchiveRoute" ForceLoad="true" Appearance="ButtonAppearance.Outline">
         @localizer[LK.Home.DownloadLogsButton]
-    </FluentButton>
+    </FluentAnchorButton>
     <FluentDivider Vertical="true" />
     <FluentButton OnClick="Logout" Appearance="ButtonAppearance.Outline" IconStart="@(new IconsRegular20.SignOut())">
         @localizer[LK.Home.LogoutButton]

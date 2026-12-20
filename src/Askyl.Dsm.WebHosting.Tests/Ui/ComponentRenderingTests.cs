@@ -106,7 +106,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly Mock<IFileSystemService> _fileSystemService = new();
     readonly Mock<ILicenseService> _licenseService = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
-    readonly Mock<ILogDownloadService> _logDownloadService = new();
     readonly Mock<IDownloaderService> _downloader = new();
     readonly PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> _throttles = LoginRateLimitPolicy.CreateLimiter();
     readonly ManualTimeProvider _time = new();
@@ -116,7 +115,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         AddServices(_ctx);
 
-        _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new MemoryStream([1, 2, 3]));
         // No channel: the releases dialog opens on an empty list, without an error box keeping it busy
         _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _authService.Setup(service => service.IsAuthenticatedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<bool>.CreateSuccess(false));
@@ -139,7 +137,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_fileSystemService.Object);
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
-        ctx.Services.AddSingleton(_logDownloadService.Object);
         ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck), NullLogger<DiagnosticRecheck>.Instance, new Localizer()));
         // The framework dialog the site dialog opens
         ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object));
@@ -440,30 +437,16 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             ]));
 
     [Fact]
-    public void Home_DownloadLogs_SendsTheArchiveToTheBrowser()
+    public void Home_TheLogButton_DownloadsTheArchiveFromItsEndpoint()
     {
+        // A full browser navigation, not Blazor's router: the endpoint answers with an attachment, so the page stays
         var cut = _ctx.Render<Home>();
         cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Markup, StringComparison.Ordinal));
 
-        cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
+        var button = cut.FindAll("fluent-anchor-button").Single(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal));
 
-        cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == Home.SaveStream
-            && Regex.IsMatch((string)i.Arguments[0]!, @"^adwh-logs-\d{4}-\d{2}-\d{2}_\d{6}\.zip$")
-            && i.Arguments[1] is DotNetStreamReference));
-    }
-
-    [Fact]
-    public void Home_DownloadLogs_WhenTheArchiveFails_SaysSo()
-    {
-        var toasts = CaptureToasts();
-        _logDownloadService.Setup(service => service.CreateLogZipStreamAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("disk"));
-        var cut = _ctx.Render<Home>();
-        cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Markup, StringComparison.Ordinal));
-
-        cut.FindAll("fluent-button").First(b => b.TextContent.Contains(_localizer[LK.Home.DownloadLogsButton], StringComparison.Ordinal)).Click();
-
-        cut.WaitForAssertion(() => Assert.Contains("disk", WebUtility.HtmlDecode(toasts.Markup), StringComparison.Ordinal));
-        Assert.DoesNotContain(_ctx.JSInterop.Invocations, i => i.Identifier == Home.SaveStream);
+        Assert.Equal(ApplicationConstants.LogArchiveRoute, button.GetAttribute("href"));
+        Assert.Equal("true", button.GetAttribute("force-load"));
     }
 
     [Fact]

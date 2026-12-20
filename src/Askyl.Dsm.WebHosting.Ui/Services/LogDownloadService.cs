@@ -6,9 +6,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
 /// Builds the log archive: on the NAS, every log is in the package's var folder, the scripts' and the application's
-/// alike; elsewhere the application's own, beside it.
+/// alike, the hosted sites' output included; elsewhere the application's own, beside it.
 /// </summary>
-public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader, IConfiguration configuration) : Data.Contracts.ILogDownloadService
+public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFileReader fileReader, IConfiguration configuration)
 {
     #region Constants
 
@@ -18,41 +18,44 @@ public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFil
 
     #endregion
 
-    public async Task<Stream> CreateLogZipStreamAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Zips the logs straight into the destination, one file at a time: nothing holds the whole archive, and the
+    /// destination need not seek, nor accept a synchronous write (an HTTP response body).
+    /// </summary>
+    public async Task WriteLogArchiveAsync(Stream destination, CancellationToken cancellationToken = default)
     {
         var baseDirectory = AppContext.BaseDirectory;
         LogCreatingLogArchiveStream(baseDirectory);
 
         var logsPath = Path.Combine(configuration[ApplicationConstants.VarDirectoryVariable] ?? baseDirectory, LogConstants.LogsDirectoryName);
-        var memoryStream = new MemoryStream();
+        int fileCount;
 
-        using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true))
+        await using (var archive = await ZipArchive.CreateAsync(destination, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken))
         {
-            await TryAddDirectoryToArchiveAsync(archive, logsPath, LogArchivePrefix, LogArchiveDisplayName, baseDirectory, cancellationToken);
+            fileCount = await TryAddDirectoryToArchiveAsync(archive, logsPath, LogArchivePrefix, LogArchiveDisplayName, baseDirectory, cancellationToken);
         }
 
-        memoryStream.Position = 0;
-
-        LogCreatedLogArchiveStream(memoryStream.Length);
-
-        return memoryStream;
+        LogWroteLogArchive(fileCount);
     }
 
-    private async Task TryAddDirectoryToArchiveAsync(ZipArchive archive, string directoryPath, string entryPrefix, string logName, string baseDirectory, CancellationToken cancellationToken)
+    private async Task<int> TryAddDirectoryToArchiveAsync(ZipArchive archive, string directoryPath, string entryPrefix, string logName, string baseDirectory, CancellationToken cancellationToken)
     {
-        if (fileReader.DirectoryExists(directoryPath))
-        {
-            await AddDirectoryToArchiveAsync(archive, directoryPath, entryPrefix, cancellationToken);
-            LogAddedAppLog(logName, directoryPath, baseDirectory);
-        }
-        else
+        if (!fileReader.DirectoryExists(directoryPath))
         {
             LogAppLogDirectoryNotFound(logName, directoryPath, baseDirectory);
+            return 0;
         }
+
+        var fileCount = await AddDirectoryToArchiveAsync(archive, directoryPath, entryPrefix, cancellationToken);
+        LogAddedAppLog(logName, directoryPath, baseDirectory);
+
+        return fileCount;
     }
 
-    private async Task AddDirectoryToArchiveAsync(ZipArchive archive, string directoryPath, string entryPrefix, CancellationToken cancellationToken)
+    private async Task<int> AddDirectoryToArchiveAsync(ZipArchive archive, string directoryPath, string entryPrefix, CancellationToken cancellationToken)
     {
+        var fileCount = 0;
+
         foreach (var file in fileReader.GetFiles(directoryPath, "*", true))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -61,7 +64,10 @@ public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFil
             var entryName = Path.Combine(entryPrefix, relativePath).Replace(Path.DirectorySeparatorChar, '/');
 
             await AddFileToArchiveAsync(archive, file, entryName, cancellationToken);
+            fileCount++;
         }
+
+        return fileCount;
     }
 
     private async Task AddFileToArchiveAsync(ZipArchive archive, string filePath, string entryName, CancellationToken cancellationToken)
@@ -70,8 +76,8 @@ public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFil
 
         var entry = archive.CreateEntry(entryName);
 
-        using var entryStream = entry.Open();
-        using var fileStream = fileReader.OpenRead(filePath);
+        await using var entryStream = await entry.OpenAsync(cancellationToken);
+        await using var fileStream = fileReader.OpenRead(filePath);
 
         await fileStream.CopyToAsync(entryStream, cancellationToken);
 
@@ -87,10 +93,10 @@ public partial class LogDownloadService(ILogger<LogDownloadService> logger, IFil
     private partial void LogCreatingLogArchiveStream(string baseDirectory);
 
     /// <summary>
-    /// Logs created log archive with size.
+    /// Logs a log archive written whole, with the number of files it holds: streamed, its size is never known here.
     /// </summary>
-    [LoggerMessage(EventId = 1300004, Level = LogLevel.Information, Message = "Created log archive stream with size {Size} bytes")]
-    private partial void LogCreatedLogArchiveStream(long size);
+    [LoggerMessage(EventId = 1300004, Level = LogLevel.Information, Message = "Wrote log archive of {FileCount} files")]
+    private partial void LogWroteLogArchive(int fileCount);
 
     /// <summary>
     /// Logs added application log from directory.

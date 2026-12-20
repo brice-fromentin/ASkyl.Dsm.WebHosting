@@ -152,7 +152,7 @@ builder.Services.AddSingleton<IProcessRunner, SystemProcessRunner>();
 
 builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 
-builder.Services.AddScoped<ILogDownloadService, LogDownloadService>();
+builder.Services.AddScoped<LogDownloadService>();
 
 builder.Services.AddScoped<IReverseProxyManagerService, ReverseProxyManagerService>();
 builder.Services.AddSingleton(provider => new WebSitesConfigurationService(provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), varDirectory));
@@ -297,6 +297,7 @@ app.UseRouting();
 
 app.MapErrorEndpoints();
 app.MapSessionEndpoints();
+app.MapLogEndpoints();
 
 app.UseAntiforgery();
 

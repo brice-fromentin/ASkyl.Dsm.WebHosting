@@ -1,4 +1,3 @@
-using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -21,7 +20,6 @@ public partial class Home(
     NavigationManager navigation,
     INotificationService toastService,
     ILocalizer localizer,
-    ILogDownloadService logDownloadService,
     IJSRuntime jsRuntime)
 {
     #region Constants
@@ -36,16 +34,6 @@ public partial class Home(
     /// Fits the preformatted license texts (82 columns at most) beside the tab list; measured with no horizontal scroll.
     /// </summary>
     private const string WidthLicenses = "820px";
-
-    /// <summary>
-    /// Saves a streamed file under a name (files.js).
-    /// </summary>
-    internal const string SaveStream = "adwhFiles.save";
-
-    /// <summary>
-    /// The log archive's file name, formatted with the local time of the download.
-    /// </summary>
-    private const string ArchiveFileNameFormat = "adwh-logs-{0:yyyy-MM-dd_HHmmss}.zip";
 
     #endregion
 
@@ -247,20 +235,6 @@ public partial class Home(
     private async Task ShowAspNetReleasesDialog() => await ShowDialogAsync<AspNetReleasesDialog>(DialogConstants.WidthReleases);
 
     private async Task ShowLicensesDialog() => await ShowDialogAsync<LicensesDialog>(WidthLicenses);
-
-    private async Task DownloadLogs()
-    {
-        try
-        {
-            // Through the circuit, past the same session check as every other action
-            using var archive = new DotNetStreamReference(await logDownloadService.CreateLogZipStreamAsync());
-            await jsRuntime.InvokeVoidAsync(SaveStream, String.Format(CultureInfo.InvariantCulture, ArchiveFileNameFormat, DateTime.Now), archive);
-        }
-        catch (Exception ex)
-        {
-            await ShowSafeErrorToast(ex.Message);
-        }
-    }
 
     private async Task Logout()
     {
