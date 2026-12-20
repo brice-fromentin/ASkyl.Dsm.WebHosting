@@ -14,10 +14,10 @@ handshake, except for `SYNO.API.Info` itself which is hardcoded to `query.cgi`. 
 call.
 
 `id` is the cookie DSM reads. Measured on the Virtual DSM 7.2.2 on 2026-12-16, with `SYNO.Core.UserSettings` `get`: a
-live SID as `id` answered; the same SID as `_SSID`, the cookie the code sent from 2024 until 0.8.6 while this section
+live SID as `id` answered; the same SID as `_SSID`, the cookie the code once sent while this section
 already said `id`, was refused with `119`, alone or beside a dead `id`. The calls worked all along only because the
 HTTP client kept cookies: DSM's login sets `id` and `did`, and the one container of the client serving every browser
-sent the last login's to everyone's calls. The client keeps none since 0.8.6 (`UseCookies = false` in
+sent the last login's to everyone's calls. The client now keeps none (`UseCookies = false` in
 `DsmCertificatePolicy`). Whether that mixed two administrators' sessions in practice was not measured.
 
 Each `IApiParameters` implementation builds its own body (`ToContent()`), `Form` or `Json`: both are form-encoded,
@@ -175,7 +175,7 @@ Measured on the Virtual DSM 7.2.2 (kernel 4.4.302+) on 2026-12-16, with the same
 - **No user namespaces.** `/proc/self/ns/user` does not exist, and neither `unshare`, `setpriv` nor `bwrap` is
   installed, so no unprivileged sandbox can run a site under another identity.
 - **No Yama.** A process of the package user read the admin UI's `/proc/<pid>/environ` and `/proc/<pid>/mem`;
-  `nobody` could not. Once the admin UI marks itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`, 0.8.6), its `/proc`
+  `nobody` could not. Once the admin UI marks itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`), its `/proc`
   entries belong to root and both reads are refused.
 
 ## Account Protection trusts a client by the `did` cookie
@@ -196,7 +196,7 @@ DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
 Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
 exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
 list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
-DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.9.0, 20 failed
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and 20 failed
 logins an hour per client address, slows one down (the hourly window not measured on the NAS).
 That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
 30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
@@ -259,7 +259,7 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-20, with a pre-release build of 0.9
   received only `__Host-ADWH.Session`, `ADWH.Device` and `.AspNetCore.Antiforgery.<suffix>`, in every combination
   tried: look-alike names such as `xADWH.Device` and DSM's cookies stayed out, a request carrying only DSM's cookies
   arrived with no `Cookie` header, and the two merged HTTP/2 headers were filtered the same way. Only names were
-  logged, not values. 0.9.0 ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
+  logged, not values. The package ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
   final file, with the `Host` fallback, passed `nginx -t` on the same instance, the installed copy swapped in and
   restored byte for byte.
 

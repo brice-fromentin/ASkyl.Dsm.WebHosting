@@ -11,10 +11,8 @@ Nothing here is inherited on trust: each entry names the file, and a line where 
 Entries are written when the defect is found and rewritten when it changes, so they do not share one
 verification date. What is shared is a sweep — every remaining entry was re-checked against `main` on
 **2026-10-23**, which is what the line references below reflect: one had drifted, by the eight lines PR #67
-added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. The entries 0.8.6 rewrote
-were checked on 2026-12-16, against its branch and on the Virtual DSM. Those 0.9.0 rewrote were checked in two passes: the
-Interactive Server migration's on 2026-12-17 against its branch, before its acceptance on the Virtual DSM; the
-fresh-review fixes', rewritten or added, on 2026-12-20 against `33dddb7`, before their acceptance on the Virtual DSM.
+added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. Entries rewritten
+since were re-checked as they were written, against their branch and on the Virtual DSM, the latest on 2026-12-20.
 
 ## Security
 
@@ -38,7 +36,7 @@ of them is not fixing it.
   while the squatter held the port.
 - **Exposure between sites, and beyond** (reasoned, OCR). Sites are dumpable again after `exec`, so each can read the
   others' memory and `/proc/<pid>/environ`; `websites.json` holds every site's environment variables in clear, and
-  owner-only since 0.9.0 still means every site; `join-groupname` `http` lets every site read whatever DSM's `http`
+  owner-only still means every site; `join-groupname` `http` lets every site read whatever DSM's `http`
   group reads on the NAS, other web content included.
 
 DSM 7.2.2 leaves no way to separate a site from the admin UI under one account, measured on 2026-12-16
@@ -48,18 +46,18 @@ a site under another identity.
 
 What is closed:
 
-- **The running admin UI's memory** (0.8.6). Until then any process of the package user read its `/proc/<pid>/mem`,
+- **The running admin UI's memory**: any process of the package user used to read its `/proc/<pid>/mem`,
   administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself not dumpable at
   startup in production, and the same read is refused (measured before and after). `ProcessHardeningTests` checks it
-  on Linux (0.9.0); it has never run yet, macOS skipping it.
-- **DSM's session at the port** (0.9.0, `16d53be`): the alias forwards only the package's own cookies
+  on Linux; it has never run yet, macOS skipping it.
+- **DSM's session at the port**: the alias forwards only the package's own cookies
   (`technical-architecture.md`, *Nginx Reverse Proxy Integration*; measured with the filter on DSM's nginx).
-- **A squatter left in place** (0.9.0, `3058bc8`, `c8ab4b3`): a start, an upgrade and a fresh install stop a process
+- **A squatter left in place**: a start, an upgrade and a fresh install stop a process
   of the package's own user holding `64000` that is not the interface (*A port of the package's range taken after the
   fact*). It holds against a naive squatter only: one that hides its `/proc/<pid>/fd` (not dumpable) or carries the
   interface's dll name in its command line is spared, and the check refuses as before; a respawning one can take the
   port back once the interface listens.
-- **The warning where the decision is made** (0.9.0, `cc00322`): the README's installation section and the add-site
+- **The warning where the decision is made**: the README's installation section and the add-site
   dialog say that a hosted site runs with the interface's rights, so host only applications one would trust with a
   DSM administrator account; the wiki's Known Limitations too.
 
@@ -78,10 +76,10 @@ maintainer decides.
 DSM sees every sign-in through the package come from loopback, which its Auto Block exempts (measured on 2026-10-31,
 `dsm-api-notes.md`). A guesser therefore meets DSM's Account Protection, which after five failures refuses the account
 to every client that never signed in with it, for 30 minutes by default (measured on 2026-12-16), and the package's
-own throttle, never Auto Block's ban of the address after 10 failures in 5 minutes. Since 0.9.0 the throttle has two
+own throttle, never Auto Block's ban of the address after 10 failures in 5 minutes. The throttle has two
 windows per client address, 5 attempts a minute and 20 failed sign-ins an hour; a success spends none of the hour, so
 an administrator who signs in often never meets it, and the hour's refusal has its own message, "blocked for up to an
-hour" (`LoginRateLimitPolicy`, `AuthenticationService`; `75ff093`, `56fed8e`). Behind one shared address (a front
+hour" (`LoginRateLimitPolicy`, `AuthenticationService`). Behind one shared address (a front
 proxy, a NAT), 20 wrong passwords from anyone block every administrator behind it for up to an hour (reasoned; the
 wiki's Known Limitations says so). Attempts that overlap can pass the hour: it is read without spending a permit, so with one
 failure left, five wrong passwords sent at once all reached DSM (measured by the last re-review, in the test host);
@@ -93,7 +91,7 @@ The entry went missing in an earlier rewrite while *Still open* below kept point
 
 ### Whether a browser's device token can skip 2-step verification is not measured
 
-Since 0.8.6 each browser presents the `did` DSM gave it at its last login, as a cookie, so that Account Protection
+Each browser presents the `did` DSM gave it at its last login, as a cookie, so that Account Protection
 trusts it (`dsm-api-notes.md`). DSM documents its own trusted devices for 2-step verification through other login
 parameters, `enable_device_token` and `device_id`, which the package never sends, so a `did` it presents should not
 spare the code; nothing measured that. On the Virtual DSM, on 2026-12-16, an account given a hand-written
@@ -105,11 +103,11 @@ password is still required.
 
 ### No cap on anonymous circuits
 
-Since 0.9.0 every open login page holds a server-side circuit (a DI scope, a renderer, its components) for as long as
+Every open login page holds a server-side circuit (a DI scope, a renderer, its components) for as long as
 its WebSocket lives, plus Blazor's default `DisconnectedCircuitRetentionPeriod` of 3 minutes after it drops; under
 WebAssembly a visitor cost the server nothing between requests. Nothing bounds how many a client may open: the login
 and re-check throttles limit attempts, not circuits, and Kestrel's `MaxConcurrentUpgradedConnections` is unlimited by
-default (`Program.cs` sets only `MaxRequestBodySize`, 4 KB since 0.9.0, which never applies to an upgraded connection).
+default (`Program.cs` sets only `MaxRequestBodySize`, 4 KB, which never applies to an upgraded connection).
 Measured on the Virtual DSM (a pre-release build of 0.9.0, one run): the admin process's RSS was
 174.0 MB with one signed-in tab and 183.3 MB with three, about 4.6 MB per extra circuit, so a script holding
 thousands of WebSockets grows the admin UI's memory on a NAS that also runs the hosted sites. A one-line bound exists,
@@ -167,10 +165,10 @@ third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not 
 ### A port of the package's range taken after the fact
 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
-Configuration*), and since 0.8.6 a start does too, unless, since 0.9.0, the holder is a process of the package's own
+Configuration*), and a start does too, unless the holder is a process of the package's own
 user other than the interface: such a holder can only be a hosted site's code, and the start stops it and names it in
-`service.log` (*A hosted site holds the admin UI's identity*); since 0.9.0 too, the upgrade and a fresh install stop
-such a holder the same way, named in `install.log` (`c8ab4b3`). A start also fails when the interface dies before
+`service.log` (*A hosted site holds the admin UI's identity*); the upgrade and a fresh install also stop
+such a holder the same way, named in `install.log`. A start also fails when the interface dies before
 listening: Package Center reports the failure rather than a package running with nothing behind it (measured on DSM
 7.2.2, code `272` both ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the
 interface is down.
@@ -217,8 +215,7 @@ that method in the name of symmetry with install.** It is the first of two thing
 
 Measured, both layers:
 
-- `IsValidVersionFormat` is `RuntimeService`'s `VersionPattern`, which server and client shared from 0.8.0 until
-  0.9.0 left only the server.
+- `IsValidVersionFormat` is `RuntimeService`'s `VersionPattern`.
   - **Accepts** `10.0`, `10.0.1` and a prerelease suffix of dot-separated `[0-9A-Za-z-]` identifiers. The
     previous `^\d+\.\d+(\.\d+)?$` refused previews and release candidates, which made them impossible to
     install since #67 and to uninstall ever.
@@ -261,14 +258,14 @@ Windows and macOS only, and it removes only what an installer put down.
 Measured on the Virtual DSM on 2026-10-26, with the WebAssembly client: opened as `http://<nas>:5000/adwh/login`, a
 sign-in succeeds server-side, yet the next request carries no session. The session cookies are `Secure`, and browsers
 refuse to store a `Secure` cookie received over plain HTTP, so the navigation guard sends the user back to the login.
-Over the HTTPS port it works. Since 0.9.0 the cookie is set by the rotation endpoint, still `Secure`, so the same
-reasoning holds (not measured on 0.9.0). DSM's own "redirect HTTP to HTTPS" setting (`enable_https_redirect`) does not help: measured in a real
+Over the HTTPS port it works. The cookie is now set by the rotation endpoint, still `Secure`, so the same
+reasoning holds (reasoned: the measurement predates the endpoint). DSM's own "redirect HTTP to HTTPS" setting (`enable_https_redirect`) does not help: measured in a real
 browser, it redirects DSM's desktop (a script in DSM's page; nginx's generated configuration has no 30x) but not
 `/adwh/login`. The cookies stay `Secure`: the session must not travel in clear.
 
 Remedy: the login page detects non-loopback plain HTTP (`http://localhost` is a secure context and keeps working) and
 shows a card with a button to the HTTPS version on DSM's port, which `DsmHttpsEndpoint` reads from the DSM settings
-for each circuit since 0.9.0 (the host page passed it to the WebAssembly client as `ADWH_DSM_HTTPS_PORT` before).
+for each circuit.
 The card used to appear only once the WebAssembly runtime had loaded over HTTP; it now renders as soon as the circuit
 opens, its WebSocket going over plain HTTP as well. Not covered: its button keeps the host the browser used but takes
 DSM's local HTTPS port, so behind a router or a reverse proxy that publishes DSM's HTTPS on another port the link misses
@@ -277,7 +274,7 @@ DSM's local HTTPS port, so behind a router or a reverse proxy that publishes DSM
 ### Cosmetic: a server that never answers reads differently on each screen
 
 The login page and the overlay's elapsed-seconds line cover the waits; what follows a wait that ends badly does
-not read the same everywhere. Since 0.9.0 a server that stops answering drops the circuit, and Blazor's translated
+not read the same everywhere. A server that stops answering drops the circuit, and Blazor's translated
 reconnection dialog covers every screen alike; what remains is a service that fails or never returns. Read from code,
 not measured:
 
@@ -294,7 +291,7 @@ not measured:
 
 ### Long polling is refused, by design
 
-Since 0.9.0 the admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
+The admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
 transport (negotiation kept), and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
 `BlazorHubTransportTests`). A proxy, firewall or network that blocks WebSockets between the browser and DSM therefore
 leaves the interface unusable, with no fallback; what the browser shows then is not measured. Long polling is left
@@ -313,13 +310,13 @@ change the decision, since the circuit's cost is the RSS, measured lower.
 ### A graceful stop signals the main process only
 
 `SystemProcessHandle`: SIGTERM goes to the site's PID; only the kill that follows the site's shutdown timeout, or a
-disposal, reaches the whole process tree (0.9.0, `7fb57ce`). A site whose main process exits on SIGTERM without
+disposal, reaches the whole process tree. A site whose main process exits on SIGTERM without
 stopping its own children leaves them running. Read from the code; signalling the whole group gracefully would need
 the site started in a process group of its own.
 
 ### The automatic restart cannot tell a crash from a deliberate exit
 
-`SiteLifecycleManager.OnProcessExitedAsync` (0.9.0, `a18c8d7`) restarts an enabled site whose process exits without a
+`SiteLifecycleManager.OnProcessExitedAsync` restarts an enabled site whose process exits without a
 requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there, the maintainer's to revisit:
 
 - Any exit counts, code 0 included: an application that ends on purpose is started again.
@@ -340,7 +337,7 @@ page; `GetAllWebsitesAsync` reads the live state then. A wedged process still re
 
 ### The environment variables field parses leniently
 
-`EnvironmentVariablesField.Parse` (0.9.0, `2a94426`): a line without `=` is a name with an empty value, shown as
+`EnvironmentVariablesField.Parse`: a line without `=` is a name with an empty value, shown as
 `NAME=` when the dialog is reopened, and a later line naming the same variable wins over an earlier one. Refusing
 either would need a format rule the dictionary the field binds cannot carry: a store of the field's own, and one more
 message. The field's `input` and `change` events in a real browser, and its look (no `AutoResize`), were only
@@ -349,7 +346,7 @@ exercised in bUnit; the next acceptance on the Virtual DSM checks them. A `null`
 
 ### A site can still move its own address
 
-Since 0.9.0 (`6595c0b`, `5c7ff84`) the variables field refuses the names that would replace the address or the
+The variables field refuses the names that would replace the address or the
 environment the package gives a site: `ASPNETCORE_URLS`, `URLS`, `DOTNET_URLS`, `ASPNETCORE_ENVIRONMENT`,
 `DOTNET_ENVIRONMENT` and any endpoint of Kestrel's configuration, however spelt (each measured on ASP.NET Core 10 to
 detach a site; the `*_PORTS` names and `Kestrel__EndpointDefaults__*` measured not to, so accepted). Two ways around
@@ -357,14 +354,14 @@ it remain, which no check can see:
 
 - The site's own `appsettings.json` (a `urls` key, a Kestrel endpoint) still fixes its address: DSM's rule then
   forwards to a port nothing listens on, which the wiki warns about (*Hosting a Website*, step 1).
-- A site saved before 0.9.0 with a now-refused variable keeps it and starts with it, since the rule runs only when a
+- A site whose saved variables include a refused one (written by hand in `websites.json`) keeps it and starts with it, since the rule runs only when a
   site is saved: its next edit is refused under the field until the variable is removed (read from the code).
 
 ### The runtime check reads roll-forward in part
 
-`RuntimeService.CanRun` (0.9.0, `6a3f763`) applies .NET's roll-forward rule to the policy a site's
+`RuntimeService.CanRun` applies .NET's roll-forward rule to the policy a site's
 `runtimeconfig.json` declares, or to the site's own `DOTNET_ROLL_FORWARD`, which overrides it as .NET's host does
-(`19ff156`; an empty value is read as unset, reasoned from hostfxr). Its limits, read from the code:
+(an empty value is read as unset, reasoned from hostfxr). Its limits, read from the code:
 
 - An unknown `rollForward` value is read as `Minor`, where the .NET host refuses to start the application.
 - A `runtimeconfig.json` with a `frameworks` array still falls back to the target framework's channel.
@@ -373,57 +370,57 @@ it remain, which no check can see:
 
 ### A proxy in front of DSM that rewrites `Host` loses the circuit
 
-Since 0.9.0 the hub accepts only the page's own origin, compared with the scheme `X-Forwarded-Proto` gives and the
-browser's `Host` the alias forwards (`technical-architecture.md`, *Origin check*). Since 0.9.0 a proxy that ends TLS
+The hub accepts only the page's own origin, compared with the scheme `X-Forwarded-Proto` gives and the
+browser's `Host` the alias forwards (`technical-architecture.md`, *Origin check*). A proxy that ends TLS
 and reaches DSM over HTTP keeps its circuits: seen over HTTP, the HTTPS origin of the same host and port is accepted
-(`b15a2b5`, `BlazorHubTransportTests`; not measured through a real front proxy, nor QuickConnect). One that rewrites
+(`BlazorHubTransportTests`; not measured through a real front proxy, nor QuickConnect). One that rewrites
 `Host` still has its circuits refused with 403 where they used to open; the refusal is logged with the client address
 and both origins (3000004, once per address and minute), so `compare-logs.sh` shows it. Reasoned, not measured.
 Over HTTP/3 `$http_host` is empty and the alias falls back to `$host`, without the port; DSM 7.2.2's
 nginx 1.23.1 has no HTTP/3 module (measured on 2026-12-20), so that path is not reachable there.
 
-### Resolved by the fresh review (0.9.0)
+### Resolved by the fresh review
 
-Two independent reviews of the migration's branch (`a08c937`) found what these fixes close. Tracked items it closed, with the commit:
+Two independent reviews of the migration's branch found what these fixes close. Tracked items it closed:
 
-- **Saving a site under a name already taken read as "The operation failed"** (`13da277`): the name is checked
+- **Saving a site under a name already taken read as "The operation failed"**: the name is checked
   against the sites in memory beside `ValidateRuleNotShared`, before any DSM write, answered `NameInUse` and shown
   under the name field until the name changes; the persisted check stays as the backstop.
-- **A runtime's extraction froze the install dialog's counter** (`66ebbb8`): `Extract` runs through `Task.Run` inside
+- **A runtime's extraction froze the install dialog's counter**: `Extract` runs through `Task.Run` inside
   the lock (`InstallFrameworkAsync_ExtractsOffTheCallersSynchronizationContext`). The uninstall's three recursive
   deletes still run on the circuit's thread: the same class of freeze, shorter (read from the code).
-- **The log download gave up after one minute** (`33dddb7`): the archive no longer goes through the circuit or a
+- **The log download gave up after one minute**: the archive no longer goes through the circuit or a
   JavaScript call; `GET logs/archive` streams it, so neither the one-minute limit nor the in-memory copies remain.
-- **Two refusals by design read as failures** (`aa6bc1a`): both answer `Error_RuntimeKeptOnPurpose`, and a runtime
+- **Two refusals by design read as failures**: both answer `Error_RuntimeKeptOnPurpose`, and a runtime
   folder that cannot be read is still reported as an error, never as "kept on purpose".
-- **A sign-in whose administrator check ran out of time left its fresh SID live** (`80b8ee6`): each DSM call of a
-  sign-in has its own budget since `1240fd5`, so the revocation now runs with its own after a timeout or a transport
+- **A sign-in whose administrator check ran out of time left its fresh SID live**: each DSM call of a
+  sign-in has its own budget, so the revocation now runs with its own after a timeout or a transport
   failure of that check; only the caller's own cancellation revokes nothing (`DsmSessionTests`).
 
 A second review round of the fixes themselves closed, with the commit:
 
-- **One budget for the whole sign-in** (`1240fd5`): handshake, login, administrator check, preferences and a
+- **One budget for the whole sign-in**: handshake, login, administrator check, preferences and a
   revocation each get `DsmLoginTimeoutSeconds`, so a slow but alive DSM signs in.
-- **The origin check refused the HTTPS page behind a TLS-ending proxy** (`b15a2b5`).
-- **Anonymous refusals logged once per request** (`b7c84fa`, `32feea1`): the hub's origin refusals, the log archive's,
+- **The origin check refused the HTTPS page behind a TLS-ending proxy**.
+- **Anonymous refusals logged once per request**: the hub's origin refusals, the log archive's,
   the sign-in's and the re-check's throttles and the circuit gate's are logged once per address and minute, each in a
   bucket of its own, as the redemption's were; 3000004 now names the address and cuts both origins to 128 characters.
-- **The hour counted successes** (`56fed8e`, `f65080c`): only a sign-in that fails spends one of the hour, and the hour
+- **The hour counted successes**: only a sign-in that fails spends one of the hour, and the hour
   has its own message.
-- **Two copies of the session check** (`113a339`): the circuit gate and the log archive share one fail-closed method.
-- **`Redeem`'s own expiry comparison untested** (`4eb1eb7`).
-- **`LogEndpoints` numbered in another class's block** (`fac8a6f`): it owns 77000xx; the retired ids 1900002, 1900004
+- **Two copies of the session check**: the circuit gate and the log archive share one fail-closed method.
+- **`Redeem`'s own expiry comparison untested**.
+- **`LogEndpoints` numbered in another class's block**: it owns 77000xx; the retired ids 1900002, 1900004
   and 1900005 are recorded in `WebSitesConfigurationService`.
-- **The cookie filter half pinned** (`8b8569f`, `693389e`): every line is pinned, and `NginxAliasTests` runs the alias
+- **The cookie filter half pinned**: every line is pinned, and `NginxAliasTests` runs the alias
   in a real nginx where one is installed (CI's first run proves it).
-- **A deleted site could be restarted during its restart wait** (`70db26f`): a delete stops the site whatever it reads
+- **A deleted site could be restarted during its restart wait**: a delete stops the site whatever it reads
   as.
-- **The squatter stop at start only** (`c8ab4b3`): upgrade and install stop it too.
-- **Variables that detach a site, and `DOTNET_ROLL_FORWARD` ignored** (`6595c0b`, `5c7ff84`, `19ff156`).
-- **opencode's command wrappers** (`50dd740`): `timeout`, `awk` and `webfetch` now ask, since the first two ran any
+- **The squatter stop at start only**: upgrade and install stop it too.
+- **Variables that detach a site, and `DOTNET_ROLL_FORWARD` ignored**.
+- **opencode's command wrappers**: `timeout`, `awk` and `webfetch` now ask, since the first two ran any
   command they wrapped and a fetched URL could carry local values out in its query string.
 
-### Measured, not defects (0.9.0)
+### Measured, not defects
 
 Three findings, two of that review and one of its fix wave, were measured on the Virtual DSM (7.2.2) on 2026-12-20
 and need no change. Recorded so that nobody proposes them again without new evidence:
@@ -438,32 +435,32 @@ and need no change. Recorded so that nobody proposes them again without new evid
   its process group.
 - **A refused circuit makes Blazor log no error.** The gate refuses by throwing, and `CircuitHost` has an
   unhandled-exception Error with a stack trace (`CircuitUnhandledException`, in the 10.0.16 assembly): the fix wave
-  feared one such line per refused circuit, which anyone could repeat at will. Measured on a pre-release build of 0.9.0 (`80b8ee6`): a page
+  feared one such line per refused circuit, which anyone could repeat at will. Measured on a pre-release build of 0.9.0: a page
   with no session asked its circuit three times to show a protected page (client-side navigation, `accept.mjs
   refused-circuit`); the gate refused each, the browser went back to the login page with no reconnection dialog, and
   the log held one Warning 2900012 for the three, no Error and no stack trace line.
 
-### Resolved by Interactive Server (0.9.0)
+### Resolved by Interactive Server
 
 The admin UI moved from Interactive WebAssembly to Interactive Server. What
-that closed, with the commit that closed it:
+that closed:
 
-- **The first visit's download** (`027bba3`): the browser no longer downloads a .NET runtime. Measured on the
+- **The first visit's download**: the browser no longer downloads a .NET runtime. Measured on the
   Virtual DSM with an empty cache against 0.8.6, on the migration's final build: 201 KiB in 17 requests and 0.85 s,
   against 3,991 KiB in 107 requests and 1.6 s.
-- **A locally built SPK could ship a stale FluentUI** (`027bba3`): the SDK reconverted a DLL to webcil only when the
+- **A locally built SPK could ship a stale FluentUI**: the SDK reconverted a DLL to webcil only when the
   DLL was newer than the previous output, and `build-spk.sh` published from that folder without cleaning it. There is
   no webcil any more, and `WebAssemblyOutputTests`, which covered the Debug build only, went with it.
-- **The UI language reverting after login** (`06eac7c`): seen in a browser on 2026-10-23, the UI in the DSM account's
+- **The UI language reverting after login**: seen in a browser on 2026-10-23, the UI in the DSM account's
   language right after login, back in the system language at the next click. 0.8.6 had closed one mechanism (a
   second, scoped culture manager built by IHttpClientFactory for the `Accept-Language` handler, measured sending
   `fr-FR` for an English account on 0.8.5), and whether the sighting had another cause stayed open. That whole path
   is gone: no culture manager, no handler, no header; each circuit resolves its culture once and applies it to every
   activity, never to the process default.
-- **The dual service implementations** (`027bba3`): the 2026-07-25 assessment called them coupling described as
+- **The dual service implementations**: the 2026-07-25 assessment called them coupling described as
   abstraction, an opinion this document kept as a judgement call. Each contract now has one implementation, which
   the components call in-process.
-- **The Web API's own surface** (`98e26c3`): the controllers, `[AuthorizeSession]`, the ASP.NET session with its
+- **The Web API's own surface**: the controllers, `[AuthorizeSession]`, the ASP.NET session with its
   `ADWH.Binding` cookie, and the rate-limiter middleware. The three access checks, the server-side session store and
   the throttles in the services replace them, each with tests.
 
@@ -518,14 +515,14 @@ How loopback mode works, and what was measured:
   a port change, `synoinfo.conf` has no port key, `/proc/net/tcp` shows DSM's listeners as uid 0, and the
   certificate files are root-only. The SPK installs and runs there, and the loopback sign-in, a healthy diagnostic
   and the plain-HTTP card all work. The DSM menu labels the remedies quote are identical to 7.4.1's.
-- The re-check throttle answered 429 through DSM's nginx while the login stayed unthrottled (2026-10-26). Since
-  0.9.0 both throttles run in the circuit and answer with a localized refusal, not a status code.
+- The re-check throttle answered 429 through DSM's nginx while the login stayed unthrottled (2026-10-26). Both
+  throttles now run in the circuit and answer with a localized refusal, not a status code.
 - Local debugging against a DSM on its self-signed default (the Virtual DSM, 2026-10-26): with `ADWH_DSM_URL`
   alone, the diagnostic stops at *connection trusted*, and the log names `RemoteCertificateNameMismatch,
   RemoteCertificateChainErrors`. With that certificate's SHA-256 in `ADWH_DSM_CERT_SHA256`, read from DSM's
   certificate file over SSH and matching what the network served, the diagnostic is healthy, and a sign-in from
   Chrome reaches the home page and signs out.
-- The `DSM.json` watcher on the Virtual DSM (7.2.2, package built at `daf5c7b`): moving DSM's HTTPS port through
+- The `DSM.json` watcher on the Virtual DSM (7.2.2): moving DSM's HTTPS port through
   Control Panel's API replaced the file (new inode) and only reloaded nginx; the running package reloaded the new
   port 5 ms later, once. A sign-in right after succeeded at the first attempt with every DSM call on the new port,
   and moving the port back was picked up the same way.
@@ -554,9 +551,8 @@ Known behaviour of the diagnostic:
 
 - An unhealthy report stays cached, so one transient failure during a login keeps the diagnostic in front of
   every visitor until someone presses Re-check. By design: the report is computed on demand, never on a timer.
-- Each DSM call of a login gets 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs. Until 0.9.0 one 10 s
-  covered all of them and the browser also waited 25 s, enough for both; since then the login runs in the circuit with
-  no HTTP wait at all. `DsmSessionTests` asserts that a DSM answering each call after 9 s signs in, and
+- Each DSM call of a login gets 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs. The login runs in the
+  circuit, with no HTTP wait at all. `DsmSessionTests` asserts that a DSM answering each call after 9 s signs in, and
   that one hanging on any call ends on the diagnostic within that call's budget; a call hanging after slow ones can
   therefore end later than the 13 s measured below, with the shared budget. Measured on the
   Virtual DSM (7.2.2) on 2026-10-27, with the WebAssembly client and DSM's web API frozen (`synoscgi` stopped with `SIGSTOP`): before, DSM's own nginx ended the call after 60 s and the
@@ -564,7 +560,7 @@ Known behaviour of the diagnostic:
   the first `SYNO.API.Info` handshake, and Chrome shows the diagnostic. DSM took 4.5 to 6.6 s to refuse a wrong
   password, which is why the budget is not shorter: at 5 s, two refusals in three ran the diagnostic. Outside a
   sign-in and the session check, DSM calls have no budget of their own, the sign-out's revocation included.
-- A session check that never reached DSM refuses access but keeps the session (0.9.0). Measured on the Virtual DSM
+- A session check that never reached DSM refuses access but keeps the session. Measured on the Virtual DSM
   on 2026-12-19, a signed-in administrator navigating with `synoscgi` frozen: one failed check at 10 s, then two
   diagnostic runs of 3 s, the second ending about 17 s after the freeze, with no second session check; once thawed,
   home opened without signing in again. Three slower paths remain, read from the code, not measured:
@@ -582,8 +578,8 @@ Known behaviour of the diagnostic:
 
 ### `compare-logs.sh` surfaces, reading decides
 
-Until 0.8.6 the script had never run on a real archive, and measured on synthetic ones in the production format it
-surfaced none of the five defects found by reading logs by hand (#57, #60 §1 to §3, #68). 0.8.6 rebuilt what made it
+Before its rebuild the script had never run on a real archive, and measured on synthetic ones in the production format it
+surfaced none of the five defects found by reading logs by hand (#57, #60 §1 to §3, #68). The rebuild fixed what made it
 blind: the startup section brackets the application's boot (3000001, or 2800004 before 0.7.0, to 1800010) and the
 header names each archive's build; the timing section times DSM calls, by API; ids that appeared or vanished lead the
 count changes, which say what they leave out; warnings and errors come from the level field, with those without an
@@ -593,7 +589,7 @@ archives on 2026-12-16, every section reported.
 It still lists and never explains. A real review opens each section-3 id with its exception and the lines before it,
 checks the arguments of log lines against reality, and reads the scripts' logs around any script error it counts.
 
-Since the logs moved to the package's var folder (0.9.0), an upgrade keeps them: an archive downloaded after one also
+The logs live in the package's var folder, so an upgrade keeps them: an archive downloaded after one also
 holds the previous build's days, up to the 7 files kept, so its count changes and vanished ids mix both builds.
 Reasoned, not measured. Trimming each set to the lines after its build's `LogApplicationStarting` (3000001) would remove
 the overlap.
@@ -629,13 +625,13 @@ The `release` job in `.github/workflows/build.yml` runs on a `v*` tag only, buil
 returned nothing. The job has therefore never produced a release, and the clean-checkout path it describes is
 untested end to end. Versions are now bumped in every pull request that ships (AGENTS.md §12), and each build
 names its commit (#76). That makes builds traceable, but not published. Tagging is the maintainer's call,
-when a version is to be released. Since 0.9.0 the step also refuses a tag that differs from the version in the SPK's
-`INFO` and publishes a SHA-256 file beside the SPK (`83ca1da`): tested locally on a built SPK with `gh` stubbed and
+when a version is to be released. The step also refuses a tag that differs from the version in the SPK's
+`INFO` and publishes a SHA-256 file beside the SPK: tested locally on a built SPK with `gh` stubbed and
 macOS's `tar`, never run on GitHub, whose runner has GNU `tar` and coreutils.
 
 ### Locked restores lean on a named SDK-internal package
 
-Since 0.9.0 (`8e07a22`) every restore in CI runs in locked mode against the committed `packages.lock.json`. The Web
+Every restore in CI runs in locked mode against the committed `packages.lock.json`. The Web
 SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (`blazor.web.js`) at the patch it bundles, and CI installs the
 latest `10.0.x`, so the first SDK patch after a lock refresh would have changed the requested version and failed every
 locked restore (reproduced locally: NU1004). The Ui project now names that package, `PrivateAssets="all"` as the
@@ -652,7 +648,7 @@ monthly SDK patch until someone regenerates the lock files.
 
 ### What only GitHub will prove
 
-The CI changes of 0.9.0 were tested locally, with `CI=true` set on the command; these only the real runs will show:
+Tested locally only, with `CI=true` set on the command; only the real runs will show:
 
 - The weekly schedule fires from the default branch only, so after a merge, on the first Monday; GitHub may delay a
   scheduled run, and disables the schedule after 60 days without activity on a public repository.
@@ -684,12 +680,12 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`, 0.9.0): SIGTERM ends a child with the exit
+`ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`): SIGTERM ends a child with the exit
 code .NET reports for it, 143; a process that already ended is left alone (without its exit check, the call itself throws
 on `ESRCH`, seen by removing it; a stop is not at stake, since its callers check the exit first and `StopSiteAsync`
 takes an `IOException` as stopped); and a refused signal throws its `IOException`, tested on init
 only once a signal-0 probe shows the kernel refuses it, so never as root. `SystemProcessHandle` is tested only through
-`ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes, 0.9.0); its graceful
+`ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes); its graceful
 stop, which logs and calls `ProcessTerminator`, runs in no test. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
@@ -700,8 +696,8 @@ channel when the index lists one), the file and hash taken for the machine's run
 architectures, and a missing version failing before any download. No test reaches Microsoft's servers, by the
 maintainer's choice, so a schema change upstream would show first in the product; on a machine with `http_proxy` or
 `https_proxy` set, these tests send even loopback through the proxy, the library's HttpClient being out of reach.
-The controllers and `AuthorizeSessionAttribute` are gone since 0.9.0 (`98e26c3`); the three access
-checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
+The three access checks that replaced the controllers' `AuthorizeSessionAttribute` are
+tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
 (`Routes_RendersNoPage_*`), and so is the log archive endpoint's own check (`LogEndpointsTests`). The models'
 validation rules are tested directly (`WebSiteConfigurationTests`, `LoginCredentialsTests`, `ValidationMessageTests`),

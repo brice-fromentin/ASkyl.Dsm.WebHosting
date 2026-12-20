@@ -80,6 +80,16 @@ Key structural facts that span several folders:
 
 External code contributions are not accepted (translations only) — see `CONTRIBUTING.md` before proposing anything that assumes otherwise.
 
+### Describe the present, not its history
+
+Documentation, this file and comments in configuration describe the current state: no version number of the
+package ("since 1.2.0", "(1.2.0)"), commit hash or count that changes with a pull request (tests passed, files) in
+them. Each goes stale at the next bump, test or merge, since pull requests are squash-merged and a branch's commit
+hashes never reach `main`; git and the pull request already say when. State what stays true instead: "exits 0 in
+about 30 s", not how many tests passed. Exempt: platform and library versions, notes for users (the README, the
+wiki), a version that bounds data or logs still in the wild (rules created before a given version), and a dated
+measurement that justifies a decision, kept as it was measured.
+
 ### This repository is public — describe local state, never transcribe it
 
 Documentation, commit messages and pull request descriptions publish the moment they are pushed, and a PR
@@ -124,8 +134,8 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 30 s and exits 0 (1019 passed and 2 skipped on 2026-12-20: one test
-needs Linux, one an installed nginx; the lifecycle script tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
+**Test command:** a healthy run completes in about 30 s and exits 0; the only tests skipped are those that need Linux
+or an installed nginx, and the lifecycle script tests wait on real processes. If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
 
