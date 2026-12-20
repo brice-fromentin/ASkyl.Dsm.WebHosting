@@ -378,6 +378,33 @@ public class WebSiteHostingServiceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task SavingASite_KeepsItsEnvironmentVariablesInTheirOrder(bool update)
+    {
+        // The site dialog writes them back one per line in the order read: a save that reordered them reshuffled the field
+        SetupRunningProcess();
+        var service = CreateService();
+        var saved = CreateRunnableConfiguration();
+        saved.AdditionalEnvironmentVariables = new() { ["ZETA"] = "last letter", ["ALPHA"] = "a=b; c", ["EMPTY"] = String.Empty };
+        var result = await service.AddWebsiteAsync(saved, _reverseProxyManager.Object);
+
+        if (update)
+        {
+            var edited = saved.Clone();
+            edited.Id = result.Value!.Instance.Id;
+            edited.AdditionalEnvironmentVariables = new() { ["MIDDLE"] = "m", ["ZETA"] = "z", ["ALPHA"] = "a" };
+            saved = edited;
+            result = await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object);
+        }
+
+        Assert.True(result.Success, result.Message);
+        // As the next start reads them: from the file
+        var stored = Assert.Single(await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).GetAllSitesAsync());
+        Assert.Equal([.. saved.AdditionalEnvironmentVariables], stored.AdditionalEnvironmentVariables.ToList());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task SavingASite_StoresACopy_NotTheCallersObject(bool update)
     {
         // The site dialog keeps the object it saved: stored as passed, what it still wrote there edited the live site
@@ -1143,9 +1170,9 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(300)]  // Too long
-    [InlineData(0)]    // Empty
-    public async Task AddWebsiteAsync_ReturnsFailure_WhenEnvVarKeyIsEmptyOrTooLong(int keyLength)
+    [InlineData(300, LK.Validation.EnvVarKeyTooLong)]
+    [InlineData(0, LK.Validation.EnvVarKeyRequired)]
+    public async Task AddWebsiteAsync_ReturnsFailure_WhenEnvVarKeyIsEmptyOrTooLong(int keyLength, string resourceKey)
     {
         // Arrange
         var service = CreateService();
@@ -1164,7 +1191,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.EnvVarKeyTooLong, key, WebSiteHostingService.EnvVarKeyMaxLength], result.Message);
+        Assert.Equal(_localizer[resourceKey, key, WebSiteConfiguration.EnvVarKeyMaxLength], result.Message);
     }
 
     [Fact]
@@ -1187,7 +1214,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Assert
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Validation.EnvVarValueTooLong, "KEY", WebSiteHostingService.EnvVarValueMaxLength], result.Message);
+        Assert.Equal(_localizer[LK.Validation.EnvVarValueTooLong, "KEY", WebSiteConfiguration.EnvVarValueMaxLength], result.Message);
     }
 
     public static TheoryData<AssemblyRuntimeInfo?, RuntimeWarning> RuntimeDetections => new()

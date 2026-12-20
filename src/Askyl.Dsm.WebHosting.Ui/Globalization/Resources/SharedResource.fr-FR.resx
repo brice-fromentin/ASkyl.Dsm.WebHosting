@@ -282,7 +282,7 @@
     <value>Ajouter un site</value>
   </data>
   <data name="WebsiteConfig_AllFieldsRequired" xml:space="preserve">
-    <value>Tous les champs sont obligatoires.</value>
+    <value>Tous les champs sont obligatoires, sauf les variables d'environnement.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Nom</value>
@@ -301,6 +301,12 @@
   </data>
   <data name="WebsiteConfig_EnvironmentHelp" xml:space="preserve">
     <value>Transmis à l'application dans ASPNETCORE_ENVIRONMENT</value>
+  </data>
+  <data name="WebsiteConfig_EnvironmentVariablesLabel" xml:space="preserve">
+    <value>Variables d'environnement</value>
+  </data>
+  <data name="WebsiteConfig_EnvironmentVariablesHelp" xml:space="preserve">
+    <value>Une par ligne, sous la forme NOM=valeur</value>
   </data>
   <data name="WebsiteConfig_InternalPortInfo" xml:space="preserve">
     <value>Port interne : {0}</value>
@@ -583,6 +589,9 @@
   </data>
   <data name="Validation_VersionRequired" xml:space="preserve">
     <value>La version est requise</value>
+  </data>
+  <data name="Validation_EnvVarKeyRequired" xml:space="preserve">
+    <value>Chaque variable doit avoir un nom avant '='</value>
   </data>
   <data name="Validation_EnvVarKeyTooLong" xml:space="preserve">
     <value>La clé de variable d'environnement '{0}' dépasse la longueur maximale de {1} caractères</value>

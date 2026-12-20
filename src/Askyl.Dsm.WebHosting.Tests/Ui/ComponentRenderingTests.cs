@@ -61,6 +61,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     /// </summary>
     const string MessageBoxTextSelector = ".fluent-message-box .message";
 
+    // The site dialog's one multi-line field
+    const string EnvironmentVariablesField = "fluent-textarea";
+
     const string SiteName = "alpha-site";
 
     /// <summary>
@@ -1595,6 +1598,50 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WebsiteDialog_EditsTheEnvironmentVariables_OnePerLine()
+    {
+        var site = ValidSite();
+        site.Configuration.AdditionalEnvironmentVariables = new() { ["ZETA"] = "1", ["ALPHA"] = "a=b" };
+        WebSiteConfiguration? saved = null;
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
+            .Callback<WebSiteConfiguration, IReverseProxyManagerService, CancellationToken>((configuration, _, _) => saved = configuration.Clone())
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None)));
+        var cut = await OpenWebsiteDialogAsync(site);
+
+        // Shown in their order, each as it is written to the process
+        Assert.Equal("ZETA=1\nALPHA=a=b", cut.Find(EnvironmentVariablesField).GetAttribute("value"));
+
+        // A blank line is skipped, everything after the first '=' is the value
+        cut.Find(EnvironmentVariablesField).Input("ZETA=1\n\nBETA= two words \n");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.NotNull(saved));
+        Assert.Equal([new("ZETA", "1"), new("BETA", " two words ")], saved!.AdditionalEnvironmentVariables.ToList());
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AVariableRefused_IsSaidUnderTheField_UntilItIsRight()
+    {
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        var editContext = cut.FindComponent<EditForm>().Instance.EditContext!;
+        var field = editContext.Field(nameof(WebSiteConfiguration.AdditionalEnvironmentVariables));
+        var required = _localizer[LK.Validation.EnvVarKeyRequired];
+
+        // As the other fields: a new error waits for the field to be left, then follows the typing
+        cut.Find(EnvironmentVariablesField).Input("=value");
+        Assert.Empty(editContext.GetValidationMessages(field));
+
+        cut.Find(EnvironmentVariablesField).Change("=value");
+        cut.WaitForAssertion(() => Assert.Equal([required], editContext.GetValidationMessages(field)));
+        Assert.Contains(required, Decoded(cut), StringComparison.Ordinal);
+
+        cut.Find(EnvironmentVariablesField).Input("NAME=value");
+
+        cut.WaitForAssertion(() => Assert.Empty(editContext.GetValidationMessages(field)));
+        Assert.DoesNotContain(required, Decoded(cut), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WebsiteDialog_ShowsTheAssignedPortAndThePublicAddress()
     {
         var site = ValidSite(Guid.NewGuid());
@@ -1612,7 +1659,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         var cut = await OpenWebsiteDialogAsync(new WebSiteInstance());
 
-        foreach (var help in new[] { LK.WebsiteConfig.AllFieldsRequired, LK.WebsiteConfig.EnvironmentHelp, LK.WebsiteConfig.ShutdownTimeoutHelp, LK.WebsiteConfig.HostnameHelp, LK.WebsiteConfig.PublicPortHelp })
+        foreach (var help in new[] { LK.WebsiteConfig.AllFieldsRequired, LK.WebsiteConfig.EnvironmentHelp, LK.WebsiteConfig.EnvironmentVariablesHelp, LK.WebsiteConfig.ShutdownTimeoutHelp, LK.WebsiteConfig.HostnameHelp, LK.WebsiteConfig.PublicPortHelp })
         {
             Assert.Contains(_localizer[help], Decoded(cut), StringComparison.Ordinal);
         }

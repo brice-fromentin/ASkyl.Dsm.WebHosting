@@ -32,6 +32,10 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
 
     internal const int MaxWebApplicationPort = 65535;
 
+    internal const int EnvVarKeyMaxLength = 256;
+
+    internal const int EnvVarValueMaxLength = 4096;
+
     /// <summary>
     /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
     /// </summary>
@@ -166,9 +170,32 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
             // DSM refuses it anyway once the range is declared, with a code the user cannot act on
             yield return Refusal(LK.WebSiteConfiguration.PublicPortReserved, nameof(PublicPort));
         }
+
+        // The first variable refused is named; the next ones wait until it is fixed
+        foreach (var (name, value) in AdditionalEnvironmentVariables)
+        {
+            if (String.IsNullOrWhiteSpace(name))
+            {
+                yield return Refusal(LK.Validation.EnvVarKeyRequired, nameof(AdditionalEnvironmentVariables));
+                break;
+            }
+
+            if (name.Length > EnvVarKeyMaxLength)
+            {
+                yield return Refusal(LK.Validation.EnvVarKeyTooLong, nameof(AdditionalEnvironmentVariables), name, EnvVarKeyMaxLength);
+                break;
+            }
+
+            if (value?.Length > EnvVarValueMaxLength)
+            {
+                yield return Refusal(LK.Validation.EnvVarValueTooLong, nameof(AdditionalEnvironmentVariables), name, EnvVarValueMaxLength);
+                break;
+            }
+        }
     }
 
-    private static ValidationResult Refusal(string resourceKey, string member) => new(Messages[resourceKey], [member]);
+    private static ValidationResult Refusal(string resourceKey, string member, params object[] arguments)
+        => new(Messages[resourceKey, arguments], [member]);
 
     [GeneratedRegex(HostNamePattern)]
     private static partial Regex HostNameFormat();

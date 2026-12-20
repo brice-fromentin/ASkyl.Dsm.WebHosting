@@ -26,10 +26,6 @@ public partial class WebSiteHostingService(
 {
     #region Constants
 
-    internal const int EnvVarKeyMaxLength = 256;
-
-    internal const int EnvVarValueMaxLength = 4096;
-
     /// <summary>
     /// Sites get the first free port from here to <see cref="WebSiteConstants.ReservedPortLast"/>, assigned by the server.
     /// </summary>
@@ -120,13 +116,6 @@ public partial class WebSiteHostingService(
             if (validationResult is not null)
             {
                 return validationResult;
-            }
-
-            var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-            if (envVarResult is not null)
-            {
-                return envVarResult;
             }
 
             try
@@ -231,13 +220,6 @@ public partial class WebSiteHostingService(
             if (validationResult is not null)
             {
                 return validationResult;
-            }
-
-            var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-            if (envVarResult is not null)
-            {
-                return envVarResult;
             }
 
             try
@@ -813,32 +795,6 @@ public partial class WebSiteHostingService(
         catch (IOException)
         {
             // Missing: a local run has no NAS path
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Bounds environment variable keys and values; null when they are valid.
-    /// </summary>
-    private ApiResult<SavedWebSite>? ValidateEnvironmentVariables(Dictionary<string, string> environmentVariables)
-    {
-        if (environmentVariables is null || environmentVariables.Count == 0)
-        {
-            return null;
-        }
-
-        foreach (var kvp in environmentVariables)
-        {
-            if (String.IsNullOrWhiteSpace(kvp.Key) || kvp.Key.Length > EnvVarKeyMaxLength)
-            {
-                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, EnvVarKeyMaxLength]);
-            }
-
-            if (kvp.Value?.Length > EnvVarValueMaxLength)
-            {
-                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, EnvVarValueMaxLength]);
-            }
         }
 
         return null;

@@ -137,6 +137,36 @@ public class WebSiteConfigurationTests
         Assert.Equal(accepted, IsAccepted(config, nameof(WebSiteConfiguration.PublicPort)));
     }
 
+    [Theory]
+    [InlineData(0, 1, LK.Validation.EnvVarKeyRequired, 0)]
+    [InlineData(WebSiteConfiguration.EnvVarKeyMaxLength + 1, 1, LK.Validation.EnvVarKeyTooLong, WebSiteConfiguration.EnvVarKeyMaxLength)]
+    [InlineData(1, WebSiteConfiguration.EnvVarValueMaxLength + 1, LK.Validation.EnvVarValueTooLong, WebSiteConfiguration.EnvVarValueMaxLength)]
+    public void Validate_AnEnvironmentVariableOutOfBounds_IsRefusedUnderItsField(int nameLength, int valueLength, string resourceKey, int limit)
+    {
+        // Under the field the site dialog edits them in, naming the variable at fault
+        var config = CreateValidConfig();
+        var name = new string('A', nameLength);
+        config.AdditionalEnvironmentVariables = new() { ["FIRST"] = "fine", [name] = new string('B', valueLength) };
+
+        var refusal = Assert.Single(config.Validate(new(config)));
+
+        Assert.Equal([nameof(WebSiteConfiguration.AdditionalEnvironmentVariables)], refusal.MemberNames);
+        Assert.Equal(new Localizer()[resourceKey, name, limit], refusal.ErrorMessage);
+    }
+
+    [Fact]
+    public void Validate_EnvironmentVariablesAtTheirLimits_AreAccepted()
+    {
+        var config = CreateValidConfig();
+        config.AdditionalEnvironmentVariables = new()
+        {
+            [new string('A', WebSiteConfiguration.EnvVarKeyMaxLength)] = new string('B', WebSiteConfiguration.EnvVarValueMaxLength),
+            ["EMPTY"] = String.Empty
+        };
+
+        Assert.Empty(config.Validate(new(config)));
+    }
+
     #endregion
 
     #region Helpers

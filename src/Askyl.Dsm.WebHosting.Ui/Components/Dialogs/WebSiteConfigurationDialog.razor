@@ -50,6 +50,8 @@
                             <FluentValidationMessage For="@(() => Configuration.ProcessTimeoutSeconds)" />
                         </FluentStack>
                     </FluentStack>
+                    <EnvironmentVariablesField @bind-Value="Configuration.AdditionalEnvironmentVariables" Label="@localizer[LK.WebsiteConfig.EnvironmentVariablesLabel]" Class="full-size" Message="@localizer[LK.WebsiteConfig.EnvironmentVariablesHelp]" />
+                    <FluentValidationMessage For="@(() => Configuration.AdditionalEnvironmentVariables)" />
                     <FluentStack Orientation="Orientation.Horizontal">
                         <FluentCheckbox @bind-Value="Configuration.IsEnabled" Label="@localizer[LK.WebsiteConfig.EnabledLabel]" Class="flex-full-width" />
                         @* A disabled site never starts, automatically or not *@

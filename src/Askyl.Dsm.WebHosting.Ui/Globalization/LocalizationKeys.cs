@@ -107,6 +107,8 @@ public static class LK
         public const string BrowseButton = "WebsiteConfig_BrowseButton";
         public const string EnvironmentLabel = "WebsiteConfig_EnvironmentLabel";
         public const string EnvironmentHelp = "WebsiteConfig_EnvironmentHelp";
+        public const string EnvironmentVariablesLabel = "WebsiteConfig_EnvironmentVariablesLabel";
+        public const string EnvironmentVariablesHelp = "WebsiteConfig_EnvironmentVariablesHelp";
         public const string InternalPortInfo = "WebsiteConfig_InternalPortInfo";
         public const string ShutdownTimeoutLabel = "WebsiteConfig_ShutdownTimeoutLabel";
         public const string ShutdownTimeoutHelp = "WebsiteConfig_ShutdownTimeoutHelp";
@@ -250,6 +252,7 @@ public static class LK
         public const string PathTraversalDetected = "Validation_PathTraversalDetected";
         public const string InvalidVersionFormat = "Validation_InvalidVersionFormat";
         public const string VersionRequired = "Validation_VersionRequired";
+        public const string EnvVarKeyRequired = "Validation_EnvVarKeyRequired";
         public const string EnvVarKeyTooLong = "Validation_EnvVarKeyTooLong";
         public const string EnvVarValueTooLong = "Validation_EnvVarValueTooLong";
     }
