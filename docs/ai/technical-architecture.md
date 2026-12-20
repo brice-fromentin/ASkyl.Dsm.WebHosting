@@ -1194,9 +1194,9 @@ navigates through the checks.
 - **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
   (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
   kernel has no Yama, so until 0.8.6 any of them read its memory, administrators' DSM session ids included
-  (measured; `ProcessHardeningTests` checks it on Linux, skipped elsewhere). Its files stay theirs to replace: DSM
-  gives every package file to the package user, and so does its port while the package runs (see
-  `open-technical-items.md`)
+  (measured; `ProcessHardeningTests` checks it on Linux, skipped elsewhere). Its files stay theirs to replace, DSM
+  giving every package file to the package user, and its port theirs to take while the package runs (see
+  `open-technical-items.md`, _A hosted site holds the admin UI's identity_)
 - **No HSTS** — the package sends none (0.8.8). `/adwh` shares DSM's host name, and HSTS covers that name on every
   port (RFC 6797 §8.3), so one visit switched DSM over HTTP and every HTTP-only service of the NAS to HTTPS in that
   browser, for 30 days. DSM's own HSTS setting decides (`Application_NeverSendsHsts_OverHttpOrHttps`). There is
