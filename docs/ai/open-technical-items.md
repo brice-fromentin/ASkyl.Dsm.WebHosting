@@ -287,8 +287,9 @@ not measured:
   dialog can open with some or all tabs missing.
 - **The installed-runtimes dialog** has its own inline indicator (`IsLoading`), without the elapsed seconds.
 - **A guard overtaken by another navigation** still sends to the login page once its own check fails, the same as
-  before for a check that answers "not signed in". The overlay covers the page meanwhile, so only the browser's
-  back and forward buttons can start a second navigation.
+  before for a check that answers "not signed in". The overlay covers the page meanwhile and nothing dismisses it,
+  so only the browser's back and forward buttons can start a second navigation (Safari before 27.3 ignores
+  `closedby` and closes the overlay on Escape, which lets the page's links start one too).
 
 ### Long polling is refused, by design
 
