@@ -187,13 +187,13 @@ All projects share common build settings from `Directory.Build.props`:
 
 No `EnablePreviewFeatures`: it was set for C# 14's `extension` blocks, which are not a preview feature on `net10.0`,
 and it put every project in the next C# preview, marked every assembly `RequiresPreviewFeatures`, and let the formatter
-introduce preview syntax (collection expression `with` arguments). Removed in 0.8.3.
+introduce preview syntax (collection expression `with` arguments).
 
 **SDK:** `global.json` at the repository root pins the .NET 10 SDK band (`10.0.100`, `rollForward: latestFeature`,
 no previews): every command, from the root or from `src/`, takes the newest installed 10.0.x, as CI does
 (`setup-dotnet` `10.0.x`). Without it, a machine with a newer SDK silently builds with it — measured with 11.0.100
 installed: the local build diverged from CI, and a WebAssembly output left by the other SDK failed
-`WebAssemblyOutputTests`, removed since with the WebAssembly client, until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
+a test (`WebAssemblyOutputTests`, gone with the WebAssembly client) until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
 version. The Web SDK references `Microsoft.AspNetCore.App.Internal.Assets` (`blazor.web.js`) itself, at the patch its
 own bundled versions list; the Ui project names it (`PrivateAssets="all"`), so its version follows the project
 file and `update-nuget.sh`, and a newer SDK in CI does not fail the locked restore (measured locally by raising the
@@ -500,7 +500,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   `EnvironmentVariablesField` (a site's variables as text in a `FluentTextArea`, one `NAME=value` per line, blank lines
   skipped, order kept, validated as the real-time fields are; a name that would override the package's address or
   environment is refused under the field) and `ModelValidator` (the models' `IValidatableObject`
-  rules under their fields: all on submit, one field when it changes), both 0.9.0.
+  rules under their fields: all on submit, one field when it changes).
 - **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall;
   uninstalling a channel's last stable release first names the sites that need it),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
@@ -1083,7 +1083,7 @@ Dialogs (Overlay)
 
 ### FluentUI 5 Notes
 
-The UI moved from FluentUI 4.14.5 to 5.0.1 in 0.8.0. Version 5 is a rewrite, and most of what it changed
+The UI moved from FluentUI 4.14.5 to 5.0.1. Version 5 is a rewrite, and most of what it changed
 compiles. What the move established, for whoever touches the UI or the next major:
 
 - **The build cannot tell.** A removed component compiles to an inert element with warning RZ10012, fatal
@@ -1164,7 +1164,7 @@ compiles. What the move established, for whoever touches the UI or the next majo
   `FluentUILocalizer` translates them from `FluentUI_*` resource entries. A test requires a French entry for
   every key the rendered screens ask for; strings no test renders, such as the grid's column menu, may still
   show in English.
-- **Stale webcil, until 0.9.0.** A package upgrade could serve the WebAssembly client's old assembly to the browser,
+- **Stale webcil, gone with the WebAssembly client.** A package upgrade could serve the WebAssembly client's old assembly to the browser,
   since the SDK reconverted a DLL to webcil only when newer than the previous output. Interactive Server ships no
   webcil, so the class is gone.
 - **CSP.** `style-src 'unsafe-inline'` is still required: `FluentLayout` emits a `<style>` element. The v5
@@ -1528,7 +1528,7 @@ throwaway directory, so its hosts go through the same registrations as the packa
 
 `websites.json` is written owner-only (600, set on the temporary file's handle before the rename, which also closes a
 temporary file a crash left behind) and the `logs/` folder is kept owner-only (700, by `postinst` on every install and
-upgrade, which also closes an existing `websites.json`, and by `Program.cs` at startup), since 0.9.0. `var` itself
+upgrade, which also closes an existing `websites.json`, and by `Program.cs` at startup). `var` itself
 stays 755, since `bin/dotnet` runs the runtimes in it for SSH users (reasoned, not measured); the PID file stays 644.
 Measured on the test NAS before the change: every log, `websites.json` and the PID file at 644 under 755 folders, so
 `nobody`, `guest` and another package's user could read them all. A save writes the temporary file, flushes it to disk,
@@ -1725,7 +1725,7 @@ Standard .NET configuration layering applies: `appsettings.json` → `appsetting
 
 ### A. HTTP Endpoints
 
-There is no Web API since 0.9.0. Below the `/adwh` path base: the host page for every page route (`App.razor`),
+There is no Web API. Below the `/adwh` path base: the host page for every page route (`App.razor`),
 `POST session/rotate` (`SessionEndpoints`), `GET logs/archive` (`LogEndpoints`, signed in only), `/Error` and
 `/not-found` (`ErrorEndpoints`), the Blazor hub at `/_blazor` (WebSockets only, from the page's own origin), and the
 static assets. Kestrel accepts no request body over 4 KB.

@@ -358,13 +358,15 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task StopAsync_TheKernelRefusesTheSignal_ReportsTheSiteStopped()
     {
-        // ProcessTerminator throws IOException when kill fails: the process is gone, or was never this user's to stop
+        // ProcessTerminator throws IOException when kill fails: for the package's own child, the process is gone (ESRCH, or
+        // EPERM once its id went to another user's process)
         _processHandle.GracefulShutdownFailure = new IOException("Failed to send SIGTERM signal to process. Error code: 1");
         var manager = CreateManager();
         await manager.StartAsync();
 
         var result = await manager.StopAsync();
 
+        Assert.True(_processHandle.GracefulShutdownCalled);
         Assert.True(result.Success);
         Assert.False(manager.GetRuntimeState().IsRunning);
         Assert.True(_processHandle.Disposed);

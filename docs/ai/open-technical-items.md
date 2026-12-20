@@ -12,7 +12,8 @@ Entries are written when the defect is found and rewritten when it changes, so t
 verification date. What is shared is a sweep — every remaining entry was re-checked against `main` on
 **2026-10-23**, which is what the line references below reflect: one had drifted, by the eight lines PR #67
 added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. Entries rewritten
-since were re-checked as they were written, against their branch and on the Virtual DSM, the latest on 2026-12-20.
+since were re-checked against their branch as they were written, and those about the package's behaviour measured on
+the Virtual DSM; the latest pass on 2026-12-20.
 
 ## Security
 
@@ -354,7 +355,8 @@ it remain, which no check can see:
 
 - The site's own `appsettings.json` (a `urls` key, a Kestrel endpoint) still fixes its address: DSM's rule then
   forwards to a port nothing listens on, which the wiki warns about (*Hosting a Website*, step 1).
-- A site whose saved variables include a refused one (written by hand in `websites.json`) keeps it and starts with it, since the rule runs only when a
+- A site whose saved variables include a refused one (written by hand in `websites.json`: an upgrade from 0.8.6 or
+  older keeps no site) keeps it and starts with it, since the rule runs only when a
   site is saved: its next edit is refused under the field until the variable is removed (read from the code).
 
 ### The runtime check reads roll-forward in part
@@ -596,7 +598,7 @@ the overlap.
 
 ### FluentUI 5: what the tests cannot see
 
-The UI moved from 4.14.5 to 5.0.1 in 0.8.0. What the move taught is in `technical-architecture.md`,
+The UI moved from 4.14.5 to 5.0.1. What the move taught is in `technical-architecture.md`,
 *FluentUI 5 Notes*. The maintainer looked over the running application, locally and on the NAS, on
 2026-10-24. Neither that nor the tests settle these:
 
@@ -648,7 +650,7 @@ monthly SDK patch until someone regenerates the lock files.
 
 ### What only GitHub will prove
 
-Tested locally only, with `CI=true` set on the command; only the real runs will show:
+These CI steps were tested locally only, with `CI=true` set on the command; only the real runs will show:
 
 - The weekly schedule fires from the default branch only, so after a merge, on the first Monday; GitHub may delay a
   scheduled run, and disables the schedule after 60 days without activity on a public repository.

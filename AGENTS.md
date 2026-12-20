@@ -369,7 +369,7 @@ logger.LogWarning("Login failed");   // ❌ direct ILogger call
 3. Add the `[LoggerMessage]` method with its XML doc comment, as `private partial void Log<Name>(...)`
 4. Nothing else to update: `LogEventIdTests` fails if two methods share an id, or if one sits where `compare-logs.sh`
    would credit it to another class. There used to be a registry of
-   `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and went in 0.9.0
+   `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and is gone
 
 ---
 
@@ -538,8 +538,8 @@ checkpoint. Encoded in `.claude/settings.json`, which allows `git add`, `git com
 - ✅ Bump the version in every pull request that changes the shipped package — application code,
   configuration, SPK scripts — by editing `<Version>` in `src/Directory.Build.props`: patch for a fix, minor for
   a feature. Docs-, CI- or test-only pull requests leave it alone, since the package does not change.
-  Without it two different builds install under one number and nothing tells which one runs: 0.6.0
-  covered 49 commits
+  Without it two different builds install under one number and nothing tells which one runs: one
+  number once covered 49 commits
 - ❌ Never commit on `main`, and never merge a PR, without explicit authorization
 - ❌ Never commit a red build, a failing test, or an unformatted tree
 
@@ -676,7 +676,7 @@ page the same way, drop both in the gitignored `logs-review/`, and run the `📊
 No arguments takes the two most recent sets, ordered by the time their name carries; two paths compare
 anything else, each a `.zip`, a directory or a `.txt`. It reads every log of a set, the package scripts'
 included, and reports new and vanished event ids, count changes, warnings and errors by owning service, the
-application's startup sequence with each archive's build, and the slowest DSM calls by API. Until 0.8.6 it
+application's startup sequence with each archive's build, and the slowest DSM calls by API. Before its rebuild it
 surfaced none of the five defects found by reading logs by hand; since then every section reports on real
 archives. **It lists, it does not explain:** `open-technical-items.md` records what to read by hand.
 
@@ -779,7 +779,7 @@ throw" was reasoning in the register of measurement, and it was wrong — the ge
 download and packaging paths it implied were never exercised. If the command cannot be named in the same
 breath, write it as reasoning.
 
-**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry (deleted in 0.9.0) passed on
+**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry (since deleted) passed on
 one whose `Base` had been moved a thousand below its block: nothing was orphaned, nothing overlapped, every
 `Last` still matched the highest id in use. Before accepting a gate, **enumerate the ways the thing can be
 wrong and check the list against it** — "the bounds" is plural, and only three of the four directions were
