@@ -127,18 +127,27 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         using var client = host.CreateClient();
         var longOrigin = "http://" + new string('a', 4096) + ".example";
 
+        // Host is the caller's text too: the page's own origin the line prints is built from it. A valid host name, which
+        // HttpClient insists on, well past the cut
+        var longHost = String.Join('.', Enumerable.Repeat(new string('b', 63), 3)) + ".example";
+
         foreach (var clientAddress in Enumerable.Repeat("192.0.2.30", 20).Append("192.0.2.31"))
         {
             using var request = Negotiation(longOrigin);
             request.Headers.Add(ForwardedHeadersDefaults.XForwardedForHeaderName, clientAddress);
+            request.Headers.Host = longHost;
             using var response = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
 
         var refusals = log.Entries.Where(entry => entry.EventId == 3000004).Select(entry => entry.Message).ToList();
         Assert.Equal(2, refusals.Count);
-        Assert.All(refusals, message => Assert.Contains(longOrigin[..Program.MaxLoggedOriginLength], message, StringComparison.Ordinal));
-        Assert.All(refusals, message => Assert.DoesNotContain(longOrigin[..(Program.MaxLoggedOriginLength + 1)], message, StringComparison.Ordinal));
+
+        foreach (var logged in new[] { longOrigin, $"{Uri.UriSchemeHttp}{Uri.SchemeDelimiter}{longHost}" })
+        {
+            Assert.All(refusals, message => Assert.Contains(logged[..Program.MaxLoggedOriginLength], message, StringComparison.Ordinal));
+            Assert.All(refusals, message => Assert.DoesNotContain(logged[..(Program.MaxLoggedOriginLength + 1)], message, StringComparison.Ordinal));
+        }
     }
 
     [Fact]
