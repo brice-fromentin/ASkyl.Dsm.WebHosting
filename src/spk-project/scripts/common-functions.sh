@@ -225,18 +225,25 @@ verify_dotnet_runtime() {
 # ServiceConfigurationTests
 ADMIN_UI_PORT=64000
 
-# A process listening on the admin UI's port, which servicetool does not see (measured on DSM 7.2.2): /proc/net/tcp
-# lists it, the port in hexadecimal, 0A for listening. ADWH_PROC_NET_TCP replaces those files in tests only.
-# Usage: admin_port_listened
-admin_port_listened() {
+# The sockets listening on the admin UI's port, which servicetool does not see (measured on DSM 7.2.2), one
+# "uid inode" line each: /proc/net/tcp lists them, the port in hexadecimal, 0A for listening, the owner's uid and the
+# socket's inode in the 8th and 10th columns. ADWH_PROC_NET_TCP replaces those files in tests only.
+# Usage: admin_port_listeners
+admin_port_listeners() {
     local files=() file port_hex
     for file in ${ADWH_PROC_NET_TCP:-/proc/net/tcp /proc/net/tcp6}; do
-        # gawk stops at a file it cannot open, before its END block: tcp6 is missing when IPv6 is off
+        # gawk stops at a file it cannot open: tcp6 is missing when IPv6 is off
         [ -r "$file" ] && files+=("$file")
     done
-    [ ${#files[@]} -gt 0 ] || return 1
+    [ ${#files[@]} -gt 0 ] || return 0
     port_hex=$(printf ':%04X' "$ADMIN_UI_PORT")
-    awk -v port="$port_hex" '$4 == "0A" && substr($2, length($2) - 4) == port { found = 1 } END { exit !found }' "${files[@]}"
+    awk -v port="$port_hex" '$4 == "0A" && substr($2, length($2) - 4) == port { print $8, $10 }' "${files[@]}"
+}
+
+# A process listening on the admin UI's port
+# Usage: admin_port_listened
+admin_port_listened() {
+    [ -n "$(admin_port_listeners)" ]
 }
 
 # Another package declaring the admin UI's port in its .sc file, as servicetool reports it: this package's own

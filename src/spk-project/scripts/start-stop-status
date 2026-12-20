@@ -23,6 +23,9 @@ STOP_TIMEOUT_SECONDS=130
 # How long a start waits for the interface to listen; past it, a process still alive counts as started, a slow NAS's
 START_TIMEOUT_SECONDS=60
 
+# How long a process squatting the interface's port gets to free it after TERM, then after KILL
+SQUATTER_STOP_SECONDS=3
+
 # Rotated at start past this size, so it keeps what failed starts printed without growing for ever
 APP_LOG_MAX_BYTES=1048576
 SERVICE_LOG_FILE="$VAR_DIR/logs/service.log"
@@ -40,6 +43,65 @@ is_app_process() {
     local args
     args=$(ps -ww -p "$1" -o args= 2>/dev/null) || return 1
     [[ "$args" == *"$APP_NAME.dll"* ]]
+}
+
+# The processes holding one of the sockets whose inodes are given, each once: their fd folders link to socket:[inode].
+# ADWH_PROC_DIR replaces /proc in tests only.
+socket_holders() {
+    local link target inode
+    for link in "${ADWH_PROC_DIR:-/proc}"/[0-9]*/fd/*; do
+        target=$(readlink "$link" 2>/dev/null) || continue
+        for inode in "$@"; do
+            if [ "$target" = "socket:[$inode]" ]; then
+                link=${link%/fd/*}
+                echo "${link##*/}"
+            fi
+        done
+    done | sort -u
+}
+
+# Whether the interface's port is free within $1 seconds
+admin_port_freed_within() {
+    local waited=0
+    while admin_port_listened; do
+        [ "$waited" -lt "$1" ] || return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Frees the interface's port from processes of the package's own user that are not the interface: only a hosted site's
+# code can be one, since a site runs as that user, so it can kill the interface and listen in its place, where DSM's
+# /adwh alias sends administrators. The kernel shows a process's descriptors to its own user only: a holder under
+# another user, or one hiding them, is left alone, and the start refuses as before.
+stop_port_squatter() {
+    local me uid inode inodes=() holders pid
+    me=$(id -u)
+    while read -r uid inode; do
+        [ "$uid" = "$me" ] || return 1
+        inodes+=("$inode")
+    done < <(admin_port_listeners)
+    [ ${#inodes[@]} -gt 0 ] || return 1
+    holders=$(socket_holders "${inodes[@]}")
+    [ -n "$holders" ] || return 1
+
+    for pid in $holders; do
+        # The interface itself, its PID file lost: no squatter
+        if is_app_process "$pid"; then
+            return 1
+        fi
+    done
+
+    for pid in $holders; do
+        log_warning "START: Port $ADMIN_UI_PORT held by process $pid of this package's user, not the interface, stopping it: $(ps -ww -p "$pid" -o args= 2>/dev/null || true)"
+        kill "$pid" 2>/dev/null || true
+    done
+
+    admin_port_freed_within "$SQUATTER_STOP_SECONDS" && return 0
+    log_warning "START: Port $ADMIN_UI_PORT still held after ${SQUATTER_STOP_SECONDS}s, force killing: $holders"
+    # Word splitting on purpose: one PID per word
+    kill -9 $holders 2>/dev/null || true
+    admin_port_freed_within "$SQUATTER_STOP_SECONDS"
 }
 
 # Start application function
@@ -77,8 +139,9 @@ start_app() {
         mv -f "$APP_LOG_FILE" "$APP_LOG_FILE.1"
     fi
 
-    # Taken while the package was stopped, the port would leave a process that dies at once, reported running
-    if admin_port_listened; then
+    # Taken while the package was stopped, the port would leave a process that dies at once, reported running. A
+    # hosted site's code is stopped; anything else keeps the start refused
+    if admin_port_listened && ! stop_port_squatter; then
         log_fatal_with_temp "Port $ADMIN_UI_PORT is already used by another service" \
                            "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then start the package again."
         return 1

@@ -36,6 +36,11 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// </summary>
     private const string ApplicationLogName = "adwh-20261218.txt";
 
+    /// <summary>
+    /// The inode /proc/net/tcp gives the socket listening on the interface's port, which its holder's fd folder links to.
+    /// </summary>
+    private const int SquatterSocketInode = 4242;
+
     #endregion
 
     private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
@@ -512,6 +517,81 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         }
     }
 
+    [Theory]
+    // A hosted site's code, which took the port while the interface was down: stopped, even when it ignores TERM
+    [InlineData(true, "while true; do sleep 0.2; done", "squatter.dll", true)]
+    [InlineData(true, "trap '' TERM; while true; do sleep 0.2; done", "squatter.dll", true)]
+    // Another user's service, or the interface itself without its PID file: left alone, and the start refuses as before
+    [InlineData(false, "while true; do sleep 0.2; done", "squatter.dll", false)]
+    [InlineData(true, "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll", false)]
+    public async Task Start_StopsAPortSquatter_OnlyOfThePackagesOwnUser_AndNeverTheInterface(bool ownUser, string loop, string name, bool stopped)
+    {
+        // A site runs as the package user: its code could kill the interface and listen in its place, where DSM's /adwh
+        // alias sends administrators, and the start refused while it held the port, so it stayed until someone used SSH
+        using var holder = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", loop, name } })!;
+        using var bystander = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            var uid = Int64.Parse(await CurrentUserIdAsync());
+            // As /proc shows it: the table names the socket's owner and inode, the holder's fd folder links to that inode
+            var listening = PortProbes(listened: true, declared: false, OtherPackage, uid: (ownUser ? uid : uid + 1).ToString(), inode: SquatterSocketInode)["ADWH_PROC_NET_TCP"];
+            var live = Path.Combine(_work, "proc-net-tcp-live");
+            File.Copy(listening, live);
+            var proc = Path.Combine(_work, "proc");
+            File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, holder.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode}]");
+            File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, bystander.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode + 1}]");
+            var started = Path.Combine(_work, "started");
+            var probes = new Dictionary<string, string> { ["ADWH_PROC_NET_TCP"] = live, ["ADWH_PROC_DIR"] = proc };
+
+            // The interface, once started, listens: its table appears
+            var run = StartWithFakeDotnetAsync($"touch \"{started}\"; cp \"{listening}\" \"{live}\"; exec sleep 30", probes);
+            await Task.WhenAny(holder.WaitForExitAsync(), run);
+
+            // The kernel frees the port when its holder dies: so does the table the script reads
+            if (holder.HasExited)
+            {
+                File.Delete(live);
+            }
+
+            var (exitCode, output) = await run;
+            var serviceLog = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "service.log"));
+
+            Assert.True(stopped == holder.HasExited, serviceLog);
+            Assert.True(stopped == (exitCode == 0), serviceLog);
+            Assert.Equal(stopped, File.Exists(started));
+            Assert.False(bystander.HasExited, serviceLog);
+
+            if (stopped)
+            {
+                // Named, so the site whose code did it can be found
+                Assert.Contains(name, serviceLog, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains(WebSiteConstants.ReservedPortFirst.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            KillStartedProcess();
+
+            foreach (var process in new[] { holder, bystander }.Where(process => !process.HasExited))
+            {
+                process.Kill();
+            }
+        }
+    }
+
+    private static async Task<string> CurrentUserIdAsync()
+    {
+        using var id = Process.Start(new ProcessStartInfo("id", "-u") { RedirectStandardOutput = true })!;
+        var output = await id.StandardOutput.ReadToEndAsync();
+        await id.WaitForExitAsync();
+
+        return output.Trim();
+    }
+
     /// <summary>
     /// Runs start with a dotnet that runs <paramref name="body"/> instead of the interface.
     /// </summary>
@@ -634,14 +714,14 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
     /// listening: only a listener on the admin UI's port counts.
     /// </summary>
-    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0)
+    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0, string uid = "1026", int inode = 1)
     {
         var table = Path.Combine(_work, "proc-net-tcp");
         var adminPort = $"{WebSiteConstants.ReservedPortFirst:X4}";
         File.WriteAllLines(table,
         [
             "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
-            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1026        0 1 1",
+            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  {uid}        0 {inode} 1",
             $"   1: 0100007F:{adminPort} 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1026        0 2 1"
         ]);
 
@@ -692,6 +772,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         // Nothing listens and nothing is declared, whatever the machine running the tests holds
         startInfo.Environment["ADWH_PROC_NET_TCP"] = Path.Combine(_work, "no-such-table");
         startInfo.Environment["ADWH_SERVICETOOL"] = Path.Combine(_work, "no-such-tool");
+        startInfo.Environment["ADWH_PROC_DIR"] = Path.Combine(_work, "no-such-proc");
 
         foreach (var (name, value) in environment ?? [])
         {
