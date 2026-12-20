@@ -8,6 +8,7 @@ using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -315,6 +316,32 @@ public sealed class RuntimeServiceTests : IDisposable
         // Extracted, the archive is only disk space on the NAS, and its folder with it
         Assert.Empty(Directory.EnumerateFileSystemEntries(Downloads));
         Assert.False(Directory.Exists(Path.Combine(Runtimes, RuntimeService.ExtractionFolder)));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_AnArchiveMatchingItsHash_Installs()
+    {
+        var archive = ArchiveBytes("shared/Microsoft.AspNetCore.App/8.0.5/marker.txt");
+        ServesArchive(archive, Convert.ToHexStringLower(SHA512.HashData(archive)));
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.True(result.Success);
+        Assert.Equal("content", File.ReadAllText(Path.Combine(Runtimes, AspNetCore, "8.0.5", "marker.txt")));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_AnArchiveNotMatchingItsHash_IsRefused_AndNothingIsExtracted()
+    {
+        // Whatever served it, a mirror or a proxy: only the archive Microsoft's release index describes may be extracted
+        var archive = ArchiveBytes("shared/Microsoft.AspNetCore.App/8.0.5/marker.txt");
+        ServesArchive(archive, Convert.ToHexStringLower(SHA512.HashData([.. archive, 0])));
+
+        var result = await CreateService().InstallFrameworkAsync("8.0.5", "8.0");
+
+        Assert.False(result.Success);
+        Assert.False(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Downloads));
     }
 
     [Fact]
@@ -669,6 +696,26 @@ public sealed class RuntimeServiceTests : IDisposable
                           write(archive);
                           return archive;
                       });
+
+    /// <summary>
+    /// The real download serves the install, from a fake server: only Microsoft's release lookup is left out.
+    /// </summary>
+    void ServesArchive(byte[] archive, string sha512)
+    {
+        var downloader = DownloaderServiceTests.Serving(new ByteArrayContent(archive), TimeProvider.System);
+
+        _downloader.Setup(d => d.DownloadVersionToAsync("8.0.5", "8.0", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                   .Returns((string _, string? _, string directory, CancellationToken token)
+                       => downloader.DownloadFileToAsync(new Uri($"https://example.invalid/{ArchiveName}"), ArchiveName, sha512, directory, token));
+    }
+
+    byte[] ArchiveBytes(params string[] entries)
+    {
+        var path = Path.Combine(_work, ArchiveName);
+        WriteArchive(path, entries);
+
+        return File.ReadAllBytes(path);
+    }
 
     static void WriteArchive(string path, params string[] entries)
     {

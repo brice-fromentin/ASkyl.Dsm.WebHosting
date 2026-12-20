@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
@@ -9,7 +10,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.
 /// </summary>
-public sealed partial class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider) : IDownloaderService
+public sealed partial class DownloaderService(ILogger<DownloaderService> logger, IConfiguration configuration, TimeProvider timeProvider, IHttpClientFactory httpClientFactory) : IDownloaderService
 {
     #region Constants
 
@@ -41,11 +42,23 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
 
     private const string NoReleaseFileForRuntimeIdentifierErrorMessage = "No release file found for runtime identifier {0}.";
 
+    private const string HashMismatchErrorMessage = "{0} does not match the SHA-512 Microsoft's release index gives for it";
+
+    private const string DownloadStalledErrorMessage = "The download of {0} received nothing for {1} seconds";
+
     /// <summary>
     /// A .NET release lookup's whole budget, Microsoft's index and a channel's releases together: it must end within
     /// the page's own wait, so the user hears why rather than watching a spinner.
     /// </summary>
     private const int ReleaseLookupTimeoutSeconds = 20;
+
+    /// <summary>
+    /// How long a runtime download may go without receiving a byte. Only a stall ends it: a slow link keeps it going for
+    /// as long as the archive, tens of MB, takes, where a deadline on the whole would make the install impossible.
+    /// </summary>
+    internal const int DownloadIdleTimeoutSeconds = 60;
+
+    private const int DownloadBufferSize = 81920;
 
     #endregion
 
@@ -188,21 +201,31 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
         var rid = DetectRuntimeIdentifier();
         var file = release.AspNetCoreRuntime.Files.FirstOrDefault(f => String.Equals(f.Rid, rid, StringComparison.OrdinalIgnoreCase)) ?? throw new FileNotFoundException(String.Format(NoReleaseFileForRuntimeIdentifierErrorMessage, rid));
 
-        var fullDestinationPath = GetDownloadPath(destinationPath, file.FileName);
+        return await DownloadFileToAsync(file.Address, file.FileName, file.Hash, destinationPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Downloads a release file into <paramref name="directory"/> and returns its path, once its SHA-512 is the
+    /// <paramref name="sha512"/> the release index gives; nothing is left behind otherwise.
+    /// </summary>
+    internal async Task<string> DownloadFileToAsync(
+        Uri address, string fileName, string sha512, string directory, CancellationToken cancellationToken)
+    {
+        var fullDestinationPath = GetDownloadPath(directory, fileName);
         LogGettingFullPath(fullDestinationPath);
 
-        LogDownloadStarted(file.FileName, fullDestinationPath);
+        LogDownloadStarted(fileName, fullDestinationPath);
 
         try
         {
-            await RemoveOnFailureAsync(() => file.DownloadAsync(fullDestinationPath), fullDestinationPath).ConfigureAwait(false);
+            await RemoveOnFailureAsync(() => StreamToFileAsync(address, fullDestinationPath, sha512, cancellationToken), fullDestinationPath).ConfigureAwait(false);
 
             var size = new FileInfo(fullDestinationPath).Length;
             LogDownloadCompleted(fullDestinationPath, size);
         }
         catch (Exception ex)
         {
-            LogDownloadFailed(ex, file.FileName);
+            LogDownloadFailed(ex, fileName);
             throw;
         }
 
@@ -210,9 +233,50 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
     }
 
     /// <summary>
-    /// Runs the download, and deletes what it left at <paramref name="path"/> if it fails: the release library writes the
-    /// archive in place and deletes it only on a hash mismatch, so a failed write (a full volume) left part of it behind,
-    /// which no install of another version replaces.
+    /// Copies the response to <paramref name="path"/> as it arrives, hashing it on the way: the archive never sits whole in
+    /// memory. Each read has <see cref="DownloadIdleTimeoutSeconds"/>, the whole download no limit.
+    /// </summary>
+    private async Task StreamToFileAsync(Uri address, string path, string sha512, CancellationToken cancellationToken)
+    {
+        var idleTimeout = TimeSpan.FromSeconds(DownloadIdleTimeoutSeconds);
+        using var idle = new CancellationTokenSource(idleTimeout, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, idle.Token);
+
+        try
+        {
+            // HttpClient's own 100-second Timeout ends with the headers here: it spans the body only when it buffers it
+            using var response = await httpClientFactory.CreateClient().GetAsync(address, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            await using var body = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+            await using var archive = File.Create(path);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+            var buffer = new byte[DownloadBufferSize];
+            int read;
+
+            while ((read = await body.ReadAsync(buffer, linked.Token).ConfigureAwait(false)) > 0)
+            {
+                idle.CancelAfter(idleTimeout);
+                hash.AppendData(buffer, 0, read);
+                await archive.WriteAsync(buffer.AsMemory(0, read), linked.Token).ConfigureAwait(false);
+            }
+
+            // The release library checked it before; a mirror or a proxy serving another file must not reach the extraction
+            if (!String.Equals(Convert.ToHexString(hash.GetHashAndReset()), sha512, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(String.Format(HashMismatchErrorMessage, Path.GetFileName(path)));
+            }
+        }
+        catch (OperationCanceledException) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(String.Format(DownloadStalledErrorMessage, Path.GetFileName(path), DownloadIdleTimeoutSeconds));
+        }
+    }
+
+    /// <summary>
+    /// Runs the download, and deletes what it left at <paramref name="path"/> if it fails: the archive is written in place,
+    /// so a failed write (a full volume), a stall or a hash mismatch would leave part or all of it behind, which no
+    /// install of another version replaces.
     /// </summary>
     internal static async Task RemoveOnFailureAsync(Func<Task> download, string path)
     {
