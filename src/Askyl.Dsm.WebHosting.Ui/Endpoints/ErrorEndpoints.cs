@@ -11,6 +11,15 @@ namespace Askyl.Dsm.WebHosting.Ui.Endpoints;
 /// </summary>
 public static class ErrorEndpoints
 {
+    #region Constants
+
+    /// <summary>
+    /// The highest status HTTP defines, the 5xx class's last.
+    /// </summary>
+    private const int LastErrorStatusCode = 599;
+
+    #endregion
+
     /// <summary>
     /// Maps the /Error and /not-found endpoints to handle unhandled exceptions and 4xx status codes.
     /// </summary>
@@ -39,7 +48,10 @@ public static class ErrorEndpoints
 
     internal static IResult HandleStatusCode(HttpContext context)
     {
-        var statusCode = Int32.TryParse(context.Request.Query[ApplicationConstants.NotFoundPageStatusParameter], out var code) ? code : StatusCodes.Status404NotFound;
+        // The route also answers when called directly: only an error status is taken from the caller
+        var statusCode = Int32.TryParse(context.Request.Query[ApplicationConstants.NotFoundPageStatusParameter], out var code) && code is >= StatusCodes.Status400BadRequest and <= LastErrorStatusCode
+            ? code
+            : StatusCodes.Status404NotFound;
         var originalPath = context.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalPath ?? context.Request.Path;
         var reason = ReasonPhrases.GetReasonPhrase(statusCode);
 

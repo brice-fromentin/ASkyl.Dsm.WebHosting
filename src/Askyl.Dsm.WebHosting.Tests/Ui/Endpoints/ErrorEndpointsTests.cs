@@ -40,6 +40,23 @@ public class ErrorEndpointsTests
         Assert.Equal(StatusCodes.Status404NotFound, content.StatusCode);
     }
 
+    [Theory]
+    [InlineData("200", StatusCodes.Status404NotFound)]
+    [InlineData("204", StatusCodes.Status404NotFound)]
+    [InlineData("1", StatusCodes.Status404NotFound)]
+    [InlineData("503", StatusCodes.Status503ServiceUnavailable)]
+    public void HandleStatusCode_KeepsOnlyAnErrorStatus_FromItsQuery(string status, int expected)
+    {
+        // The route also answers when called directly: a caller must not turn it into a success, nor into the 500 and
+        // stack trace an invalid status ends in
+        var context = CreateContextWithReExecutedPath("/missing");
+        context.Request.QueryString = QueryString.Create("status", status);
+
+        var result = ErrorEndpoints.HandleStatusCode(context);
+
+        Assert.Equal(expected, Assert.IsType<ContentHttpResult>(result).StatusCode);
+    }
+
     static DefaultHttpContext CreateContextWithReExecutedPath(string originalPath)
     {
         var context = new DefaultHttpContext();
