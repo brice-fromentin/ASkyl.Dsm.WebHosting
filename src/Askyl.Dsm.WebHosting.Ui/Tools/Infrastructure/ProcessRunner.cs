@@ -15,6 +15,15 @@ public interface IProcessRunner
 /// </summary>
 public sealed partial class SystemProcessRunner(ILogger<SystemProcessRunner> logger, ILoggerFactory loggerFactory) : IProcessRunner
 {
+    #region Constants
+
+    /// <summary>
+    /// The ids of the two output events below: the application's logging writes them to the sites' file, not its own.
+    /// </summary>
+    internal static readonly int[] SiteOutputEventIds = [2500002, 2500003];
+
+    #endregion
+
     public IProcessHandle Start(ProcessStartInfo startInfo)
     {
         var workingDirectory = startInfo.WorkingDirectory ?? String.Empty;

@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -83,6 +86,42 @@ public partial class ApplicationLogFileTests : IDisposable
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(logs));
     }
 
+    [Fact]
+    public async Task SiteOutput_GoesToTheSitesFile_AndNotToTheInterfaceLog()
+    {
+        // A verbose site rotated the interface's own events away: its output now has a file and a size cap of its own
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var marker = $"site-output-{Guid.NewGuid():N}";
+        await using var factory = new ApplicationHostFactory();
+
+        await using (var host = factory.WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
+        {
+            var runner = host.Services.GetRequiredService<IProcessRunner>();
+            var startInfo = new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", $"echo {marker}; echo {marker} >&2" }, RedirectStandardOutput = true, RedirectStandardError = true };
+            using var process = runner.Start(startInfo);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+
+            // Waits for the end of both redirected streams too, so every line is logged before the host flushes
+            await process.WaitForExitAsync(timeout.Token);
+        }
+
+        var files = Directory.GetFiles(Path.Combine(_varDirectory, LogsFolder)).Select(path => (Name: Path.GetFileName(path), Lines: ReadShared(path).ToList())).ToList();
+        var interfaceLines = files.Where(file => DailyFileName().IsMatch(file.Name)).SelectMany(file => file.Lines).ToList();
+        var siteLines = files.Where(file => SitesFileName().IsMatch(file.Name)).SelectMany(file => file.Lines).ToList();
+
+        Assert.Contains(siteLines, line => line.Contains("[EventId:{ Id: 2500002,", StringComparison.Ordinal) && line.EndsWith($"stdout: {marker}", StringComparison.Ordinal));
+        Assert.Contains(siteLines, line => line.Contains("[EventId:{ Id: 2500003,", StringComparison.Ordinal) && line.EndsWith($"stderr: {marker}", StringComparison.Ordinal));
+        Assert.DoesNotContain(interfaceLines, line => line.Contains($"stdout: {marker}", StringComparison.Ordinal) || line.Contains($"stderr: {marker}", StringComparison.Ordinal));
+
+        // The runner's other events stay with the interface: the spawn names the command, marker included
+        Assert.Contains(interfaceLines, line => line.Contains("[EventId:{ Id: 2500001,", StringComparison.Ordinal) && line.Contains(marker, StringComparison.Ordinal));
+        Assert.DoesNotContain(siteLines, line => line.Contains("[EventId:{ Id: 2500001,", StringComparison.Ordinal));
+    }
+
     // Serilog keeps the file open for writing
     static IEnumerable<string> ReadShared(string path)
     {
@@ -102,4 +141,7 @@ public partial class ApplicationLogFileTests : IDisposable
 
     [GeneratedRegex(@"^adwh-\d{8}(_\d{3})?\.txt$")]
     private static partial Regex DailyFileName();
+
+    [GeneratedRegex(@"^sites-\d{8}(_\d{3})?\.txt$")]
+    private static partial Regex SitesFileName();
 }

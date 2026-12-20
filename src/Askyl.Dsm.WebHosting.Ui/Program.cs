@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
+using Serilog.Configuration;
 using Serilog.Events;
 using SharedRateLimiter = System.Threading.RateLimiting.PartitionedRateLimiter<(Askyl.Dsm.WebHosting.Ui.Infrastructure.LoginRateLimitPolicy.Window Window, string ClientAddress)>;
 
@@ -45,17 +46,29 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(SystemLogCategory, LogEventLevel.Warning)
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
     .Enrich.FromLogContext()
-    .WriteTo.File(
-        logFilePath,
+    // The hosted sites' output gets a file and a size cap of its own: in the interface's, a verbose site rotated the
+    // interface's own events away
+    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByExcluding(IsSiteOutput).WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount))
+    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByIncludingOnly(IsSiteOutput).WriteTo, SiteOutputLogFilePath, SiteOutputLogFileSizeLimitBytes, RetainedSiteOutputLogFileCount));
+
+void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimitBytes, int retainedFileCount)
+    => sink.File(
+        Path.Combine(varDirectory ?? String.Empty, path),
         outputTemplate: LogOutputTemplate,
-        fileSizeLimitBytes: LogFileSizeLimitBytes,
+        fileSizeLimitBytes: fileSizeLimitBytes,
         rollingInterval: RollingInterval.Day,
         rollOnFileSizeLimit: true,
-        retainedFileCountLimit: RetainedLogFileCount,
+        retainedFileCountLimit: retainedFileCount,
         flushToDiskInterval: TimeSpan.FromSeconds(LogFlushIntervalSeconds),
         // Test hosts share the day's file within one process, a class's host beside a test's own: there they write one
         // whole line at a time, or their lines interleave. On the NAS one host writes alone
         shared: builder.Environment.IsEnvironment(TestingEnvironmentName));
+
+// A line a hosted site wrote, as the process runner logs it: Microsoft's logging hands Serilog the event id as a structure
+static bool IsSiteOutput(LogEvent logEvent)
+    => logEvent.Properties.TryGetValue(EventIdPropertyName, out var eventId)
+        && eventId is StructureValue structure
+        && structure.Properties.Any(property => property.Name == EventIdIdPropertyName && property.Value is ScalarValue { Value: int id } && SystemProcessRunner.SiteOutputEventIds.Contains(id));
 
 if (isDevelopment)
 {
@@ -336,6 +349,23 @@ public partial class Program
     private const long LogFileSizeLimitBytes = 10 * 1024 * 1024;
 
     private const int RetainedLogFileCount = 7;
+
+    /// <summary>
+    /// The hosted sites' output, beside the application's log, in both environments: rolled and capped on its own, so a
+    /// verbose site rotates only its own lines away.
+    /// </summary>
+    private const string SiteOutputLogFilePath = LogConstants.LogsDirectoryName + "/sites-.txt";
+
+    private const long SiteOutputLogFileSizeLimitBytes = 10 * 1024 * 1024;
+
+    private const int RetainedSiteOutputLogFileCount = 5;
+
+    /// <summary>
+    /// The property Serilog's Microsoft logging bridge stores the event id in, and the id's own field inside it.
+    /// </summary>
+    private const string EventIdPropertyName = "EventId";
+
+    private const string EventIdIdPropertyName = "Id";
 
     private const int LogFlushIntervalSeconds = 1;
 
