@@ -32,10 +32,12 @@ Key structural facts that span several folders:
   (or `Tools`); the components, rendered as Interactive Server, inject and await them in-process, and the bUnit tests mock the same
   interfaces. An interface exists only where a test doubles it; runtime management is one class without one, `RuntimeService`, whose
   only seam is `IDownloaderService` (Microsoft's release index and the download). There is no Web API: adding a service capability
-  means its implementation, its interface if a test doubles it, and the component. Access is three checks, not an attribute:
+  means its implementation, its interface if a test doubles it, and the component; the one data endpoint, `GET logs/archive`, streams
+  the log archive. Access is three checks, not an attribute:
   `App.razor` redirects in HTTP; `Routes.razor` checks each navigation's destination and renders nothing for one it refuses, since on
   the server its forced reload cancels nothing; `CircuitActivityGate`
-  checks every inbound circuit activity. Each refuses on any failure; only the login page, with its DSM connection diagnostic, is
+  checks every inbound circuit activity, and `GET logs/archive`, which no page guard sees, calls the gate's own check. Each refuses on
+  any failure; only the login page, with its DSM connection diagnostic, is
   public (`PageAccess`), anonymous by design: it is what a visitor sees when signing in is impossible.
 - **DSM communication chain**: Component → `Ui/Services` → `IDsmSession` (Scoped, one per circuit or request; SID and user in the server-side
   `SessionStore`, found through the opaque `__Host-ADWH.Session` cookie that `SessionContext` copies when the circuit opens; TTL-cached
@@ -46,8 +48,8 @@ Key structural facts that span several folders:
   receives a password). URL building and the request body (`ToContent()`: a form field per property, or the whole
   payload as one JSON field) are driven by the `IApiParameters` implementation. Facts established about the undocumented DSM APIs are recorded in `docs/ai/dsm-api-notes.md`.
 - **Website hosting subsystem**: `WebSiteHostingService` (Singleton + BackgroundService) owns a `ConcurrentDictionary` of sites; each site's
-  `SiteLifecycleManager` runs start, stop and disposal one at a time under a per-site `SemaphoreSlim` (avoids TOCTOU
-  races) and reads the running state without it. Processes are abstracted behind `IProcessRunner`/`IProcessHandle`;
+  `SiteLifecycleManager` runs start, stop, disposal and the automatic restart of a process that died one at a time under a
+  per-site `SemaphoreSlim` (avoids TOCTOU races) and reads the running state without it. Processes are abstracted behind `IProcessRunner`/`IProcessHandle`;
   config persisted atomically to `websites.json`. The package's state (`websites.json`, logs, runtimes) lives in DSM's
   var folder, which upgrades keep and uninstall empties; `target/runtimes` is a link to it, and the interface starts
   with the package's own `dotnet` by its path; `bin/dotnet`, a real file DSM's `usr-local-linker` will
@@ -63,8 +65,10 @@ Key structural facts that span several folders:
 - **DSM endpoint**: on a NAS, `127.0.0.1` on DSM's own HTTPS port (`ssl.port` in `/usr/syno/etc/www/DSM.json`,
   5001 if absent); for local debugging, the URL in the `ADWH_DSM_URL` environment variable. `/etc/synoinfo.conf`
   supplies only the system language.
-- Server pipeline runs under path base `/adwh`; the circuit runs over WebSockets only (long polling refused on `/_blazor`); login is
-  rate-limited (5/min per client address, in `AuthenticationService`); a sign-in hands the browser a one-shot ticket that `POST session/rotate`
+- Server pipeline runs under path base `/adwh`; the circuit runs over WebSockets only, from the page's own origin (long polling and any
+  other origin refused on `/_blazor`); login is rate-limited (5 attempts a minute and 20 failed sign-ins an hour per client address, in
+  `AuthenticationService`), and the ticket's redemption 10 a minute (`SessionEndpoints`), all from one shared limiter; a sign-in hands the
+  browser a one-shot ticket that `POST session/rotate`
   exchanges for a fresh session identifier; cookies `__Host-ADWH.Session` and `ADWH.Device` are Strict/HttpOnly/Secure,
   so signing in needs HTTPS (the login page offers it when opened over HTTP).
 
@@ -120,8 +124,8 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 25 s and exits 0 (855 tests on 2026-12-19; the lifecycle script
-tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
+**Test command:** a healthy run completes in about 30 s and exits 0 (1019 passed and 2 skipped on 2026-12-20: one test
+needs Linux, one an installed nginx; the lifecycle script tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
 
@@ -133,7 +137,8 @@ Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the t
   packaged INFO
 - Deployment log review: `./src/scripts/compare-logs.sh` (see §13, and the `📊 Logs` task in VS Code)
 - NuGet update: `sh ./src/scripts/update-nuget.sh` (no execute bit). It stays within each package's current
-  major. A new major is a migration of its own, taken by hand: a FluentUI one above all (4 → 5 rewrote every UI
+  major, and regenerates the `packages.lock.json` files, which CI restores in locked mode: a package change committed
+  without its lock files fails every CI job. A new major is a migration of its own, taken by hand: a FluentUI one above all (4 → 5 rewrote every UI
   file, see `technical-architecture.md`, *FluentUI 5 Notes*)
 
 The CI lint gate is `dotnet format --verify-no-changes` — a formatting slip fails the build, not just the review.
@@ -348,12 +353,13 @@ logger.LogWarning("Login failed");   // ❌ direct ILogger call
 
 1. Open the class's `#region Logging`; a class that has none gets one at the end of the type, becomes `partial`, and
    takes the next free block of 100,000, past every id in use
-2. Take the next number no method uses in the class's block (classes that once shared a category share its block:
-   `DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx)
+2. Take the next number no method uses in the class's block (classes that once shared a category share its block, and
+   so does a class logging under a category another class already numbers: `DsmSession`, `SessionStore`,
+   `SessionEndpoints` and `CircuitActivityGate` in 29000xx)
 3. Add the `[LoggerMessage]` method with its XML doc comment, as `private partial void Log<Name>(...)`
 4. Nothing else to update: `LogEventIdTests` fails if two methods share an id, or if one sits where `compare-logs.sh`
    would credit it to another class. There used to be a registry of
-   `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and went in 0.8.7
+   `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and went in 0.9.0
 
 ---
 
@@ -763,7 +769,7 @@ throw" was reasoning in the register of measurement, and it was wrong — the ge
 download and packaging paths it implied were never exercised. If the command cannot be named in the same
 breath, write it as reasoning.
 
-**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry (deleted in 0.8.7) passed on
+**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry (deleted in 0.9.0) passed on
 one whose `Base` had been moved a thousand below its block: nothing was orphaned, nothing overlapped, every
 `Last` still matched the highest id in use. Before accepting a gate, **enumerate the ways the thing can be
 wrong and check the list against it** — "the bounds" is plural, and only three of the four directions were
