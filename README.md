@@ -99,7 +99,7 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 ### 🏗️ Improvements
 
 * [ ] **Site Editing in a Side Panel:** evaluate Fluent's drawer, the admin-console pattern, against the site dialog for adding and editing a site.
-* [x] **Blazor Server instead of WebAssembly:** evaluated against the least-overhead goal and adopted in 0.8.7: the
+* [x] **Blazor Server instead of WebAssembly:** evaluated against the least-overhead goal and adopted in 0.9.0: the
   admin UI runs as Interactive Server, with no .NET runtime for the browser to download and one set of services
   instead of the client's HTTP proxies; a circuit per tab measured no heavier on the NAS than the WebAssembly client
   (spike, one run).

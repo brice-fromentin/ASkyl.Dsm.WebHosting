@@ -196,7 +196,7 @@ DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
 Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
 exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
 list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
-DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.8.8, 20 failed
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.9.0, 20 failed
 logins an hour per client address, slows one down (the hourly window not measured on the NAS).
 That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
 30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
@@ -234,7 +234,7 @@ there: see the next section.)
 
 ## How DSM installs the `/adwh` alias, and what it forwards
 
-Measured on the Virtual DSM 7.2.2 on 2026-12-20, with the package 0.8.7 installed, as root over SSH:
+Measured on the Virtual DSM 7.2.2 on 2026-12-20, with a pre-release build of 0.9.0 installed, as root over SSH:
 
 - **The copy.** The `web-config` resource (`nginx-static-config`, type `dsm`) copies `etc/adwh-alias.conf` to
   `/usr/local/etc/nginx/conf.d-available/<uuid>.w3conf`, a regular file, 644 `root:root`, byte-identical to the
@@ -250,7 +250,7 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-20, with the package 0.8.7 installe
 - **nginx** runs as `nginx -c /etc/nginx/nginx.conf.run`, identical to `nginx.conf` there, version 1.23.1, built
   without an HTTP/3 module (its build options read on the instance).
 - **Every cookie the browser sends reached the port.** DSM's `id` and `did` have `path=/`, so a browser sends them to
-  `/adwh` too. Through the alias as 0.8.7 shipped it, a listener on `127.0.0.1:64000` that logged header and cookie
+  `/adwh` too. Through the alias as it stood before the fresh review, a listener on `127.0.0.1:64000` that logged header and cookie
   names received `id`, `did`, `_SSID` and the package's own three cookies; two HTTP/2 `cookie` headers arrived merged
   into one. Other headers: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`,
   `Connection` and the client's own.
@@ -259,7 +259,7 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-20, with the package 0.8.7 installe
   received only `__Host-ADWH.Session`, `ADWH.Device` and `.AspNetCore.Antiforgery.<suffix>`, in every combination
   tried: look-alike names such as `xADWH.Device` and DSM's cookies stayed out, a request carrying only DSM's cookies
   arrived with no `Cookie` header, and the two merged HTTP/2 headers were filtered the same way. Only names were
-  logged, not values. 0.8.8 ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
+  logged, not values. 0.9.0 ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
   final file, with the `Host` fallback, passed `nginx -t` on the same instance, the installed copy swapped in and
   restored byte for byte.
 

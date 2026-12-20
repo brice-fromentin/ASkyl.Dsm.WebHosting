@@ -260,7 +260,7 @@ fi
 # ResolvingConfigPath before) to 1800010 HostingServiceStarted. "Application started" is no marker:
 # Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
 # text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
-# Compared by event id, which a renamed log method keeps (0.8.7 prefixed every one with Log, and so every
+# Compared by event id, which a renamed log method keeps (0.9.0 prefixed every one with Log, and so every
 # event name), and shown by name.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 

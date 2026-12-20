@@ -145,7 +145,7 @@ public partial class LogEventIdTests
     [Fact]
     public async Task TheLogReview_ComparesTheStartupSequenceById_ShowingItsNames()
     {
-        // 0.8.7 prefixed every log method with Log, and so every event name: a boot compared by name came out wholly removed
+        // 0.9.0 prefixed every log method with Log, and so every event name: a boot compared by name came out wholly removed
         // then added, burying the one step that really changed. A continuation line, such as an exception's, carries no
         // EventId and must add no step, whatever "Id: N" its text holds
         var previous = LogLine(BootStartEventId, "ApplicationStarting") + LogLine(1800012, "InstanceCreated") + LogLine(BootEndEventId, "HostingServiceStarted");

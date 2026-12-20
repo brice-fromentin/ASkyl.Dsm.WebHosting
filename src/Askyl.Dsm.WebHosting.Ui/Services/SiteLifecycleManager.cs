@@ -613,7 +613,7 @@ public sealed partial class SiteLifecycleManager(
     [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
     private partial void LogApplicationNotReadable(string siteName, string applicationPath);
 
-    // 1600022 (LifecycleCommandNotQueued) was removed in 0.8.7: never reuse it, compare-logs.sh matches events across builds
+    // 1600022 (LifecycleCommandNotQueued) was removed in 0.9.0: never reuse it, compare-logs.sh matches events across builds
 
     /// <summary>
     /// Logs a site's process that exited without a requested stop, with its exit code.
