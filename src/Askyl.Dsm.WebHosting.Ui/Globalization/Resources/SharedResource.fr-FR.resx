@@ -605,6 +605,9 @@
   <data name="Validation_EnvVarValueTooLong" xml:space="preserve">
     <value>La valeur de la variable d'environnement '{0}' dépasse la longueur maximale de {1} caractères</value>
   </data>
+  <data name="Validation_EnvVarSetByPackage" xml:space="preserve">
+    <value>'{0}' remplacerait ce que le paquet définit d'après le port du site et son champ Environnement</value>
+  </data>
 
   <!-- WebSiteConfiguration Validation -->
   <data name="WebSiteConfiguration_NameRequired" xml:space="preserve">

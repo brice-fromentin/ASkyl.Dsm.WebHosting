@@ -37,6 +37,14 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
     internal const int EnvVarValueMaxLength = 4096;
 
     /// <summary>
+    /// The variables that override what the package sets on a site's process: its address, which detaches the site from
+    /// its rule, and its environment, which has its own field. Measured on ASP.NET Core 10 under the package's two: the
+    /// unprefixed and DOTNET_ names win over the ASPNETCORE_ ones, and configuration reads a name whatever its case.
+    /// </summary>
+    private static readonly string[] PackageSetVariables =
+        [WebSiteConstants.AspNetCoreUrlsVariable, "URLS", "DOTNET_URLS", WebSiteConstants.AspNetCoreEnvironmentVariable, "DOTNET_ENVIRONMENT"];
+
+    /// <summary>
     /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
     /// </summary>
     private const string HostNamePattern = @"^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$";
@@ -177,6 +185,12 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
             if (String.IsNullOrWhiteSpace(name))
             {
                 yield return Refusal(LK.Validation.EnvVarKeyRequired, nameof(AdditionalEnvironmentVariables));
+                break;
+            }
+
+            if (PackageSetVariables.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                yield return Refusal(LK.Validation.EnvVarSetByPackage, nameof(AdditionalEnvironmentVariables), name);
                 break;
             }
 

@@ -32,4 +32,18 @@ public static class WebSiteConstants
     public const string SiteHost = "localhost";
 
     #endregion
+
+    #region Site Environment
+
+    /// <summary>
+    /// Set by the package on every site's process, from its port: the address its rule forwards to.
+    /// </summary>
+    public const string AspNetCoreUrlsVariable = "ASPNETCORE_URLS";
+
+    /// <summary>
+    /// Set by the package on every site's process, from its Environment field.
+    /// </summary>
+    public const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
+
+    #endregion
 }

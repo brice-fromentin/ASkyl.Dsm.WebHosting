@@ -23,10 +23,6 @@ public sealed partial class SiteLifecycleManager(
 {
     #region Constants
 
-    internal const string AspNetCoreUrlsEnvironmentVariable = "ASPNETCORE_URLS";
-
-    internal const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
-
     // .NET looks beside the running host before PATH: on the NAS, the package's runtimes/dotnet
     internal const string DotnetExecutable = "dotnet";
 
@@ -467,8 +463,8 @@ public sealed partial class SiteLifecycleManager(
             CreateNoWindow = true
         };
 
-        startInfo.Environment[AspNetCoreUrlsEnvironmentVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
-        startInfo.Environment[AspNetCoreEnvironmentVariable] = Configuration.Environment;
+        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
+        startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
 
         foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
         {

@@ -154,6 +154,41 @@ public class WebSiteConfigurationTests
         Assert.Equal(new Localizer()[resourceKey, name, limit], refusal.ErrorMessage);
     }
 
+    [Theory]
+    [InlineData("ASPNETCORE_URLS")]
+    [InlineData("URLS")]
+    // .NET's configuration reads a name whatever its case
+    [InlineData("urls")]
+    [InlineData("DOTNET_URLS")]
+    [InlineData("ASPNETCORE_ENVIRONMENT")]
+    [InlineData("DOTNET_ENVIRONMENT")]
+    public void Validate_AVariableOverridingWhatThePackageSets_IsRefusedUnderItsField(string name)
+    {
+        // Each replaced the port the site's rule forwards to, or the Environment field, without a word (measured on ASP.NET
+        // Core 10, under the package's ASPNETCORE_URLS and ASPNETCORE_ENVIRONMENT)
+        var config = CreateValidConfig();
+        config.AdditionalEnvironmentVariables = new() { ["FIRST"] = "fine", [name] = "value" };
+
+        var refusal = Assert.Single(config.Validate(new(config)));
+
+        Assert.Equal([nameof(WebSiteConfiguration.AdditionalEnvironmentVariables)], refusal.MemberNames);
+        Assert.Equal(new Localizer()[LK.Validation.EnvVarSetByPackage, name], refusal.ErrorMessage);
+    }
+
+    [Theory]
+    // ASP.NET Core reads them, but ignores them while the package's ASPNETCORE_URLS is set (measured)
+    [InlineData("ASPNETCORE_HTTP_PORTS")]
+    [InlineData("HTTPS_PORTS")]
+    // Not read as the environment's name (measured)
+    [InlineData("ENVIRONMENT")]
+    public void Validate_AVariableThePackagesOwnOverride_IsAccepted(string name)
+    {
+        var config = CreateValidConfig();
+        config.AdditionalEnvironmentVariables = new() { [name] = "value" };
+
+        Assert.Empty(config.Validate(new(config)));
+    }
+
     [Fact]
     public void Validate_EnvironmentVariablesAtTheirLimits_AreAccepted()
     {

@@ -257,6 +257,7 @@ public static class LK
         public const string EnvVarKeyRequired = "Validation_EnvVarKeyRequired";
         public const string EnvVarKeyTooLong = "Validation_EnvVarKeyTooLong";
         public const string EnvVarValueTooLong = "Validation_EnvVarValueTooLong";
+        public const string EnvVarSetByPackage = "Validation_EnvVarSetByPackage";
     }
 
     /// <summary>Validation messages.</summary>

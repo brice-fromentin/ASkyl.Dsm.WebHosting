@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -195,8 +196,8 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.True(startInfo.RedirectStandardOutput);
         Assert.True(startInfo.RedirectStandardError);
         Assert.True(startInfo.CreateNoWindow);
-        Assert.Equal($"http://localhost:{_configuration.InternalPort}", startInfo.Environment[SiteLifecycleManager.AspNetCoreUrlsEnvironmentVariable]);
-        Assert.Equal(_configuration.Environment, startInfo.Environment[SiteLifecycleManager.AspNetCoreEnvironmentVariable]);
+        Assert.Equal($"http://localhost:{_configuration.InternalPort}", startInfo.Environment[WebSiteConstants.AspNetCoreUrlsVariable]);
+        Assert.Equal(_configuration.Environment, startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable]);
         Assert.Equal("test", startInfo.Environment["CUSTOM_VAR"]);
 
         manager.Dispose();
