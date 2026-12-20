@@ -39,12 +39,12 @@ public sealed class SessionStoreTests : IDisposable
         _httpClient.Dispose();
     }
 
-    SessionStore CreateStore(IMemoryCache? cache = null)
+    SessionStore CreateStore(IMemoryCache? cache = null, TimeProvider? clock = null)
     {
         var client = new DsmApiClient(Mock.Of<IHttpClientFactory>(factory => factory.CreateClient(It.IsAny<string>()) == _httpClient), FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance);
         client.ApiInformations.Replace(new Dictionary<string, ApiInformation> { { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } } });
 
-        return new(cache ?? _cache, _clock, client, _logger);
+        return new(cache ?? _cache, clock ?? _clock, client, _logger);
     }
 
     [Fact]
@@ -72,12 +72,14 @@ public sealed class SessionStoreTests : IDisposable
     }
 
     [Fact]
-    public void Redeem_RefusesAnExpiredTicket()
+    public void Redeem_RefusesAnExpiredTicket_ThoughItsExpiryHasNotRunYet()
     {
-        var store = CreateStore();
+        // On a busy NAS the expiry timer can run late: Redeem's own comparison with the clock is what refuses then
+        var clock = new LateTimersClock();
+        var store = CreateStore(clock: clock);
         var ticket = store.IssueTicket(Entry, null);
 
-        _clock.Advance(TimeSpan.FromSeconds(SessionStore.SessionTicketLifetimeSeconds + 1));
+        clock.Advance(TimeSpan.FromSeconds(SessionStore.SessionTicketLifetimeSeconds + 1));
 
         Assert.Null(store.Redeem(ticket));
     }
@@ -171,6 +173,21 @@ public sealed class SessionStoreTests : IDisposable
 
             return new(HttpStatusCode.OK) { Content = new StringContent("""{"success":true}""") };
         }
+    }
+
+    /// <summary>
+    /// A clock whose timers never fire, like a timer running late: only what reads the time sees it move.
+    /// </summary>
+    sealed class LateTimersClock : TimeProvider
+    {
+        DateTimeOffset _now = DateTimeOffset.UnixEpoch;
+
+        public void Advance(TimeSpan duration) => _now += duration;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            => System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
