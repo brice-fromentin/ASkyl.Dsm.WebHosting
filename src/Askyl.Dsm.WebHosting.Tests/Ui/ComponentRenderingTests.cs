@@ -740,11 +740,14 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Fact]
     public void LoadingOverlay_DimsThePageAtTheTokensFullStrength()
     {
-        // The token is translucent already, and FluentUI's dialogs apply it whole: at 40% a dialog and the page around it
-        // differed by 1.18:1 on the dark theme, and the form stayed sharp under the loading message
+        // At 40 % a dialog and the page around it differed by 1.18:1 on the dark theme, and the form stayed sharp under the
+        // loading message. FluentUI 5.1.0's web component drops any background it is given, which bUnit cannot see (it
+        // runs no script): the dimming comes from app.css, keyed on the class FluentOverlay renders as dialog-class
         var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true }));
+        var css = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "Askyl.Dsm.WebHosting.Ui", "wwwroot", "css", "app.css"));
 
-        Assert.Contains("var(--colorBackgroundOverlay) 100%", cut.Find("fluent-overlay").GetAttribute("background"), StringComparison.Ordinal);
+        Assert.Contains("loading-overlay", cut.Find("fluent-overlay").GetAttribute("dialog-class"), StringComparison.Ordinal);
+        Assert.Matches(@"fluent-overlay\[dialog-class~=""loading-overlay""\]\s*\{\s*--overlayBackground:\s*var\(--colorBackgroundOverlay\)\s*!important;", css);
     }
 
     [Fact]

@@ -3,8 +3,9 @@
 @using Askyl.Dsm.WebHosting.Globalization
 
 @* Without FullScreen, FluentUI 5 centres the content on the overlay's parent, a 0x0 box inside a dialog. Manual: a click
-   or Escape cancels nothing of the work, so neither may uncover the page before it ends *@
-<FluentOverlay Visible="@WorkingState.IsWorking" VisibleChanged="@OnOverlayToggled" Opacity="@DimmingPercent" FullScreen="true" CloseMode="OverlayCloseMode.Manual">
+   or Escape cancels nothing of the work, so neither may uncover the page before it ends. Its dimming comes from
+   app.css: FluentUI 5.1.0 drops the Opacity and BackgroundColor it is given *@
+<FluentOverlay Visible="@WorkingState.IsWorking" VisibleChanged="@OnOverlayToggled" Class="loading-overlay" FullScreen="true" CloseMode="OverlayCloseMode.Manual">
     @if (WorkingState.IsWorking)
     {
         @* An opaque surface: the dimmed page shows around the message, never under it *@
