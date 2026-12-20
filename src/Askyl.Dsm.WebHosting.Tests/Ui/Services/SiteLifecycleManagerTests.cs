@@ -99,7 +99,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StartAsync_WhenStopped_StartsProcessViaRunner(string? detectedChannel)
     {
         // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns(detectedChannel is null ? null : new AssemblyRuntimeInfo(detectedChannel, true));
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>())).Returns(detectedChannel is null ? null : new AssemblyRuntimeInfo(detectedChannel, true));
         var manager = CreateManager();
 
         // Act
@@ -771,8 +771,8 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task StartAsync_IncompatibleFramework_ReturnsFailure()
     {
-        // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
+        // Arrange: checked under the site's own variables, whose DOTNET_ROLL_FORWARD .NET applies
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, _configuration.AdditionalEnvironmentVariables))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
         var manager = CreateManager();
 
@@ -795,7 +795,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         var recorder = new CapturingLogger<SiteLifecycleManager>();
 
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath))
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>()))
             .Returns(new AssemblyRuntimeInfo("9.0", false));
         var localizer = new Mock<ILocalizer>();
         localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"]).Returns(localized);
@@ -823,7 +823,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task ConcurrentStartCalls_ExecuteSequentiallyWithoutRaces()
     {
         // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns((AssemblyRuntimeInfo?)null);
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>())).Returns((AssemblyRuntimeInfo?)null);
         var manager = CreateManager();
 
         // Act - fire 5 concurrent start calls
@@ -844,7 +844,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task ConcurrentStartAndStop_QueueCommandsCorrectly()
     {
         // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns((AssemblyRuntimeInfo?)null);
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>())).Returns((AssemblyRuntimeInfo?)null);
         var manager = CreateManager();
 
         // Act - interleave start/stop concurrently
@@ -868,7 +868,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StartStopStartStop_Sequence_ExecutesWithoutStateLeakage()
     {
         // Arrange
-        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath)).Returns((AssemblyRuntimeInfo?)null);
+        _detector.Setup(d => d.Detect(_configuration.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>())).Returns((AssemblyRuntimeInfo?)null);
         var manager = CreateManager();
 
         // Act - first lifecycle cycle

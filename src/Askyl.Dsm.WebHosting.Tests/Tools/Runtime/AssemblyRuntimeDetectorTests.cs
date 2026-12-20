@@ -11,6 +11,12 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 [Trait("Category", "FileSystem")]
 public class AssemblyRuntimeDetectorTests : IDisposable
 {
+    #region Constants
+
+    private static readonly Dictionary<string, string> NoVariables = [];
+
+    #endregion
+
     private readonly AssemblyRuntimeDetector _detector;
     private readonly string _tempDir;
 
@@ -88,7 +94,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         InstallAspNetCore(installed);
 
         // Act
-        var result = _detector.Detect(path);
+        var result = _detector.Detect(path, NoVariables);
 
         // Assert
         Assert.NotNull(result);
@@ -120,7 +126,26 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         WriteRuntimeConfig(path, frameworkVersion, rollForward: rollForward);
         InstallAspNetCore(installed);
 
-        var result = _detector.Detect(path);
+        var result = _detector.Detect(path, NoVariables);
+
+        Assert.NotNull(result);
+        Assert.Equal(compatible, result.IsCompatible);
+    }
+
+    // DOTNET_ROLL_FORWARD in the site's variables overrides the runtimeconfig's policy, as .NET's host applies it
+    [Theory]
+    [InlineData(null, "Major", true)]               // A newer major, where the runtimeconfig keeps the default
+    [InlineData("Major", "LatestPatch", false)]     // The variable wins the other way too
+    [InlineData("Major", "", true)]                 // An empty value sets nothing
+    public void Detect_AppliesTheRollForwardTheSitesVariablesSet(string? declared, string variable, bool compatible)
+    {
+        // Set in the site's variables, it was ignored: a site .NET runs was judged "runtime missing", and refused its start
+        var path = Path.Combine(_tempDir, "App.dll");
+        File.WriteAllText(path, "fake dll");
+        WriteRuntimeConfig(path, "8.0.0", rollForward: declared);
+        InstallAspNetCore("9.0.4");
+
+        var result = _detector.Detect(path, new Dictionary<string, string> { [AssemblyRuntimeDetector.RollForwardVariable] = variable });
 
         Assert.NotNull(result);
         Assert.Equal(compatible, result.IsCompatible);
@@ -138,7 +163,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, "App.runtimeconfig.json"), runtimeConfig);
 
         // Act
-        var result = _detector.Detect(path);
+        var result = _detector.Detect(path, NoVariables);
 
         // Assert
         Assert.Null(result);
@@ -154,7 +179,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         InstallAspNetCore("8.0.5");
 
         // Act
-        var result = _detector.Detect(path);
+        var result = _detector.Detect(path, NoVariables);
 
         // Assert
         Assert.NotNull(result);
@@ -170,7 +195,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
     public void Detect_NonExistentFile_ReturnsNull()
     {
         // Act
-        var result = _detector.Detect("/nonexistent/path/App.dll");
+        var result = _detector.Detect("/nonexistent/path/App.dll", NoVariables);
 
         // Assert
         Assert.Null(result);
@@ -187,7 +212,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         File.WriteAllText(path, content);
 
         // Act
-        var result = _detector.Detect(path);
+        var result = _detector.Detect(path, NoVariables);
 
         // Assert
         Assert.Null(result);

@@ -22,6 +22,11 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
     private const string RollForwardProperty = "rollForward";
 
+    /// <summary>
+    /// Overrides the runtimeconfig's rollForward, as .NET's host applies it; an empty value sets nothing.
+    /// </summary>
+    internal const string RollForwardVariable = "DOTNET_ROLL_FORWARD";
+
     #endregion
 
     #region Regex Patterns
@@ -32,7 +37,7 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
     #endregion
 
     /// <inheritdoc/>
-    public AssemblyRuntimeInfo? Detect(string assemblyPath)
+    public AssemblyRuntimeInfo? Detect(string assemblyPath, IReadOnlyDictionary<string, string> environment)
     {
         try
         {
@@ -57,7 +62,8 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
             LogDetectedFramework(channel, assemblyPath);
 
-            var isCompatible = runtimeService.CanRun(frameworkVersion, rollForward);
+            var rollForwardSet = environment.GetValueOrDefault(RollForwardVariable);
+            var isCompatible = runtimeService.CanRun(frameworkVersion, String.IsNullOrEmpty(rollForwardSet) ? rollForward : rollForwardSet);
 
             if (!isCompatible)
             {

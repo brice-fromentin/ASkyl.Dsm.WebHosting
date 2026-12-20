@@ -11,6 +11,7 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Runtime;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -105,7 +106,7 @@ public class WebSiteHostingServiceTests : IDisposable
             .ReturnsAsync(true);
         _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>())).Returns((AssemblyRuntimeInfo?)null);
+        _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>())).Returns((AssemblyRuntimeInfo?)null);
 
         return handle;
     }
@@ -1434,12 +1435,15 @@ public class WebSiteHostingServiceTests : IDisposable
             Name = "TestSite",
             ApplicationPath = "/volume1/web/app",
             ApplicationRealPath = "/volume1/web/app/MyApp.dll",
-            HostName = "test.local"
+            HostName = "test.local",
+            AdditionalEnvironmentVariables = new() { [AssemblyRuntimeDetector.RollForwardVariable] = "Major" }
         };
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(detection);
+        // Under the saved site's variables, whose DOTNET_ROLL_FORWARD .NET applies
+        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath, It.Is<IReadOnlyDictionary<string, string>>(e => e.GetValueOrDefault(AssemblyRuntimeDetector.RollForwardVariable) == "Major")))
+            .Returns(detection);
 
         // Act
         var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
@@ -1460,7 +1464,7 @@ public class WebSiteHostingServiceTests : IDisposable
         SetupRunningProcess();
         var service = CreateService();
         var config = CreateRunnableConfiguration();
-        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath)).Returns(new AssemblyRuntimeInfo("8.0", true));
+        _assemblyRuntimeDetector.Setup(d => d.Detect(config.ApplicationRealPath, It.IsAny<IReadOnlyDictionary<string, string>>())).Returns(new AssemblyRuntimeInfo("8.0", true));
         var added = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
         Assert.Equal("8.0", added.Value!.Instance.RequiredFramework);
 

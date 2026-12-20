@@ -190,7 +190,7 @@ public sealed partial class SiteLifecycleManager(
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, Configuration.ApplicationRealPath]);
         }
 
-        var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath);
+        var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath, Configuration.AdditionalEnvironmentVariables);
 
         if (runtimeInfo is { IsCompatible: false })
         {

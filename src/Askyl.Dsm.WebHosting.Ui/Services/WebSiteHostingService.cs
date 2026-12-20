@@ -156,7 +156,7 @@ public partial class WebSiteHostingService(
 
                 var instance = await AddInstanceAsync(configuration);
 
-                var result = AttachRuntimeInfo(instance, configuration.ApplicationRealPath);
+                var result = AttachRuntimeInfo(instance, configuration);
 
                 return result;
             }
@@ -247,7 +247,7 @@ public partial class WebSiteHostingService(
 
                 await UpdateInstanceAsync(entry, configuration);
 
-                return AttachRuntimeInfo(existingInstance, configuration.ApplicationRealPath);
+                return AttachRuntimeInfo(existingInstance, configuration);
             }
             catch (OperationCanceledException)
             {
@@ -393,7 +393,7 @@ public partial class WebSiteHostingService(
 
             if (!String.IsNullOrEmpty(site.ApplicationRealPath))
             {
-                var runtimeInfo = assemblyRuntimeDetector.Detect(site.ApplicationRealPath);
+                var runtimeInfo = assemblyRuntimeDetector.Detect(site.ApplicationRealPath, site.AdditionalEnvironmentVariables);
                 instance.RequiredFramework = runtimeInfo?.Channel;
             }
 
@@ -682,9 +682,9 @@ public partial class WebSiteHostingService(
     /// Detects the required .NET runtime from the assembly. A success whatever it finds: the site is saved by then, and
     /// a failure would tell the dialog to save it again.
     /// </summary>
-    private ApiResult<SavedWebSite> AttachRuntimeInfo(WebSiteInstance instance, string applicationPath)
+    private ApiResult<SavedWebSite> AttachRuntimeInfo(WebSiteInstance instance, WebSiteConfiguration configuration)
     {
-        var runtimeInfo = assemblyRuntimeDetector.Detect(applicationPath);
+        var runtimeInfo = assemblyRuntimeDetector.Detect(configuration.ApplicationRealPath, configuration.AdditionalEnvironmentVariables);
 
         // Also when undetectable: an edit's previous channel would make the dialog offer a framework nothing needs
         instance.RequiredFramework = runtimeInfo?.Channel;
