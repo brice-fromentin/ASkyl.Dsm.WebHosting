@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# On macOS, tar adds a ._ entry for every file with extended attributes (NuGet's DLLs carry one), and they shipped to
+# the NAS; macOS tar -t hides them. No effect elsewhere
+export COPYFILE_DISABLE=1
+
 # -----------------------------------------------------------------------------
 # Helper Functions
 # -----------------------------------------------------------------------------
