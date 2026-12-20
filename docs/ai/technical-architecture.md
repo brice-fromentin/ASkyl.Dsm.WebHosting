@@ -1126,13 +1126,18 @@ compiles. What the move established, for whoever touches the UI or the next majo
     then on everything outside the dialog is inert. A region outside it would fall silent, and one inside would
     appear together with its text, which screen readers often skip. The message therefore enters its region once
     `VisibleChanged` reports the dialog open.
-  - **End a wait before any message or question it leads to.** `CloseMode` defaults to `All`, so the web
-    component closes the overlay on any click in the page, one inside a dialog opened after it included (its
-    source). It then stays closed for the rest of the wait: its `visible` attribute does not change (bUnit), and
-    the web component reopens only on a change. Before 0.9.0, when nothing handled `VisibleChanged`, it came back
-    at the elapsed counter's next render over any dialog opened after it, and nothing under it could be clicked:
-    measured on the Virtual DSM with the site dialog's overlay over the framework releases dialog, uncovered for
-    4 s, covered from the counter on. `WebSiteConfigurationDialog` and the framework install and uninstall
+  - **Nothing but the end of the work closes it.** A wait stands for an operation that a click or Escape does not
+    cancel, so `LoadingOverlay` sets `CloseMode` to `Manual`: the web component then ignores clicks and marks its
+    dialog `closedby="none"` (its 5.1.0 source), which stops Escape in Chrome and Edge 134, Firefox 141 and
+    Safari 27.3 onwards. An older Safari still closes it on Escape, and it then stays closed for the rest of the
+    wait, its `visible` attribute unchanged (bUnit). Until 0.9.0 `CloseMode` was FluentUI's default, `All`: a click
+    anywhere closed the overlay, and the elapsed counter's next render brought it back over any dialog opened after
+    it, measured on the Virtual DSM with the site dialog's overlay over the framework releases dialog, uncovered
+    for 4 s, covered from the counter on.
+  - **End a wait before any message or question it leads to.** A message box opened during a wait sits above the
+    overlay only if the overlay opened first, and it opens two animation frames after `Visible`, which a hidden
+    tab does not run: a box shown from a hidden tab would end up under an overlay nothing dismisses.
+    `WebSiteConfigurationDialog`, the framework install and uninstall and, since 0.9.0, `FileSelectionDialog`
     therefore close their working state before showing the outcome.
 - **Toasts.** Moq cannot stand in for `INotificationService` (Castle cannot implement one of its setters): a
   bUnit test renders a `FluentToastProvider` and reads its markup. `ShowErrorToastAsync` says it waits for the

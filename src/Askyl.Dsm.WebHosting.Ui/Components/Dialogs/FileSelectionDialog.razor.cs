@@ -138,6 +138,8 @@ public partial class FileSelectionDialog(
 
             if (!sharedFoldersResult.Success)
             {
+                // Ends before the message box: the overlay cannot be dismissed, and would cover the box had it opened second
+                worker.Dispose();
                 await ShowErrorAsync(sharedFoldersResult.Message ?? localizer[LK.Error.FailedToLoadSharedFolders]);
                 TreeItems = [];
                 return;
@@ -148,6 +150,7 @@ public partial class FileSelectionDialog(
         }
         catch (Exception ex)
         {
+            worker.Dispose();
             await ShowErrorAsync(ex.Message);
             TreeItems = [];
         }
@@ -199,6 +202,8 @@ public partial class FileSelectionDialog(
 
             if (!contentsResult.Success)
             {
+                // Ends before the message box, as for the shared folders
+                worker.Dispose();
                 await HandleDirectoryLoadErrorAsync(contentsResult.Message ?? localizer[LK.Error.FailedToLoadDirectoryContents]);
                 return;
             }
@@ -207,6 +212,7 @@ public partial class FileSelectionDialog(
         }
         catch (Exception ex)
         {
+            worker.Dispose();
             await HandleDirectoryLoadErrorAsync($"{localizer[LK.Error.FailedToLoadDirectoryContents]}: {ex.Message}");
         }
     }

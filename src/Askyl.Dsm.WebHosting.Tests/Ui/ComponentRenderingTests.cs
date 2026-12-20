@@ -148,6 +148,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
         ctx.Services.AddSingleton<TimeProvider>(_time);
+        // The file dialog's tree
+        ctx.Services.AddSingleton<TreeContentService>();
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -792,6 +794,85 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(counter, WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.DoesNotContain(counter, cut.Find("[role=status]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadingOverlay_CannotBeDismissed_AndClosesWhenTheWorkEnds()
+    {
+        // A wait stands for an operation that a click or Escape does not cancel. With close-mode "manual" the web component
+        // ignores clicks and marks its dialog closedby="none" (FluentUI 5.1.0), so only the end of the work closes it
+        var worker = new Worker { IsWorking = true, Message = SiteName };
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, worker));
+        var overlay = cut.Find("fluent-overlay");
+
+        Assert.Equal("manual", overlay.GetAttribute("close-mode"));
+        Assert.True(overlay.HasAttribute("visible"));
+
+        worker.IsWorking = false;
+        cut.Render();
+
+        Assert.False(cut.Find("fluent-overlay").HasAttribute("visible"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileSelectionDialog_EndsItsWait_BeforeShowingTheSharedFoldersError(bool throws)
+    {
+        // Nothing dismisses the overlay: had it opened over the message box, as from a hidden tab where it opens only once
+        // shown again, the box's OK could never be reached
+        var setup = _fileSystemService.Setup(service => service.GetSharedFoldersAsync(It.IsAny<CancellationToken>()));
+
+        if (throws)
+        {
+            setup.ThrowsAsync(new InvalidOperationException(SiteName));
+        }
+        else
+        {
+            setup.ReturnsAsync(ApiResult<List<FsEntry>>.CreateFailure(SiteName));
+        }
+
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<FileSelectionDialog>(options => { }); });
+
+        cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Find(MessageBoxTextSelector).TextContent, StringComparison.Ordinal));
+        Assert.False(cut.FindComponent<FileSelectionDialog>().Instance.IsWorking);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileSelectionDialog_EndsItsWait_BeforeShowingTheDirectoryError(bool throws)
+    {
+        const string folder = "/web";
+        _fileSystemService.Setup(service => service.GetSharedFoldersAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess([new(folder, SiteName, true, folder, null, DateTime.UnixEpoch)]));
+        var setup = _fileSystemService.Setup(service => service.GetDirectoryContentsAsync(folder, false, It.IsAny<CancellationToken>()));
+
+        if (throws)
+        {
+            setup.ThrowsAsync(new InvalidOperationException(SiteName));
+        }
+        else
+        {
+            setup.ReturnsAsync(ApiResult<List<FsEntry>>.CreateFailure(SiteName));
+        }
+
+        var cut = _ctx.Render<FluentDialogProvider>();
+        var dialogService = _ctx.Services.GetRequiredService<IDialogService>();
+
+        await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<FileSelectionDialog>(options => { }); });
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<FluentTreeItem>()));
+        var tree = cut.FindComponent<FluentTreeView>().Instance;
+        var item = cut.FindComponent<FluentTreeItem>().Instance;
+
+        // Started, not awaited: the selection waits on the message box's OK
+        await cut.InvokeAsync(() => { _ = tree.OnSelectedChanged.InvokeAsync(item); });
+
+        cut.WaitForAssertion(() => Assert.Contains(SiteName, cut.Find(MessageBoxTextSelector).TextContent, StringComparison.Ordinal));
+        Assert.False(cut.FindComponent<FileSelectionDialog>().Instance.IsWorking);
     }
 
     // What the overlay's web component reports once its native dialog has opened, which no script does under bUnit
