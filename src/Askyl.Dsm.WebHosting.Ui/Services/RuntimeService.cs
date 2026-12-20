@@ -7,6 +7,7 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
+using Microsoft.Deployment.DotNet.Releases;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
@@ -133,10 +134,23 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     }
 
     /// <summary>
-    /// Whether an ASP.NET Core release of a channel (e.g. "8.0") is installed.
+    /// Whether an installed ASP.NET Core release can run an application that asks for <paramref name="version"/> (e.g.
+    /// "8.0.0", or a channel such as "8.0"), as .NET's host chooses one under the application's
+    /// <paramref name="rollForward"/> policy: never a lower release (a prerelease sorts below its release); by default,
+    /// <c>Minor</c>, any of the same major; a newer major too under <c>Major</c> and <c>LatestMajor</c>; the same minor
+    /// only under <c>LatestPatch</c>; the exact release only under <c>Disable</c>.
     /// </summary>
-    public bool IsChannelInstalled(string channel)
-        => ListFrameworks().Any(x => x.Type == DotNetFrameworkTypes.AspNetCore && x.Version.StartsWith(channel + "."));
+    public bool CanRun(string version, string? rollForward)
+    {
+        // A channel, as a target framework gives it, asks for its first release
+        var requested = Version.TryParse(version, out var channel) && channel.Build < 0
+            ? new ReleaseVersion(channel.Major, channel.Minor, 0, null, null)
+            : new ReleaseVersion(version);
+        var policy = Enum.TryParse<RollForwardPolicy>(rollForward, ignoreCase: true, out var declared) ? declared : RollForwardPolicy.Minor;
+
+        return ListFrameworks().Where(framework => framework.Type == DotNetFrameworkTypes.AspNetCore)
+                               .Any(framework => CanRollForward(requested, new ReleaseVersion(framework.Version), policy));
+    }
 
     /// <summary>
     /// The available ASP.NET Core channels.
@@ -559,6 +573,32 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
         }
 
         return folder.EnumerateDirectories().Select(directory => directory.Name).Where(name => VersionFolderRegex().IsMatch(name)).Order();
+    }
+
+    private static bool CanRollForward(ReleaseVersion requested, ReleaseVersion installed, RollForwardPolicy policy)
+    {
+        var precedence = installed.ComparePrecedenceTo(requested);
+
+        return policy switch
+        {
+            RollForwardPolicy.Disable => precedence == 0,
+            RollForwardPolicy.LatestPatch => precedence >= 0 && installed.Major == requested.Major && installed.Minor == requested.Minor,
+            RollForwardPolicy.Major or RollForwardPolicy.LatestMajor => precedence >= 0,
+            _ => precedence >= 0 && installed.Major == requested.Major
+        };
+    }
+
+    /// <summary>
+    /// The values of a runtimeconfig's <c>rollForward</c>, named as .NET's host reads them; <c>Minor</c> when absent.
+    /// </summary>
+    private enum RollForwardPolicy
+    {
+        Minor,
+        LatestPatch,
+        LatestMinor,
+        Major,
+        LatestMajor,
+        Disable
     }
 
     #region Logging

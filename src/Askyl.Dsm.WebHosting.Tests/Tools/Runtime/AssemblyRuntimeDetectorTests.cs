@@ -31,18 +31,20 @@ public class AssemblyRuntimeDetectorTests : IDisposable
     private void InstallAspNetCore(string version)
         => Directory.CreateDirectory(Path.Combine(_tempDir, "runtimes", RuntimeService.SharedFrameworksFolder, RuntimeService.AspNetCoreFrameworkName, version));
 
-    private void WriteRuntimeConfig(string assemblyPath, string frameworkVersion, string? tfm = null)
+    private void WriteRuntimeConfig(string assemblyPath, string frameworkVersion, string? tfm = null, string? rollForward = null)
     {
         var directory = Path.GetDirectoryName(assemblyPath) ?? String.Empty;
         var configPath = Path.Combine(directory, "App.runtimeconfig.json");
 
         var actualTfm = tfm ?? "net8.0";
+        var rollForwardProperty = rollForward is null ? String.Empty : $"\"rollForward\": \"{rollForward}\",";
 
         var json =
             $$"""
             {
               "runtimeOptions": {
                 "tfm": "{{actualTfm}}",
+                {{rollForwardProperty}}
                 "framework": {
                   "name": "Microsoft.AspNetCore.App",
                   "version": "{{frameworkVersion}}"
@@ -76,7 +78,7 @@ public class AssemblyRuntimeDetectorTests : IDisposable
     [Theory]
     [InlineData("8.0", "8.0.5", "8.0", true)]       // A net8 application, its runtime installed
     [InlineData("9.0", "8.0.5", "9.0", false)]      // A net9 application where only 8.0 is installed
-    [InlineData("10.0.8", "10.0.1", "10.0", true)]  // A full version in the runtimeconfig, normalized to its channel
+    [InlineData("10.0.8", "10.0.9", "10.0", true)]  // A full version in the runtimeconfig, normalized to its channel
     public void Detect_TheFrameworkVersion_GivesTheChannelAndWhetherItIsInstalled(string frameworkVersion, string installed, string channel, bool compatible)
     {
         // Arrange
@@ -91,6 +93,36 @@ public class AssemblyRuntimeDetectorTests : IDisposable
         // Assert
         Assert.NotNull(result);
         Assert.Equal(channel, result.Channel);
+        Assert.Equal(compatible, result.IsCompatible);
+    }
+
+    // .NET's roll-forward rule, as the host applies it to the version and the policy the runtimeconfig declares
+    [Theory]
+    [InlineData("8.0.0", null, "9.0.4", false)]                     // Minor, the default: never another major
+    [InlineData("8.0.0", null, "8.1.0", true)]                      // ... but a newer minor of its own
+    [InlineData("8.0.0", "Major", "9.0.4", true)]                   // A newer major once its own is missing
+    [InlineData("8.0.0", "LatestMajor", "9.0.4", true)]
+    [InlineData("8.0.0", "major", "9.0.4", true)]                   // The host reads the value whatever its case
+    [InlineData("8.0.0", "LatestMinor", "9.0.4", false)]
+    [InlineData("8.0.0", "LatestPatch", "8.1.0", false)]            // Its own minor only
+    [InlineData("8.0.0", "LatestPatch", "8.0.4", true)]
+    [InlineData("8.0.0", "Disable", "8.0.4", false)]                // The exact release only
+    [InlineData("8.0.0", "Disable", "8.0.0", true)]
+    [InlineData("9.0.0", "Major", "8.0.5", false)]                  // Never a lower release
+    [InlineData("8.0.5", null, "8.0.3", false)]                     // Not even a lower patch
+    [InlineData("10.0.0", null, "10.0.0-rc.2.25502.107", false)]    // A prerelease sorts below its release
+    [InlineData("10.0.0-rc.2.25502.107", null, "10.0.0-rc.2.25502.107", true)]
+    public void Detect_AppliesTheRollForwardPolicyTheApplicationDeclares(string frameworkVersion, string? rollForward, string installed, bool compatible)
+    {
+        // An application rolling forward to a newer major was judged "runtime missing", and refused a start that works
+        var path = Path.Combine(_tempDir, "App.dll");
+        File.WriteAllText(path, "fake dll");
+        WriteRuntimeConfig(path, frameworkVersion, rollForward: rollForward);
+        InstallAspNetCore(installed);
+
+        var result = _detector.Detect(path);
+
+        Assert.NotNull(result);
         Assert.Equal(compatible, result.IsCompatible);
     }
 

@@ -122,19 +122,20 @@ public sealed class RuntimeServiceTests : IDisposable
 
     #endregion
 
-    #region IsChannelInstalled
+    #region CanRun
 
     [Fact]
-    public void IsChannelInstalled_OnlyForAnAspNetCoreReleaseOfTheChannel()
+    public void CanRun_OnlyOnAnInstalledAspNetCoreRelease()
     {
+        // The roll-forward rule itself is covered through AssemblyRuntimeDetectorTests, on runtimeconfig files
         CreateVersions(AspNetCore, "8.0.5");
         CreateVersions(NetCore, "9.0.1");
 
         var service = CreateService();
 
-        Assert.True(service.IsChannelInstalled("8.0"));
-        Assert.False(service.IsChannelInstalled("9.0"));
-        Assert.False(service.IsChannelInstalled("8.1"));
+        Assert.True(service.CanRun("8.0", null));
+        Assert.False(service.CanRun("9.0", null));
+        Assert.False(service.CanRun("9.0.0", "Major"));
     }
 
     #endregion

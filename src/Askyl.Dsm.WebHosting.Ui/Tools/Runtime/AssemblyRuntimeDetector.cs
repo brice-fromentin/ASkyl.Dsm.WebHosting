@@ -12,6 +12,18 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 /// </summary>
 public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetector> logger, RuntimeService runtimeService) : IAssemblyRuntimeDetector
 {
+    #region Constants
+
+    private const string RuntimeOptionsProperty = "runtimeOptions";
+
+    private const string FrameworkProperty = "framework";
+
+    private const string VersionProperty = "version";
+
+    private const string RollForwardProperty = "rollForward";
+
+    #endregion
+
     #region Regex Patterns
 
     [GeneratedRegex(@"^net(\d+\.\d+)")]
@@ -33,7 +45,7 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
                 return null;
             }
 
-            var frameworkVersion = ExtractFrameworkVersion(runtimeConfigPath);
+            var (frameworkVersion, rollForward) = ReadRuntimeConfig(runtimeConfigPath);
 
             if (frameworkVersion is null)
             {
@@ -45,7 +57,7 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
 
             LogDetectedFramework(channel, assemblyPath);
 
-            var isCompatible = runtimeService.IsChannelInstalled(channel);
+            var isCompatible = runtimeService.CanRun(frameworkVersion, rollForward);
 
             if (!isCompatible)
             {
@@ -78,21 +90,26 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
         return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : version;
     }
 
-    private static string? ExtractFrameworkVersion(string runtimeConfigPath)
+    /// <summary>
+    /// The framework version the runtimeconfig asks for, else its target framework's channel, and the roll-forward policy
+    /// it declares, which decides what else can run it.
+    /// </summary>
+    private static (string? Version, string? RollForward) ReadRuntimeConfig(string runtimeConfigPath)
     {
         var json = File.ReadAllText(runtimeConfigPath);
 
         using var doc = JsonDocument.Parse(json);
 
-        var runtimeOptions = doc.RootElement.GetProperty("runtimeOptions");
+        var runtimeOptions = doc.RootElement.GetProperty(RuntimeOptionsProperty);
+        var rollForward = runtimeOptions.TryGetProperty(RollForwardProperty, out var rollForwardProp) ? rollForwardProp.GetString() : null;
 
-        if (runtimeOptions.TryGetProperty("framework", out var frameworkProp) &&
-            frameworkProp.TryGetProperty("version", out var versionProp))
+        if (runtimeOptions.TryGetProperty(FrameworkProperty, out var frameworkProp) &&
+            frameworkProp.TryGetProperty(VersionProperty, out var versionProp))
         {
-            return versionProp.GetString();
+            return (versionProp.GetString(), rollForward);
         }
 
-        return ExtractChannelFromTfm(runtimeOptions);
+        return (ExtractChannelFromTfm(runtimeOptions), rollForward);
     }
 
     private static string? ExtractChannelFromTfm(JsonElement runtimeOptions)
