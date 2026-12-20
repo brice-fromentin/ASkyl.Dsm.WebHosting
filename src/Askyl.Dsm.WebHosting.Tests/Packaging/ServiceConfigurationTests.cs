@@ -4,6 +4,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 
@@ -44,22 +47,50 @@ public partial class ServiceConfigurationTests
     }
 
     [Fact]
-    public void Nginx_ForwardsTheBrowsersHost_PortIncluded()
+    public void Nginx_ForwardsTheBrowsersHost_PortIncluded_OrItsHostWhenItSendsNone()
     {
-        // The login redirect is absolute, built from Host: $host drops the port, and sent the browser to 443, where /adwh is not served
+        // The login redirect is absolute, built from Host: $host drops the port, and sent the browser to 443, where /adwh is
+        // not served. Over HTTP/3, $http_host is empty: $host, without the port, beats no Host at all
         var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
 
-        Assert.Contains("proxy_set_header Host $http_host;", alias, StringComparison.Ordinal);
+        Assert.Contains("set $adwh_host $http_host;", alias, StringComparison.Ordinal);
+        Assert.Matches(HostFallbackPattern(), alias);
+        Assert.Contains("proxy_set_header Host $adwh_host;", alias, StringComparison.Ordinal);
     }
+
+    [GeneratedRegex(@"if \(\$adwh_host = """"\) \{\s*set \$adwh_host \$host;\s*\}")]
+    private static partial Regex HostFallbackPattern();
+
+    [Fact]
+    public void Nginx_ForwardsOnlyTheAdminUisOwnCookies()
+    {
+        // DSM's session cookies are scoped to /, so the browser sends them to /adwh as well: forwarded, they reached whatever
+        // held the interface's port, which a hosted site's code can take (measured on DSM 7.2.2). The antiforgery cookie's
+        // name is the real host's, as the framework derives it
+        using var factory = new ApplicationHostFactory();
+        var antiforgery = factory.Services.GetRequiredService<IOptions<AntiforgeryOptions>>().Value.Cookie.Name;
+        var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
+        string[] own = [$"{ApplicationConstants.SessionCookieName}=s", $"{ApplicationConstants.DeviceTokenCookieName}=d", $"{antiforgery}=a"];
+        var header = String.Join("; ", ["id=1", "did=2", "_SSID=3", $"x{ApplicationConstants.DeviceTokenCookieName}=4", .. own]);
+        // What each capture of the filter keeps: these patterns mean the same to nginx's PCRE and to .NET
+        string[] kept = [.. CookieCapturePattern().Matches(alias).Select(m => Regex.Match(header, m.Groups[1].Value)).Where(m => m.Success).Select(m => m.Groups[1].Value)];
+
+        Assert.Contains("proxy_set_header Cookie $adwh_cookie;", alias, StringComparison.Ordinal);
+        Assert.Equal(own, kept);
+    }
+
+    [GeneratedRegex(@"^\s*if \(\$http_cookie ~ ""(.+)""\) \{$", RegexOptions.Multiline)]
+    private static partial Regex CookieCapturePattern();
 
     [Fact]
     public void Nginx_ForwardsOnlyTheHeadersTheAdminUiReads()
     {
-        // X-Real-IP and X-Forwarded-Host were sent and read by nothing: the forwarded headers options take only For and Proto
+        // X-Real-IP and X-Forwarded-Host were sent and read by nothing: the forwarded headers options take only For and Proto.
+        // Cookie is filtered down to the interface's own
         var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
         var headers = ProxySetHeaderPattern().Matches(alias).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal);
 
-        Assert.Equal(["Connection", "Host", "Upgrade", "X-Forwarded-For", "X-Forwarded-Proto"], headers);
+        Assert.Equal(["Connection", "Cookie", "Host", "Upgrade", "X-Forwarded-For", "X-Forwarded-Proto"], headers);
     }
 
     [GeneratedRegex(@"^\s*proxy_set_header\s+(\S+)\s", RegexOptions.Multiline)]
