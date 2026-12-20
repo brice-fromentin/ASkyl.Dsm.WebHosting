@@ -540,6 +540,49 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task ARequestedStart_ClearsTheRestartCount()
+    {
+        // A site left stopped past its restarts, then started by hand, was left stopped at once when it died again
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+        var running = _processHandle;
+
+        for (var restart = 0; restart < SiteLifecycleManager.MaxAutomaticRestarts; restart++)
+        {
+            running = CrashAndRestart(manager, running);
+        }
+
+        running.Crash(1);
+        _time.AdvanceInline(RestartDelay);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+        var startedByHand = new FakeProcessHandle();
+        _processRunner.HandleToReturn = startedByHand;
+        Assert.True((await manager.StartAsync()).Success);
+
+        CrashAndRestart(manager, startedByHand);
+
+        Assert.EndsWith($"automatic restart 1 of {SiteLifecycleManager.MaxAutomaticRestarts}", LastRestartMessage(recorder), StringComparison.Ordinal);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ARefusedStart_KeepsTheRestartCount()
+    {
+        // The site is already running: nothing was started, so its automatic restarts go on counting
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+        var running = CrashAndRestart(manager, _processHandle);
+
+        Assert.False((await manager.StartAsync()).Success);
+        CrashAndRestart(manager, running);
+
+        Assert.EndsWith($"automatic restart 2 of {SiteLifecycleManager.MaxAutomaticRestarts}", LastRestartMessage(recorder), StringComparison.Ordinal);
+        manager.Dispose();
+    }
+
+    [Fact]
     public async Task ARequestedStop_RestartsNothing()
     {
         var recorder = new CapturingLogger<SiteLifecycleManager>();
@@ -623,6 +666,9 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.True(manager.GetRuntimeState().IsRunning, "the site was not restarted");
         return restarted;
     }
+
+    private static string LastRestartMessage(CapturingLogger<SiteLifecycleManager> recorder)
+        => recorder.Messages.Last(message => message.Contains("restarts in", StringComparison.Ordinal));
 
     #endregion
 

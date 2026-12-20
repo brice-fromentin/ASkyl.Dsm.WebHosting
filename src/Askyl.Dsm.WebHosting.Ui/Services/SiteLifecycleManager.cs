@@ -67,7 +67,8 @@ public sealed partial class SiteLifecycleManager(
     private bool _isDisposed;
 
     /// <summary>
-    /// When each automatic restart still in the window was decided, as timestamps; under the lock.
+    /// When each automatic restart still in the window was decided, as timestamps; under the lock. A requested start
+    /// that succeeds clears it.
     /// </summary>
     private readonly Queue<long> _automaticRestarts = new();
 
@@ -83,10 +84,10 @@ public sealed partial class SiteLifecycleManager(
     public WebSiteConfiguration Configuration { get; set; } = configuration;
 
     /// <summary>
-    /// Starts the site's process.
+    /// Starts the site's process, as asked for: once started, its automatic restarts count from none again.
     /// </summary>
     public Task<ApiResult> StartAsync()
-        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartSite()));
+        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartRequestedSite()));
 
     /// <summary>
     /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped. A cancelled token
@@ -160,6 +161,22 @@ public sealed partial class SiteLifecycleManager(
     {
         logRefusal(Configuration.Name);
         return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
+    }
+
+    /// <summary>
+    /// A start the administrator asked for, never an automatic restart: one that starts the site clears the restart
+    /// history, so its next unexpected exit is restarted again.
+    /// </summary>
+    private ApiResult StartRequestedSite()
+    {
+        var result = StartSite();
+
+        if (result.Success)
+        {
+            _automaticRestarts.Clear();
+        }
+
+        return result;
     }
 
     private ApiResult StartSite()
