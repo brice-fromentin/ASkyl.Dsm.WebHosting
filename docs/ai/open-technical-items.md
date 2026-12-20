@@ -683,8 +683,9 @@ DSM with the real packages before shipping.
 `ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`): SIGTERM ends a child with the exit
 code .NET reports for it, 143; a process that already ended is left alone (without its exit check, the call itself throws
 on `ESRCH`, seen by removing it; a stop is not at stake, since its callers check the exit first and `StopSiteAsync`
-takes an `IOException` as stopped); and a refused signal throws its `IOException`, tested on init
-only once a signal-0 probe shows the kernel refuses it, so never as root. `SystemProcessHandle` is tested only through
+takes an `IOException` as stopped). That a refused signal reads as a stopped site is tested through a fake handle
+(`SiteLifecycleManagerTests`); the three lines that turn the refusal into an `IOException` run in no test, since only
+another user's process would make the kernel refuse, and a test that signals one was judged not worth its risk. `SystemProcessHandle` is tested only through
 `ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes); its graceful
 stop, which logs and calls `ProcessTerminator`, runs in no test. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in

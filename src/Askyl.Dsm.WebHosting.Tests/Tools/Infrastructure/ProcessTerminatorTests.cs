@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
@@ -16,20 +15,7 @@ public class ProcessTerminatorTests
     /// </summary>
     const int SigtermExitCode = 143;
 
-    /// <summary>
-    /// The system's first process, always there and owned by root.
-    /// </summary>
-    const int InitProcessId = 1;
-
-    /// <summary>
-    /// Signal 0 checks the right to signal a process without sending anything.
-    /// </summary>
-    const int NoSignal = 0;
-
     #endregion
-
-    [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
-    static extern int ProbeKill(int pid, int signal);
 
     [Fact]
     public async Task SendGracefulShutdownSignal_EndsTheProcessAsSigtermDoes()
@@ -71,20 +57,5 @@ public class ProcessTerminatorTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Null(Record.Exception(() => ProcessTerminator.SendGracefulShutdownSignal(process)));
-    }
-
-    [Fact]
-    public void SendGracefulShutdownSignal_AProcessItMayNotSignal_ThrowsIOException()
-    {
-        // Init belongs to root: the kernel refuses the signal with EPERM, which must not pass for a stop. Root, or an init
-        // of this user's (a container), would receive it: the probe sends nothing, and the test runs only on its refusal
-        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess || ProbeKill(InitProcessId, NoSignal) == 0)
-        {
-            return;
-        }
-
-        using var init = Process.GetProcessById(InitProcessId);
-
-        Assert.Throws<IOException>(() => ProcessTerminator.SendGracefulShutdownSignal(init));
     }
 }

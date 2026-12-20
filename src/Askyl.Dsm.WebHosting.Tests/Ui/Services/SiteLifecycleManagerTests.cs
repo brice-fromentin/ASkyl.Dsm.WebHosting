@@ -355,6 +355,22 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
     }
 
+    [Fact]
+    public async Task StopAsync_TheKernelRefusesTheSignal_ReportsTheSiteStopped()
+    {
+        // ProcessTerminator throws IOException when kill fails: the process is gone, or was never this user's to stop
+        _processHandle.GracefulShutdownFailure = new IOException("Failed to send SIGTERM signal to process. Error code: 1");
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        var result = await manager.StopAsync();
+
+        Assert.True(result.Success);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+        Assert.True(_processHandle.Disposed);
+        manager.Dispose();
+    }
+
     #endregion
 
     #region GetRuntimeState
@@ -707,6 +723,12 @@ public class SiteLifecycleManagerTests : IDisposable
         public bool WaitForExitCalled { get; private set; }
         public bool KillCalled { get; private set; }
         public bool Disposed { get; private set; }
+
+        /// <summary>
+        /// Thrown by the graceful signal when set, as <c>ProcessTerminator</c> throws when the kernel refuses it.
+        /// </summary>
+        public Exception? GracefulShutdownFailure { get; set; }
+
         public Task KillCompleted => _killTcs.Task;
         private readonly TaskCompletionSource<bool> _killTcs = new();
 
@@ -740,6 +762,11 @@ public class SiteLifecycleManagerTests : IDisposable
         public void SendGracefulShutdownSignal()
         {
             GracefulShutdownCalled = true;
+
+            if (GracefulShutdownFailure is not null)
+            {
+                throw GracefulShutdownFailure;
+            }
         }
 
         /// <summary>
