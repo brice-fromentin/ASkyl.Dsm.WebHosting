@@ -47,7 +47,9 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   all but three
 - **Named Constants:** every magic string or number is named, as a constant of its only user or, when classes share
   it, in the `Constants/` folder
-- **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, force kill fallback)
+- **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, then a kill of the whole
+  process tree; a process that exits on its own is logged with its exit code and restarted after 5 s, at most 3 times
+  within 10 minutes, 0.8.8)
 - **Process Termination:** `ProcessTerminator` sends SIGTERM (P/Invoke `libc.kill`; Linux on the NAS, Linux or macOS locally) — enables ~1-3 second graceful drain
 
 **Current Status:**
@@ -63,7 +65,7 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   the website lifecycle path accepts one without forwarding it (see `open-technical-items.md`)
 - ✅ Side-effecting infrastructure behind injectable services for testability. Besides extension, constant and
   logging classes, a few static classes remain — `ProcessTerminator` (reached only through `IProcessHandle`), the two
-  converters, `ErrorEndpoints`, `SessionEndpoints`, `PageAccess` and `LoginRateLimitPolicy`
+  converters, `ErrorEndpoints`, `SessionEndpoints`, `LogEndpoints`, `PageAccess` and `LoginRateLimitPolicy`
 - ✅ Critical security issues resolved (all security phases complete)
 - ✅ SIGTERM process termination fix (cross-platform `ProcessTerminator`)
 - ✅ Unit test implementation
@@ -88,7 +90,7 @@ Askyl.Dsm.WebHosting.slnx
 └── Askyl.Dsm.WebHosting.Ui                 # Blazor app: host page, components, session, services
     ├── Constants/                          # Shared constants & enums
     ├── Data/                               # Core data layer, API definitions, services
-    ├── Globalization/                      # Localization resources and keys, localizer, validators
+    ├── Globalization/                      # Localization resources and keys, localizer, validation messages
     └── Tools/                              # Utility tools & DSM API client
 ```
 
@@ -110,25 +112,34 @@ methods now sit beside the class that logs (see [Logging](#6-logging)). They kee
 ### Test Project (`Askyl.Dsm.WebHosting.Tests`)
 
 **Purpose:** Unit tests for domain models, globalization, tools, and UI services, plus one in-memory
-startup test class: `ApplicationStartupTests` (twelve tests) boots the real `Program.cs` through `ApplicationHostFactory`
+startup test class: `ApplicationStartupTests` (fourteen tests) boots the real `Program.cs` through `ApplicationHostFactory`
 (`WebApplicationFactory<App>`) and asserts on the served host page, its CSP without the WebAssembly grant, the security
-headers, the 404 page, HSTS behind the proxy, the host's shutdown timeout, the site list in the var folder, a start
+headers, the 404 page, no HSTS over HTTP or HTTPS behind the proxy, the shared rate limiter's buckets and the login's
+hourly window through the real registrations, the host's shutdown timeout, the site list in the var folder, a start
 without synoinfo.conf, the browser's language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the
-anonymous diagnostic over loopback. Two more classes go through the same host: `AppRedirectTests` (the HTTP redirect
-to the login page, and the circuit gate registered for every circuit) and `BlazorHubTransportTests` (long polling
-refused on the hub's path, its negotiation and a WebSocket without negotiation still served, the negotiation refused
-once the server is stopping).
+anonymous diagnostic over loopback. More classes go through the same host: `AppRedirectTests` (the HTTP redirect
+to the login page, asserted whole as a browser reaches it through nginx, DSM's port included, and the circuit gate
+registered for every circuit), `BlazorHubTransportTests` (long polling refused on the hub's path, its negotiation and
+a WebSocket without negotiation still served from the page's own origin and refused from any other or none, the
+negotiation refused once the server is stopping), `ForwardedHeadersTests` (a startup filter sets the peer address:
+from loopback, the address nginx appended keys the throttle; from any other peer, the header is ignored) and
+`LogEndpointsTests` (the log archive refused without a session DSM confirms, streamed with one).
+`RequestBodyLimitTests` is the only class to run the host on Kestrel (`UseKestrel(0)`, a loopback port of its own),
+which the in-memory server's lack of a body limit requires: the ticket's form, Blazor's disconnect beacon with a real
+circuit id, and the hub's negotiation, each within and past the 4 KB limit (0.8.8).
 
 **Frameworks:** xUnit, Moq, coverlet (code coverage), bunit (BunitContext), Microsoft.AspNetCore.Mvc.Testing,
 AngleSharp.
 
 **Test organization by subsystem:**
 
-Tests mirror source structure: Data/Domain (model classes), Globalization (culture management, localization, validators),
+Tests mirror source structure: Data/Domain (model classes and their validation rules), Globalization (culture
+management, localization, validation messages),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
-probe, runtime detection, threading),
-Ui (startup, the HTTP redirect, the hub's transport, the DSM client's TLS wiring, component rendering, the UI source
-audit), Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error and session rotation endpoints),
+probe, runtime detection, threading; `ProcessHardeningTests` runs on Linux only and is skipped elsewhere),
+Ui (startup, the HTTP redirect, the hub's transport, the forwarded headers, the request body limit, the DSM client's
+TLS wiring, component rendering, the UI source audit), Ui/Components/Controls (the environment variables field),
+Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error, session rotation and log archive endpoints),
 Ui/Infrastructure, Ui/Sessions (store and context), and Ui/Services (DSM session, authentication, file system, website
 hosting, configuration and lifecycle, framework and version management, log download, reverse proxy, the connection
 diagnostic and its checks, the DSM.json watcher, plus the UI-level services: license files, tree content, navigation
@@ -139,8 +150,8 @@ services are tested directly, and the bUnit tests mock the same interfaces (`Run
 mocked `IDownloaderService`). Two UI test classes cover what the build cannot see (see
 [FluentUI 5 Notes](#fluentui-5-notes)):
 
-- `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, the website and licenses
-  dialogs and the message boxes with bUnit and
+- `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, the website, licenses
+  and releases dialogs and the message boxes with bUnit and
   the real FluentUI services. The other dialogs are not rendered by any test.
 - `UiSourceAuditTests` reads the `.razor`, `.css` and `.js` sources and rejects:
   - an attribute that is not a parameter of its component;
@@ -182,7 +193,12 @@ no previews): every command, from the root or from `src/`, takes the newest inst
 (`setup-dotnet` `10.0.x`). Without it, a machine with a newer SDK silently builds with it — measured with 11.0.100
 installed: the local build diverged from CI, and a WebAssembly output left by the other SDK failed
 `WebAssemblyOutputTests`, removed with the WebAssembly client in 0.8.7, until `dotnet clean`. Raise it with the move to .NET 11, together with the `setup-dotnet`
-version.
+version. The Web SDK references `Microsoft.AspNetCore.App.Internal.Assets` (`blazor.web.js`) itself, at the patch its
+own bundled versions list; the Ui project names it (`PrivateAssets="all"`, 0.8.8), so its version follows the project
+file and `update-nuget.sh`, and a newer SDK in CI does not fail the locked restore (measured locally by raising the
+SDK's pack version: NU1004 before, a clean restore and a byte-identical lock file after). Move it with
+`Microsoft.AspNetCore.Mvc.Testing`. The alternative, an exact SDK pin in `global.json` (`rollForward: disable`) that
+every machine would then have to match, was not taken.
 
 **Analyzer Packages:**
 
@@ -244,8 +260,7 @@ Program`), so a reader finds it beside its use. Every literal still has a name.
   cookie names, the rotation route and its form field, the rate-limit policy names and the unknown-client partition
   (`ApplicationConstants`); the logs folder (`LogConstants`); the site process timeouts, the default HTTPS public port
   and the reserved port range (`WebSiteConstants`)
-- **DSM/API/** — the DSM API names and methods more than one parameters class uses, serialization formats (Form/Json
-  enum)
+- **DSM/API/** — the DSM API names and methods more than one parameters class uses
 - **DSM/FileStation/** — the separator of DSM share paths
 - **DSM/System/** — `def`, the language code with which DSM follows the browser
 - **Globalization/** — default culture
@@ -268,7 +283,6 @@ domain? Add a subdirectory.
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
-| **ILogDownloadService** | CreateLogZipStreamAsync() | Ui.Services |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
@@ -284,7 +298,7 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
 **Structure:**
 
 - **Contracts/** — the application's service interfaces, each implemented once, in Ui or Tools; the bUnit tests mock
-  them. 11 interfaces defining the boundary between Data (contracts) and Ui/Tools (implementations); until 0.8.7 the
+  them. 10 interfaces defining the boundary between Data (contracts) and Ui/Tools (implementations); until 0.8.7 the
   WebAssembly client implemented most of them a second time, as HTTP proxies. The table above lists each interface's key methods; the interfaces
   themselves hold the full signatures. A thin seam over the operating system, which exists only so tests can fake it
   (`IProcessRunner`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
@@ -315,7 +329,8 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 
-**Purpose:** Localization resources and keys, the localizer, shared validators. Culture
+**Purpose:** Localization resources and keys, the localizer, and `ToMessage`, which joins a model's refusals into one
+message. Culture
 management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSettings` in `Ui/Infrastructure`.
 
 **Structure:**
@@ -327,34 +342,29 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
   resources after its namespace, `Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource`, which `Localizer`
   asks for, rather than after Ui's root namespace. Each culture's satellite is
   `<culture>/Askyl.Dsm.WebHosting.Ui.resources.dll`.
-- **Validators/** — FluentValidation shared validators with deferred message resolution  
-  (`WithLocalizedMessage()` resolves keys at validation time, not construction).  
-  Covers login credentials and website configuration rules.
+- **Validators/** — `ValidationResultExtensions.ToMessage()`, joining a model's refusals into the one message a service
+  returns. The rules live on the models (`IValidatableObject` on `WebSiteConfiguration` and `LoginCredentials`),
+  worded through `Localizer` when they run, so the culture current then applies (0.8.8).
 - **Localizer.cs** — `ILocalizer` abstraction wrapping `ResourceManager`; returns `string` directly,  
   reads `CurrentUICulture` at call time (not cached at construction like `IStringLocalizer<T>`).
 - **LocalizationKeys.cs** — strongly-typed resource keys (`LK.WebSiteConfiguration.*`, `LK.LoginCredentials.*`)
 
-**Key design decisions:** shared validators are the single source of truth — the forms bind them and the
-services run the same rules again; no DataAnnotations (cannot use runtime-localized messages).
+**Key design decisions:** the models' rules are the single source of truth — the forms show them through
+`ModelValidator` and the services run them again through `Validator.TryValidateObject`; no validation attributes
+(their messages cannot be localized at runtime), but `IValidatableObject`, whose messages are worded when the rule
+runs. One message per field: each field's rules are an `if`/`else if` chain, the first refusal wins.
 
-**Validation is explicit, not model-bound.** Services resolve `IValidator<T>` and call `ValidateAsync`
-themselves; `FluentValidation.AspNetCore`'s auto-validation is deliberately not used. Its author
-deprecated it, and it short-circuited to a ProblemDetails 400 that bypassed the Result pattern, so a
-rejection never carried a localized message the client could show. Validators are registered as
-Singleton: they are stateless, and the Singleton `WebSiteHostingService` injects one, which a Scoped
-registration would make a captive dependency. No model binding is left since the controllers went (0.8.7):
-the components hand the services typed values.
+**Validation is explicit, not model-bound.** The services call `Validator.TryValidateObject` themselves and answer a
+refusal as a failure result carrying the joined, localized message; nothing is registered for it. No model binding is
+left since the controllers went (0.8.7): the components hand the services typed values. FluentValidation, its DI
+extensions and Blazilla went in 0.8.8: three packages for two validators of about ten rules.
 
-**No async rule in a shared validator while the forms use `OnValidSubmit`.** The forms bind the validators
-through Blazilla 3's `FluentValidator`. On .NET 8–10 `EditForm` validates synchronously before `OnValidSubmit`, and
-Blazilla runs that validation in an `async void` handler: an async rule throws
-`AsyncValidatorInvokedSynchronouslyException` there, the exception never reaches `EditContext.Validate()`, no
-message is stored, and a filled form is declared valid and submitted without the rule (measured with a throwaway
-`MustAsync` rule in the login validator, which also made its 9 unit tests fail). Field validation would also clear a
-field's message, then restore it once the rule completes. Blazilla 2.4.3 had the same submit path. A form that needs
-an async rule moves to `OnSubmit` + `await editContext.ValidateAsync()` (Blazilla's migration guide), or to
-`OnValidSubmit` again on .NET 11, where `EditForm` awaits async validation. The services, which call `ValidateAsync`,
-apply every rule either way.
+**The forms validate through `ModelValidator`** (`Components/Controls`), a component of the project's own: the whole
+model on submit, a single field when it changes, so the real-time fields keep their behaviour. Blazor's
+`DataAnnotationsValidator` runs `IValidatableObject` on submit only (its field path reads attributes alone), which
+silenced a field left wrong: with it, `WebsiteDialog_ValidatesAFieldWhenItIsLeft_NotWhileTyping` and
+`WebsiteDialog_ANameClearedAndLeft_SaysItIsRequired` fail (measured). The rules are synchronous; a check that needs
+the other sites or DSM belongs in the service, as the name and address checks do.
 
 ### 4. Askyl.Dsm.WebHosting.Tools
 
@@ -371,18 +381,22 @@ apply every rule either way.
   singleton with lazy-initialized `ApiInformations`,  
   compile-time generic constraints, a body each parameter class builds (`ToContent()`).
 - **Diagnostics/** — `ApplicationVersion`: the version this build carries, for the UI and the logs.
-- **Runtime/** — .NET runtime management: binary downloads with cancellation, release lookups bounded by a 20 s
+- **Runtime/** — .NET runtime management: binary downloads streamed to disk through the application's
+  `IHttpClientFactory`, ended only by 60 s without a byte (`DownloadIdleTimeoutSeconds`) or the caller's token, the
+  archive's SHA-512 checked against the release index before any extraction (0.8.8; Microsoft's library buffered the
+  whole archive within `HttpClient`'s 100 s), release lookups bounded by a 20 s
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
   request), the release file picked for this machine's runtime identifier, assembly runtime detection from
-  `*.runtimeconfig.json`
+  `*.runtimeconfig.json`, judged against the installed releases by .NET's roll-forward rule for the policy it declares
+  (`rollForward`, `Minor` when absent or unknown; `RuntimeService.CanRun`)
 
 **Infrastructure Services:**
 
 | Service | Interface | Lifetime | Key Features | Dependencies |
 |---------|-----------|----------|--------------|--------------|
-| **DownloaderService** | `IDownloaderService` | Singleton | .NET runtime downloads with cancellation, bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider |
+| **DownloaderService** | `IDownloaderService` | Singleton | Streamed .NET runtime downloads (60 s idle timeout, SHA-512 checked), bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider, IHttpClientFactory |
 | **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
-| **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner` | ILogger<SystemProcessHandle> |
+| **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner`; raises `Exited` with the exit code (watched from the first subscription, which must come before any `HasExited` read: `Process` raises it once, to the handlers it has then); `Kill` ends the whole process tree | ILogger<SystemProcessHandle> |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
 
 **DsmApiClient Key Features:**
@@ -414,7 +428,8 @@ apply every rule either way.
 **Process Lifecycle:** `SystemProcessRunner` requires `ILoggerFactory` to create correctly-typed child loggers for `SystemProcessHandle` instances (distinct closed generic types cannot be cast).
 
 **Output draining (do not remove):** `SystemProcessRunner.Start` calls `BeginOutputReadLine`/`BeginErrorReadLine` for
-whichever streams `ProcessStartInfo` redirects, forwarding each line to the log with the child's PID. This is not a
+whichever streams `ProcessStartInfo` redirects, forwarding each line to the log with the child's PID (events 2500002 and
+2500003, which go to the sites' own file, see _Serilog Configuration_). This is not a
 logging nicety: a redirected pipe that nobody reads fills the OS buffer (64 KB on Linux) and blocks the child on its
 next write, permanently — while `HasExited` stays false, so the dashboard still reports the site healthy. Since every
 ASP.NET Core application logs to console by default, this affects the primary use case. `SiteLifecycleManager` enables
@@ -434,22 +449,31 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   login page only). See _Authentication & Session Management_.
 - **Components/** — `App.razor` (the statically rendered host page, which also runs the first access check),
   `Routes.razor`, and the folders below.
-- **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` to HTML pages;
-  `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint.
+- **Endpoints/** — minimal endpoints: `MapErrorEndpoints()` maps `/Error` and `/not-found` to HTML pages
+  (`/not-found` takes its status from the query only within 400-599, otherwise 404, since it also answers direct
+  requests); `MapSessionEndpoints()` maps `POST session/rotate`, the session's only HTTP endpoint;
+  `MapLogEndpoints()` maps `GET logs/archive`, the log archive: it runs the circuit gate's session check itself and
+  zips the logs straight into the response (0.8.8).
 - **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
   extensions below.
 - **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction;
-  `LoginRateLimitPolicy`: the per-address limiter both throttles use, and the client address they are keyed by.
+  `LoginRateLimitPolicy`: the one partitioned limiter every throttle draws from (login, DSM re-check, ticket redemption
+  and its refusal log), a bucket per window and client address, and the client address they are keyed by.
 - **Interfaces/** — the UI-only service interface `ILicenseService` (GetLicensesAsync).
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
   cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
 - **Services/** — implementations of the Data contracts: authentication façade, connection diagnostic, file system
   operations, runtime management (`RuntimeService`: lists `runtimes/shared/<framework>/<version>` on every call, installs
-  through `IDownloaderService` and `TarFile`, uninstalls three version folders unless the interface runs on that version
-  or the configured channel would lose its last release, failing closed), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
-  ConcurrentDictionary), per-site lifecycle manager (one lock per site, SIGTERM graceful shutdown), log
-  download, DSM session (SID in the session store, 1-min TTL validation cache); and the UI-level services listed below.
-- **wwwroot/js/** — `tree-navigation.js`, `session.js`, `files.js` (see _JavaScript interop_).
+  through `IDownloaderService` and `TarFile`, extracting on the thread pool inside its lock, never on the circuit's
+  thread, uninstalls three version folders unless the interface runs on that version
+  or the configured channel would lose its last release, failing closed; both refusals answer
+  `Error_RuntimeKeptOnPurpose`, and the releases dialog's uninstall question names the sites of a channel that would
+  lose its last stable release), reverse proxy CRUD, website hosting orchestrator (BackgroundService with
+  ConcurrentDictionary), per-site lifecycle manager (one lock per site, SIGTERM graceful shutdown, automatic restart
+  of a process that died), log
+  archive (`LogDownloadService`, registered as itself and used by `LogEndpoints`), DSM session (SID in the session
+  store, 1-min TTL validation cache); and the UI-level services listed below.
+- **wwwroot/js/** — `tree-navigation.js`, `session.js` (see _JavaScript interop_).
 - **Program.cs** — host entry point: services, middleware pipeline, Razor components with the Interactive Server render
   mode.
 
@@ -471,12 +495,19 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   field is validated when left, and an error already shown follows the typing. Without that, messages appeared on
   submit and stayed, even under a corrected value (measured). The number field deliberately avoids
   `FluentNumberInput`, which loads IMask from unpkg.com on first render and is refused by the CSP.
-- **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall),  
+  `EnvironmentVariablesField` (a site's variables as text in a `FluentTextArea`, one `NAME=value` per line, blank lines
+  skipped, order kept, validated as the real-time fields are) and `ModelValidator` (the models' `IValidatableObject`
+  rules under their fields: all on submit, one field when it changes), both 0.8.8.
+- **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall;
+  uninstalling a channel's last stable release first names the sites that need it),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
   Licenses (tabbed viewer of the files `LicenseFileService` reads), WebSiteConfiguration (add/edit website form: the application
   path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP, where the
-  server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80; one sentence says every field is required, Fluent's own
-  `Required` mark adding a message that doubled the validator's; an `AddressInUse` refusal shows under the host name; editing
+  server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80;
+  one sentence says every field is required but the environment variables, Fluent's own `Required` mark adding a message that doubled the validator's; the environment variables are one multi-line field;
+  adding a site opens on an information bar saying a hosted site runs with the interface's rights (0.8.8); a
+  `NameInUse` refusal shows under the name and an `AddressInUse` one under the host name, each until its own field
+  changes; editing
   shows the assigned internal port, and both modes the public address. A fixed 640px, `Home`'s `WidthWebsite`:
   a share of the window stretched a port or a timeout across the screen. Short fields share a row, and spacing comes
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
@@ -510,15 +541,16 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 
 **JavaScript interop:** FileSelectionDialog calls `selectChildItem` (`wwwroot/js/tree-navigation.js`) for tree
 navigation after a folder double-click; the login page posts the sign-in ticket through `adwhSession.rotate`
-(`session.js`); the home page saves the log archive the circuit streams (`DotNetStreamReference`) through
-`adwhFiles.save` (`files.js`); `CircuitActivityGate` sends the browser's own `location.replace` towards the login page
+(`session.js`); `CircuitActivityGate` sends the browser's own `location.replace` towards the login page
 when it refuses an activity. Each name is a constant of its caller, but `location.replace`, which two use, in
 `Constants/UI/JsFunctions`. The `lang` and `dir` attributes are rendered by `App.razor`; no script sets them.
 
 **Middleware pipeline:** DSM system culture read at startup → path base `/adwh` → forwarded headers → session
-capture (`SessionContext`) → request localization → error handling/HSTS (non-dev) → status
-code pages → security headers → WebSockets → hub transport check (WebSockets only on `/_blazor`) → routing → error
-and session endpoints → antiforgery → static assets → Razor components with the Interactive Server render mode.
+capture (`SessionContext`) → request localization → error handling (non-dev) → status
+code pages → security headers → WebSockets → hub refused while stopping (503) → hub transport check (WebSockets only
+on `/_blazor`) → hub origin check (the page's own origin only, on `/_blazor` and its negotiation) → routing → error,
+session and log endpoints → antiforgery → static assets → Razor components with the Interactive Server render mode.
+Kestrel accepts request bodies of 4 KB at most (`Program.MaxRequestBodyBytes`, _Security Considerations_).
 
 **Forwarded headers are load-bearing, not cosmetic.** DSM's nginx proxies `/adwh` over loopback, so every
 request otherwise reports `127.0.0.1` — which would collapse the per-client login and re-check throttles, keyed by the
@@ -527,7 +559,14 @@ processed, and only from the loopback
 `KnownProxies`. `ForwardLimit` stays at its default of 1: nginx uses `$proxy_add_x_forwarded_for`, which
 appends the real peer _after_ anything the client sent, so reading only the last entry is what makes a
 forged header harmless. Raising `ForwardLimit` would reintroduce spoofing. `XForwardedProto` is just as
-load-bearing: nginx terminates TLS, so without it `Request.IsHttps` is false and `UseHsts` writes no header.
+load-bearing: nginx terminates TLS, so without it `Request.Scheme` is always `http` and the hub's origin check refuses
+every page served over HTTPS. `ForwardedHeadersTests` pins the trust in `X-Forwarded-For`.
+
+The alias forwards the browser's own `Host` (`$http_host`, port included; `$host` when it is empty, as over HTTP/3).
+The HTTP redirect to the login page is absolute and built from it, and the hub's origin check compares against it;
+`$host` dropped the port and sent the browser to 443, where `/adwh` is not served (0.8.7). Only `Host`, `Cookie`,
+`X-Forwarded-For`, `X-Forwarded-Proto` and the WebSocket pair are set: `X-Real-IP` and `X-Forwarded-Host` were read by
+nothing (`ServiceConfigurationTests`).
 
 ### 6. Logging
 
@@ -552,12 +591,14 @@ parameter: the generator takes the primary constructor's `ILogger<ClassName>`, a
 logger, ...)` instead, in the same region, one form per method: `DsmSettingsService` and `GlobalizationSettings`, whose
 static helpers run before the instance exists, `DsmApiClient`'s static error check, and the classes below. A component
 does the same in its code-behind (`FileSelectionDialog.razor.cs`): the generator never sees a `.razor` file. An event's
-name in the log line is its method's, `LogSiteStarted`. Three classes borrow another type's category:
+name in the log line is its method's, `LogSiteStarted`. Four classes borrow another type's category:
 
 - `Program` sits in the global namespace, outside the `Askyl.Dsm` level override: its static methods, in the
   `public partial class Program` of `Program.cs`, take the `ILogger<App>` the top-level code resolves, and name
   `Microsoft.Extensions.Logging.ILogger` in full because the file also imports Serilog's
 - `SessionEndpoints`, a static class, logs under `SessionStore`, whose tickets it redeems
+- `LogEndpoints`, a static class, logs under `LogDownloadService`, whose archive it sends, with ids in that class's
+  block (1300008, 1300009)
 - `GlobalizationExtensions`, a static class, logs under `GlobalizationSettings`, whose system culture it sets
 
 Every category is therefore the full name of a type under `Askyl.Dsm`, which the Serilog override below covers.
@@ -567,7 +608,9 @@ Every category is therefore the full name of a type under `Askyl.Dsm`, which the
 the class declared nearest above the id and less indented, in any `.cs` file of the UI project, so a nested class
 declared earlier in the body is passed over. Each class's ids sit in a block of their own, normally 100,000 apart
 (`FileSystemService` from 1100001, `SiteLifecycleManager` from 1600001); the classes that once shared a category
-interface kept their ids and share its block (`DsmSession`, `SessionEndpoints` and `CircuitActivityGate` in 29000xx).
+interface kept their ids and share its block (`DsmSession`, `SessionStore`, `SessionEndpoints` and
+`CircuitActivityGate` in 29000xx; `SessionStore`, the category of `SessionEndpoints`' events, took the revocation's
+2900005-2900007 from `DsmSession` in 0.8.8, and its own 2900016 beside them).
 A new log method takes the next number no method uses in its class's block; a new class opens the next free block.
 `LogEventIdTests` fails if two methods share an id, or if a method sits where `compare-logs.sh` would credit it to
 another class.
@@ -582,7 +625,13 @@ All services use `[LoggerMessage]` methods — zero CA2254 warnings.
   host names its throwaway directory), else relative to the working directory, rolled daily and at 10 MiB, 7 files
   kept, flushed to disk every second; `Information` by default, `Microsoft` and `System` from `Warning`, `Askyl.Dsm`
   from `Debug`. Development: `logs/log-.txt` with the same rolling, `Debug` by default, `Microsoft` from
-  `Information`, and the console from `Information` as well
+  `Information`, and the console from `Information` as well. The log folder is made owner-only (700) before the first
+  line, except on Windows (0.8.8)
+- Hosted sites' output (events 2500002 and 2500003, `SystemProcessRunner.SiteOutputEventIds`) goes to `logs/sites-.txt`
+  beside it, in both environments: rolled daily and at 10 MiB, 5 files kept. The application's file holds everything
+  else, so a verbose site rotates only its own lines away. Two sub-loggers filtered on the event id, one file sink
+  each (`ApplicationLogFileTests`, 0.8.8). The worst case on disk is 70 MiB for the application and 50 MiB for the
+  sites, where both shared 70 MiB before
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
   (`ApplicationLogFileTests` checks it, with the file's place and name, on the lines the test host writes)
 - Graceful flush: the host owns its logger (`UseSerilog(logger, dispose: true)`) and disposes it with its services,
@@ -609,7 +658,7 @@ All services use `[LoggerMessage]` methods — zero CA2254 warnings.
 
 - **Singleton:** DsmApiClient, DsmCertificatePolicy, IRootListenerProbe, DsmConnectionDiagnosticService, DownloaderService,
   RuntimeService (the Singleton IAssemblyRuntimeDetector depends on it), WebSiteHostingService, IAssemblyRuntimeDetector,
-  SessionStore, the two keyed rate limiters
+  SessionStore, the shared rate limiter and the four keyed throttles drawn from it
 - **Scoped** (a scope is one circuit, or one HTTP request): SessionContext, DsmSession, CircuitCulture, UI services, and
   `CircuitActivityGate` as the circuit's `CircuitHandler`
 - **Background Service:** WebSiteHostingService implements IHostedService; DsmWebConfigurationWatcher is a second one,
@@ -684,6 +733,11 @@ WebSiteHostingService (BackgroundService, Singleton)
 ├── Refuses an add while websites.json holds sites it did not load at startup (unreadable then, repaired since)
 ├── Assigns a new site the first port of 64001–64099 no site holds, nothing listens on and no other DSM rule forwards
 │   to; an edit keeps it
+├── Refuses a name another site has before any DSM call (ValidateNameNotShared, ApiErrorCode.NameInUse), beside the
+│   address check; the persisted check stays as the backstop
+├── Refuses to start a disabled site, the Start button included
+├── Decides a delete's stop and an edit's restart from the lifecycle manager's live state, never the instance's
+│   cached IsRunning
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)
@@ -693,8 +747,11 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars)
 ├── Graceful shutdown: ProcessTerminator (SIGTERM)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
-├── Force kill fallback
-├── Thread-safe via a SemaphoreSlim per site: one start, stop or disposal at a time (no TOCTOU race)
+├── Force kill fallback, of the whole process tree
+├── Exit nobody asked for (Exited, no requested stop): logged with its code (1600023); an enabled site restarts after
+│   5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning (1600025); a
+│   requested start or stop, a disposal or a disabling edit cancels a pending restart
+├── Thread-safe via a SemaphoreSlim per site: one start, stop, disposal or automatic restart at a time (no TOCTOU race)
 └── Running state read without the lock, so a stop in progress never delays the home grid
 ```
 
@@ -731,7 +788,8 @@ captured status rather than the response, because the response is disposed first
 
 ### Core Domain Models
 
-- **WebSiteConfiguration** — main config model (name, path, port, SSL, environment variables)
+- **WebSiteConfiguration** — main config model (name, path, port, SSL, environment variables) and its validation rules
+  (`IValidatableObject`)
 - **WebSiteInstance** — runtime instance wrapping configuration + running state
 
 ### DSM API Integration
@@ -743,7 +801,8 @@ the browser redeems over HTTP for the session cookie (0.8.7).
 
 ```text
 1. Login form (in the circuit) → AuthenticationService.LoginAsync(login, password, otpCode): the login throttle, five
-   attempts a minute per client address (the address the circuit's connection came from), then the shared validator
+   attempts a minute and twenty an hour per client address (the address the circuit's connection came from), then the
+   credentials' own rules (`LoginCredentials`, `IValidatableObject`)
 2. DsmSettingsService → endpoint read at startup, on each diagnostic run and whenever DSM.json changes; language read
    once at startup. Endpoint: 127.0.0.1 on
    the HTTPS port of DSM.json (default 5001), or the host and port of ADWH_DSM_URL when set; the language from
@@ -759,11 +818,15 @@ the browser redeems over HTTP for the session cookie (0.8.7).
    issued them is revoked rather than abandoned
 6. SYNO.Core.UserSettings.get (best effort) → the user's language, date and time formats
 7. SessionStore.IssueTicket() → the session entry (SID, user name, language, formats) waits under a fresh 32-byte
-   ticket, redeemable once within 30 s (`SessionTicketLifetimeSeconds`, checked against the clock)
+   ticket, redeemable once within 30 s (`SessionTicketLifetimeSeconds`, checked against the clock); one never redeemed
+   has its SID revoked on DSM when those 30 s end (a one-shot timer, event 2900016, then 2900005-2900007; 0.8.8)
 8. The login page posts the ticket to `session/rotate` through a hidden form (`session.js`): never in a URL, so
    never in the history or nginx's access log. The ticket doubles as the endpoint's CSRF token
-9. SessionEndpoints → SessionStore.Redeem() consumes the ticket atomically (`Interlocked.Exchange` on its flag: one
-   request wins, a replayed or expired ticket goes back to the login page), opens the session under a fresh 32-byte
+9. SessionEndpoints, after its own throttle (ten redemptions a minute per client address, refused before the form is
+   read, refusals logged once per address and minute, events 2900011 and 2900015; a form past the 4 KB body limit or
+   malformed is refused too) → SessionStore.Redeem() consumes the ticket atomically (`Interlocked.Exchange` on its
+   flag: one request, or the ticket's expiry, wins; a replayed or expired ticket goes back to the login page), opens
+   the session under a fresh 32-byte
    identifier, sets it as `__Host-ADWH.Session` (HttpOnly, Secure, SameSite=Strict, Path=/, no expiry) and redirects
    to the home page: a new circuit, already in the user's language
    Both cookies are `Secure`, which browsers refuse to store over plain HTTP, so the login page shows a
@@ -776,7 +839,11 @@ be rotated, so a cookie planted before its owner signed in would have carried th
 `__Host-ADWH.Session` is now simply overwritten, and the `__Host-` prefix stops a subdomain from setting one. A refused
 login never receives a ticket. Unchanged: cookies ignore ports, so a hostile service on another port of the same
 host name can read or plant cookies for ADWH. Binding the ticket to the browser was left out: one more cookie against
-an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`).
+an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`). What no longer
+needs a malicious administrator is driving the interface from such a page: the hub and its negotiation answer 403
+unless `Origin` is the page's own (0.8.7), so script on another port of the NAS's name (an XSS in a hosted site)
+cannot open a circuit with the administrator's cookie. And whatever holds port 64000 receives only the package's own
+cookies, never DSM's session (_Nginx Reverse Proxy Integration_).
 
 A login that throws before DSM answers re-runs the connection diagnostic; when DSM is unreachable the result
 carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. An administrator check that fails
@@ -819,7 +886,8 @@ diagnostic, so the login page opens on it; the gate fails closed the same way (`
 
 #### Session Revocation
 
-`DisconnectAsync` calls `SYNO.API.Auth.logout` for the current SID, then removes the session entry, which ends the
+`DisconnectAsync` calls `SessionStore.RevokeAsync` (`SYNO.API.Auth.logout`) for the current SID, then removes the
+session entry, which ends the
 session for every tab holding its identifier at their next activity, and evicts its validation cache entry; the home
 page then reloads the login page, a new circuit in the system or browser language. The cookie left behind maps to
 nothing and is overwritten at the next sign-in. A captured identifier cannot be replayed, nor the SID against the NAS.
@@ -829,6 +897,11 @@ instance. Revocation failures are logged and swallowed: clearing the local sessi
 when the NAS is unreachable, or an outage would leave users unable to log out. EventIds 2900005-2900007
 distinguish revoked, refused and unreachable, which is how the call is confirmed against a real NAS —
 the DSM Core APIs are undocumented, so the log is the evidence.
+
+The same revocation ends the SID of a sign-in ticket never redeemed, 30 s after it was issued, after event 2900016
+(0.8.8). A redemption and the expiry consume the ticket atomically, so only one acts; the timer's work runs in an
+async method, so nothing it throws reaches the timer's thread. A ticket still pending when the process stops is not
+revoked: its timer dies with it.
 
 **Why it fails closed:** `SYNO.Core.User.get` is admin-only, so this check is also the application's
 administrator gate — a non-administrator receives a permission error and is rejected. An earlier version
@@ -873,6 +946,8 @@ are stateless (`DsmConnectionChecks`) and connect to `IDsmSettingsService.Server
 
 `SYNO.FileStation.List` (`list_share`, `list`) backs the directory browser, and `SYNO.Core.ACL` (`get`, `set`,
 `status`, `stop`) backs the site access grant. No upload, download, delete, mkdir, move or copy operation is implemented.
+An entry whose answer lacks its real path or modification time is logged (event 1100021) and left out, rather than
+failing the whole listing (0.8.8).
 
 **HTTP Group Permissions:** a hosted site runs under the package's account, a member of DSM's `http` group, and
 shared folders DSM creates are closed to that group. Validation of an added or updated site opens the application
@@ -920,10 +995,23 @@ second transport nobody measured. DSM's nginx passes the upgrade (`Connection $c
 Reverse Proxy Integration_), and its 150 s `proxy_read_timeout` stays above twice SignalR's 15 s keep-alive, or
 nginx would close an idle circuit (`ServiceConfigurationTests`). The CSP no longer grants `'wasm-unsafe-eval'`.
 
-**What stays HTTP:** the host page, `POST session/rotate`, the two error endpoints and static assets. Everything
-else goes through the circuit, the log download included: the home page streams the archive from
-`ILogDownloadService.CreateLogZipStreamAsync` as a `DotNetStreamReference`, past the same gate as any other activity,
-and `files.js` saves it under the usual name.
+**Origin check.** A second middleware answers 403 on the hub's path and its negotiation, trailing slash included,
+unless `Origin` equals the request's own origin as this process sees it after the forwarded headers
+(`X-Forwarded-Proto`'s scheme, the browser's `Host` with its port); a missing `Origin` is refused too (0.8.7). Browsers
+always send `Origin` on a WebSocket handshake and on a POST; a refusal is logged with both origins (EventId 3000004).
+The disconnect beacon and the initializers below `/_blazor` are left alone. A proxy in front of DSM that rewrites
+`Host`, or reaches DSM over HTTP while the browser uses HTTPS, has its circuits refused (reasoned, not measured).
+
+**What stays HTTP:** the host page, `POST session/rotate`, `GET logs/archive`, the two error endpoints and static
+assets. Everything else goes through the circuit. The log archive left it in 0.8.8: the circuit carried it whole, in
+memory on both sides and within Blazor's one-minute JavaScript call limit. `LogEndpoints` now zips the logs straight
+into the response (`ZipArchive.CreateAsync`, one file at a time), with `Cache-Control: no-store` and the usual name,
+after the circuit gate's own check: DSM's confirmation within `DsmLoginTimeoutSeconds`, and no session, a refusal, no
+answer or a failure all redirect to `/login` (`LogEndpointsTests`). .NET 10's zip entry stream still disposes
+synchronously, so that response alone allows synchronous IO: about 10 KB per file, measured (a `shortcut:` comment in
+`LogEndpoints`). The home page's button is a `FluentAnchorButton` with `ForceLoad`, whose same-origin navigation
+FluentUI hands to `Blazor.navigateTo(…, forceLoad)`: a real browser navigation, which the attachment answers without
+leaving the page (read from FluentUI's script, not measured in a browser).
 
 **Components call the services.** A component injects a `Data/Contracts` interface and awaits it in-process, with no
 Web API in between: one implementation per contract, the same interfaces the bUnit tests mock. Long operations (a
@@ -1040,7 +1128,8 @@ compiles. What the move established, for whoever touches the UI or the next majo
 
 Three checks, one source of truth: the session entry the browser's cookie maps to, and DSM's confirmation of its SID
 through the shared validation cache (_Session Validation_). Since 0.8.7 they replace `[AuthorizeSession]`, which
-guarded the Web API.
+guarded the Web API. The one protected HTTP endpoint, `GET logs/archive`, which no page guard sees, runs the gate's
+check itself (item 4).
 
 1. **HTTP, before any circuit** — `App.razor`, rendered per request, redirects any page but the public ones to
    `/login` when `IsAuthenticatedAsync()` fails; a session DSM refuses is removed from the store on the way
@@ -1064,6 +1153,10 @@ guarded the Web API.
    keeps an inert circuit until its connection closes, as an open login page does. Blazor also rejects events for
    handlers it has not rendered, so a protected service is reachable only through a component rendered on a
    protected page, past this gate
+4. **Log archive endpoint, outside the circuit** — `LogEndpoints.DownloadArchiveAsync` (`GET logs/archive`, 0.8.8)
+   runs the gate's check itself: `ValidateSessionAsync()` within `DsmLoginTimeoutSeconds`, any failure a redirect to
+   `/login`, logged as 1300008, after 1300009 when the check failed instead of answering (`LogEndpointsTests`).
+   `PageAccess` does not list it. The check is a copy of the gate's, not shared with it
 
 Public pages: `/login` only (`PageAccess`). The not-found page is not public, and its button to the home page
 navigates through the checks.
@@ -1101,22 +1194,35 @@ navigates through the checks.
 - **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
   (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
   kernel has no Yama, so until 0.8.6 any of them read its memory, administrators' DSM session ids included
-  (measured). Its files stay theirs to replace: DSM gives every package file to the package user
-- **HSTS Enforcement** — `UseHsts()` (30-day max-age, non-dev only). It depends on
-  `ForwardedHeaders.XForwardedProto` being set: `HstsMiddleware` writes nothing when `Request.IsHttps`
-  is false, which behind DSM's nginx is every request until the forwarded scheme is honoured. There is
+  (measured; `ProcessHardeningTests` checks it on Linux, skipped elsewhere). Its files stay theirs to replace: DSM
+  gives every package file to the package user, and so does its port while the package runs (see
+  `open-technical-items.md`)
+- **No HSTS** — the package sends none (0.8.8). `/adwh` shares DSM's host name, and HSTS covers that name on every
+  port (RFC 6797 §8.3), so one visit switched DSM over HTTP and every HTTP-only service of the NAS to HTTPS in that
+  browser, for 30 days. DSM's own HSTS setting decides (`Application_NeverSendsHsts_OverHttpOrHttps`). There is
   deliberately no `UseHttpsRedirection()` — nginx terminates TLS and owns the redirect, and nothing in
   this process binds an HTTPS port for the middleware to redirect to
+- **Request body limit** — Kestrel's `MaxRequestBodySize` is 4 KB (`Program.MaxRequestBodyBytes`) instead of about
+  30 MB (0.8.8). The bodies read are the ticket's form (about 70 bytes) and Blazor's disconnect beacon (394 bytes,
+  measured with a real circuit id). The limit never applies to upgraded connections (Kestrel's documentation, not
+  measured over a WebSocket), so circuits stay uncapped (`open-technical-items.md`, _No cap on anonymous circuits_)
 
 ### Service Security
 
 1. **Authorization Coverage** — every inbound circuit activity on a protected page passes the gate, as every request
    passed `[AuthorizeSession]` until 0.8.7; the login page and its DSM diagnostic are public by design
-2. **Input Validation** — Path traversal prevention (`IsPathValid()` rejects `..`), version format validation, environment variable limits (256 key, 4096 value)
-3. **Rate Limiting** — enforced in the services, since no middleware sees a circuit's actions: login, 5
-   attempts/minute per client address (`AuthenticationService`); DSM re-check, 5/minute per client address in a
-   separate bucket (`DiagnosticRecheck`). Both keyed limiters come from `LoginRateLimitPolicy.CreateLimiter()`; the
-   address is the one `SessionContext` captured, after the forwarded headers
+2. **Input Validation** — Path traversal prevention (`IsPathValid()` rejects `..`), version format validation, environment variable limits
+   (a name required, 256 key, 4096 value; `WebSiteConfiguration`'s rules)
+3. **Rate Limiting** — enforced in the services, since no middleware sees a circuit's actions, and in the one
+   anonymous endpoint that writes:
+   - login: 5 attempts a minute and 20 an hour per client address (`AuthenticationService`; the two windows are
+     chained, the minute first, so an attempt it refuses spends none of the hour's; 0.8.8)
+   - DSM re-check: 5 a minute per client address, in a separate bucket (`DiagnosticRecheck`)
+   - ticket redemption: 10 a minute per client address, checked before the form is read, refusals logged once per
+     address and minute (`SessionEndpoints`, 0.8.8)
+   - all draw from one partitioned limiter, `LoginRateLimitPolicy.CreateLimiter()`, with a bucket per window and
+     address, so one replenishment timer; each throttle is a keyed view of it (`ForLogin`, `For`). The address is the
+     one `SessionContext` captured, after the forwarded headers
 4. **Error Handling** — Generic messages to the browser; full details server-side via `[LoggerMessage]`.
    Deliberate exception: a login refused for lack of administrator rights returns a distinct localized
    message, since the user must be told the application is admin-only rather than retry valid credentials.
@@ -1127,8 +1233,11 @@ navigates through the checks.
 
 - The `http` group's access to a site's folder is granted only with the user's consent, and only the least the site
   needs (see _HTTP Group Permissions_)
-- Path traversal rejection via `IsPathValid()` — rejects empty paths, any `..`, and any URL-encoded or
-  double-encoded dot or slash (`%2e`, `%2f`, `%252e`, `%252f`); there is no allow-list of directories
+- Path traversal rejection via `IsPathValid()` — rejects empty paths and any `..`; there is no allow-list of
+  directories. A path reaches the service through the circuit, never URL-decoded, and DSM gets it form-encoded once,
+  so a percent sequence such as `%2e` is part of a name and is listed (the URL-decoding checks, written for the Web
+  API, went in 0.8.8)
+- `websites.json` and the `logs/` folder are owner-only (_Data Persistence_)
 
 ---
 
@@ -1232,7 +1341,7 @@ supported culture → the browser language's neutral culture → `en-US`
   paid a DSM round trip while the log claimed the result was cached); every circuit and request of one session
   shares the entry.
 - **Session Store:** the sessions in the same `IMemoryCache`, sliding 30 minutes; sign-in tickets beside them, with an
-  absolute expiry, so nothing has to purge them
+  absolute expiry, so nothing has to purge them, and a one-shot timer each that revokes an unredeemed ticket's SID
 - **Instance Cache:** In-memory `ConcurrentDictionary` for website instances
 - **Configuration Cache:** JSON file read on startup, in-memory during runtime
 
@@ -1270,7 +1379,9 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
    releases metadata, downloads aspnetcore-runtime for `linux-arm`, `linux-arm64`, `linux-x64`
    with SHA512 verification; the build fails if the release lists no file for any of them
 3. **Application Publish:** Framework-dependent publish (`--self-contained false`) to `spk-project/package/admin-ui/`
-4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO` (the tracked file plus the generated `version=` line), `package.tgz`, lifecycle scripts, configuration, and icons
+4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO` (the tracked file plus the generated `version=` line), `package.tgz`, lifecycle scripts, configuration, and icons;
+   `tar` runs with `COPYFILE_DISABLE=1`, so a Mac build adds no AppleDouble `._` entry (it added one per file carrying
+   extended attributes, the NuGet DLLs among them; 0.8.8)
 
 ### Runtime Selection Strategy
 
@@ -1296,6 +1407,19 @@ The alias is the only access path, enabling sub-path access without port conflic
 DSM keeps its own copy of the file, under `/usr/local/etc/nginx/conf.d-available/`; an upgrade refreshes it,
 unlike the `port-config` copy (measured on DSM 7.2.2, moving `proxy_pass` from `7120` to `64000`).
 
+**Only the package's own cookies reach the port** (0.8.8): `__Host-ADWH.Session`, `ADWH.Device` and
+`.AspNetCore.Antiforgery.*`. DSM sets its session `id`, its device `did` and `_SSID` with `path=/`, so the browser sends
+them to `/adwh` too, and the alias passed them to whatever held `127.0.0.1:64000` (measured on DSM 7.2.2 on
+2026-12-20, `dsm-api-notes.md`): a hosted site's code that took the port would have received the DSM session of the
+first administrator to open `/adwh` from a browser signed in to DSM (reasoned from that measurement). The file is included in a `server` block, where `map` is not allowed, so `set` and `if` with regex
+captures build the `Cookie` header; an empty result sends none. Measured with the filter on DSM's nginx 1.23.1: only
+the three reached a listener on the port, look-alike names and DSM's cookies stayed out, two HTTP/2 `cookie` headers
+were merged first, and `nginx -t` passed with the final file. Not measured: values (only names were logged), the real
+interface behind the filter, several antiforgery cookies. Only the first antiforgery cookie is forwarded; the
+interface's own is scoped to `/adwh`, so browsers list it before a `/`-scoped one (RFC 6265 §5.4, reasoned).
+`ServiceConfigurationTests` runs the alias's captures on a header carrying DSM's cookies and a look-alike, with the
+antiforgery cookie's real name read from the host. `Host` is the browser's (_Forwarded headers are load-bearing_).
+
 WebSockets go through both kinds of proxy (0.8.6). The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
 request. A site's rule is created with DSM's WebSocket pair in `customize_headers` (`Upgrade: $http_upgrade`,
@@ -1309,7 +1433,10 @@ The worker links the configuration when the package starts and unlinks it when i
 (Synology's developer guide, _Web Config_). `INFO` asks DSM to, with `startstop_restart_services="nginx.service"`,
 as File Station does. Measured with `synopkg` on the Virtual DSM (7.2.2) on 2026-10-27: DSM reloads nginx rather
 than restarting it — same master process, new workers, File Station untouched — and `/adwh/` follows the package
-through a fresh install, a stop, a start, an upgrade and an uninstall. Without the key, a fresh install answered
+through a fresh install, a stop, a start, an upgrade and an uninstall. Measured again on 2026-12-20: `synopkg start`
+creates the link `conf.d/dsm.pkg-static.AskylWebHosting-<n>.conf` to DSM's copy, `synopkg stop` removes it and keeps
+the copy, and while the package is stopped `/adwh` answers DSM's 404 and nginx forwards nothing to whatever holds
+`64000`. Without the key, a fresh install answered
 DSM's 404 until something else reloaded nginx. `instuninst_restart_services`, which the guide names for this kind
 of configuration, reloads during the install, before the start creates the link, and a fresh install still
 answered 404.
@@ -1325,12 +1452,23 @@ answered 404.
 
 Everything the package keeps lives under `/var/packages/AskylWebHosting/var/` (`SYNOPKG_PKGVAR`), which DSM keeps
 across upgrades: the logs (`logs/`: the scripts' `install.log` and `service.log`, the application's console output
-`application.log`, and its Serilog files `adwh-*.txt`), the PID file, `websites.json`, and the .NET runtimes
+`application.log`, its Serilog files `adwh-*.txt`, and the hosted sites' output `sites-*.txt`), the PID file,
+`websites.json`, and the .NET runtimes
 (`runtimes/`, linked from `target/runtimes`, _Runtime Selection Strategy_). `target`, which every upgrade replaces,
 holds only what the package ships. `start-stop-status` gives the application the folder in `ADWH_VAR_DIR`
 (`ApplicationConstants.VarDirectoryVariable`, read through `IConfiguration` in `Program.cs`). A local run has none: it
 keeps `websites.json` beside the binaries and its log relative to the working directory. The test host names its
 throwaway directory, so its hosts go through the same registrations as the package's.
+
+`websites.json` is written owner-only (600, set on the temporary file's handle before the rename, which also closes a
+temporary file a crash left behind) and the `logs/` folder is kept owner-only (700, by `postinst` on every install and
+upgrade, which also closes an existing `websites.json`, and by `Program.cs` at startup), since 0.8.8. `var` itself
+stays 755, since `bin/dotnet` runs the runtimes in it for SSH users (reasoned, not measured); the PID file stays 644.
+Measured on the test NAS before the change: every log, `websites.json` and the PID file at 644 under 755 folders, so
+`nobody`, `guest` and another package's user could read them all. A save writes the temporary file, flushes it to disk,
+then renames it over `websites.json`. A file that is empty, whitespace only, `null` or invalid JSON is refused at load
+(event 1900007, left untouched), and every save is refused until it is repaired: loaded as "no sites", as an empty or
+`null` file was until 0.8.8 (events 1900004 and 1900005, retired), the next save replaced the whole list.
 
 An upgrade copies nothing. `preupgrade` stops the service and checks the port; the new package's `postinst` extracts
 its bundled runtime into `var/runtimes/` and removes the previous bundled one, read from `bundled-version`, when the
@@ -1346,8 +1484,8 @@ runtimes installed from the application take hundreds of MB; `websites.json` wen
 left behind carried earlier installs' errors into a reinstall's archive. An upgrade runs the old package's
 `postuninst` with `UPGRADE`, which leaves the folder alone.
 
-The log archive (`LogDownloadService`) holds `var/logs/` as `logs/`; a local run's holds the `logs/` beside the
-binaries. `UpgradeScriptsTests` runs the real scripts over a fake package and var folder.
+The log archive (`GET logs/archive`, `LogDownloadService`) holds `var/logs/` as `logs/`, the sites' output included; a
+local run's holds the `logs/` beside the binaries. `UpgradeScriptsTests` runs the real scripts over a fake package and var folder.
 
 ### Port Configuration
 
@@ -1360,7 +1498,7 @@ range, and `ServiceConfigurationTests` holds the scripts, the nginx alias and `a
 out, and DSM does not offer to forward it. Measured on DSM 7.2.2, a declared range makes `servicetool
 --conf-port-conflict-check` report each of its ports, and DSM's reverse proxy then refuses a rule listening on one
 (error 4155) while still accepting a rule forwarding to one: the sites' rules stay possible, a rule of the user's on
-the range does not. The validator refuses such a public port before DSM does. DSM copies that file to
+the range does not. The site's rules refuse such a public port before DSM does. DSM copies that file to
 `/usr/local/etc/services.d/` at install only when it has none, so an upgrade kept the old copy; `postupgrade` asks the
 `port-config` worker to reread it (`synopkghelper update`, allowed to the package user, measured on DSM 7.2.2).
 
@@ -1373,8 +1511,15 @@ the old package again), while a listener holds `64000` (`/proc/net/tcp`) or anot
 (`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
 `adminport`, which `INFO` does not set.
 
-A start checks too (0.8.6): `start-stop-status start` refuses while a listener holds `64000`, then waits up to 60 s for
-the interface to listen and fails if its process dies first. DSM then reports the failed start, code `272`, rather
+A start checks too (0.8.6): `start-stop-status start` refuses while another user's listener holds `64000`. A holder of
+the package's own user that is not the interface can only be a hosted site's code (a site runs as that user and can
+kill the interface to listen in its place, where `/adwh` sends administrators): since 0.8.8 the start stops it, with
+TERM and then KILL after 3 s (`SQUATTER_STOP_SECONDS`), names its command line in `service.log`, and goes on. The
+holder is found from the socket's inode in `/proc/net/tcp` and the holders' `/proc/<pid>/fd`, which the kernel shows
+to the same user only, and only while dumpable: a holder that hides them, or carries the interface's dll name in its
+command line, is not stopped, and the start refuses as before. It can also take the port back once the interface is
+up (reasoned). `UpgradeScriptsTests` runs the real script over a fake proc folder (`ADWH_PROC_DIR`). The start then
+waits up to 60 s for the interface to listen and fails if its process dies first. DSM then reports the failed start, code `272`, rather
 than a package running with nothing behind it (measured on DSM 7.2.2: port taken, assembly unreadable); a process
 still alive at the deadline counts as started, a slow NAS's.
 
@@ -1383,12 +1528,12 @@ still alive at the deadline counts as started, a slow NAS's.
 | Script | Purpose |
 |--------|---------|
 | `preinst` | Refuses a fresh install while another service holds port 64000 |
-| `postinst` | On an install and an upgrade alike: extracts the bundled .NET runtime for the architecture reported by `uname -m` into `var/runtimes/`, removes the previous bundled one when superseded by a patch of its channel, links `target/runtimes` to it, verifies it |
+| `postinst` | On an install and an upgrade alike: makes `var/logs` owner-only (700) and an existing `websites.json` too (600), extracts the bundled .NET runtime for the architecture reported by `uname -m` into `var/runtimes/`, removes the previous bundled one when superseded by a patch of its channel, links `target/runtimes` to it, verifies it |
 | `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000 |
 | `postupgrade` | Port registration refresh; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), empties `var`: runtimes, sites and logs |
-| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. The PID file counts only while `ps -ww` shows its number running the interface's dll (unlimited width: DSM's `ps` cuts its output to `COLUMNS` even into a pipe), so a number reused by another process after a power cut is never taken for it; `status` only answers and deletes nothing; stopping a stopped interface succeeds. Start refuses while port 64000 is held and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. The PID file counts only while `ps -ww` shows its number running the interface's dll (unlimited width: DSM's `ps` cuts its output to `COLUMNS` even into a pipe), so a number reused by another process after a power cut is never taken for it; `status` only answers and deletes nothing; stopping a stopped interface succeeds, and so does starting a running one (0.8.8). Start stops a hosted site's process squatting port 64000 (package user, not the interface), refuses while anything else holds it, and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
 | `common-functions.sh` | Shared utilities: logging, runtime install/verify, its version record and the superseded runtime's removal, port registration refresh, the admin UI's port and its checks |
 
 Every script runs under `set -euo pipefail` (0.8.6): a failing command stops it unless it says otherwise. Logging is
@@ -1408,7 +1553,10 @@ version instead: the SDK appends the commit it was built from (`0.7.0+<sha>`, So
 EventId 3000001), so every log archive names the build that wrote it. The `MainLayout` header shows the number,
 followed by the 7-character commit in superscript, linked to the commit on GitHub, with the full hash as its
 tooltip. A build made outside a git checkout carries no commit: the superscript disappears and nothing fails.
-`ApplicationVersionTests` fails if the commit ever stops being appended. A build from a tree with uncommitted
+`ApplicationVersionTests` fails unless the application carries exactly the commit the test project's build found,
+which that build records as the assembly metadata `SourceRevisionId` (target `RecordSourceRevisionId`): a source
+archive without `.git` finds none, and the test then expects the number alone, so the suite passes there too (0.8.8).
+A build from a tree with uncommitted
 changes still reports the last commit, and the link stays a 404 until that commit is pushed.
 
 ---
@@ -1417,22 +1565,31 @@ changes still reports the last commit, and the link stays a 404 until that commi
 
 ### Current State
 
-`.github/workflows/build.yml` runs on every pull request, on pushes to `main`, and on `v*` tag pushes. The checks
-are parallel jobs:
+`.github/workflows/build.yml` runs on every pull request, on pushes to `main`, on `v*` tag pushes, and weekly on
+`main` (Mondays 06:17 UTC, since 0.8.8: an unchanged `main` can break under the latest 10.0 SDK or runner image, and
+an advisory published between two pushes reaches `vulnerable` within a week). The checks are parallel jobs:
 
 | Job | Runs on | Steps |
 |-----|---------|-------|
 | `format` | Every trigger | `dotnet format --verify-no-changes` |
 | `build-test` | Every trigger | Build, then tests |
-| `lint` | Every trigger | `markdownlint` over tracked `.md` files |
-| `vulnerable` | Pushes (`main` and tags) | `dotnet list package --vulnerable`, fails on any hit |
-| `release` | `v*` tags, once the four jobs above pass | `build-spk.sh`, then a GitHub release carrying the `.spk` |
+| `lint` | Every trigger | `markdownlint` (`markdownlint-cli` pinned, on the version run locally) over tracked `.md` files; the infrastructure scan on pull requests only |
+| `vulnerable` | Pushes (`main` and tags) and the weekly schedule | `dotnet list package --vulnerable`, fails on any hit |
+| `release` | `v*` tags, once the four jobs above pass | `build-spk.sh`; fails unless the tag is `v` + the version in the SPK's `INFO`; then a GitHub release carrying the `.spk` and its `.sha256` |
+
+Every restore in CI runs in locked mode (`RestoreLockedMode` in `src/Directory.Build.props`, set when `CI=true`, which
+GitHub sets), implicit ones included: `dotnet format`, `dotnet build`, the `vulnerable` job's restore and the publish
+inside `build-spk.sh`. `packages.lock.json` in each project pins every package, transitive ones included, and a
+restore that would resolve anything else fails with NU1004. `update-nuget.sh` regenerates the lock files
+(`dotnet restore --force-evaluate`); a package change committed without them fails every CI job. Measured locally
+with `CI=true` set on the command; the first CI run proves it on the runner.
 
 A local build remains possible: `build-spk.sh` writes the `.spk` to `dist/`, installed through Package Center.
 
 ### Artifact Strategy
 
-- Release artifacts: `.spk` package attached to the GitHub release
+- Release artifacts: the `.spk` and its SHA-256 file (`<spk>.sha256`, checked with `sha256sum -c` in the folder a
+  download lands in), attached to the GitHub release
 - Downloaded runtimes cached in the Actions cache, keyed by runner OS and a hash of `appsettings.json`, which
   carries `ChannelVersion`
 - No workflow artifacts are uploaded; the release is the only published output
@@ -1498,8 +1655,9 @@ Standard .NET configuration layering applies: `appsettings.json` → `appsetting
 ### A. HTTP Endpoints
 
 There is no Web API since 0.8.7. Below the `/adwh` path base: the host page for every page route (`App.razor`),
-`POST session/rotate` (`SessionEndpoints`), `/Error` and `/not-found` (`ErrorEndpoints`), the Blazor hub at `/_blazor`
-(WebSockets only), and the static assets.
+`POST session/rotate` (`SessionEndpoints`), `GET logs/archive` (`LogEndpoints`, signed in only), `/Error` and
+`/not-found` (`ErrorEndpoints`), the Blazor hub at `/_blazor` (WebSockets only, from the page's own origin), and the
+static assets. Kestrel accepts no request body over 4 KB.
 
 ### B. DSM API Reference
 
