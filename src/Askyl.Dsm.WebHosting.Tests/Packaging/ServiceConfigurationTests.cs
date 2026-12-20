@@ -19,6 +19,36 @@ public partial class ServiceConfigurationTests
     // HubOptions.KeepAliveInterval is null until the hub starts, so the default is named here: 15 s, per Microsoft's SignalR configuration docs
     private static readonly TimeSpan SignalRDefaultKeepAlive = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// The alias's cookie filter, every line: with one of its sets emptied, the session cookie never reached the interface
+    /// and nobody could sign in, while each capture, checked alone, still passed (measured).
+    /// </summary>
+    private const string CookieFilter = """
+        set $adwh_cookie "";
+        if ($http_cookie ~ "(?:^|;)[ ]*(__Host-ADWH\.Session=[^;]*)") {
+            set $adwh_cookie "; $1";
+        }
+        if ($http_cookie ~ "(?:^|;)[ ]*(ADWH\.Device=[^;]*)") {
+            set $adwh_cookie "$adwh_cookie; $1";
+        }
+        if ($http_cookie ~ "(?:^|;)[ ]*(\.AspNetCore\.Antiforgery\.[^=;]*=[^;]*)") {
+            set $adwh_cookie "$adwh_cookie; $1";
+        }
+        if ($adwh_cookie ~ "^; (.*)$") {
+            set $adwh_cookie $1;
+        }
+        """;
+
+    /// <summary>
+    /// The alias's Host, every line: the browser's, else nginx's own when the browser sends none.
+    /// </summary>
+    private const string HostFallback = """
+        set $adwh_host $http_host;
+        if ($adwh_host = "") {
+            set $adwh_host $host;
+        }
+        """;
+
     #endregion
 
     [Fact]
@@ -53,13 +83,9 @@ public partial class ServiceConfigurationTests
         // not served. Over HTTP/3, $http_host is empty: $host, without the port, beats no Host at all
         var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
 
-        Assert.Contains("set $adwh_host $http_host;", alias, StringComparison.Ordinal);
-        Assert.Matches(HostFallbackPattern(), alias);
+        Assert.Contains(Directives(HostFallback), Directives(alias), StringComparison.Ordinal);
         Assert.Contains("proxy_set_header Host $adwh_host;", alias, StringComparison.Ordinal);
     }
-
-    [GeneratedRegex(@"if \(\$adwh_host = """"\) \{\s*set \$adwh_host \$host;\s*\}")]
-    private static partial Regex HostFallbackPattern();
 
     [Fact]
     public void Nginx_ForwardsOnlyTheAdminUisOwnCookies()
@@ -75,12 +101,20 @@ public partial class ServiceConfigurationTests
         // What each capture of the filter keeps: these patterns mean the same to nginx's PCRE and to .NET
         string[] kept = [.. CookieCapturePattern().Matches(alias).Select(m => Regex.Match(header, m.Groups[1].Value)).Where(m => m.Success).Select(m => m.Groups[1].Value)];
 
+        Assert.Contains(Directives(CookieFilter), Directives(alias), StringComparison.Ordinal);
         Assert.Contains("proxy_set_header Cookie $adwh_cookie;", alias, StringComparison.Ordinal);
         Assert.Equal(own, kept);
     }
 
     [GeneratedRegex(@"^\s*if \(\$http_cookie ~ ""(.+)""\) \{$", RegexOptions.Multiline)]
     private static partial Regex CookieCapturePattern();
+
+    /// <summary>
+    /// An nginx text's directives, a line each, trimmed, without its comments and blank lines: what nginx reads, whatever
+    /// the indentation.
+    /// </summary>
+    private static string Directives(string text)
+        => String.Join('\n', text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')));
 
     [Fact]
     public void Nginx_ForwardsOnlyTheHeadersTheAdminUiReads()
