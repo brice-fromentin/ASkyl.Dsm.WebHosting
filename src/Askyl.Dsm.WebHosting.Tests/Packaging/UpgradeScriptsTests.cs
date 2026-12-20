@@ -438,6 +438,32 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_WhileTheInterfaceRuns_SucceedsWithoutStartingASecondOne()
+    {
+        // Starting what runs succeeds, as stopping what is stopped does: start answered 1, a failure, for a running interface
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        var started = Path.Combine(_work, "started");
+        // The dll's name in its command line, as the interface's
+        using var running = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, running.Id.ToString());
+
+            var (exitCode, output) = await StartWithFakeDotnetAsync($"touch \"{started}\"");
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(File.Exists(started), output);
+            Assert.Equal(running.Id.ToString(), await File.ReadAllTextAsync(pidFile));
+        }
+        finally
+        {
+            running.Kill();
+        }
+    }
+
+    [Fact]
     public async Task Start_WhileAnotherServiceHoldsThePort_RefusesWithoutStartingAnything()
     {
         var started = Path.Combine(_work, "started");
