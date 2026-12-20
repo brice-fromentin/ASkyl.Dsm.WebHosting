@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.WebSockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Components;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
@@ -112,6 +114,30 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OriginRefusals_AreLoggedOncePerClientAddressAndWindow_WithTheOriginCut()
+    {
+        // Anyone can post a negotiation with an Origin of their choosing: a line per request, carrying it whole, let a
+        // script rotate the sign-ins out of the log. A host of the test's own, so its log buckets start empty
+        var log = new CapturingLogger<App>();
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddSingleton<ILogger<App>>(log)));
+        using var client = host.CreateClient();
+        var longOrigin = "http://" + new string('a', 4096) + ".example";
+
+        foreach (var clientAddress in Enumerable.Repeat("192.0.2.30", 20).Append("192.0.2.31"))
+        {
+            using var request = Negotiation(longOrigin);
+            request.Headers.Add(ForwardedHeadersDefaults.XForwardedForHeaderName, clientAddress);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        var refusals = log.Entries.Where(entry => entry.EventId == 3000004).Select(entry => entry.Message).ToList();
+        Assert.Equal(2, refusals.Count);
+        Assert.All(refusals, message => Assert.Contains(longOrigin[..Program.MaxLoggedOriginLength], message, StringComparison.Ordinal));
+        Assert.All(refusals, message => Assert.DoesNotContain(longOrigin[..(Program.MaxLoggedOriginLength + 1)], message, StringComparison.Ordinal));
     }
 
     [Fact]

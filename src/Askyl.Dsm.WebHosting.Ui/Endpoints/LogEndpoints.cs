@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Mime;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
@@ -38,11 +39,23 @@ public static partial class LogEndpoints
 
     // A static class cannot be a logger category: the service whose archive it sends names it
     internal static async Task<IResult> DownloadArchiveAsync(
-        HttpContext context, IDsmSession dsmSession, LogDownloadService logs, TimeProvider timeProvider, ILogger<LogDownloadService> logger)
+        HttpContext context,
+        IDsmSession dsmSession,
+        LogDownloadService logs,
+        TimeProvider timeProvider,
+        [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogArchiveLog)] PartitionedRateLimiter<string> refusalLog,
+        ILogger<LogDownloadService> logger)
     {
         if (!await CircuitActivityGate.IsSessionValidAsync(dsmSession, timeProvider, exception => LogArchiveSessionCheckFailed(logger, exception)))
         {
-            LogArchiveRefused(logger, LoginRateLimitPolicy.ResolvePartitionKey(context));
+            var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
+
+            // Anyone can ask: one refusal line per client address and window, whatever their number
+            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
+            {
+                LogArchiveRefused(logger, clientAddress);
+            }
+
             return TypedResults.Redirect($"{context.Request.PathBase}/{ApplicationConstants.LoginPagePath}");
         }
 
@@ -60,7 +73,7 @@ public static partial class LogEndpoints
     #region Logging
 
     /// <summary>
-    /// A log archive refused: no session DSM still confirms.
+    /// A log archive refused: no session DSM still confirms; at most one line per client address and window.
     /// </summary>
     [LoggerMessage(EventId = 7700001, Level = LogLevel.Warning, Message = "Log archive refused for client {ClientAddress}: no valid session")]
     private static partial void LogArchiveRefused(ILogger logger, string clientAddress);

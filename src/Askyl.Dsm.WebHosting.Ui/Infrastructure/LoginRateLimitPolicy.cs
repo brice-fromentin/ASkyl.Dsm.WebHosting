@@ -34,9 +34,10 @@ public static class LoginRateLimitPolicy
     internal const int SessionRotatePermitLimit = 10;
 
     /// <summary>
-    /// Refusal lines per client, within <see cref="LoginRateLimitWindowMinutes"/>, at the redemption anyone can post to.
+    /// Refusal lines per client, within <see cref="LoginRateLimitWindowMinutes"/>, at each refusal anyone can reach: the
+    /// ticket's redemption, the hub's origin check, the log archive.
     /// </summary>
-    private const int SessionRotateLogPermitLimit = 1;
+    private const int RefusalLogPermitLimit = 1;
 
     #endregion
 
@@ -49,7 +50,9 @@ public static class LoginRateLimitPolicy
         LoginHour,
         DiagnosticRecheck,
         SessionRotate,
-        SessionRotateLog
+        SessionRotateLog,
+        CircuitOriginLog,
+        LogArchiveLog
     }
 
     /// <summary>
@@ -63,7 +66,7 @@ public static class LoginRateLimitPolicy
         Window.LoginMinute or Window.DiagnosticRecheck => new() { PermitLimit = LoginRateLimitPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         Window.LoginHour => new() { PermitLimit = LoginHourlyPermitLimit, Window = TimeSpan.FromMinutes(LoginHourlyWindowMinutes) },
         Window.SessionRotate => new() { PermitLimit = SessionRotatePermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
-        Window.SessionRotateLog => new() { PermitLimit = SessionRotateLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.SessionRotateLog or Window.CircuitOriginLog or Window.LogArchiveLog => new() { PermitLimit = RefusalLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         _ => throw new ArgumentOutOfRangeException(nameof(window), window, null)
     };
 
@@ -79,6 +82,16 @@ public static class LoginRateLimitPolicy
     /// </summary>
     public static PartitionedRateLimiter<string> For(PartitionedRateLimiter<(Window Window, string ClientAddress)> limiter, Window window)
         => limiter.WithTranslatedKey<string>(clientAddress => (window, clientAddress), leaveOpen: true);
+
+    /// <summary>
+    /// Whether a refusal from this client address may still be logged in its window: anyone can reach these refusals, so
+    /// each takes one line per address and window, whatever their number.
+    /// </summary>
+    public static bool MayLog(PartitionedRateLimiter<string> refusalLog, string clientAddress)
+    {
+        using var lease = refusalLog.AttemptAcquire(clientAddress);
+        return lease.IsAcquired;
+    }
 
     /// <summary>
     /// The client address: UseForwardedHeaders must run first, or every request proxied by nginx shares loopback's

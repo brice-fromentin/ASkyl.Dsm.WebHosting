@@ -1,4 +1,5 @@
 using System.Net;
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
@@ -102,6 +103,8 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (p
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotate, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotate));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotateLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotateLog));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyCircuitOriginLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.CircuitOriginLog));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogArchiveLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LogArchiveLog));
 
 // DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
@@ -270,6 +273,11 @@ app.Use((context, next) =>
 // NAS's name and another port (a hosted site, a container) could open a circuit with the administrator's session.
 // Browsers send Origin with every WebSocket handshake and every POST, the negotiation's included; the expected origin
 // is the request's as this process sees it after the forwarded headers, which carry nginx's scheme and the browser's Host
+var originRefusalLog = app.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyCircuitOriginLog);
+
+// Origin and Host are anyone's text: the log keeps no more of either than a real origin needs
+static string ForLog(string origin) => origin.Length > MaxLoggedOriginLength ? origin[..MaxLoggedOriginLength] : origin;
+
 app.Use((context, next) =>
 {
     var path = context.Request.Path.Value?.TrimEnd('/');
@@ -287,7 +295,14 @@ app.Use((context, next) =>
         return next();
     }
 
-    LogCircuitOriginRefused(applicationLogger, origin, ownOrigin);
+    var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
+
+    // Anyone can send this: one refusal line per client address and window, whatever their number
+    if (LoginRateLimitPolicy.MayLog(originRefusalLog, clientAddress))
+    {
+        LogCircuitOriginRefused(applicationLogger, clientAddress, ForLog(origin), ForLog(ownOrigin));
+    }
+
     context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
     context.Response.StatusCode = StatusCodes.Status403Forbidden;
     return Task.CompletedTask;
@@ -409,6 +424,12 @@ public partial class Program
     /// </summary>
     internal const long MaxRequestBodyBytes = 4 * 1024;
 
+    /// <summary>
+    /// The most of a refused hub request's origins the log keeps: the browser's Origin and Host are anyone's text, a
+    /// real origin is far shorter.
+    /// </summary>
+    internal const int MaxLoggedOriginLength = 128;
+
     #endregion
 
     #region Logging
@@ -433,10 +454,11 @@ public partial class Program
     private static partial void LogProcessMemoryNotClosed(Microsoft.Extensions.Logging.ILogger logger, int error);
 
     /// <summary>
-    /// Logs a hub request refused because its origin, empty when the browser sent none, is not the page's own.
+    /// Logs a hub request refused because its origin, empty when the browser sent none, is not the page's own; at most one
+    /// line per client address and window, each origin cut to <see cref="MaxLoggedOriginLength"/>.
     /// </summary>
-    [LoggerMessage(EventId = 3000004, Level = LogLevel.Warning, Message = "Circuit refused: origin '{Origin}' is not the page's own, {OwnOrigin}")]
-    private static partial void LogCircuitOriginRefused(Microsoft.Extensions.Logging.ILogger logger, string origin, string ownOrigin);
+    [LoggerMessage(EventId = 3000004, Level = LogLevel.Warning, Message = "Circuit refused for client {ClientAddress}: origin '{Origin}' is not the page's own, {OwnOrigin}")]
+    private static partial void LogCircuitOriginRefused(Microsoft.Extensions.Logging.ILogger logger, string clientAddress, string origin, string ownOrigin);
 
     #endregion
 }

@@ -3,9 +3,12 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Endpoints;
@@ -100,6 +103,25 @@ public partial class LogEndpointsTests(ApplicationHostFactory factory) : IClassF
         using var response = await pending.WaitAsync(HangGuard);
 
         AssertRefused(response);
+    }
+
+    [Fact]
+    public async Task RefusalsFromOneClientAddress_AreLoggedOncePerWindow_NotOncePerRequest()
+    {
+        // Anyone can ask for the archive: a line per refused request let a script rotate the sign-ins out of the log
+        var log = new CapturingLogger<LogDownloadService>();
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.AddSingleton<ILogger<LogDownloadService>>(log)));
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        foreach (var clientAddress in Enumerable.Repeat("192.0.2.40", 20).Append("192.0.2.41"))
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, ArchiveUrl);
+            request.Headers.Add(ForwardedHeadersDefaults.XForwardedForHeaderName, clientAddress);
+            using var response = await client.SendAsync(request);
+            AssertRefused(response);
+        }
+
+        Assert.Equal(2, log.Entries.Count(entry => entry.Level >= LogLevel.Warning));
     }
 
     [Fact]

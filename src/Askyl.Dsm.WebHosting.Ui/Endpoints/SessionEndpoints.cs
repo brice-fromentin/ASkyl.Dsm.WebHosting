@@ -43,7 +43,7 @@ public static partial class SessionEndpoints
 
         if (!lease.IsAcquired)
         {
-            if (MayLog(refusalLog, clientAddress))
+            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
             {
                 LogSessionRotateThrottled(logger, clientAddress);
             }
@@ -55,7 +55,7 @@ public static partial class SessionEndpoints
 
         if (redeemed is null)
         {
-            if (MayLog(refusalLog, clientAddress))
+            if (LoginRateLimitPolicy.MayLog(refusalLog, clientAddress))
             {
                 LogSessionTicketRefused(logger, clientAddress);
             }
@@ -103,12 +103,6 @@ public static partial class SessionEndpoints
         {
             return null;
         }
-    }
-
-    static bool MayLog(PartitionedRateLimiter<string> refusalLog, string clientAddress)
-    {
-        using var lease = refusalLog.AttemptAcquire(clientAddress);
-        return lease.IsAcquired;
     }
 
     #region Logging
