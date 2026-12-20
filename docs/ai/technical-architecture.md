@@ -152,9 +152,9 @@ services are tested directly, and the bUnit tests mock the same interfaces (`Run
 mocked `IDownloaderService`). Two UI test classes cover what the build cannot see (see
 [FluentUI 5 Notes](#fluentui-5-notes)):
 
-- `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, the website, licenses
-  and releases dialogs and the message boxes with bUnit and
-  the real FluentUI services. The other dialogs are not rendered by any test.
+- `ComponentRenderingTests` renders the pages, `Routes`, `LoadingOverlay`, `DsmDiagnosticPanel`, every dialog
+  (website, licenses, releases, file selection, .NET versions) and the message boxes with bUnit and the real FluentUI
+  services.
 - `UiSourceAuditTests` reads the `.razor`, `.css` and `.js` sources and rejects:
   - an attribute that is not a parameter of its component;
   - a CDN-backed component;

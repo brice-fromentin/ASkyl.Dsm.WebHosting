@@ -683,10 +683,20 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessTerminator` has no test of its own, and `SystemProcessHandle` is tested only through `ProcessRunnerTests` (its
-tree kill and its `Exited` event with the exit code, on real processes, 0.9.0). `DownloaderService` is tested for its
-lookup deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
-`RuntimeServiceTests`, the SHA-512 check; the release lookup itself is still untested against a real index.
+`ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`, 0.9.0): SIGTERM ends a child with the exit
+code .NET reports for it, 143; a process that already ended is left alone (without its exit check, a stop after the
+site's own exit fails on `ESRCH`, seen by removing it); and a refused signal throws its `IOException`, tested on init
+only once a signal-0 probe shows the kernel refuses it, so never as root. `SystemProcessHandle` is tested only through
+`ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes, 0.9.0); its graceful
+stop, which logs and calls `ProcessTerminator`, runs in no test. `DownloaderService` is tested for its lookup
+deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
+`RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
+in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),
+served on loopback because the library fetches with an HttpClient of its own: the channels in version order, a
+channel's releases with a release candidate kept, the chosen, configured or newest channel (the newest is the preview
+channel when the index lists one), the file and hash taken for the machine's runtime identifier among musl and other
+architectures, and a missing version failing before any download. No test reaches Microsoft's servers, by the
+maintainer's choice, so a schema change upstream would show first in the product.
 The controllers and `AuthorizeSessionAttribute` are gone since 0.9.0 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
@@ -694,15 +704,15 @@ checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*`
 validation rules are tested directly (`WebSiteConfigurationTests`, `LoginCredentialsTests`, `ValidationMessageTests`),
 and the forms' through `ComponentRenderingTests`. The forwarded-header trust that keys the throttles is tested through
 the real pipeline (`ForwardedHeadersTests`), and the request body limit on Kestrel itself (`RequestBodyLimitTests`,
-the only tests that bind a loopback port; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
+the only tests that run the host on Kestrel; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
 framework update that renames it fails loudly). `ProcessHardening` is covered on Linux only (`ProcessHardeningTests`,
 never run yet). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
-the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, the
-website, licenses and releases dialogs, the environment variables field, and the message boxes. FileSelection and
-DotnetVersions are not rendered by any test.
+the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, every
+dialog (website, licenses, releases, file selection, and .NET versions over a runtimes folder of the package's shape),
+the environment variables field, and the message boxes.
 
-`ResourceCompletenessTests` hardcodes `fr-FR`, so a newly added culture would be silently untested for key
-parity — which undercuts the "drop in a `.resx`, zero code changes" story.
+`ResourceCompletenessTests` checks key parity and empty values for every culture it finds a satellite `.resx` for
+(only `fr-FR` today), so a translation dropped in is checked with no test change; finding none fails the run.
 
 ## Prerequisite for a roadmap feature
 
