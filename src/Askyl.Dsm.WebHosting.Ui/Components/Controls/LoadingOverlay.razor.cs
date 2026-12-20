@@ -15,6 +15,9 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
     /// </summary>
     internal const int LoadingElapsedThresholdSeconds = 5;
 
+    // --colorBackgroundOverlay is translucent already: FluentUI's dialogs and ReconnectModal apply it whole
+    private const int DimmingPercent = 100;
+
     static readonly TimeSpan Threshold = TimeSpan.FromSeconds(LoadingElapsedThresholdSeconds);
 
     // The counter shows whole seconds
@@ -28,9 +31,6 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
 
     [Parameter, EditorRequired]
     public WorkingStateBase WorkingState { get; set; } = default!;
-
-    [Parameter]
-    public int Opacity { get; set; } = 40;
 
     // Null while the wait is short enough not to look frozen
     private TimeSpan? Elapsed => _timer is not null && timeProvider.GetElapsedTime(_startedAt) is var elapsed && elapsed >= Threshold ? elapsed : null;

@@ -98,3 +98,8 @@ body {
     width: min(640px, 100%);
     height: auto;
 }
+
+/* The loading overlay's card, at a fixed width so that the text appearing in it does not resize it */
+.loading-card {
+    width: min(20rem, 90vw);
+}

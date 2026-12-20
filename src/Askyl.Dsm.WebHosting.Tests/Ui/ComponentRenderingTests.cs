@@ -728,9 +728,36 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public void LoadingOverlay_TextTakesTheThemeForeground()
     {
         // The overlay's native dialog sets the browser's own text colour, black on the dark theme, unless the text sets one
-        var cut = _ctx.Render<Home>();
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true }));
 
         Assert.Contains("var(--colorNeutralForeground1)", cut.Find("fluent-overlay fluent-text").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadingOverlay_DimsThePageAtTheTokensFullStrength()
+    {
+        // The token is translucent already, and FluentUI's dialogs apply it whole: at 40% a dialog and the page around it
+        // differed by 1.18:1 on the dark theme, and the form stayed sharp under the loading message
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true }));
+
+        Assert.Contains("var(--colorBackgroundOverlay) 100%", cut.Find("fluent-overlay").GetAttribute("background"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadingOverlay_ShowsItsContentOnACard_OnlyWhileWorking()
+    {
+        // The card's opaque surface keeps the message off the labels and checkboxes of the form beneath
+        var worker = new Worker { IsWorking = true, Message = SiteName };
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, worker));
+        var card = cut.Find("fluent-overlay .fluent-card");
+
+        Assert.NotNull(card.QuerySelector("fluent-spinner"));
+        Assert.NotNull(card.QuerySelector("fluent-text"));
+
+        worker.IsWorking = false;
+        cut.Render();
+
+        Assert.Empty(cut.FindAll(".fluent-card"));
     }
 
     [Fact]
