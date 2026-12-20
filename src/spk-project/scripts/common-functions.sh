@@ -246,6 +246,86 @@ admin_port_listened() {
     [ -n "$(admin_port_listeners)" ]
 }
 
+# The interface's assembly: start runs $APP_NAME.dll, and is_app_process finds it in a command line
+APP_NAME="Askyl.Dsm.WebHosting.Ui"
+
+# How long a process squatting the interface's port gets to free it after TERM, then after KILL
+SQUATTER_STOP_SECONDS=3
+
+# Whether the PID is this package's interface: var keeps the PID file across a power cut, when the number may name
+# another process. ps -o args= answers on DSM and on macOS, where the script tests run; /proc does not exist on macOS.
+# -ww: DSM's procps-ng cuts the line to COLUMNS even into a pipe, which drops the dll's name (measured, COLUMNS=40)
+is_app_process() {
+    local args
+    args=$(ps -ww -p "$1" -o args= 2>/dev/null) || return 1
+    [[ "$args" == *"$APP_NAME.dll"* ]]
+}
+
+# The processes holding one of the sockets whose inodes are given, each once: their fd folders link to socket:[inode].
+# ADWH_PROC_DIR replaces /proc in tests only.
+socket_holders() {
+    local link target inode
+    for link in "${ADWH_PROC_DIR:-/proc}"/[0-9]*/fd/*; do
+        target=$(readlink "$link" 2>/dev/null) || continue
+        for inode in "$@"; do
+            if [ "$target" = "socket:[$inode]" ]; then
+                link=${link%/fd/*}
+                echo "${link##*/}"
+            fi
+        done
+    done | sort -u
+}
+
+# Whether the interface's port is free within $1 seconds
+admin_port_freed_within() {
+    local waited=0
+    while admin_port_listened; do
+        [ "$waited" -lt "$1" ] || return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Frees the interface's port from processes of the package's own user that are not the interface: only a hosted site's
+# code can be one, since a site runs as that user, so it can kill the interface and listen in its place, where DSM's
+# /adwh alias sends administrators. The kernel shows a process's descriptors to its own user only: a holder under
+# another user, or one hiding them, is left alone, and the check refuses as before.
+stop_port_squatter() {
+    local me uid inode inodes=() holders pid
+    me=$(id -u)
+    while read -r uid inode; do
+        [ "$uid" = "$me" ] || return 1
+        inodes+=("$inode")
+    done < <(admin_port_listeners)
+    [ ${#inodes[@]} -gt 0 ] || return 1
+    holders=$(socket_holders "${inodes[@]}")
+    [ -n "$holders" ] || return 1
+
+    for pid in $holders; do
+        # The interface itself, its PID file lost: no squatter
+        if is_app_process "$pid"; then
+            return 1
+        fi
+    done
+
+    for pid in $holders; do
+        log_warning "Port $ADMIN_UI_PORT held by process $pid of this package's user, not the interface, stopping it: $(ps -ww -p "$pid" -o args= 2>/dev/null || true)"
+        kill "$pid" 2>/dev/null || true
+    done
+
+    admin_port_freed_within "$SQUATTER_STOP_SECONDS" && return 0
+    log_warning "Port $ADMIN_UI_PORT still held after ${SQUATTER_STOP_SECONDS}s, force killing: $holders"
+    # Word splitting on purpose: one PID per word
+    kill -9 $holders 2>/dev/null || true
+    admin_port_freed_within "$SQUATTER_STOP_SECONDS"
+}
+
+# Whether the admin UI's port is free, once a process of the package's own user squatting it is stopped
+# Usage: admin_port_free (start, preinst, preupgrade)
+admin_port_free() {
+    ! admin_port_listened || stop_port_squatter
+}
+
 # Another package declaring the admin UI's port in its .sc file, as servicetool reports it: this package's own
 # declaration, adwh_http in adwh.sc, is left out, being there after an install and missing before 64000 was reserved.
 # Measured on DSM 7.2.2: servicetool answers the package user, one line per declaring service, the line ending at its

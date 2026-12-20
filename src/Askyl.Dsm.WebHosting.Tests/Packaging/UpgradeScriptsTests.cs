@@ -41,6 +41,15 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// </summary>
     private const int SquatterSocketInode = 4242;
 
+    /// <summary>
+    /// The command line of a process squatting the interface's port, which the scripts name in their log.
+    /// </summary>
+    private const string SquatterName = "squatter.dll";
+
+    private const string SquatterLoop = "while true; do sleep 0.2; done";
+
+    private const string SquatterIgnoringTerm = "trap '' TERM; while true; do sleep 0.2; done";
+
     #endregion
 
     private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
@@ -519,11 +528,11 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
     [Theory]
     // A hosted site's code, which took the port while the interface was down: stopped, even when it ignores TERM
-    [InlineData(true, "while true; do sleep 0.2; done", "squatter.dll", true)]
-    [InlineData(true, "trap '' TERM; while true; do sleep 0.2; done", "squatter.dll", true)]
+    [InlineData(true, SquatterLoop, SquatterName, true)]
+    [InlineData(true, SquatterIgnoringTerm, SquatterName, true)]
     // Another user's service, or the interface itself without its PID file: left alone, and the start refuses as before
-    [InlineData(false, "while true; do sleep 0.2; done", "squatter.dll", false)]
-    [InlineData(true, "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll", false)]
+    [InlineData(false, SquatterLoop, SquatterName, false)]
+    [InlineData(true, SquatterLoop, "Askyl.Dsm.WebHosting.Ui.dll", false)]
     public async Task Start_StopsAPortSquatter_OnlyOfThePackagesOwnUser_AndNeverTheInterface(bool ownUser, string loop, string name, bool stopped)
     {
         // A site runs as the package user: its code could kill the interface and listen in its place, where DSM's /adwh
@@ -533,28 +542,11 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         try
         {
-            var uid = Int64.Parse(await CurrentUserIdAsync());
-            // As /proc shows it: the table names the socket's owner and inode, the holder's fd folder links to that inode
-            var listening = PortProbes(listened: true, declared: false, OtherPackage, uid: (ownUser ? uid : uid + 1).ToString(), inode: SquatterSocketInode)["ADWH_PROC_NET_TCP"];
-            var live = Path.Combine(_work, "proc-net-tcp-live");
-            File.Copy(listening, live);
-            var proc = Path.Combine(_work, "proc");
-            File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, holder.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode}]");
-            File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, bystander.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode + 1}]");
+            var (probes, listening, live) = await HoldThePortAsync(holder, bystander, ownUser);
             var started = Path.Combine(_work, "started");
-            var probes = new Dictionary<string, string> { ["ADWH_PROC_NET_TCP"] = live, ["ADWH_PROC_DIR"] = proc };
 
             // The interface, once started, listens: its table appears
-            var run = StartWithFakeDotnetAsync($"touch \"{started}\"; cp \"{listening}\" \"{live}\"; exec sleep 30", probes);
-            await Task.WhenAny(holder.WaitForExitAsync(), run);
-
-            // The kernel frees the port when its holder dies: so does the table the script reads
-            if (holder.HasExited)
-            {
-                File.Delete(live);
-            }
-
-            var (exitCode, output) = await run;
+            var (exitCode, output) = await RunWhileHoldingAsync(StartWithFakeDotnetAsync($"touch \"{started}\"; cp \"{listening}\" \"{live}\"; exec sleep 30", probes), holder, live);
             var serviceLog = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "service.log"));
 
             Assert.True(stopped == holder.HasExited, serviceLog);
@@ -581,6 +573,82 @@ public sealed partial class UpgradeScriptsTests : IDisposable
                 process.Kill();
             }
         }
+    }
+
+    [Theory]
+    // A hosted site's code holding the port refused an upgrade, or a fresh install after an uninstall, until someone used
+    // SSH: stopped, as a start stops it, even when it ignores TERM
+    [InlineData("preupgrade", "UPGRADE", true, SquatterLoop, true)]
+    [InlineData("preinst", "INSTALL", true, SquatterIgnoringTerm, true)]
+    // Another user's service: left alone, and the script refuses as before
+    [InlineData("preupgrade", "UPGRADE", false, SquatterLoop, false)]
+    [InlineData("preinst", "INSTALL", false, SquatterLoop, false)]
+    public async Task UpgradeAndInstall_StopAPortSquatter_OnlyOfThePackagesOwnUser(string script, string status, bool ownUser, string loop, bool stopped)
+    {
+        using var holder = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", loop, SquatterName } })!;
+        using var bystander = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            var (probes, _, live) = await HoldThePortAsync(holder, bystander, ownUser);
+
+            var (exitCode, output) = await RunWhileHoldingAsync(RunAsync(script, status, environment: probes), holder, live);
+
+            Assert.True(stopped == holder.HasExited, output);
+            Assert.True(stopped == (exitCode == 0), output);
+            Assert.False(bystander.HasExited, output);
+
+            if (stopped)
+            {
+                // Named in the script's log, so the site whose code did it can be found
+                Assert.Contains(SquatterName, output, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains($"Port {WebSiteConstants.ReservedPortFirst}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            foreach (var process in new[] { holder, bystander }.Where(process => !process.HasExited))
+            {
+                process.Kill();
+            }
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="holder"/> listening on the interface's port as /proc shows it: the table names the socket's owner,
+    /// this user or another, and its inode, the holder's fd folder links to that inode; <paramref name="bystander"/> holds
+    /// another socket. Returns the probes, the listening table, and the copy the scripts read, live.
+    /// </summary>
+    private async Task<(Dictionary<string, string> Probes, string Listening, string Live)> HoldThePortAsync(Process holder, Process bystander, bool ownUser)
+    {
+        var uid = Int64.Parse(await CurrentUserIdAsync());
+        var listening = PortProbes(listened: true, declared: false, OtherPackage, uid: (ownUser ? uid : uid + 1).ToString(), inode: SquatterSocketInode)["ADWH_PROC_NET_TCP"];
+        var live = Path.Combine(_work, "proc-net-tcp-live");
+        File.Copy(listening, live);
+        var proc = Path.Combine(_work, "proc");
+        File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, holder.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode}]");
+        File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, bystander.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode + 1}]");
+
+        return (new() { ["ADWH_PROC_NET_TCP"] = live, ["ADWH_PROC_DIR"] = proc }, listening, live);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="run"/>, deleting the live table once <paramref name="holder"/> dies, as the kernel frees
+    /// the port.
+    /// </summary>
+    private static async Task<(int ExitCode, string Output)> RunWhileHoldingAsync(Task<(int ExitCode, string Output)> run, Process holder, string live)
+    {
+        await Task.WhenAny(holder.WaitForExitAsync(), run);
+
+        if (holder.HasExited)
+        {
+            File.Delete(live);
+        }
+
+        return await run;
     }
 
     private static async Task<string> CurrentUserIdAsync()
