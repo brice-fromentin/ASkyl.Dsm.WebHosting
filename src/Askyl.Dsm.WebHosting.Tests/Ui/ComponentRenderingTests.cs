@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using AngleSharp.Dom;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
@@ -1399,6 +1400,74 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
     IElement ReleasesDialogClose(IRenderedComponent<FluentDialogProvider> cut)
         => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.Common.Close]);
+
+    [Fact]
+    public async Task DotnetVersionsDialog_ListsTheInstalledFrameworks_EachWithItsIcon()
+    {
+        await WithRuntimesAsync(["Microsoft.NETCore.App/10.0.1", "Microsoft.AspNetCore.App/10.0.1", "Microsoft.AspNetCore.App/9.0.5"], async ctx =>
+        {
+            var cut = await OpenDotnetVersionsDialogAsync(ctx);
+
+            cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindComponents<FluentCard>()));
+            var dialog = cut.FindComponent<DotnetVersionsDialog>();
+
+            // One row per framework, in the listing's order: its icon, then its type and version
+            Assert.Equal(
+                [$"{DotNetFrameworkTypes.Runtime}: 10.0.1", $"{DotNetFrameworkTypes.AspNetCore}: 10.0.1", $"{DotNetFrameworkTypes.AspNetCore}: 9.0.5"],
+                dialog.FindAll(".fluent-card .fluent-stack-horizontal").Select(row => String.Join(' ', row.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
+            Assert.Equal(["Play", "Globe", "Globe"], dialog.FindComponents<FluentIcon<Icon>>().Select(icon => icon.Instance.Value.Name));
+        });
+    }
+
+    [Fact]
+    public async Task DotnetVersionsDialog_WithNoRuntimeInstalled_SaysSo()
+    {
+        await WithRuntimesAsync([], async ctx =>
+        {
+            var cut = await OpenDotnetVersionsDialogAsync(ctx);
+
+            cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.DotnetVersions.NotFound], cut.FindComponent<DotnetVersionsDialog>().Markup, StringComparison.Ordinal));
+            Assert.Empty(cut.FindComponents<FluentCard>());
+        });
+    }
+
+    /// <summary>
+    /// Runs <paramref name="test"/> in a context whose runtimes folder holds the <c>framework/version</c> folders given.
+    /// </summary>
+    async Task WithRuntimesAsync(string[] installed, Func<BunitContext, Task> test)
+    {
+        var work = Directory.CreateTempSubdirectory("adwh-versions-").FullName;
+
+        try
+        {
+            foreach (var framework in installed)
+            {
+                Directory.CreateDirectory(Path.Combine(work, "runtimes", RuntimeService.SharedFrameworksFolder, framework));
+            }
+
+            await using var ctx = new BunitContext();
+            AddServices(ctx);
+            ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object)
+            {
+                ApplicationDirectory = Path.Combine(work, "app")
+            });
+
+            await test(ctx);
+        }
+        finally
+        {
+            Directory.Delete(work, recursive: true);
+        }
+    }
+
+    static async Task<IRenderedComponent<FluentDialogProvider>> OpenDotnetVersionsDialogAsync(BunitContext ctx)
+    {
+        var cut = ctx.Render<FluentDialogProvider>();
+
+        await cut.InvokeAsync(() => { _ = ctx.Services.GetRequiredService<IDialogService>().ShowDialogAsync<DotnetVersionsDialog>(options => { }); });
+
+        return cut;
+    }
 
     [Fact]
     public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
