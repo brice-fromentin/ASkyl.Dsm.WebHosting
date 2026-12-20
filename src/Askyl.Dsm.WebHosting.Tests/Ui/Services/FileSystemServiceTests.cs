@@ -201,18 +201,28 @@ public class FileSystemServiceTests
         Assert.Equal(2, result.Value.Count);
     }
 
-    [Theory]
-    [InlineData("/test/../etc")]
-    [InlineData("/test/%2e%2e/etc")]
-    [InlineData("/volume1/%252e%252e/etc/passwd")]
-    [InlineData("/volume1/%2e%2e%252f..%252fetc")]
-    public async Task GetDirectoryContentsAsync_APathTraversal_IsRefusedWithoutCallingDsm(string path)
+    [Fact]
+    public async Task GetDirectoryContentsAsync_APathTraversal_IsRefusedWithoutCallingDsm()
     {
-        // Plain, encoded, double encoded and mixed
-        var result = await CreateService().GetDirectoryContentsAsync(path, directoryOnly: true);
+        var result = await CreateService().GetDirectoryContentsAsync("/test/../etc", directoryOnly: true);
 
         Assert.False(result.Success);
         Assert.Empty(_dsmSession.Invocations);
+    }
+
+    [Theory]
+    [InlineData("/test/%2e%2e")]
+    [InlineData("/test/100%252f")]
+    public async Task GetDirectoryContentsAsync_APercentSequenceInAName_IsListed(string path)
+    {
+        // No URL carries a path since the Web API went: the circuit hands it over verbatim, and the client form-encodes
+        // it once, so DSM reads these as the characters they are, part of a name, never as a dot or a slash
+        Answer(new FileStationListResponse { Success = true, Data = new() { Files = [] } });
+
+        var result = await CreateService().GetDirectoryContentsAsync(path, directoryOnly: true);
+
+        Assert.True(result.Success);
+        Assert.Single(_dsmSession.Invocations);
     }
 
     #endregion
@@ -395,7 +405,6 @@ public class FileSystemServiceTests
     [Theory]
     [InlineData("/data/blog/Blog.dll", "/volume1/other/blog/Blog.dll")]
     [InlineData("/data/../etc/Blog.dll", "/volume1/data/../etc/Blog.dll")]
-    [InlineData("/data/%252e%252e/Blog.dll", "/volume1/data/%252e%252e/Blog.dll")]
     [InlineData("data/blog/Blog.dll", "/volume1/data/blog/Blog.dll")]
     [InlineData("/Blog.dll", "/volume1/Blog.dll")]
     [InlineData("/data/App.dll", "/volume1/data/App.dll")]

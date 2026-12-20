@@ -69,20 +69,6 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
 
     private const string PathTraversalLiteral = "..";
 
-    private const string PathTraversalEncodedDot = "%2e";
-
-    private const string PathTraversalEncodedSlash = "%2f";
-
-    /// <summary>
-    /// Decodes to %2e, then '.', through ASP.NET Core's URL decoding.
-    /// </summary>
-    private const string PathTraversalDoubleEncodedDot = "%252e";
-
-    /// <summary>
-    /// Decodes to %2f, then '/', through ASP.NET Core's URL decoding.
-    /// </summary>
-    private const string PathTraversalDoubleEncodedSlash = "%252f";
-
     private static readonly CoreAclRule HttpTraverseRule = new()
     {
         OwnerType = AclOwnerTypeGroup,
@@ -438,34 +424,10 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
         => new(share.Path, share.Name, share.IsDirectory, share.Additional!.RealPath!, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(share.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
 
     /// <summary>
-    /// Validates a DSM virtual path to prevent path traversal attacks.
+    /// Validates a DSM virtual path to prevent path traversal attacks. It reaches this service through the circuit, never
+    /// URL-decoded, and DSM gets it form-encoded once: a percent sequence in it is part of a name.
     /// </summary>
-    private static bool IsPathValid(string path)
-    {
-        if (String.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        if (path.Contains(PathTraversalLiteral))
-        {
-            return false;
-        }
-
-        var lowerPath = path.ToLowerInvariant();
-
-        if (lowerPath.Contains(PathTraversalEncodedDot) || lowerPath.Contains(PathTraversalEncodedSlash))
-        {
-            return false;
-        }
-
-        if (lowerPath.Contains(PathTraversalDoubleEncodedDot) || lowerPath.Contains(PathTraversalDoubleEncodedSlash))
-        {
-            return false;
-        }
-
-        return true;
-    }
+    private static bool IsPathValid(string path) => !String.IsNullOrWhiteSpace(path) && !path.Contains(PathTraversalLiteral);
 
     #region Logging
 
