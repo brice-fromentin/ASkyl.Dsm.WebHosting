@@ -53,6 +53,19 @@ public partial class ServiceConfigurationTests
     }
 
     [Fact]
+    public void Nginx_ForwardsOnlyTheHeadersTheAdminUiReads()
+    {
+        // X-Real-IP and X-Forwarded-Host were sent and read by nothing: the forwarded headers options take only For and Proto
+        var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
+        var headers = ProxySetHeaderPattern().Matches(alias).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal);
+
+        Assert.Equal(["Connection", "Host", "Upgrade", "X-Forwarded-For", "X-Forwarded-Proto"], headers);
+    }
+
+    [GeneratedRegex(@"^\s*proxy_set_header\s+(\S+)\s", RegexOptions.Multiline)]
+    private static partial Regex ProxySetHeaderPattern();
+
+    [Fact]
     public void Nginx_KeepsAnIdleCircuitOpen_PastTheSignalRKeepAlive()
     {
         // Below the server's keep-alive, nginx closes a circuit nobody is touching
