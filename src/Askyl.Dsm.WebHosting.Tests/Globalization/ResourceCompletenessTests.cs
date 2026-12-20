@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Resources;
 using System.Runtime.Versioning;
+using Askyl.Dsm.WebHosting.Tests.Ui;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.FluentUI.AspNetCore.Components;
 
@@ -12,6 +13,21 @@ namespace Askyl.Dsm.WebHosting.Tests.Globalization;
 [Trait("Category", "Integration")]
 public class ResourceCompletenessTests
 {
+    #region Constants
+
+    const string ResourceName = "SharedResource";
+
+    #endregion
+
+    /// <summary>
+    /// The cultures the project translates, one per satellite .resx beside the neutral one: a new translation is checked
+    /// with no change here.
+    /// </summary>
+    public static TheoryData<string> Cultures()
+        => [.. Directory.EnumerateFiles(Path.Combine(UiSourceAuditTests.SourceRoot(), "Askyl.Dsm.WebHosting.Ui", "Globalization", "Resources"), $"{ResourceName}.*.resx")
+                        .Select(path => Path.GetFileNameWithoutExtension(path)[(ResourceName.Length + 1)..])
+                        .Order(StringComparer.Ordinal)];
+
     private static ResourceManager GetResourceManager()
     {
         var assembly = typeof(WebHosting.Globalization.Resources.SharedResource).Assembly;
@@ -33,21 +49,21 @@ public class ResourceCompletenessTests
 
     #region Key Parity
 
-    [Fact]
-    public void Resources_AllEnglishKeys_HaveFrenchTranslation()
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void Resources_AllEnglishKeys_HaveATranslation(string culture)
     {
         // Arrange
         var resourceManager = GetResourceManager();
-        var frenchCulture = new CultureInfo("fr-FR");
 
-        // Act — English is the neutral resource, not an en-US satellite; tryParents=false keeps fallback from hiding a missing French entry
+        // Act — English is the neutral resource, not an en-US satellite; tryParents=false keeps fallback from hiding a missing translated entry
         var englishKeys = GetResourceKeys(resourceManager, CultureInfo.InvariantCulture, tryParents: false);
-        var frenchKeys = GetResourceKeys(resourceManager, frenchCulture, tryParents: false);
+        var translatedKeys = GetResourceKeys(resourceManager, new CultureInfo(culture), tryParents: false);
 
         // Assert — both sets non-empty first, or the comparison checks nothing
         Assert.NotEmpty(englishKeys);
-        Assert.NotEmpty(frenchKeys);
-        var missing = englishKeys.Except(frenchKeys).OrderBy(k => k).ToList();
+        Assert.NotEmpty(translatedKeys);
+        var missing = englishKeys.Except(translatedKeys).OrderBy(k => k).ToList();
         Assert.True(missing.Count == 0, String.Join(Environment.NewLine, missing));
     }
 
@@ -55,20 +71,20 @@ public class ResourceCompletenessTests
 
     #region No Empty Values
 
-    [Fact]
-    public void Resources_FrenchTranslations_HaveNoEmptyValues()
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void Resources_Translations_HaveNoEmptyValues(string culture)
     {
         // Arrange
         var resourceManager = GetResourceManager();
-        var frenchCulture = new CultureInfo("fr-FR");
 
         // Act
         var emptyKeys = new List<string>();
-        using (var reader = resourceManager.GetResourceSet(frenchCulture, true, false))
+        using (var reader = resourceManager.GetResourceSet(new CultureInfo(culture), true, false))
         {
             if (reader is null)
             {
-                throw new InvalidOperationException($"French resource set not found for culture '{frenchCulture.Name}' (including fallback).");
+                throw new InvalidOperationException($"Resource set not found for culture '{culture}' (including fallback).");
             }
 
             foreach (DictionaryEntry entry in reader)
