@@ -510,16 +510,14 @@ public partial class WebSiteHostingService(
 
         try
         {
-            // The process's state, not the instance's copy: a site restarted since the last read would be killed, not stopped
-            if (entry.LifecycleManager.GetRuntimeState().IsRunning)
-            {
-                var stopResult = await entry.LifecycleManager.StopAsync();
+            // Whatever it reads as: a stopped site succeeds, and one waiting out its automatic restart loses it, or the restart
+            // could start it during the DSM call below and the disposal kill it
+            var stopResult = await entry.LifecycleManager.StopAsync();
 
-                if (!stopResult.Success)
-                {
-                    LogFailedToStopBeforeDeletion(siteName);
-                    // Continue with cleanup anyway
-                }
+            if (!stopResult.Success)
+            {
+                LogFailedToStopBeforeDeletion(siteName);
+                // Continue with cleanup anyway
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM

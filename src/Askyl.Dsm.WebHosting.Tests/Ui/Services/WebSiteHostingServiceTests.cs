@@ -522,6 +522,27 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletingASite_DuringItsRestartDelay_StartsItNoMore()
+    {
+        // Waiting out its restart, the site read as stopped and was not stopped: a DSM call longer than the delay let the
+        // restart start it again, then the deletion killed it
+        var handles = SetupAProcessPerStart();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
+                return Task.CompletedTask;
+            });
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        Crash(handles[0]);
+
+        await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
+
+        Assert.Single(handles);
+    }
+
+    [Fact]
     public async Task TheHostsShutdown_RestartsNothing()
     {
         var handles = SetupAProcessPerStart();
