@@ -107,6 +107,27 @@ public class FileSystemServiceTests
     }
 
     [Fact]
+    public async Task GetSharedFoldersAsync_AShareDsmDescribesOnlyInPart_IsLeftOut()
+    {
+        // One odd entry used to throw, and the whole listing failed with it
+        var shares = new FileStationListShareData
+        {
+            Shares =
+            [
+                new FileStationShare { Name = "odd", Path = "/odd" },
+                new FileStationShare { Name = "test", Path = "/test", Additional = CreateShareAdditional("/volume1/test") }
+            ]
+        };
+
+        Answer(new FileStationListShareResponse { Success = true, Data = shares });
+
+        var result = await CreateService().GetSharedFoldersAsync();
+
+        Assert.True(result.Success);
+        Assert.Equal("test", Assert.Single(result.Value!).Name);
+    }
+
+    [Fact]
     public async Task GetSharedFoldersAsync_ApiFailure_ReturnsFailureResult()
     {
         // Arrange
@@ -199,6 +220,29 @@ public class FileSystemServiceTests
         Assert.True(result.Success);
         Assert.NotNull(result.Value);
         Assert.Equal(2, result.Value.Count);
+    }
+
+    [Fact]
+    public async Task GetDirectoryContentsAsync_AnEntryDsmDescribesOnlyInPart_IsLeftOut()
+    {
+        var files = new FileStationListData
+        {
+            Files =
+            [
+                new FileStationFile { Name = "no-time", Path = "/test/no-time", IsDirectory = true, Additional = new() { RealPath = "/volume1/test/no-time" } },
+                new FileStationFile { Name = "no-real-path", Path = "/test/no-real-path", IsDirectory = true, Additional = CreateFileAdditional(null!) },
+                new FileStationFile { Name = "subdir", Path = "/test/subdir", IsDirectory = true, Additional = CreateFileAdditional("/volume1/test/subdir") }
+            ]
+        };
+
+        Answer(new FileStationListResponse { Success = true, Data = files });
+        var logger = new CapturingLogger<FileSystemService>();
+
+        var result = await new FileSystemService(_dsmSession.Object, logger, _localizer).GetDirectoryContentsAsync("/test", directoryOnly: true);
+
+        Assert.True(result.Success);
+        Assert.Equal("subdir", Assert.Single(result.Value!).Name);
+        Assert.Equal(["/test/no-time", "/test/no-real-path"], logger.Messages.Where(message => message.Contains("left out", StringComparison.Ordinal)).Select(message => message.Split(' ')[0]));
     }
 
     [Fact]

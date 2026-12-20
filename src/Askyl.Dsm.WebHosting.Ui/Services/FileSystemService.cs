@@ -96,7 +96,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
 
             LogRetrievedSharedFolders(sharedFolders.Count);
 
-            return ApiResult<List<FsEntry>>.CreateSuccess([.. sharedFolders.Select(CreateFsEntry)]);
+            return ApiResult<List<FsEntry>>.CreateSuccess([.. sharedFolders.Select(CreateFsEntry).OfType<FsEntry>()]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -127,7 +127,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
 
                 LogRetrievedDirectories(directoryFiles.Count, path);
 
-                return ApiResult<List<FsEntry>>.CreateSuccess([.. directoryFiles.Select(CreateFsEntry)]);
+                return ApiResult<List<FsEntry>>.CreateSuccess([.. directoryFiles.Select(CreateFsEntry).OfType<FsEntry>()]);
             }
 
             // Two listings in parallel: directories and files take different patterns
@@ -138,7 +138,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
             var directories = allResults[0];
             var files = allResults[1];
 
-            List<FsEntry> allContents = [.. directories.Concat(files).Select(CreateFsEntry)];
+            List<FsEntry> allContents = [.. directories.Concat(files).Select(CreateFsEntry).OfType<FsEntry>()];
 
             LogRetrievedDirectoriesAndFiles(directories.Count, files.Count, path);
 
@@ -412,16 +412,33 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     }
 
     /// <summary>
-    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
+    /// Null, logged, for an entry DSM describes only in part although every listing requests AdditionalPathSizeTimeFields:
+    /// one odd entry must not fail the whole listing.
     /// </summary>
-    private static FsEntry CreateFsEntry(FileStationFile file)
-        => new(file.Path, file.Name, file.IsDirectory, file.Additional!.RealPath!, Size: file.IsDirectory ? null : file.Additional!.Size!, Modified: DateTimeOffset.FromUnixTimeSeconds(file.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
+    private FsEntry? CreateFsEntry(FileStationFile file)
+    {
+        if (file.Additional is { RealPath: { } realPath, Time.ModifyTime: { } modified })
+        {
+            return new(file.Path, file.Name, file.IsDirectory, realPath, Size: file.IsDirectory ? null : file.Additional.Size, Modified: DateTimeOffset.FromUnixTimeSeconds(modified).LocalDateTime);
+        }
+
+        LogIncompleteEntrySkipped(file.Path);
+        return null;
+    }
 
     /// <summary>
-    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
+    /// Null, logged, for a share DSM describes only in part, as for a file.
     /// </summary>
-    private static FsEntry CreateFsEntry(FileStationShare share)
-        => new(share.Path, share.Name, share.IsDirectory, share.Additional!.RealPath!, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(share.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
+    private FsEntry? CreateFsEntry(FileStationShare share)
+    {
+        if (share.Additional is { RealPath: { } realPath, Time.ModifyTime: { } modified })
+        {
+            return new(share.Path, share.Name, share.IsDirectory, realPath, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(modified).LocalDateTime);
+        }
+
+        LogIncompleteEntrySkipped(share.Path);
+        return null;
+    }
 
     /// <summary>
     /// Validates a DSM virtual path to prevent path traversal attacks. It reaches this service through the circuit, never
@@ -526,6 +543,12 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     /// </summary>
     [LoggerMessage(EventId = 1100020, Level = LogLevel.Error, Message = "DSM's ACL answer for {SharePath} lacks an entry level or the inheritance flag: nothing changed")]
     private partial void LogAclAnswerIncomplete(string sharePath);
+
+    /// <summary>
+    /// Logs a listed entry left out because DSM's answer lacks its real path or its modification time.
+    /// </summary>
+    [LoggerMessage(EventId = 1100021, Level = LogLevel.Warning, Message = "{Path} left out of the listing: DSM's answer lacks its real path or modification time")]
+    private partial void LogIncompleteEntrySkipped(string path);
 
     #endregion
 }
