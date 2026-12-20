@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
@@ -22,11 +23,13 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// Per-scope DSM session over DsmApiClient: the SID lives in the server-side SessionStore, found through the identifier
 /// the scope captured; TTL validation cache and the sign-in that issues the session's ticket.
 /// </summary>
+/// <param name="timeProvider">Times the budget of each DSM call a sign-in makes.</param>
 public sealed partial class DsmSession(
     DsmApiClient client,
     SessionContext context,
     SessionStore store,
     IMemoryCache validationCache,
+    TimeProvider timeProvider,
     ILogger<DsmSession> logger) : IDsmSession, IAsyncDisposable
 {
     #region Constants
@@ -46,6 +49,12 @@ public sealed partial class DsmSession(
     /// </summary>
     private const string NoAnswerToTheSessionCheck = "DSM gave no response to the session check";
 
+    /// <summary>
+    /// Each DSM call of a sign-in gets a whole budget: one for all of them timed out a correct password on a busy NAS,
+    /// while a DSM that hangs still ends the sign-in after one.
+    /// </summary>
+    static readonly TimeSpan SignInCallBudget = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);
+
     #endregion
 
     private readonly DsmApiClient _client = client;
@@ -59,7 +68,8 @@ public sealed partial class DsmSession(
     public bool HasSession => Entry is not null;
 
     /// <summary>
-    /// Signs in to DSM, rejects users without administrator rights, and returns the ticket that opens the session.
+    /// Signs in to DSM, rejects users without administrator rights, and returns the ticket that opens the session. Each
+    /// DSM call runs within its own budget, besides the caller's token.
     /// </summary>
     public async Task<ApiResult<string>> ConnectAsync(LoginCredentials model, CancellationToken cancellationToken = default)
     {
@@ -78,12 +88,12 @@ public sealed partial class DsmSession(
         try
         {
             // DSM authenticates non-administrators too
-            isAdministrator = await ConfirmWithDsmAsync(sid, model.Login, cancellationToken);
+            isAdministrator = await WithinBudgetAsync(token => ConfirmWithDsmAsync(sid, model.Login, token), cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // No answer is not a refusal, but the SID is live all the same
-            await store.RevokeAsync(sid, cancellationToken);
+            await WithinBudgetAsync(token => store.RevokeAsync(sid, token), cancellationToken);
             throw;
         }
 
@@ -91,11 +101,11 @@ public sealed partial class DsmSession(
         {
             // The SID is live: revoke it rather than leave a usable session on the NAS
             LogNotAnAdministrator(model.Login);
-            await store.RevokeAsync(sid, cancellationToken);
+            await WithinBudgetAsync(token => store.RevokeAsync(sid, token), cancellationToken);
             return ApiResult<string>.CreateFailure(null, ApiErrorCode.Forbidden);
         }
 
-        var entry = await FetchUserPreferencesAsync(new(sid, model.Login, null, null, null), cancellationToken);
+        var entry = await WithinBudgetAsync(token => FetchUserPreferencesAsync(new(sid, model.Login, null, null, null), token), cancellationToken);
 
         return ApiResult<string>.CreateSuccess(store.IssueTicket(entry, deviceToken));
     }
@@ -200,11 +210,11 @@ public sealed partial class DsmSession(
     private async Task<(string? Sid, string? DeviceToken)> AuthenticateAsync(LoginCredentials model, CancellationToken cancellationToken)
     {
         // DSM's port may have changed hands since the cached handshake: whatever holds it must answer as DSM first
-        await _client.ConfirmDsmAsync(cancellationToken);
+        await WithinBudgetAsync(_client.ConfirmDsmAsync, cancellationToken);
 
         var login = new AuthenticateLogin(model.Login, model.Password, model.OtpCode);
         var parameters = new AuthLoginParameters(login);
-        var response = await _client.ExecuteAsync<AuthLoginResponse>(null, parameters, cancellationToken, PresentedDeviceToken());
+        var response = await WithinBudgetAsync(token => _client.ExecuteAsync<AuthLoginResponse>(null, parameters, token, PresentedDeviceToken()), cancellationToken);
 
         if (response?.Success != true || response.Data is null)
         {
@@ -219,6 +229,24 @@ public sealed partial class DsmSession(
         var deviceToken = response.Data.Did is { } did && DeviceTokenPattern().IsMatch(did) ? did : null;
 
         return (response.Data.Sid, deviceToken);
+    }
+
+    /// <summary>
+    /// Runs one DSM call of a sign-in, cancelled by the caller or once <see cref="SignInCallBudget"/> runs out.
+    /// </summary>
+    private async Task WithinBudgetAsync(Func<CancellationToken, Task> call, CancellationToken cancellationToken)
+    {
+        using var budget = new CancellationTokenSource(SignInCallBudget, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+        await call(linked.Token);
+    }
+
+    /// <inheritdoc cref="WithinBudgetAsync(Func{CancellationToken, Task}, CancellationToken)"/>
+    private async Task<T> WithinBudgetAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        using var budget = new CancellationTokenSource(SignInCallBudget, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+        return await call(linked.Token);
     }
 
     /// <summary>

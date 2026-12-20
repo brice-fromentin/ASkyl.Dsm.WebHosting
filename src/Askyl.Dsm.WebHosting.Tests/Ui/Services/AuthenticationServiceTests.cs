@@ -101,22 +101,15 @@ public sealed class AuthenticationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LoginAsync_WhenDsmNeverAnswers_GivesUpInTimeToSaySo()
+    public async Task LoginAsync_WhenADsmCallRunsOutOfItsBudget_SaysSoThroughTheDiagnostic()
     {
-        // Arrange — a hung DSM must not hold the login past the browser's own wait, or the diagnostic never shows
-        _time = new ExpiredTimeProvider();
-        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
-            .Returns(async (LoginCredentials _, CancellationToken token) =>
-            {
-                await Task.Delay(Timeout.Infinite, token);
-                return ApiResult<string>.CreateSuccess("ticket");
-            });
+        // A DSM call past its budget (DsmSession times each one) is no answer, not the caller's cancellation: the
+        // diagnostic decides what the page says (DsmSessionTests runs the budgets themselves)
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
         DiagnosticReports(isHealthy: false);
 
-        // Act — WaitAsync turns a login that never gives up into a failure, not a hang
-        var result = await CreateService().LoginAsync("admin", "password123", null).WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await CreateService().LoginAsync("admin", "password123", null);
 
-        // Assert
         Assert.Equal(ApiErrorCode.DsmUnreachable, result.ErrorCode);
     }
 

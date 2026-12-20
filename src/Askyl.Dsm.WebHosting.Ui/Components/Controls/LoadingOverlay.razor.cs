@@ -10,8 +10,8 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
     #region Constants
 
     /// <summary>
-    /// After this wait the loading overlay counts the seconds: a login may take <see cref="ApplicationConstants.DsmLoginTimeoutSeconds"/>,
-    /// and a still screen that long reads as frozen.
+    /// After this wait the loading overlay counts the seconds: each DSM call of a login may take
+    /// <see cref="ApplicationConstants.DsmLoginTimeoutSeconds"/>, and a still screen that long reads as frozen.
     /// </summary>
     internal const int LoadingElapsedThresholdSeconds = 5;
 

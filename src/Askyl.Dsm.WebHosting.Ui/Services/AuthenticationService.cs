@@ -14,7 +14,7 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 /// IAuthenticationService over DsmSession.
 /// </summary>
 /// <param name="diagnosticService">Decides whether a failed login means DSM is unreachable.</param>
-/// <param name="timeProvider">Times the login's DSM budget.</param>
+/// <param name="timeProvider">Times the session check's DSM budget; DsmSession times the sign-in's calls.</param>
 public partial class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
@@ -89,11 +89,8 @@ public partial class AuthenticationService(
 
         try
         {
-            // Bounded, so the diagnostic below still answers before the browser stops waiting
-            using var timeout = new CancellationTokenSource(DsmTimeout, timeProvider);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-
-            connection = await dsmSession.ConnectAsync(model, linked.Token);
+            // Each of its DSM calls is bounded there, so a DSM that hangs still ends on the diagnostic below
+            connection = await dsmSession.ConnectAsync(model, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

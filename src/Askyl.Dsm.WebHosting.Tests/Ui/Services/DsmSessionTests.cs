@@ -44,6 +44,21 @@ public class DsmSessionTests : IDisposable
     // What DSM answers to SYNO.API.Info, listing the same APIs as the cache the client starts with
     static readonly string HandshakeJson = JsonSerializer.Serialize(new { success = true, data = KnownApis });
 
+    // A sign-in's DSM calls in order, as DSM answers an administrator: handshake, login, administrator check, preferences
+    static readonly string[] SignInAnswers =
+    [
+        HandshakeJson,
+        "{\"success\":true,\"data\":{\"sid\":\"test-sid\"}}",
+        "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
+        "{\"success\":true,\"data\":{\"personal\":{}}}"
+    ];
+
+    // Most of a DSM call's budget, short of all of it
+    static readonly TimeSpan MostOfABudget = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds - 1);
+
+    // Guards a sign-in that never ends: a call left without its budget would hang the test, not fail it
+    static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(15);
+
     #endregion
 
     readonly Mock<HttpMessageHandler> _httpHandler;
@@ -79,17 +94,17 @@ public class DsmSessionTests : IDisposable
         return client;
     }
 
-    DsmSession CreateSession() => new(CreateClient(), _context, _store, _cache, NullLogger<DsmSession>.Instance);
+    DsmSession CreateSession(TimeProvider? time = null) => new(CreateClient(), _context, _store, _cache, time ?? TimeProvider.System, NullLogger<DsmSession>.Instance);
 
     // Over the real session: what DsmApiClient returns must reach the verdict the pages act on
-    AuthenticationService CreateAuthenticationService()
+    AuthenticationService CreateAuthenticationService(TimeProvider? time = null)
         => new(
-            CreateSession(),
+            CreateSession(time),
             _diagnostic.Object,
             _context,
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
             LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
-            TimeProvider.System,
+            time ?? TimeProvider.System,
             NullLogger<AuthenticationService>.Instance,
             new Localizer());
 
@@ -244,6 +259,86 @@ public class DsmSessionTests : IDisposable
         Assert.Equal(ApiErrorCode.DsmUnreachable, result.ErrorCode);
         Assert.Contains(sent, IsTheRevocationOfTestSid);
     }
+
+    /// <summary>
+    /// DSM answering each call of a sign-in only once released, in order; counts the calls that reached it.
+    /// </summary>
+    (SemaphoreSlim Reached, SemaphoreSlim Release) AnswerWhenReleased()
+    {
+        var reached = new SemaphoreSlim(0);
+        var release = new SemaphoreSlim(0);
+        var answers = new Queue<string>(SignInAnswers);
+
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken cancellationToken) =>
+            {
+                reached.Release();
+                await release.WaitAsync(cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers.Dequeue()) };
+            });
+
+        return (reached, release);
+    }
+
+    [Fact]
+    public async Task LoginAsync_EachDsmCallTakingMostOfItsBudget_StillSignsIn()
+    {
+        // A busy NAS answers every call slowly but answers: one budget for all four timed out a correct password
+        var time = new ManualTimeProvider();
+        var (reached, release) = AnswerWhenReleased();
+        DiagnosticReports(isHealthy: false);
+
+        var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
+
+        for (var call = 1; call <= SignInAnswers.Length; call++)
+        {
+            if (await Task.WhenAny(login, reached.WaitAsync(HangGuard)) == login)
+            {
+                Assert.Fail($"The sign-in ended before DSM call {call}: {(await login).ErrorCode}");
+            }
+
+            time.Advance(MostOfABudget);
+            release.Release();
+        }
+
+        Assert.True((await login.WaitAsync(HangGuard)).Success);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    // The preferences are optional: without them the sign-in goes on
+    [InlineData(4, true)]
+    public async Task LoginAsync_ADsmCallThatHangs_EndsTheSignInWithinItsOwnBudget(int hangingCall, bool signsIn)
+    {
+        var time = new ManualTimeProvider();
+        var (reached, release) = AnswerWhenReleased();
+        DiagnosticReports(isHealthy: false);
+
+        var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
+
+        for (var call = 1; call < hangingCall; call++)
+        {
+            Assert.True(await reached.WaitAsync(HangGuard));
+            time.Advance(MostOfABudget);
+            release.Release();
+        }
+
+        Assert.True(await reached.WaitAsync(HangGuard));
+        time.Advance(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds));
+        var result = await login.WaitAsync(HangGuard);
+
+        // A DSM that hangs ends on the diagnostic, and nothing more is sent: no revocation when a call ran out of time
+        Assert.Equal(signsIn, result.Success);
+        Assert.Equal(signsIn ? ApiErrorCode.None : ApiErrorCode.DsmUnreachable, result.ErrorCode);
+        Assert.Equal(hangingCall, SentRequests().Count);
+    }
+
+    void DiagnosticReports(bool isHealthy)
+        => _diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>()))
+                      .ReturnsAsync(ApiResult<DsmConnectionReport>.CreateSuccess(new DsmConnectionReport(isHealthy, DateTimeOffset.UtcNow, 0, [])));
 
     [Fact]
     public async Task ConnectAsync_WhenSomethingElseNowHoldsDsmsPort_NeverSendsThePassword()
@@ -440,8 +535,8 @@ public class DsmSessionTests : IDisposable
 
         CreateSession().Disconnect();
 
-        Assert.False(new DsmSession(CreateClient(), otherTab, _store, _cache, NullLogger<DsmSession>.Instance).HasSession);
-        Assert.False(await new DsmSession(CreateClient(), otherTab, _store, _cache, NullLogger<DsmSession>.Instance).ValidateSessionAsync());
+        Assert.False(new DsmSession(CreateClient(), otherTab, _store, _cache, TimeProvider.System, NullLogger<DsmSession>.Instance).HasSession);
+        Assert.False(await new DsmSession(CreateClient(), otherTab, _store, _cache, TimeProvider.System, NullLogger<DsmSession>.Instance).ValidateSessionAsync());
     }
 
     #endregion

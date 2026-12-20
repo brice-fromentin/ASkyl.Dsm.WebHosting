@@ -26,8 +26,8 @@ public static class ApplicationConstants
     public const string DsmHttpClientName = "Dsm";
 
     /// <summary>
-    /// Measured on a Virtual DSM: a login takes under a second, refusing a wrong password 4.5 to 6.6 s. With the
-    /// diagnostic that follows a timeout, it must fit in a login's budget, <see cref="DsmLoginTimeoutSeconds"/>.
+    /// The budget of each DSM call a sign-in makes (handshake, login, administrator check, preferences) and of a session
+    /// check. Measured on a Virtual DSM: a login takes under a second, refusing a wrong password 4.5 to 6.6 s.
     /// </summary>
     public const int DsmLoginTimeoutSeconds = 10;
 
