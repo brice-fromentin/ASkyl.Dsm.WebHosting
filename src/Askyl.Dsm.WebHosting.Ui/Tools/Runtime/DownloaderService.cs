@@ -36,10 +36,6 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
 
     private const string AspNetCoreRuntimeVersionNotFoundErrorMessage = "ASP.NET Core runtime version {0} not found.";
 
-    private const string ProductVersionNotFoundErrorMessage = "Product Version {0} not found.";
-
-    private const string ConfiguredProductVersionNotFoundErrorMessage = "Configured product Version {0} not found.";
-
     private const string NoReleaseFileForRuntimeIdentifierErrorMessage = "No release file found for runtime identifier {0}.";
 
     private const string HashMismatchErrorMessage = "{0} does not match the SHA-512 Microsoft's release index gives for it";
@@ -74,7 +70,7 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
     {
         var release = await LookupAsync(async token =>
         {
-            var product = await GetProductAsync(channelVersion, false, token).ConfigureAwait(false);
+            var product = await GetProductAsync(channelVersion, token).ConfigureAwait(false);
             return await GetReleaseByVersionAsync(product, version, token).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         var fileName = await DownloadReleaseToAsync(release, destinationDirectory, cancellationToken).ConfigureAwait(false);
@@ -83,14 +79,15 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
     }
 
     /// <summary>
-    /// Returns ASP.NET Core runtime releases for a channel (explicit, configured, or latest fallback).
+    /// Returns ASP.NET Core runtime releases for the chosen channel, the configured one when none is chosen, or the newest
+    /// when the index lacks either.
     /// </summary>
     public async Task<IReadOnlyList<AspNetCoreReleaseInfo>> GetAspNetCoreReleasesAsync(string? channelVersion = null, CancellationToken cancellationToken = default)
         => await LookupAsync(token => GetAspNetCoreReleasesWithinDeadlineAsync(channelVersion, token), cancellationToken).ConfigureAwait(false);
 
     private async Task<IReadOnlyList<AspNetCoreReleaseInfo>> GetAspNetCoreReleasesWithinDeadlineAsync(string? channelVersion, CancellationToken cancellationToken)
     {
-        var product = await GetProductAsync(channelVersion, false, cancellationToken).ConfigureAwait(false);
+        var product = await GetProductAsync(channelVersion, cancellationToken).ConfigureAwait(false);
         var releases = await product.GetReleasesAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         var isProductLts = product.ReleaseType == ReleaseType.LTS;
 
@@ -152,31 +149,15 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
         return products;
     }
 
-    private async Task<Product> GetProductAsync(string? desiredChannelVersion, bool strictWhenConfigured, CancellationToken cancellationToken)
+    private async Task<Product> GetProductAsync(string? desiredChannelVersion, CancellationToken cancellationToken)
     {
         var products = await GetProductsAsync(cancellationToken).ConfigureAwait(false);
 
-        if (!String.IsNullOrWhiteSpace(desiredChannelVersion))
-        {
-            if (TryGetProductByVersion(products, desiredChannelVersion, strictWhenConfigured, String.Format(ProductVersionNotFoundErrorMessage, desiredChannelVersion), out var result))
-            {
-                return result!;
-            }
-        }
+        // The configured channel stands in only when none is chosen: a chosen one the index lacks gets the newest
+        var wanted = String.IsNullOrWhiteSpace(desiredChannelVersion) ? configuration[ApplicationConstants.ChannelVersionKey] : desiredChannelVersion;
 
-        var configured = configuration[ApplicationConstants.ChannelVersionKey];
-
-        if (!String.IsNullOrWhiteSpace(configured) && !String.Equals(configured, desiredChannelVersion, StringComparison.OrdinalIgnoreCase))
-        {
-            if (TryGetProductByVersion(products, configured, strictWhenConfigured, String.Format(ConfiguredProductVersionNotFoundErrorMessage, configured), out var result))
-            {
-                return result!;
-            }
-        }
-
-        return products.Select(p => (Product: p, Parsed: Version.TryParse(p.ProductVersion, out var v) ? v : new Version(0, 0)))
-                       .OrderByDescending(t => t.Parsed)
-                       .First().Product;
+        return products.FirstOrDefault(p => String.Equals(p.ProductVersion, wanted, StringComparison.OrdinalIgnoreCase))
+               ?? products.MaxBy(p => Version.TryParse(p.ProductVersion, out var v) ? v : new Version(0, 0))!;
     }
 
     private async Task<ProductRelease> GetReleaseByVersionAsync(Product product, string version, CancellationToken cancellationToken)
@@ -360,28 +341,6 @@ public sealed partial class DownloaderService(ILogger<DownloaderService> logger,
 
     private static AspNetCoreReleaseType ConvertReleaseType(ReleaseType releaseType)
         => (AspNetCoreReleaseType)releaseType;
-
-    /// <summary>
-    /// Finds a product by version; when missing, throws <paramref name="errorMessage"/> in strict mode, else returns false.
-    /// </summary>
-    private static bool TryGetProductByVersion(IReadOnlyList<Product> products, string version, bool strictMode, string errorMessage, out Product? result)
-    {
-        var product = products.FirstOrDefault(p => String.Equals(p.ProductVersion, version, StringComparison.OrdinalIgnoreCase));
-
-        if (product is not null)
-        {
-            result = product;
-            return true;
-        }
-
-        if (strictMode)
-        {
-            throw new InvalidOperationException(errorMessage);
-        }
-
-        result = null;
-        return false;
-    }
 
     #region Logging
 

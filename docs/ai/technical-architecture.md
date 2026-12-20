@@ -1681,7 +1681,9 @@ components' logs now reach the package's log files.
 `Download.ChannelVersion` in the server `appsettings.json` serves two roles:
 
 1. **Build-time:** `build-spk.sh` reads this value to determine which .NET runtime version to download and package
-2. **Runtime:** The application uses it for version detection and release fetching via `Microsoft.Deployment.DotNet.Releases`
+2. **Runtime:** The application uses it for version detection, and for release fetching via
+   `Microsoft.Deployment.DotNet.Releases` when no channel is chosen; a channel the index lacks, chosen or configured,
+   gets the newest
 
 This coupling means the packaged SPK's bundled runtime version is determined by the same
 configuration value the running application consults for available releases. Changing this value

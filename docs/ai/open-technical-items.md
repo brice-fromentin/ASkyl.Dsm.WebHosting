@@ -322,8 +322,8 @@ requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there
 - Any exit counts, code 0 included: an application that ends on purpose is started again.
 - A start the administrator asks for (the **Start** button, an edit that starts or restarts the site) clears the
   count once its process is started, so the next unexpected exit is restarted again, from 1 of 3; the automatic
-  restarts and a refused start (the site already running) keep it. The reset is the maintainer's decision
-  (2026-12-20); keeping the count on a refused start was the implementation's choice, his to confirm.
+  restarts and a refused start (the site already running) keep it. Both are the maintainer's decision
+  (2026-12-20).
 - An edit that restarts the process during the 5 s wait, with **Auto start** off, cancels the pending restart and
   leaves the site stopped, since its live state says it is not running.
 - A requested start that arrives between an unexpected exit and the handler taking the site's lock takes the dead
@@ -691,8 +691,8 @@ deadline, the file name it downloads to, the streamed write and the idle timeout
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),
 served on loopback because the library fetches with an HttpClient of its own: the channels and a channel's
-releases sorted newest first from an index that lists them out of order, a release candidate kept, the chosen, configured or newest channel (the newest is the preview
-channel when the index lists one), the file and hash taken for the machine's runtime identifier among musl and other
+releases sorted newest first from an index that lists them out of order, a release candidate kept, the chosen channel, the configured one when none is chosen, else the newest, a chosen channel the
+index lacks included (the newest is the preview channel when the index lists one), the file and hash taken for the machine's runtime identifier among musl and other
 architectures, and a missing version failing before any download. No test reaches Microsoft's servers, by the
 maintainer's choice, so a schema change upstream would show first in the product; on a machine with `http_proxy` or
 `https_proxy` set, these tests send even loopback through the proxy, the library's HttpClient being out of reach.

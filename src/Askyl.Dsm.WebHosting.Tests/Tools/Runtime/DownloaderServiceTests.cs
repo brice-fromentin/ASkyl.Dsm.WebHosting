@@ -38,6 +38,11 @@ public sealed class DownloaderServiceTests : IDisposable
     const string LatestLtsRelease = "10.0.1";
 
     /// <summary>
+    /// The newest channel's latest release: the index's preview channel.
+    /// </summary>
+    const string NewestRelease = "11.0.0-preview.1.26104.118";
+
+    /// <summary>
     /// Where the fixture's files are, as Microsoft names them; the fake download serves each file's name as its content.
     /// </summary>
     const string ReleaseFilesAddress = "https://builds.example.invalid/dotnet/aspnetcore/Runtime";
@@ -253,12 +258,15 @@ public sealed class DownloaderServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, null, "11.0.0-preview.1.26104.118")]
+    [InlineData(null, null, NewestRelease)]
     [InlineData(null, "9.0", "9.0.11")]
-    [InlineData("8.0", LtsChannel, LatestLtsRelease)]
-    public async Task GetAspNetCoreReleasesAsync_ReadsTheChannelChosen_ElseTheConfiguredOne_ElseTheNewest(string? chosen, string? configured, string expectedLatest)
+    [InlineData(null, "8.0", NewestRelease)]
+    [InlineData("9.0", LtsChannel, "9.0.11")]
+    [InlineData("8.0", LtsChannel, NewestRelease)]
+    public async Task GetAspNetCoreReleasesAsync_ReadsTheChannelChosen_TheConfiguredOneWhenNoneIs_ElseTheNewest(string? chosen, string? configured, string expectedLatest)
     {
-        // The newest is the preview channel when the index lists one: nothing leaves previews out
+        // The newest is the preview channel when the index lists one: nothing leaves previews out. A chosen channel the
+        // index lacks gets the newest too, never the configured one (the maintainer's decision)
         await using var releases = await ServeReleasesAsync();
 
         var channel = await LookingUpIn(releases, configured).GetAspNetCoreReleasesAsync(chosen);
