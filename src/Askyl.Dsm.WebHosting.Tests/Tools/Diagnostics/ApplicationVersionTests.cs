@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 
@@ -5,29 +6,50 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Diagnostics;
 
 public partial class ApplicationVersionTests
 {
+    #region Constants
+
+    /// <summary>
+    /// The assembly metadata the test project's build records the commit it found under.
+    /// </summary>
+    private const string SourceRevisionIdKey = "SourceRevisionId";
+
+    #endregion
+
     [GeneratedRegex(@"^\d+\.\d+\.\d+\+[0-9a-f]{40}$")]
     private static partial Regex NumberPlusCommit();
 
+    [GeneratedRegex(@"^\d+\.\d+\.\d+$")]
+    private static partial Regex NumberAlone();
+
+    /// <summary>
+    /// The commit the build found, decided by the build itself: empty from a source archive, which has no .git.
+    /// </summary>
+    private static string BuildCommit()
+        => typeof(ApplicationVersionTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => attribute.Key == SourceRevisionIdKey).Value ?? String.Empty;
+
     [Fact]
-    public void Current_NamesTheVersionNumberAndTheCommit()
+    public void Current_NamesTheVersionNumberAndTheCommitTheBuildFound()
     {
         // Arrange — the number is <Version> in Directory.Build.props; the commit is what tells two builds of one number apart.
-        var number = typeof(ApplicationVersion).Assembly.GetName().Version!;
+        var number = typeof(ApplicationVersion).Assembly.GetName().Version!.ToString(3);
+        var commit = BuildCommit();
 
         // Act
         var current = ApplicationVersion.Current;
 
         // Assert
-        Assert.Matches(NumberPlusCommit(), current);
-        Assert.StartsWith($"{number.Major}.{number.Minor}.{number.Build}+", current, StringComparison.Ordinal);
+        Assert.Matches(commit.Length == 0 ? NumberAlone() : NumberPlusCommit(), current);
+        Assert.Equal(commit.Length == 0 ? number : $"{number}+{commit}", current);
     }
 
     [Fact]
     public void NumberAndCommit_AreCurrentSplitAtThePlus()
     {
+        var hasCommit = BuildCommit().Length > 0;
+
         // Assert
-        Assert.Equal($"{ApplicationVersion.Number}+{ApplicationVersion.Commit}", ApplicationVersion.Current);
-        Assert.Equal(7, ApplicationVersion.ShortCommit.Length);
+        Assert.Equal(hasCommit ? $"{ApplicationVersion.Number}+{ApplicationVersion.Commit}" : ApplicationVersion.Number, ApplicationVersion.Current);
+        Assert.Equal(hasCommit ? 7 : 0, ApplicationVersion.ShortCommit.Length);
         Assert.StartsWith(ApplicationVersion.ShortCommit, ApplicationVersion.Commit, StringComparison.Ordinal);
     }
 

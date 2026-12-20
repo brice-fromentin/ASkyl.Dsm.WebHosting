@@ -47,4 +47,12 @@
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The commit this build found, empty from a source archive without .git: ApplicationVersionTests expects the
+       application to carry exactly it -->
+  <Target Name="RecordSourceRevisionId" DependsOnTargets="InitializeSourceControlInformation" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyMetadata Include="SourceRevisionId" Value="$(SourceRevisionId)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
