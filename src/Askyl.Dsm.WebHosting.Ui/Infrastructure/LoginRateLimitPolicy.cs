@@ -27,6 +27,17 @@ public static class LoginRateLimitPolicy
 
     private const int LoginHourlyWindowMinutes = 60;
 
+    /// <summary>
+    /// Ticket redemptions per client, within <see cref="LoginRateLimitWindowMinutes"/>: a browser posts one per sign-in, and
+    /// sign-ins are five a minute.
+    /// </summary>
+    internal const int SessionRotatePermitLimit = 10;
+
+    /// <summary>
+    /// Refusal lines per client, within <see cref="LoginRateLimitWindowMinutes"/>, at the redemption anyone can post to.
+    /// </summary>
+    private const int SessionRotateLogPermitLimit = 1;
+
     #endregion
 
     /// <summary>
@@ -36,7 +47,9 @@ public static class LoginRateLimitPolicy
     {
         LoginMinute,
         LoginHour,
-        DiagnosticRecheck
+        DiagnosticRecheck,
+        SessionRotate,
+        SessionRotateLog
     }
 
     /// <summary>
@@ -49,6 +62,8 @@ public static class LoginRateLimitPolicy
     {
         Window.LoginMinute or Window.DiagnosticRecheck => new() { PermitLimit = LoginRateLimitPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         Window.LoginHour => new() { PermitLimit = LoginHourlyPermitLimit, Window = TimeSpan.FromMinutes(LoginHourlyWindowMinutes) },
+        Window.SessionRotate => new() { PermitLimit = SessionRotatePermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.SessionRotateLog => new() { PermitLimit = SessionRotateLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
         _ => throw new ArgumentOutOfRangeException(nameof(window), window, null)
     };
 

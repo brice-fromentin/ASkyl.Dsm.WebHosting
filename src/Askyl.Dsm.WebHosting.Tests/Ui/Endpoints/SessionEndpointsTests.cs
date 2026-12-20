@@ -1,9 +1,13 @@
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Endpoints;
@@ -97,6 +101,77 @@ public class SessionEndpointsTests(ApplicationHostFactory factory) : IClassFixtu
         Assert.True(device.Secure);
         Assert.Equal(SameSiteMode.Strict, device.SameSite);
         Assert.True(device.Expires > DateTimeOffset.UtcNow.AddDays(SessionEndpoints.DeviceTokenCookieDays - 1));
+    }
+
+    /// <summary>
+    /// A host of the test's own, so its throttle and log start empty, logging the store's category to <paramref name="log"/>.
+    /// </summary>
+    WebApplicationFactory<App> IsolatedHost(CapturingLogger<SessionStore> log)
+        => factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddSingleton<ILogger<SessionStore>>(log)));
+
+    /// <summary>
+    /// Posts <paramref name="content"/> as a browser at <paramref name="clientAddress"/> would, behind DSM's nginx.
+    /// </summary>
+    static async Task<HttpResponseMessage> PostFromAsync(HttpClient client, string clientAddress, HttpContent? content)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, RotateUrl) { Content = content };
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedForHeaderName, clientAddress);
+
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task OneAddressPostingTooOften_IsRefusedEvenAValidTicket_AndAnotherAddressIsNot()
+    {
+        using var host = IsolatedHost(new());
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        var ticket = host.Services.GetRequiredService<SessionStore>().IssueTicket(new("sid-5", "admin", null, null, null), null);
+
+        for (var i = 0; i < LoginRateLimitPolicy.SessionRotatePermitLimit; i++)
+        {
+            using var junk = await PostFromAsync(client, "192.0.2.10", TicketForm("junk"));
+        }
+
+        using var throttled = await PostFromAsync(client, "192.0.2.10", TicketForm(ticket));
+        using var other = await PostFromAsync(client, "192.0.2.11", TicketForm(ticket));
+
+        Assert.Equal($"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}", throttled.Headers.Location?.OriginalString);
+        Assert.Null(SessionCookie(throttled));
+
+        // Refused before the form was read: the ticket is still the browser's to redeem
+        Assert.NotNull(SessionCookie(other));
+    }
+
+    [Fact]
+    public async Task RefusalsFromOneAddress_AreLoggedOncePerWindow_NotOncePerRequest()
+    {
+        // Anonymous: a script posting junk here once filled the log a line per request, rotating away the sign-ins
+        var log = new CapturingLogger<SessionStore>();
+        using var host = IsolatedHost(log);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        for (var i = 0; i < 2 * LoginRateLimitPolicy.SessionRotatePermitLimit; i++)
+        {
+            using var junk = await PostFromAsync(client, "192.0.2.12", TicketForm("junk"));
+        }
+
+        Assert.Single(log.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task AThrottledAddress_IsLoggedOnce_ThoughNoTicketItPostedWasRefused()
+    {
+        var log = new CapturingLogger<SessionStore>();
+        using var host = IsolatedHost(log);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        var store = host.Services.GetRequiredService<SessionStore>();
+
+        for (var i = 0; i <= 2 * LoginRateLimitPolicy.SessionRotatePermitLimit; i++)
+        {
+            using var response = await PostFromAsync(client, "192.0.2.13", TicketForm(store.IssueTicket(new("sid-6", "admin", null, null, null), null)));
+        }
+
+        Assert.Equal([2900015], [.. log.Entries.Where(entry => entry.Level >= LogLevel.Warning).Select(entry => entry.EventId)]);
     }
 
     [Fact]

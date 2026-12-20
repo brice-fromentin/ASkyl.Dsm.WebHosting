@@ -90,6 +90,16 @@ public static class ApplicationConstants
     public const string RateLimitPolicyDiagnostic = "diagnostic-throttle";
 
     /// <summary>
+    /// The ticket's redemption, which anyone can post to: per client address, checked before the form is read.
+    /// </summary>
+    public const string RateLimitPolicySessionRotate = "session-rotate-throttle";
+
+    /// <summary>
+    /// The redemption's refusals, logged once per client address and window rather than once per request.
+    /// </summary>
+    public const string RateLimitPolicySessionRotateLog = "session-rotate-log-throttle";
+
+    /// <summary>
     /// Clients without a known address share this bucket: throttled together rather than unlimited.
     /// </summary>
     public const string RateLimitUnknownPartitionKey = "unknown-client";

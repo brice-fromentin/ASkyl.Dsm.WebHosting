@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -26,16 +27,41 @@ public static partial class SessionEndpoints
         => routes.MapPost(ApplicationConstants.SessionRotateRoute, RedeemTicketAsync).DisableAntiforgery();
 
     // A static class cannot be a logger category: the store whose tickets it redeems names it
-    internal static async Task<IResult> RedeemTicketAsync(HttpContext context, SessionStore store, ILogger<SessionStore> logger)
+    internal static async Task<IResult> RedeemTicketAsync(
+        HttpContext context,
+        SessionStore store,
+        [FromKeyedServices(ApplicationConstants.RateLimitPolicySessionRotate)] PartitionedRateLimiter<string> throttle,
+        [FromKeyedServices(ApplicationConstants.RateLimitPolicySessionRotateLog)] PartitionedRateLimiter<string> refusalLog,
+        ILogger<SessionStore> logger)
     {
+        var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
+        var loginPage = $"{context.Request.PathBase}/{ApplicationConstants.LoginPagePath}";
+
+        // Anyone can post here: past its allowance an address is refused before its form is read, and its refusals take
+        // one log line per window, whatever their number
+        using var lease = throttle.AttemptAcquire(clientAddress);
+
+        if (!lease.IsAcquired)
+        {
+            if (MayLog(refusalLog, clientAddress))
+            {
+                LogSessionRotateThrottled(logger, clientAddress);
+            }
+
+            return TypedResults.Redirect(loginPage);
+        }
+
         var form = context.Request.HasFormContentType ? await context.Request.ReadFormAsync(context.RequestAborted) : null;
         var redeemed = store.Redeem(form?[ApplicationConstants.SessionTicketFormField].ToString());
-        var clientAddress = LoginRateLimitPolicy.ResolvePartitionKey(context);
 
         if (redeemed is null)
         {
-            LogSessionTicketRefused(logger, clientAddress);
-            return TypedResults.Redirect($"{context.Request.PathBase}/{ApplicationConstants.LoginPagePath}");
+            if (MayLog(refusalLog, clientAddress))
+            {
+                LogSessionTicketRefused(logger, clientAddress);
+            }
+
+            return TypedResults.Redirect(loginPage);
         }
 
         // A fresh identifier at every sign-in: one a third party planted before it is overwritten here
@@ -58,6 +84,12 @@ public static partial class SessionEndpoints
         return TypedResults.Redirect($"{context.Request.PathBase}/");
     }
 
+    static bool MayLog(PartitionedRateLimiter<string> refusalLog, string clientAddress)
+    {
+        using var lease = refusalLog.AttemptAcquire(clientAddress);
+        return lease.IsAcquired;
+    }
+
     #region Logging
 
     /// <summary>
@@ -67,10 +99,18 @@ public static partial class SessionEndpoints
     private static partial void LogSessionOpened(ILogger logger, string clientAddress);
 
     /// <summary>
-    /// A ticket presented to the rotation endpoint was unknown, replayed or expired.
+    /// A ticket presented to the rotation endpoint was unknown, replayed or expired; at most one refusal line per client
+    /// address and window, this one or the throttle's.
     /// </summary>
     [LoggerMessage(EventId = 2900011, Level = LogLevel.Warning, Message = "Sign-in ticket refused for client {ClientAddress}")]
     private static partial void LogSessionTicketRefused(ILogger logger, string clientAddress);
+
+    /// <summary>
+    /// A client address posted to the rotation endpoint past its allowance and was refused unread; at most one refusal line
+    /// per client address and window, this one or the refused ticket's.
+    /// </summary>
+    [LoggerMessage(EventId = 2900015, Level = LogLevel.Warning, Message = "Sign-in ticket redemption throttled for client {ClientAddress}")]
+    private static partial void LogSessionRotateThrottled(ILogger logger, string clientAddress);
 
     #endregion
 }
