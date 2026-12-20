@@ -262,24 +262,30 @@ public class DsmSessionTests : IDisposable
     }
 
     /// <summary>
-    /// DSM answering each call of a sign-in only once released, in order; counts the calls that reached it.
+    /// DSM answering each call of a sign-in only once released, in order (<paramref name="answers"/>, else
+    /// <see cref="SignInAnswers"/>); counts the calls that reached it and records what each sent.
     /// </summary>
-    (SemaphoreSlim Reached, SemaphoreSlim Release) AnswerWhenReleased()
+    (SemaphoreSlim Reached, SemaphoreSlim Release, List<(string Body, string? Cookie)> Sent) AnswerWhenReleased(params string[] answers)
     {
         var reached = new SemaphoreSlim(0);
         var release = new SemaphoreSlim(0);
-        var answers = new Queue<string>(SignInAnswers);
+        var queue = new Queue<string>(answers.Length > 0 ? answers : SignInAnswers);
+        List<(string Body, string? Cookie)> sent = [];
 
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .Returns(async (HttpRequestMessage _, CancellationToken cancellationToken) =>
+            .Returns(async (HttpRequestMessage request, CancellationToken cancellationToken) =>
             {
+                // Read now: DsmApiClient disposes the request, its body with it, once DSM has answered
+                sent.Add((
+                    request.Content is null ? String.Empty : await request.Content.ReadAsStringAsync(CancellationToken.None),
+                    request.Headers.TryGetValues(DsmApiClient.CookieHeader, out var values) ? String.Join("; ", values) : null));
                 reached.Release();
                 await release.WaitAsync(cancellationToken);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answers.Dequeue()) };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(queue.Dequeue()) };
             });
 
-        return (reached, release);
+        return (reached, release, sent);
     }
 
     [Fact]
@@ -287,7 +293,7 @@ public class DsmSessionTests : IDisposable
     {
         // A busy NAS answers every call slowly but answers: one budget for all four timed out a correct password
         var time = new ManualTimeProvider();
-        var (reached, release) = AnswerWhenReleased();
+        var (reached, release, _) = AnswerWhenReleased();
         DiagnosticReports(isHealthy: false);
 
         var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
@@ -309,13 +315,12 @@ public class DsmSessionTests : IDisposable
     [Theory]
     [InlineData(1, false)]
     [InlineData(2, false)]
-    [InlineData(3, false)]
     // The preferences are optional: without them the sign-in goes on
     [InlineData(4, true)]
     public async Task LoginAsync_ADsmCallThatHangs_EndsTheSignInWithinItsOwnBudget(int hangingCall, bool signsIn)
     {
         var time = new ManualTimeProvider();
-        var (reached, release) = AnswerWhenReleased();
+        var (reached, release, sent) = AnswerWhenReleased();
         DiagnosticReports(isHealthy: false);
 
         var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
@@ -331,10 +336,63 @@ public class DsmSessionTests : IDisposable
         time.Advance(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds));
         var result = await login.WaitAsync(HangGuard);
 
-        // A DSM that hangs ends on the diagnostic, and nothing more is sent: no revocation when a call ran out of time
+        // A DSM that hangs ends on the diagnostic, and nothing more is sent: no SID to revoke yet, or a sign-in that goes on
         Assert.Equal(signsIn, result.Success);
         Assert.Equal(signsIn ? ApiErrorCode.None : ApiErrorCode.DsmUnreachable, result.ErrorCode);
-        Assert.Equal(hangingCall, SentRequests().Count);
+        Assert.Equal(hangingCall, sent.Count);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenTheAdministratorCheckHangs_RevokesTheFreshSid_AndEndsOnTheDiagnostic()
+    {
+        // DSM accepted the password, then its administrator check ran out of time: that SID is live and nobody holds it
+        var time = new ManualTimeProvider();
+        var (reached, release, sent) = AnswerWhenReleased(SignInAnswers[0], SignInAnswers[1], "{\"success\":true}");
+        DiagnosticReports(isHealthy: false);
+
+        var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
+
+        for (var call = 1; call <= 2; call++)
+        {
+            Assert.True(await reached.WaitAsync(HangGuard));
+            release.Release();
+        }
+
+        Assert.True(await reached.WaitAsync(HangGuard));
+        time.Advance(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds));
+
+        if (await Task.WhenAny(login, reached.WaitAsync(HangGuard)) == login)
+        {
+            Assert.Fail($"The sign-in ended without revoking its SID: {(await login).ErrorCode}");
+        }
+
+        release.Release();
+
+        Assert.Equal(ApiErrorCode.DsmUnreachable, (await login.WaitAsync(HangGuard)).ErrorCode);
+        Assert.True(IsTheRevocationOfTestSid(sent[^1]));
+    }
+
+    [Fact]
+    public async Task LoginAsync_CancelledByTheCallerDuringTheAdministratorCheck_RevokesNothing()
+    {
+        var (reached, release, sent) = AnswerWhenReleased();
+        DiagnosticReports(isHealthy: false);
+        using var cancellation = new CancellationTokenSource();
+
+        var login = CreateAuthenticationService().LoginAsync("admin", "password123", null, cancellation.Token);
+
+        for (var call = 1; call <= 2; call++)
+        {
+            Assert.True(await reached.WaitAsync(HangGuard));
+            release.Release();
+        }
+
+        Assert.True(await reached.WaitAsync(HangGuard));
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => login.WaitAsync(HangGuard));
+        Assert.Equal(3, sent.Count);
+        _diagnostic.Verify(d => d.RecheckAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     void DiagnosticReports(bool isHealthy)

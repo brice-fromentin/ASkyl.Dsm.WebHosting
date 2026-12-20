@@ -90,9 +90,10 @@ public sealed partial class DsmSession(
             // DSM authenticates non-administrators too
             isAdministrator = await WithinBudgetAsync(token => ConfirmWithDsmAsync(sid, model.Login, token), cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch when (!cancellationToken.IsCancellationRequested)
         {
-            // No answer is not a refusal, but the SID is live all the same
+            // No answer in time is not a refusal, but the SID is live all the same; the revocation has a budget of its
+            // own. Never on the caller's own cancellation, which would cancel the revocation too
             await WithinBudgetAsync(token => store.RevokeAsync(sid, token), cancellationToken);
             throw;
         }
