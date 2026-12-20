@@ -850,7 +850,7 @@ be rotated, so a cookie planted before its owner signed in would have carried th
 `__Host-ADWH.Session` is now simply overwritten, and the `__Host-` prefix stops a subdomain from setting one. A refused
 login never receives a ticket. Unchanged: cookies ignore ports, so a hostile service on another port of the same
 host name can read or plant cookies for ADWH. Binding the ticket to the browser was left out: one more cookie against
-an attack that already requires a malicious DSM administrator (`blazor-server-migration-design.md`). What no longer
+an attack that already requires a malicious DSM administrator. What no longer
 needs a malicious administrator is driving the interface from such a page: the hub and its negotiation answer 403
 unless `Origin` is the page's own (0.9.0), so script on another port of the NAS's name (an XSS in a hosted site)
 cannot open a circuit with the administrator's cookie. And whatever holds port 64000 receives only the package's own
@@ -992,12 +992,13 @@ was Interactive WebAssembly until then). `App.razor` renders `Routes` and `HeadO
 `new InteractiveServerRenderMode(prerender: false)`: no page runs twice, and nothing interactive renders before the
 circuit opens. `App.razor` itself renders statically on the server, once per HTTP request.
 
-**Why:** the product's criterion is the least RAM, CPU and disk on the NAS. A spike measured on the Virtual DSM against
-0.8.6 (one run each, `blazor-server-migration-design.md`, _Why_): admin process RSS equal or lower at every step
-(121.1 MB idle against 130.3, 186.0 MB with three tabs against 196.0, gaps within Server GC noise), an SPK of
-149,691,392 bytes against 168,096,256, `admin-ui` unpacked 27.4 MiB against 59.6, and a first visit of 198 KiB in 16
-requests against 3,991 KiB in 107. Repeat visits could not be compared: with the Virtual DSM's self-signed certificate,
-Chrome caches nothing. The final branch is measured again in its acceptance.
+**Why:** the product's criterion is the least RAM, CPU and disk on the NAS. Measured on the Virtual DSM against
+0.8.6, one run each, on the migration's final pre-release build: admin process RSS lower at every step (116.0 MB idle
+against 130.3, 174.0 MB with one tab against 182.4, 183.3 MB with three tabs against 196.0, 188.2 MB once the tabs
+closed against 197.6; gaps of this size are close to Server GC noise), each further circuit about 4.6 MB, an SPK of
+149,658,112 bytes against 168,096,256 (11 % smaller), `admin-ui` 27.4 MiB against 59.6, and a first visit of 201 KiB
+in 17 requests and 0.85 s against 3,991 KiB in 107 and 1.6 s. Repeat visits could not be compared: with the Virtual
+DSM's self-signed certificate, Chrome caches nothing.
 
 **Transport: WebSockets only.** The host page starts Blazor with `configureSignalR` set to
 `{ transport: WebSockets }`, negotiation kept (skipped, every reconnection attempt against a restarting server

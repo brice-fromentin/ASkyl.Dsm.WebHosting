@@ -296,18 +296,17 @@ Since 0.9.0 the admin UI's circuit runs over WebSockets only: the host page star
 transport (negotiation kept), and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
 `BlazorHubTransportTests`). A proxy, firewall or network that blocks WebSockets between the browser and DSM therefore
 leaves the interface unusable, with no fallback; what the browser shows then is not measured. Long polling is left
-out on purpose: it would be a second transport carrying every circuit, never measured on the NAS
-(`blazor-server-migration-design.md`, *Scope*). DSM's nginx carries the WebSocket (measured on the spike: `101` on
+out on purpose: it would be a second transport carrying every circuit, never measured on the NAS. DSM's nginx
+carries the WebSocket (measured on the spike: `101` on
 `wss://…/adwh/_blazor`). Reopen only if a real network needs it, and measure long polling on the NAS first. The wiki
 lists it under Known Limitations.
 
 ### Repeat visits are not measured
 
-The migration's case rests on the first visit, measured on the Virtual DSM with an empty cache (198 KiB against
+The migration's case rests on the first visit, measured on the Virtual DSM with an empty cache (201 KiB against
 3,991 KiB). A repeat visit, where the WebAssembly client served its runtime from the browser cache, could not be
-compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing (`blazor-server-migration-design.md`,
-*Why*). Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
-change the decision, since the circuit's cost is the RSS, measured equal or lower.
+compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing. Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
+change the decision, since the circuit's cost is the RSS, measured lower.
 
 ### A graceful stop signals the main process only
 
@@ -442,12 +441,12 @@ and need no change. Recorded so that nobody proposes them again without new evid
 
 ### Resolved by Interactive Server (0.9.0)
 
-The admin UI moved from Interactive WebAssembly to Interactive Server (`blazor-server-migration-design.md`). What
+The admin UI moved from Interactive WebAssembly to Interactive Server. What
 that closed, with the commit that closed it:
 
 - **The first visit's download** (`027bba3`): the browser no longer downloads a .NET runtime. Measured on the
-  Virtual DSM with an empty cache, on the spike against 0.8.6: 198 KiB in 16 requests and 1.2 s, against 3,991 KiB in
-  107 requests and 1.6 s; the final branch is measured again in its acceptance.
+  Virtual DSM with an empty cache against 0.8.6, on the migration's final build: 201 KiB in 17 requests and 0.85 s,
+  against 3,991 KiB in 107 requests and 1.6 s.
 - **A locally built SPK could ship a stale FluentUI** (`027bba3`): the SDK reconverted a DLL to webcil only when the
   DLL was newer than the previous output, and `build-spk.sh` published from that folder without cleaning it. There is
   no webcil any more, and `WebAssemblyOutputTests`, which covered the Debug build only, went with it.
