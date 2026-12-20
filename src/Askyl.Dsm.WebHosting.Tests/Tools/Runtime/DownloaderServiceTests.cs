@@ -1,9 +1,14 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Tests.Ui;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -12,7 +17,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 
 /// <summary>
 /// Release lookups against an index that accepts the connection and never answers: the hang a refused connection never
-/// shows, and the one that held the framework dialog open. Downloads against a fake server whose body the test hands out.
+/// shows, and the one that held the framework dialog open; and against a trimmed copy of Microsoft's index, served on
+/// loopback. Downloads against a fake server whose body the test hands out. Nothing here reaches the network.
 /// </summary>
 public sealed class DownloaderServiceTests : IDisposable
 {
@@ -21,6 +27,22 @@ public sealed class DownloaderServiceTests : IDisposable
     const string ArchiveName = "aspnetcore-runtime.tar.gz";
 
     static readonly Uri ArchiveAddress = new($"https://example.invalid/{ArchiveName}");
+
+    /// <summary>
+    /// Where the index's channel links name the server serving them, whose port is known only once it listens.
+    /// </summary>
+    const string ServerPlaceholder = "{server}";
+
+    const string LtsChannel = "10.0";
+
+    const string LatestLtsRelease = "10.0.1";
+
+    /// <summary>
+    /// Where the fixture's files are, as Microsoft names them; the fake download serves each file's name as its content.
+    /// </summary>
+    const string ReleaseFilesAddress = "https://builds.example.invalid/dotnet/aspnetcore/Runtime";
+
+    static readonly string ReleasesFixture = Path.Combine(UiSourceAuditTests.SourceRoot(), "Askyl.Dsm.WebHosting.Tests", "Tools", "Runtime", "Releases");
 
     #endregion
 
@@ -46,7 +68,7 @@ public sealed class DownloaderServiceTests : IDisposable
     /// </summary>
     internal static DownloaderService Serving(HttpContent body, TimeProvider timeProvider)
     {
-        var client = new HttpClient(new Answering(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = body }));
+        var client = new HttpClient(new Answering(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = body }));
 
         return new(NullLogger<DownloaderService>.Instance, new ConfigurationBuilder().Build(), timeProvider, Mock.Of<IHttpClientFactory>(factory => factory.CreateClient(It.IsAny<string>()) == client));
     }
@@ -160,9 +182,128 @@ public sealed class DownloaderServiceTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, ArchiveName)));
     }
 
-    sealed class Answering(Func<HttpResponseMessage> answer) : HttpMessageHandler
+    /// <summary>
+    /// A downloader looking releases up in the fixture <paramref name="releases"/> serves; its downloads, recorded in
+    /// <paramref name="requested"/>, never leave the process.
+    /// </summary>
+    static DownloaderService LookingUpIn(WebApplication releases, string? configuredChannel = LtsChannel, List<Uri>? requested = null)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(answer());
+        var client = new HttpClient(new Answering(request =>
+        {
+            requested?.Add(request.RequestUri!);
+            return new(HttpStatusCode.OK) { Content = new StringContent(Path.GetFileName(request.RequestUri!.LocalPath)) };
+        }));
+
+        return new(NullLogger<DownloaderService>.Instance, new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.ChannelVersionKey, configuredChannel)]).Build(), TimeProvider.System, Mock.Of<IHttpClientFactory>(factory => factory.CreateClient(It.IsAny<string>()) == client))
+        {
+            ReleasesIndex = new Uri($"{releases.Urls.First()}/releases-index.json")
+        };
+    }
+
+    /// <summary>
+    /// Serves the fixture on a loopback port, the index's channel links pointed at that port: the release library
+    /// fetches with an HttpClient of its own, which no handler of the test's can stand in for.
+    /// </summary>
+    static async Task<WebApplication> ServeReleasesAsync()
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new());
+        builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        var app = builder.Build();
+
+        app.Run(async context =>
+        {
+            var path = Path.Combine(ReleasesFixture, context.Request.Path.Value!.TrimStart('/'));
+
+            if (!File.Exists(path))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            await context.Response.WriteAsync((await File.ReadAllTextAsync(path)).Replace(ServerPlaceholder, $"{context.Request.Scheme}://{context.Request.Host}", StringComparison.Ordinal));
+        });
+        await app.StartAsync();
+
+        return app;
+    }
+
+    [Fact]
+    public async Task GetAspNetCoreChannelsAsync_ListsTheIndexsChannels_NewestFirst()
+    {
+        await using var releases = await ServeReleasesAsync();
+
+        var channels = await LookingUpIn(releases).GetAspNetCoreChannelsAsync();
+
+        // By version: as text, 9.0 would come first
+        Assert.Equal(["11.0 STS", "10.0 LTS", "9.0 STS"], channels.Select(channel => $"{channel.ProductVersion} {channel.ReleaseType}"));
+        Assert.Equal([false, true, false], channels.Select(channel => channel.IsLts));
+        Assert.All(channels, channel => Assert.Empty(channel.Version));
+    }
+
+    [Fact]
+    public async Task GetAspNetCoreReleasesAsync_ListsTheChannelsReleases_NewestFirst_ACandidateIncluded()
+    {
+        await using var releases = await ServeReleasesAsync();
+
+        var channel = await LookingUpIn(releases).GetAspNetCoreReleasesAsync(LtsChannel);
+
+        Assert.Equal([LatestLtsRelease, "10.0.0", "10.0.0-rc.2.25502.107"], channel.Select(release => release.Version));
+        Assert.Equal([true, false, false], channel.Select(release => release.IsSecurity));
+        Assert.All(channel, release => Assert.Equal((LtsChannel, true), (release.ProductVersion, release.IsLts)));
+    }
+
+    [Theory]
+    [InlineData(null, null, "11.0.0-preview.1.26104.118")]
+    [InlineData(null, "9.0", "9.0.11")]
+    [InlineData("8.0", LtsChannel, LatestLtsRelease)]
+    public async Task GetAspNetCoreReleasesAsync_ReadsTheChannelChosen_ElseTheConfiguredOne_ElseTheNewest(string? chosen, string? configured, string expectedLatest)
+    {
+        // The newest is the preview channel when the index lists one: nothing leaves previews out
+        await using var releases = await ServeReleasesAsync();
+
+        var channel = await LookingUpIn(releases, configured).GetAspNetCoreReleasesAsync(chosen);
+
+        Assert.Equal(expectedLatest, channel[0].Version);
+    }
+
+    [Fact]
+    public async Task DownloadVersionToAsync_TakesThisMachinesFile_CheckedAgainstItsOwnHash()
+    {
+        // The service names no Windows file: a debug run there is unsupported
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using var releases = await ServeReleasesAsync();
+        var requested = new List<Uri>();
+        var fileName = $"aspnetcore-runtime-{LatestLtsRelease}-{RuntimeInformation.RuntimeIdentifier}.tar.gz";
+
+        // The release lists musl and other architectures beside this one; another file's hash fails the download
+        var path = await LookingUpIn(releases, requested: requested).DownloadVersionToAsync(LatestLtsRelease, LtsChannel, _folder);
+
+        Assert.Equal([new Uri($"{ReleaseFilesAddress}/{LatestLtsRelease}/{fileName}")], requested);
+        Assert.Equal(Path.Combine(_folder, fileName), path);
+        Assert.Equal(fileName, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task DownloadVersionToAsync_AVersionTheChannelLacks_FailsNamingIt_WithoutDownloading()
+    {
+        const string missing = "10.0.9";
+        await using var releases = await ServeReleasesAsync();
+        var requested = new List<Uri>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => LookingUpIn(releases, requested: requested).DownloadVersionToAsync(missing, LtsChannel, _folder));
+
+        Assert.Contains(missing, error.Message, StringComparison.Ordinal);
+        Assert.Empty(requested);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_folder));
+    }
+
+    sealed class Answering(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(answer(request));
     }
 
     /// <summary>
