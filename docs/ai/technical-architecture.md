@@ -1117,15 +1117,27 @@ compiles. What the move established, for whoever touches the UI or the next majo
 - **Overlay.** Without `FullScreen`, `FluentOverlay` centres its content on its parent, which inside a dialog
   is a 0x0 box in a corner of the screen. Its content sits in a native `<dialog>` that gives text the
   browser's own colour, so `LoadingOverlay` puts it on a `FluentCard`, which sets the theme's background and
-  foreground, and its texts keep `Color.Default`. `Opacity` is a share of `--colorBackgroundOverlay`, a token
-  translucent already: at FluentUI's default 40% a dialog and the page around it were 1.18:1 apart on the dark
-  theme, and the form stayed sharp under the message, so `LoadingOverlay` applies it whole, as FluentUI's dialogs
-  and `ReconnectModal` do.
+  foreground, and its texts keep `Color.Default`.
+  - **Its dimming comes from a scoped stylesheet.** FluentUI 5.1.0's `fluent-overlay` drops any background it is
+    given: its `background` setter writes an empty attribute, which its attribute callback then removes, so
+    `Opacity` and `BackgroundColor` never apply, and it always dims at its default, 40 % of
+    `--colorBackgroundOverlay`, a token translucent already. At that strength a dialog and the page around it were
+    1.18:1 apart on the dark theme, and the form stayed sharp under the message. `LoadingOverlay.razor.css` sets the
+    host's `--overlayBackground` to the token whole, `!important` over the web component's inline default, as
+    FluentUI's dialogs and `ReconnectModal` dim. Measured on the Virtual DSM: the backdrop's alpha is 0.5 on the dark
+    theme and 0.4 on the light one, and a dialog's pixels under it went from 33 to 20 (dark) and from 214 to 153
+    (light). The rule is scoped because `MainLayout` links `app.css`, while the router's overlay shows before the
+    layout on the first navigation; the bundle `App.razor` links carries it, and it reaches the overlay and the card
+    through `::deep` from a `display: contents` element the component renders. A `shortcut:`, with its removal
+    condition in `open-technical-items.md`.
   - **A live region needs the open dialog.** Full screen, the web component opens its dialog with `showModal()`,
     two animation frames after `Visible` (its 5.1.0 source): until then the content is not displayed, and from
     then on everything outside the dialog is inert. A region outside it would fall silent, and one inside would
     appear together with its text, which screen readers often skip. The message therefore enters its region once
-    `VisibleChanged` reports the dialog open.
+    `VisibleChanged` reports the dialog open, or a tick into the wait at the latest: the web component raises it
+    from the native `toggle` event, which browsers fire at a dialog from Chrome and Edge 132, Firefox 133 and
+    Safari 26 only. The re-render on `VisibleChanged` also pins the overlay's `Visible` to `IsWorking`: an open
+    event arriving after the wait would otherwise show it again, with nothing to dismiss it (bUnit).
   - **Nothing but the end of the work closes it.** A wait stands for an operation that a click or Escape does not
     cancel, so `LoadingOverlay` sets `CloseMode` to `Manual`: the web component then ignores clicks and marks its
     dialog `closedby="none"` (its 5.1.0 source), which stops Escape in Chrome and Edge 134, Firefox 141 and
@@ -1158,7 +1170,9 @@ compiles. What the move established, for whoever touches the UI or the next majo
   bundle has no `eval`, and `default-fuib.css` loads from `_content/` at runtime. `'wasm-unsafe-eval'` left with
   WebAssembly (`Application_HostPage_CarriesACspWithoutTheWebAssemblyGrant`).
 - **Browser baseline.** The `FluentSelect` dropdown and tooltips use CSS anchor positioning, which needs
-  Chrome 125, Firefox 147 or Safari 26.
+  Chrome 125, Firefox 147 or Safari 26. The loading overlay's message waits for the dialog's `toggle` event,
+  fired from Chrome and Edge 132, Firefox 133 and Safari 26; below that it shows a second into the wait. Escape
+  leaves the overlay open from Chrome and Edge 134, Firefox 141 and Safari 27.3 (`closedby`).
 
 ---
 

@@ -602,7 +602,16 @@ The UI moved from 4.14.5 to 5.0.1 in 0.8.0. What the move taught is in `technica
 2026-10-24. Neither that nor the tests settle these:
 
 - **Browser baseline.** The `FluentSelect` dropdown and tooltips rely on CSS anchor positioning, which needs
-  Chrome 125, Firefox 147 or Safari 26, or a polyfill the application does not ship.
+  Chrome 125, Firefox 147 or Safari 26, or a polyfill the application does not ship. The loading overlay's message
+  waits for the dialog's `toggle` event, fired from Chrome and Edge 132, Firefox 133 and Safari 26; below that it
+  shows a second into the wait. Escape leaves the overlay open from Chrome and Edge 134, Firefox 141 and Safari 27.3
+  (`closedby`); an older Safari closes it, and it stays closed until the wait ends.
+- **The overlay's background (`shortcut:` in `LoadingOverlay.razor.css`).** FluentUI 5.1.0's `fluent-overlay`
+  drops any background it is given (its `background` setter writes an empty attribute, which its attribute callback
+  removes), so `Opacity` and `BackgroundColor` never apply. A scoped rule sets the host's `--overlayBackground` with
+  `!important` instead. Remove the rule, and pass the dimming through `FluentOverlay` again, once a FluentUI release
+  keeps the attribute: with the overlay open, its `--overlayBackground` then holds the `color-mix()` built from
+  `Opacity`, not FluentUI's 40 % default.
 - **Upstream #5516.** `FluentDataGrid` never unregisters its key listener, and the file and releases dialogs
   create and dispose a grid on every opening.
 - **Built-in strings no test renders.** `FluentUILocalizer` translates FluentUI's strings, and
