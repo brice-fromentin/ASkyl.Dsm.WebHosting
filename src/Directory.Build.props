@@ -11,7 +11,7 @@
 
   <PropertyGroup>
     <!-- Centralized versioning -->
-    <Version>0.8.8</Version>
+    <Version>0.9.0</Version>
   </PropertyGroup>
 
   <PropertyGroup>
