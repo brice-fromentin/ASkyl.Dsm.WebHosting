@@ -162,6 +162,13 @@ public class WebSiteConfigurationTests
     [InlineData("DOTNET_URLS")]
     [InlineData("ASPNETCORE_ENVIRONMENT")]
     [InlineData("DOTNET_ENVIRONMENT")]
+    // An endpoint in Kestrel's configuration, however the name is spelt: "__" or ":", any case, with either prefix
+    [InlineData("Kestrel__Endpoints__Http__Url")]
+    [InlineData("kestrel__endpoints__http__url")]
+    [InlineData("Kestrel:Endpoints:Http:Url")]
+    [InlineData("Kestrel__Endpoints:Http__Url")]
+    [InlineData("ASPNETCORE_Kestrel__Endpoints__Http__Url")]
+    [InlineData("dotnet_Kestrel:Endpoints:Http:Url")]
     public void Validate_AVariableOverridingWhatThePackageSets_IsRefusedUnderItsField(string name)
     {
         // Each replaced the port the site's rule forwards to, or the Environment field, without a word (measured on ASP.NET
@@ -181,6 +188,9 @@ public class WebSiteConfigurationTests
     [InlineData("HTTPS_PORTS")]
     // Not read as the environment's name (measured)
     [InlineData("ENVIRONMENT")]
+    // Kestrel's settings that are not an endpoint leave the address alone (measured)
+    [InlineData("Kestrel__EndpointDefaults__Protocols")]
+    [InlineData("Kestrel__Endpoints")]
     public void Validate_AVariableThePackagesOwnOverride_IsAccepted(string name)
     {
         var config = CreateValidConfig();

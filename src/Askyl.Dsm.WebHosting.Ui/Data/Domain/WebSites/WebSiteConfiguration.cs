@@ -45,6 +45,18 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
         [WebSiteConstants.AspNetCoreUrlsVariable, "URLS", "DOTNET_URLS", WebSiteConstants.AspNetCoreEnvironmentVariable, "DOTNET_ENVIRONMENT"];
 
     /// <summary>
+    /// An endpoint in Kestrel's configuration replaces the address the package sets too, however its name is spelt
+    /// (measured): "__" or ":" between levels, any case, with or without one of the prefixes configuration strips.
+    /// </summary>
+    private const string KestrelEndpointsSection = "Kestrel:Endpoints:";
+
+    private const string ConfigurationLevelSeparator = ":";
+
+    private const string EnvironmentLevelSeparator = "__";
+
+    private static readonly string[] ConfigurationPrefixes = ["ASPNETCORE_", "DOTNET_"];
+
+    /// <summary>
     /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
     /// </summary>
     private const string HostNamePattern = @"^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$";
@@ -188,7 +200,7 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
                 break;
             }
 
-            if (PackageSetVariables.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (OverridesWhatThePackageSets(name))
             {
                 yield return Refusal(LK.Validation.EnvVarSetByPackage, nameof(AdditionalEnvironmentVariables), name);
                 break;
@@ -206,6 +218,14 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
                 break;
             }
         }
+    }
+
+    private static bool OverridesWhatThePackageSets(string name)
+    {
+        var prefix = ConfigurationPrefixes.FirstOrDefault(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        var key = (prefix is null ? name : name[prefix.Length..]).Replace(EnvironmentLevelSeparator, ConfigurationLevelSeparator, StringComparison.Ordinal);
+
+        return PackageSetVariables.Contains(name, StringComparer.OrdinalIgnoreCase) || key.StartsWith(KestrelEndpointsSection, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ValidationResult Refusal(string resourceKey, string member, params object[] arguments)
