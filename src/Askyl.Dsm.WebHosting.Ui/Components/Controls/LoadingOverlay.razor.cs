@@ -2,6 +2,7 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState;
 using Microsoft.AspNetCore.Components;
+using Microsoft.FluentUI.AspNetCore.Components.Utilities;
 
 namespace Askyl.Dsm.WebHosting.Ui.Components.Controls;
 
@@ -29,6 +30,12 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
 
     private long _startedAt;
 
+    // The spinner's label, and the live region that announces the message
+    private readonly string _messageId = Identifier.NewId();
+
+    // The overlay's native dialog hides its content until it opens: the message waits for it, to enter a region already shown
+    private bool _overlayOpen;
+
     [Parameter, EditorRequired]
     public WorkingStateBase WorkingState { get; set; } = default!;
 
@@ -50,6 +57,8 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
     }
 
     public void Dispose() => StopCounting();
+
+    private void OnOverlayToggled(bool open) => _overlayOpen = open;
 
     private void StopCounting()
     {

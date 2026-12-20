@@ -482,6 +482,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.LogoutButton], StringComparison.Ordinal)).Click();
 
         Assert.True(cut.Instance.IsWorking);
+        OpenOverlay(cut);
         Assert.Contains(_localizer[LK.Loading.LoggingOut], WebUtility.HtmlDecode(cut.Find("fluent-overlay").TextContent), StringComparison.Ordinal);
 
         logout.SetResult(ApiResult.CreateSuccess());
@@ -509,6 +510,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         // The overlay re-renders the Router on every change of its working state: the page must still wait
         Assert.DoesNotContain(_localizer[LK.NotFound.Content], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal);
         Assert.True(cut.Instance.IsWorking);
+        OpenOverlay(cut);
         Assert.Contains(_localizer[LK.Loading.Page], WebUtility.HtmlDecode(cut.Find("fluent-overlay").TextContent), StringComparison.Ordinal);
 
         check.SetResult(ApiResult<bool>.CreateSuccess(true));
@@ -758,6 +760,46 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.Render();
 
         Assert.Empty(cut.FindAll(".fluent-card"));
+    }
+
+    [Fact]
+    public void LoadingOverlay_AnnouncesItsMessage_OnceItsDialogIsOpen()
+    {
+        // The overlay's native dialog hides its content until it opens, and a live region shown together with its text is
+        // often not announced: the region is in place, empty, when the message enters it
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true, Message = SiteName }));
+        var status = cut.Find("[role=status]");
+
+        Assert.Equal("polite", status.GetAttribute("aria-live"));
+        Assert.False(String.IsNullOrEmpty(status.Id));
+        Assert.Equal(status.Id, cut.Find("fluent-spinner").GetAttribute("aria-labelledby"));
+        Assert.Equal(String.Empty, status.TextContent.Trim());
+
+        OpenOverlay(cut);
+
+        Assert.Equal(SiteName, cut.Find("[role=status]").TextContent.Trim());
+    }
+
+    [Fact]
+    public void LoadingOverlay_KeepsItsCounterOutOfTheLiveRegion()
+    {
+        // A counter inside the region would be read out every second
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true, Message = SiteName }));
+        OpenOverlay(cut);
+        var counter = _localizer[LK.Loading.StillWorking, LoadingOverlay.LoadingElapsedThresholdSeconds + 1];
+
+        _time.Advance(TimeSpan.FromSeconds(LoadingOverlay.LoadingElapsedThresholdSeconds + 1));
+
+        cut.WaitForAssertion(() => Assert.Contains(counter, WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        Assert.DoesNotContain(counter, cut.Find("[role=status]").TextContent, StringComparison.Ordinal);
+    }
+
+    // What the overlay's web component reports once its native dialog has opened, which no script does under bUnit
+    static void OpenOverlay<TComponent>(IRenderedComponent<TComponent> cut) where TComponent : IComponent
+    {
+        var overlay = cut.Find("fluent-overlay");
+
+        overlay.TriggerEvent("ondialogtoggle", new DialogToggleEventArgs { Id = overlay.Id, NewState = "open" });
     }
 
     [Fact]
