@@ -8,8 +8,9 @@
 /* The overlay dims the page with the token whole, as FluentUI's dialogs and ReconnectModal do.
    shortcut: FluentUI 5.1.0's fluent-overlay drops any background it is given (its background setter writes an empty
    attribute, which its attribute callback then removes), so Opacity and BackgroundColor never apply and it always dims
-   at its 40 % default, about 16 % black. This beats the inline value it sets; drop it once a FluentUI release keeps
-   the attribute (check the open overlay's --overlayBackground) */
+   at its 40 % default: 16 % black on the light theme, 20 % on the dark. This beats the inline value it sets; drop it
+   once a FluentUI release keeps the attribute: an open fluent-overlay then still carries its background attribute
+   (today the setter removes it). Its --overlayBackground cannot tell, since this rule pins it either way */
 .loading-overlay ::deep fluent-overlay {
     --overlayBackground: var(--colorBackgroundOverlay) !important;
 }

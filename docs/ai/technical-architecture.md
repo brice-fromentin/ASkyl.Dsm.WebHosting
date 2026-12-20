@@ -1136,12 +1136,14 @@ compiles. What the move established, for whoever touches the UI or the next majo
     appear together with its text, which screen readers often skip. The message therefore enters its region once
     `VisibleChanged` reports the dialog open, or a tick into the wait at the latest: the web component raises it
     from the native `toggle` event, which browsers fire at a dialog from Chrome and Edge 132, Firefox 133 and
-    Safari 26 only. The re-render on `VisibleChanged` also pins the overlay's `Visible` to `IsWorking`: an open
+    Safari 26 only. In a tab hidden during the wait the tick fills the region before the dialog opens, so the
+    message shows but is not announced when the user comes back (reasoned). The re-render on `VisibleChanged` also pins the overlay's `Visible` to `IsWorking`: an open
     event arriving after the wait would otherwise show it again, with nothing to dismiss it (bUnit).
   - **Nothing but the end of the work closes it.** A wait stands for an operation that a click or Escape does not
     cancel, so `LoadingOverlay` sets `CloseMode` to `Manual`: the web component then ignores clicks and marks its
     dialog `closedby="none"` (its 5.1.0 source), which stops Escape in Chrome and Edge 134, Firefox 141 and
-    Safari 27.3 onwards. An older Safari still closes it on Escape, and it then stays closed for the rest of the
+    Safari 27.3 onwards. A browser without `closedby` (Chrome and Edge before 134, Firefox before 141, Safari
+    before 27.3) still closes it on Escape, and it then stays closed for the rest of the
     wait, its `visible` attribute unchanged (bUnit). Until 0.9.0 `CloseMode` was FluentUI's default, `All`: a click
     anywhere closed the overlay, and the elapsed counter's next render brought it back over any dialog opened after
     it, measured on the Virtual DSM with the site dialog's overlay over the framework releases dialog, uncovered

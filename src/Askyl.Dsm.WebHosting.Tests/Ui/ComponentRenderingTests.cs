@@ -670,7 +670,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var worker = new Worker { IsWorking = true, Message = SiteName };
         var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, worker));
 
-        // The timer is not due yet, so nothing would re-render the overlay: render it, as any other change would
+        // One second short of the threshold, the counter must stay hidden: render once more, whatever the ticks did
         _time.Advance(TimeSpan.FromSeconds(threshold - 1));
         cut.Render();
 
