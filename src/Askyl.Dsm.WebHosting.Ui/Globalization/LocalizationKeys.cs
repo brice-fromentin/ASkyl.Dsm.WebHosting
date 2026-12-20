@@ -144,6 +144,7 @@ public static class LK
         public const string GridColumnRelease = "AspNetReleases_GridColumnRelease";
         public const string InstallationError = "AspNetReleases_InstallationError";
         public const string UninstallConfirmation = "AspNetReleases_UninstallConfirmation";
+        public const string UninstallSitesNeedChannel = "AspNetReleases_UninstallSitesNeedChannel";
         public const string UninstallationError = "AspNetReleases_UninstallationError";
     }
 
@@ -224,6 +225,7 @@ public static class LK
         public const string SiteAccessGrantFailed = "Error_SiteAccessGrantFailed";
         public const string SiteFolderNotAcl = "Error_SiteFolderNotAcl";
         public const string RuntimeNotInstalled = "Error_RuntimeNotInstalled";
+        public const string RuntimeKeptOnPurpose = "Error_RuntimeKeptOnPurpose";
         public const string InstanceNotFound = "Error_InstanceNotFound";
         public const string SiteNotFound = "Error_SiteNotFound";
         public const string SessionExpired = "Error_SessionExpired";

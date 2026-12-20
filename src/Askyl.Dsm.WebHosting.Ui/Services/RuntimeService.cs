@@ -289,13 +289,13 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
             if (String.Equals(version, Environment.Version.ToString(), StringComparison.Ordinal))
             {
                 LogRunningRuntimeUninstallRefused(version);
-                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+                return ApiResult.CreateFailure(localizer[LK.Error.RuntimeKeptOnPurpose, version]);
             }
 
-            if (await IsLastReleaseOfChannelAsync(version))
+            if (IsLastReleaseOfChannel(version))
             {
                 LogLastReleaseUninstallRefused(version, ConfiguredChannel);
-                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+                return ApiResult.CreateFailure(localizer[LK.Error.RuntimeKeptOnPurpose, version]);
             }
 
             DeleteVersionFolders(version);
@@ -353,31 +353,33 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
     }
 
     /// <summary>
-    /// Whether the version is the only installed stable release of the configured channel, which the package itself runs
-    /// on. A prerelease does not count: 10.0.0-rc.2 sorts below the 10.0.0 the package references, so it cannot run it.
+    /// Whether a stable ASP.NET Core release of <paramref name="channel"/> (e.g. "8.0") other than
+    /// <paramref name="version"/> is installed: without one, the channel's sites have nothing left to start on once
+    /// <paramref name="version"/> goes.
     /// </summary>
-    private async Task<bool> IsLastReleaseOfChannelAsync(string version)
+    public bool HasOtherReleaseOfChannel(string version, string channel)
+        => StableReleasesOf(channel).Any(release => !String.Equals(release, version, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether the version is the only installed stable release of the configured channel, which the package itself runs
+    /// on. A runtimes folder that cannot be read throws, so the uninstall fails closed.
+    /// </summary>
+    private bool IsLastReleaseOfChannel(string version)
     {
-        var configuredChannel = ConfiguredChannel;
-
-        var installedResult = await GetInstalledVersionsAsync();
-
-        // Fails closed: a runtimes folder that cannot be read must not let the package's own last runtime go
-        if (!installedResult.Success || installedResult.Value is not { } installed)
-        {
-            return true;
-        }
-
-        var channelPrefix = $"{configuredChannel}.";
-
-        var releasesInChannel = installed.Where(f => f.Type == DotNetFrameworkTypes.AspNetCore && f.Version.StartsWith(channelPrefix, StringComparison.OrdinalIgnoreCase)
-                                                     && !f.Version.Contains(PrereleaseSeparator))
-                                      .Select(f => f.Version)
-                                      .Distinct(StringComparer.OrdinalIgnoreCase)
-                                      .ToList();
+        var releasesInChannel = StableReleasesOf(ConfiguredChannel);
 
         return releasesInChannel.Count <= 1 && releasesInChannel.Contains(version, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// The installed stable ASP.NET Core releases of a channel. A prerelease does not count: 10.0.0-rc.2 sorts below the
+    /// 10.0.0 an application references, so it cannot run it.
+    /// </summary>
+    private List<string> StableReleasesOf(string channel)
+        => [.. ListFrameworks().Where(f => f.Type == DotNetFrameworkTypes.AspNetCore && f.Version.StartsWith($"{channel}.", StringComparison.OrdinalIgnoreCase)
+                                           && !f.Version.Contains(PrereleaseSeparator))
+                               .Select(f => f.Version)
+                               .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Extracts a runtime archive aside, then renames its folders into the runtimes folder: the sites and the application

@@ -403,6 +403,9 @@
   <data name="AspNetReleases_UninstallConfirmation" xml:space="preserve">
     <value>Voulez-vous désinstaller ASP.NET Core {0} ?</value>
   </data>
+  <data name="AspNetReleases_UninstallSitesNeedChannel" xml:space="preserve">
+    <value>C'est la dernière version de .NET {0} installée, et ces sites en ont besoin : {1}. Ils ne pourront plus démarrer sans elle.</value>
+  </data>
   <data name="AspNetReleases_UninstallationError" xml:space="preserve">
     <value>Erreur de désinstallation : {0}</value>
   </data>
@@ -528,6 +531,9 @@
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requiert .NET {0}, mais ce runtime n'est pas installé</value>
+  </data>
+  <data name="Error_RuntimeKeptOnPurpose" xml:space="preserve">
+    <value>ASP.NET Core {0} est conservé volontairement : l'interface s'exécute dessus, ou en a besoin pour redémarrer. Une fois une version plus récente de son canal installée et le paquet redémarré, il pourra être désinstallé.</value>
   </data>
   <data name="Error_InstanceNotFound" xml:space="preserve">
     <value>Instance introuvable</value>

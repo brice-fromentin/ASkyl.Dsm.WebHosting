@@ -403,6 +403,9 @@
   <data name="AspNetReleases_UninstallConfirmation" xml:space="preserve">
     <value>Do you want to uninstall ASP.NET Core {0}?</value>
   </data>
+  <data name="AspNetReleases_UninstallSitesNeedChannel" xml:space="preserve">
+    <value>It is the last release of .NET {0} installed, and these sites need it: {1}. They will not start again without it.</value>
+  </data>
   <data name="AspNetReleases_UninstallationError" xml:space="preserve">
     <value>Uninstallation error: {0}</value>
   </data>
@@ -528,6 +531,9 @@
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requires .NET {0}, but this runtime is not installed</value>
+  </data>
+  <data name="Error_RuntimeKeptOnPurpose" xml:space="preserve">
+    <value>ASP.NET Core {0} is kept on purpose: the interface runs on it, or needs it to start again. Once a newer release of its channel is installed and the package restarted, it can be uninstalled.</value>
   </data>
   <data name="Error_InstanceNotFound" xml:space="preserve">
     <value>Instance not found</value>

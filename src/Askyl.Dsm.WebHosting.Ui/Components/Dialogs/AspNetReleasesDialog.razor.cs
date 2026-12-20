@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
@@ -9,8 +10,14 @@ using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 
-public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeService runtimeService, ILocalizer localizer)
+public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeService runtimeService, IWebSiteHostingService hostingService, ILocalizer localizer)
 {
+    #region Constants
+
+    private const string SiteNameSeparator = ", ";
+
+    #endregion
+
     [CascadingParameter]
     public IDialogInstance Dialog { get; set; } = default!;
 
@@ -211,16 +218,15 @@ public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeS
             return;
         }
 
-        var confirmationMessage = localizer[LK.AspNetReleases.UninstallConfirmation, SelectedItem.Version];
-        var result = await dialogService.ShowConfirmationTextAsync(confirmationMessage);
-
-        if (result.Cancelled)
-        {
-            return;
-        }
-
         try
         {
+            var confirmation = await dialogService.ShowConfirmationTextAsync(await GetUninstallConfirmationAsync(SelectedItem.Version));
+
+            if (confirmation.Cancelled)
+            {
+                return;
+            }
+
             ApiResult uninstallResult;
 
             // Ends before the message box, as for an installation
@@ -243,5 +249,24 @@ public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeS
         {
             await dialogService.ShowErrorTextAsync(localizer[LK.AspNetReleases.UninstallationError, ex.Message]);
         }
+    }
+
+    /// <summary>
+    /// The uninstall's question, after the sites that need the channel when no other release of it stays installed:
+    /// they would not start again.
+    /// </summary>
+    private async Task<string> GetUninstallConfirmationAsync(string version)
+    {
+        var confirmation = localizer[LK.AspNetReleases.UninstallConfirmation, version];
+
+        if (SelectedChannel?.ProductVersion is not { } channel || runtimeService.HasOtherReleaseOfChannel(version, channel))
+        {
+            return confirmation;
+        }
+
+        var sites = await hostingService.GetAllWebsitesAsync();
+        var names = sites.Value?.Where(site => String.Equals(site.RequiredFramework, channel, StringComparison.Ordinal)).Select(site => site.Configuration.Name).ToList() ?? [];
+
+        return names.Count == 0 ? confirmation : $"{localizer[LK.AspNetReleases.UninstallSitesNeedChannel, channel, String.Join(SiteNameSeparator, names)]} {confirmation}";
     }
 }

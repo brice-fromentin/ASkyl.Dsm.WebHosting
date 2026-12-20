@@ -567,14 +567,15 @@ public sealed class RuntimeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task UninstallFrameworkAsync_ReturnsFailure_WhenLastReleaseInChannel()
+    public async Task UninstallFrameworkAsync_RefusesTheChannelsLastRelease_SayingItIsKeptOnPurpose()
     {
+        // A refusal by design: "the operation failed" made the administrator look for something broken
         Install("8.0.5");
 
         var result = await CreateService().UninstallFrameworkAsync("8.0.5");
 
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
+        Assert.Equal(_localizer[LK.Error.RuntimeKeptOnPurpose, "8.0.5"], result.Message);
         Assert.Equal([true, true, true], VersionFolders("8.0.5").Select(Directory.Exists));
     }
 
@@ -590,7 +591,7 @@ public sealed class RuntimeServiceTests : IDisposable
         var result = await CreateService($"{running.Major}.{running.Minor}", logger).UninstallFrameworkAsync(running.ToString());
 
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
+        Assert.Equal(_localizer[LK.Error.RuntimeKeptOnPurpose, running.ToString()], result.Message);
         Assert.Contains(1400009, logger.EventIds);
         Assert.Equal([true, true, true], VersionFolders(running.ToString()).Select(Directory.Exists));
     }
@@ -628,7 +629,9 @@ public sealed class RuntimeServiceTests : IDisposable
         {
             var result = await CreateService().UninstallFrameworkAsync("8.0.5");
 
+            // A failure, not a refusal by design: nothing says the release is the last one
             Assert.False(result.Success);
+            Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
             Assert.True(Directory.Exists(Path.Combine(Runtimes, RuntimeService.HostFxrFolder, "8.0.5")));
             Assert.True(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
         });
@@ -658,6 +661,20 @@ public sealed class RuntimeServiceTests : IDisposable
             Assert.False(result.Success);
             Assert.Equal(_localizer[LK.Error.OperationFailed], result.Message);
         });
+    }
+
+    [Fact]
+    public void HasOtherReleaseOfChannel_CountsOnlyAnotherStableReleaseOfTheSameChannel()
+    {
+        // A prerelease sorts below the release its sites reference, and another channel's release is no substitute
+        Install("9.0.4", "9.0.0-rc.2.24473.5", "8.0.5");
+        var service = CreateService();
+
+        Assert.False(service.HasOtherReleaseOfChannel("9.0.4", "9.0"));
+
+        Install("9.0.3");
+
+        Assert.True(service.HasOtherReleaseOfChannel("9.0.4", "9.0"));
     }
 
     // Behind IsValidVersionFormat, the deletes refuse a version that is a path

@@ -1118,6 +1118,58 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.DoesNotContain(listed, dialog.Markup, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReleasesDialog_UninstallingAChannelsLastRelease_NamesTheSitesThatNeedIt(bool anotherReleaseInstalled)
+    {
+        // The only 9.0 removed under a 9.0 site broke it at its next start, after a question that said nothing of it
+        const string otherSite = "beta-site";
+        var installed = $"{MissingChannel}.4";
+        var work = Directory.CreateTempSubdirectory("adwh-releases-").FullName;
+
+        try
+        {
+            var aspNetCore = Path.Combine(work, "runtimes", RuntimeService.SharedFrameworksFolder, RuntimeService.AspNetCoreFrameworkName);
+            Directory.CreateDirectory(Path.Combine(aspNetCore, installed));
+
+            if (anotherReleaseInstalled)
+            {
+                Directory.CreateDirectory(Path.Combine(aspNetCore, $"{MissingChannel}.3"));
+            }
+
+            await using var ctx = new BunitContext();
+            AddServices(ctx);
+            ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object)
+            {
+                ApplicationDirectory = Path.Combine(work, "app")
+            });
+            _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync([AspNetCoreReleaseInfo.CreateChannel(MissingChannel, true, AspNetCoreReleaseType.LTS)]);
+            _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new AspNetCoreReleaseInfo(installed, MissingChannel)]);
+            _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess(
+                [
+                    new(new WebSiteConfiguration { Name = SiteName }) { RequiredFramework = MissingChannel },
+                    new(new WebSiteConfiguration { Name = otherSite }) { RequiredFramework = "8.0" }
+                ]));
+            var cut = ctx.Render<FluentDialogProvider>();
+
+            await cut.InvokeAsync(() => { _ = ctx.Services.GetRequiredService<IDialogService>().ShowDialogAsync<AspNetReleasesDialog>(options => options.Parameters[nameof(AspNetReleasesDialog.Content)] = MissingChannel); });
+            cut.WaitForAssertion(() => cut.FindComponent<AspNetReleasesDialog>().FindAll("tr").Single(row => row.TextContent.Contains(installed, StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() => cut.FindComponent<AspNetReleasesDialog>().FindAll("fluent-button").Single(button => button.TextContent.Trim() == _localizer[LK.AspNetReleases.UninstallVersion, installed]).Click());
+
+            var question = _localizer[LK.AspNetReleases.UninstallConfirmation, installed];
+            var expected = anotherReleaseInstalled ? question : $"{_localizer[LK.AspNetReleases.UninstallSitesNeedChannel, MissingChannel, SiteName]} {question}";
+            cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(MessageBoxTextSelector).TextContent.Trim()));
+        }
+        finally
+        {
+            Directory.Delete(work, recursive: true);
+        }
+    }
+
     async Task<IRenderedComponent<FluentDialogProvider>> OpenReleasesDialogAsync()
     {
         var cut = _ctx.Render<FluentDialogProvider>();
