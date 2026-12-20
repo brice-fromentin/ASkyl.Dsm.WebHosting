@@ -13,26 +13,77 @@ verification date. What is shared is a sweep — every remaining entry was re-ch
 **2026-10-23**, which is what the line references below reflect: one had drifted, by the eight lines PR #67
 added above it. Line numbers are the first thing to go stale here; re-run the sweep rather than trusting them. The entries 0.8.6 rewrote
 were checked on 2026-12-16, against its branch and on the Virtual DSM; those the Interactive Server migration (0.8.7)
-rewrote, on 2026-12-17 against its branch, before its acceptance on the Virtual DSM.
+rewrote, on 2026-12-17 against its branch, before its acceptance on the Virtual DSM; those the fresh-review fixes
+(0.8.8) rewrote or added, on 2026-12-20 against `33dddb7`, before their acceptance on the Virtual DSM.
 
 ## Security
 
-### A hosted site can replace the admin UI's files
+### A hosted site holds the admin UI's identity
 
 `SiteLifecycleManager.CreateProcessStartInfo` sets no `UserName`, so every hosted site runs as the package user
-(`conf/privilege`, `run-as` `package`), like the admin UI. Measured on the Virtual DSM (7.2.2): the admin UI's
-directory and assembly belong to that user, so a hosted site that gets compromised — the part of the package exposed
-to the internet by design — can replace the admin UI's assembly, which then runs at the next start and receives the
-administrator's DSM password at the next sign-in.
+(`conf/privilege`, `run-as` `package`, `join-groupname` `http`), like the admin UI. A hosted site that gets
+compromised — the part of the package exposed to the internet by design — can therefore become the admin UI, and
+through it whoever next signs in as a DSM administrator. Three paths, one class (OCR's fresh review, H1): finding one
+of them is not fixing it.
 
-DSM 7.2.2 leaves no way to separate the two, measured on 2026-12-16 (`dsm-api-notes.md`): a third-party package cannot
-be granted root (code `319`), DSM gives every file of the package to the package user whatever owner its archive
-records, and the kernel has no user namespaces, so no sandbox can run a site under another identity.
+- **File replacement.** Measured on the Virtual DSM (7.2.2): the admin UI's directory and assembly belong to that
+  user, so such a site can replace the admin UI's assembly, or a framework file under `var/runtimes`, which then runs
+  at the next start and receives the administrator's DSM password at the next sign-in.
+- **Port takeover, no restart needed** (reasoned from the code and scripts, not measured). Not being dumpable stops
+  `ptrace` and `/proc/<pid>/mem`, not signals: the site's code kills the admin UI and listens on `127.0.0.1:64000`
+  itself, and DSM's `/adwh` alias serves its page at the interface's own URL, under DSM's certificate, to the next
+  administrator, who types the DSM password and OTP into it. Until 0.8.8 the alias also passed DSM's own `id`, `did`
+  and `_SSID` cookies to the port (measured on 2026-12-20, `dsm-api-notes.md`), which would have made the takeover
+  immediate for any administrator signed in to DSM, and `start-stop-status` then refused to start the real interface
+  while the squatter held the port.
+- **Exposure between sites, and beyond** (reasoned, OCR). Sites are dumpable again after `exec`, so each can read the
+  others' memory and `/proc/<pid>/environ`; `websites.json` holds every site's environment variables in clear, and
+  owner-only since 0.8.8 still means every site; `join-groupname` `http` lets every site read whatever DSM's `http`
+  group reads on the NAS, other web content included.
 
-What 0.8.6 closed is the running admin UI's memory. Until then any process of the package user read its
-`/proc/<pid>/mem`, administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself
-not dumpable at startup in production, and the same read is refused (measured before and after). The file replacement
-stays, under the wiki's Known Limitations.
+DSM 7.2.2 leaves no way to separate a site from the admin UI under one account, measured on 2026-12-16
+(`dsm-api-notes.md`): a third-party package cannot be granted root (code `319`), DSM gives every file of the package
+to the package user whatever owner its archive records, and the kernel has no user namespaces, so no sandbox can run
+a site under another identity.
+
+What is closed:
+
+- **The running admin UI's memory** (0.8.6). Until then any process of the package user read its `/proc/<pid>/mem`,
+  administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself not dumpable at
+  startup in production, and the same read is refused (measured before and after). `ProcessHardeningTests` checks it
+  on Linux (0.8.8); it has never run yet, macOS skipping it.
+- **DSM's session at the port** (0.8.8, `16d53be`): the alias forwards only the package's own cookies
+  (`technical-architecture.md`, *Nginx Reverse Proxy Integration*; measured with the filter on DSM's nginx).
+- **A squatter left in place** (0.8.8, `3058bc8`): a start stops a process of the package's own user holding `64000`
+  that is not the interface (*A port of the package's range taken after the fact*). It holds against a naive squatter
+  only: one that hides its `/proc/<pid>/fd` (not dumpable) or carries the interface's dll name in its command line is
+  spared, and the start refuses as before; a respawning one can take the port back once the interface listens.
+- **The warning where the decision is made** (0.8.8, `cc00322`): the README's installation section and the add-site
+  dialog say that a hosted site runs with the interface's rights, so host only applications one would trust with a
+  DSM administrator account; the wiki's Known Limitations too.
+
+What stays: the takeover while the package runs, the file replacement and the exposure between sites. The structural
+fix is a second account: for instance a small companion package with its own user, which starts and stops the sites
+on the interface's request over a local socket (checked with `SO_PEERCRED`), the folder grants going to that user;
+the interface's files and port then stay out of the sites' reach, at the cost of one more process, to be measured
+against the least-overhead goal. A smaller step, granting site folders to the package's own user instead of the `http`
+group so `join-groupname` `http` can go, could not be measured on 2026-12-20: the replayed `SYNO.Core.ACL` `set`
+returned a task whose `status` answered `6206` with nothing applied, for an `http` control too, so the call shape was
+wrong, not DSM's answer; the `http` group stays until that call is replayed the way DSM's editor sends it. The
+maintainer decides.
+
+### Every sign-in through the package is one DSM client
+
+DSM sees every sign-in through the package come from loopback, which its Auto Block exempts (measured on 2026-10-31,
+`dsm-api-notes.md`). A guesser therefore meets DSM's Account Protection, which after five failures refuses the account
+to every client that never signed in with it, for 30 minutes by default (measured on 2026-12-16), and the package's
+own throttle, never Auto Block's ban of the address after 10 failures in 5 minutes. Since 0.8.8 the throttle has two
+windows per client address, 5 attempts a minute and 20 an hour, chained so that an attempt the minute refuses spends
+none of the hour (`LoginRateLimitPolicy`, the same refusal message; `75ff093`). That is still 480 attempts a day per
+address, spread over as many accounts as the guesser likes, where DSM's own page bans an address after 10, and a
+caller with many addresses (an IPv6 prefix) gets one allowance each. The hourly window is not measured on the Virtual
+DSM. Possible next steps, the maintainer's call: key IPv6 clients by prefix, or keep a ban list of the package's own.
+The entry went missing in an earlier rewrite while *Still open* below kept pointing to it (found by the fresh review).
 
 ### Whether a browser's device token can skip 2-step verification is not measured
 
@@ -52,7 +103,7 @@ Since 0.8.7 every open login page holds a server-side circuit (a DI scope, a ren
 its WebSocket lives, plus Blazor's default `DisconnectedCircuitRetentionPeriod` of 3 minutes after it drops; under
 WebAssembly a visitor cost the server nothing between requests. Nothing bounds how many a client may open: the login
 and re-check throttles limit attempts, not circuits, and Kestrel's `MaxConcurrentUpgradedConnections` is unlimited by
-default (`Program.cs` sets no limit). Measured on the Virtual DSM (0.8.7, one run): the admin process's RSS was
+default (`Program.cs` sets only `MaxRequestBodySize`, 4 KB since 0.8.8, which never applies to an upgraded connection). Measured on the Virtual DSM (0.8.7, one run): the admin process's RSS was
 174.0 MB with one signed-in tab and 183.3 MB with three, about 4.6 MB per extra circuit, so a script holding
 thousands of WebSockets grows the admin UI's memory on a NAS that also runs the hosted sites. A one-line bound exists,
 `builder.WebHost.ConfigureKestrel(o => o.Limits.MaxConcurrentUpgradedConnections = N)`, at the price of a hostile
@@ -101,9 +152,12 @@ third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not 
 ### A port of the package's range taken after the fact
 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
-Configuration*), and since 0.8.6 a start does too, and fails when the interface dies before listening: Package Center
-reports the failure rather than a package running with nothing behind it (measured on DSM 7.2.2, code `272` both
-ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the interface is down.
+Configuration*), and since 0.8.6 a start does too, unless, since 0.8.8, the holder is a process of the package's own
+user other than the interface: such a holder can only be a hosted site's code, and the start stops it and names it in
+`service.log` (*A hosted site holds the admin UI's identity*). A start also fails when the interface dies before
+listening: Package Center reports the failure rather than a package running with nothing behind it (measured on DSM
+7.2.2, code `272` both ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the
+interface is down. `preupgrade` still refuses an upgrade while such a holder keeps the port: only the start stops it.
 
 A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
 package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
@@ -239,43 +293,89 @@ compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing 
 *Why*). Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
 change the decision, since the circuit's cost is the RSS, measured equal or lower.
 
-### Saving a site under a name already taken reads as "The operation failed"
+### A graceful stop signals the main process only
 
-`Ui/Services/WebSiteHostingService.cs:105` and `:209` check the address first (`ValidateRuleNotShared`, answered
-under the host name field); the name is only checked when the file is written, where
-`WebSitesConfigurationService.cs:155` and `:194` throw. By then the service has created (or updated) the site's rule
-in DSM: the save fails, the rule is deleted (or pointed back), and the user reads the generic "The operation failed".
-Two DSM writes for nothing, and no hint that the name is the problem (read from the code;
-`AddWebsiteAsync_WhenPersistenceFails_DeletesTheReverseProxyRuleItCreated` uses this very case as its failing save).
-Fix when taken up: check the name beside `ValidateRuleNotShared`, against the sites in memory, with a message of its
-own under the name field (one new resource key). Raised by the 0.8.7 final review, kept open by the maintainer
-(2026-12-20).
+`SystemProcessHandle`: SIGTERM goes to the site's PID; only the kill that follows the site's shutdown timeout, or a
+disposal, reaches the whole process tree (0.8.8, `7fb57ce`). A site whose main process exits on SIGTERM without
+stopping its own children leaves them running. Read from the code; signalling the whole group gracefully would need
+the site started in a process group of its own.
 
-### A runtime's extraction freezes the install dialog's counter
+### The automatic restart cannot tell a crash from a deliberate exit
 
-`Ui/Services/RuntimeService.cs:238`: after the download, `Extract(archive)` runs synchronously on the circuit's own
-thread (`TarFile.ExtractToDirectory`, `:400`). For as long as the archive takes, tens of seconds on a slow NAS, that
-tab's circuit renders nothing and the overlay's elapsed-seconds counter stops; the install then ends normally. Read
-from the code, not measured; under WebAssembly the browser kept ticking. Fix when taken up: run `Extract` through
-`Task.Run` inside the lock. Raised by the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+`SiteLifecycleManager.OnProcessExitedAsync` (0.8.8, `a18c8d7`) restarts an enabled site whose process exits without a
+requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there, the maintainer's to revisit:
 
-### The log download gives up after one minute
+- Any exit counts, code 0 included: an application that ends on purpose is started again.
+- A manual **Start** does not reset the counter: after the cap, a site started by hand that dies again within the
+  window is left stopped at once.
+- An edit that restarts the process during the 5 s wait, with **Auto start** off, cancels the pending restart and
+  leaves the site stopped, since its live state says it is not running.
+- A requested start that arrives between an unexpected exit and the handler taking the site's lock takes the dead
+  process over, and that exit is then not logged as unexpected; the window is tiny.
 
-`Ui/Components/Pages/Home.razor.cs:257` streams the archive to `adwhFiles.save` through `InvokeVoidAsync` without a
-timeout, so Blazor's default for a JavaScript call applies (one minute; `JSInteropDefaultCallTimeout` is not set),
-and the call only returns once the whole archive has arrived. Over a slow link, several MB at about 1 Mbit/s, the
-call is cancelled, the toast shows "A task was canceled" and the stream is disposed mid-transfer. Read from the code,
-not measured; on a LAN nobody notices. Fix when taken up: pass a named timeout, ten minutes for instance. Raised by
-the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+### The home grid does not refresh by itself
 
-### Two refusals by design read as failures
+A site that died, was restarted or was given up shows its last read state until the next load or refresh of the home
+page; `GetAllWebsitesAsync` reads the live state then. A wedged process still reads as running (the README roadmap's
+*Health Checks*). Read from the code.
 
-`Ui/Services/RuntimeService.cs:287-296`: uninstalling the runtime the interface runs on (`Environment.Version`) and
-uninstalling the channel's last stable release are both refused on purpose, and both answer the generic "The
-operation failed. Check the logs for details." (`LK.Error.OperationFailed`); only the log names the reason
-(`LogRunningRuntimeUninstallRefused`, `LogLastReleaseUninstallRefused`), so the administrator may think something
-broke. Fix when taken up: one message of their own, shared by both refusals (one new resource key, so a new
-translation). Raised by the 0.8.7 final review, kept open by the maintainer (2026-12-20).
+### The environment variables field parses leniently
+
+`EnvironmentVariablesField.Parse` (0.8.8, `2a94426`): a line without `=` is a name with an empty value, shown as
+`NAME=` when the dialog is reopened, and a later line naming the same variable wins over an earlier one. Refusing
+either would need a format rule the dictionary the field binds cannot carry: a store of the field's own, and one more
+message. The field's `input` and `change` events in a real browser, and its look (no `AutoResize`), were only
+exercised in bUnit; the next acceptance on the Virtual DSM checks them. A `null` dictionary in a hand-edited
+`websites.json` throws in `Clone()` before any validation, as it did before.
+
+### The runtime check reads roll-forward in part
+
+`RuntimeService.CanRun` (0.8.8, `6a3f763`) applies .NET's roll-forward rule to the policy a site's
+`runtimeconfig.json` declares. Its limits, read from the code:
+
+- An unknown `rollForward` value is read as `Minor`, where the .NET host refuses to start the application.
+- `DOTNET_ROLL_FORWARD` set among a site's own environment variables is not considered.
+- A `runtimeconfig.json` with a `frameworks` array still falls back to the target framework's channel.
+- The releases dialog's uninstall warning names the sites by channel (`RequiredFramework`), so a site declaring
+  `Major`, which a newer major would still run, is named too: a false positive in a warning.
+
+### A proxy in front of DSM that rewrites `Host` loses the circuit
+
+Since 0.8.7 the hub accepts only the page's own origin, compared with the scheme `X-Forwarded-Proto` gives and the
+browser's `Host` the alias forwards (`technical-architecture.md`, *Origin check*). A router, reverse proxy or relay in
+front of DSM that terminates TLS and reaches DSM over HTTP, or rewrites `Host`, now has its circuits refused with 403
+where they used to open; the refusal is logged with both origins (3000004), so `compare-logs.sh` shows it. Reasoned,
+not measured. Over HTTP/3 `$http_host` is empty and the alias falls back to `$host`, without the port; DSM 7.2.2's
+nginx 1.23.1 has no HTTP/3 module (measured on 2026-12-20), so that path is not reachable there.
+
+### Resolved by the fresh review (0.8.8)
+
+Two independent reviews of 0.8.7 (`a08c937`) found what these fixes close. Tracked items it closed, with the commit:
+
+- **Saving a site under a name already taken read as "The operation failed"** (`13da277`): the name is checked
+  against the sites in memory beside `ValidateRuleNotShared`, before any DSM write, answered `NameInUse` and shown
+  under the name field until the name changes; the persisted check stays as the backstop.
+- **A runtime's extraction froze the install dialog's counter** (`66ebbb8`): `Extract` runs through `Task.Run` inside
+  the lock (`InstallFrameworkAsync_ExtractsOffTheCallersSynchronizationContext`). The uninstall's three recursive
+  deletes still run on the circuit's thread: the same class of freeze, shorter (read from the code).
+- **The log download gave up after one minute** (`33dddb7`): the archive no longer goes through the circuit or a
+  JavaScript call; `GET logs/archive` streams it, so neither the one-minute limit nor the in-memory copies remain.
+- **Two refusals by design read as failures** (`aa6bc1a`): both answer `Error_RuntimeKeptOnPurpose`, and a runtime
+  folder that cannot be read is still reported as an error, never as "kept on purpose".
+
+### Measured, not defects (0.8.8)
+
+Two findings of that review were measured on the Virtual DSM (7.2.2) on 2026-12-20 and need no change. Recorded so
+that nobody proposes them again without new evidence:
+
+- **Server GC stays.** Workstation GC (`DOTNET_gcServer=0`, checked in each process's environment and by its threads)
+  saves nothing: the interface's median RSS was about 1.9 MB higher under it, in each of four runs, and a minimal
+  hosted site's was the same within the spread (one run per mode). Likely reason, not measured: Server GC runs with
+  DATAS since .NET 9, starting with one heap.
+- **A killed interface leaves no orphaned site.** After `kill -9` of the interface its sites keep running on their
+  ports, out of the interface's reach; both `synopkg stop` then `start` and a plain `synopkg start` left none of them
+  behind (measured). Reasoned: DSM's systemd unit for the package kills
+  its process group.
 
 ### Resolved by Interactive Server (0.8.7)
 
@@ -454,7 +554,39 @@ The `release` job in `.github/workflows/build.yml` runs on a `v*` tag only, buil
 returned nothing. The job has therefore never produced a release, and the clean-checkout path it describes is
 untested end to end. Versions are now bumped in every pull request that ships (AGENTS.md §12), and each build
 names its commit (#76). That makes builds traceable, but not published. Tagging is the maintainer's call,
-when a version is to be released.
+when a version is to be released. Since 0.8.8 the step also refuses a tag that differs from the version in the SPK's
+`INFO` and publishes a SHA-256 file beside the SPK (`83ca1da`): tested locally on a built SPK with `gh` stubbed and
+macOS's `tar`, never run on GitHub, whose runner has GNU `tar` and coreutils.
+
+### Locked restores lean on a named SDK-internal package
+
+Since 0.8.8 (`8e07a22`) every restore in CI runs in locked mode against the committed `packages.lock.json`. The Web
+SDK adds `Microsoft.AspNetCore.App.Internal.Assets` (`blazor.web.js`) at the patch it bundles, and CI installs the
+latest `10.0.x`, so the first SDK patch after a lock refresh would have changed the requested version and failed every
+locked restore (reproduced locally: NU1004). The Ui project now names that package, `PrivateAssets="all"` as the
+SDK's own reference had, which is the smallest change that keeps locked mode viable. Its costs, the maintainer's to
+weigh:
+
+- The package is Microsoft-internal by name. If a future SDK renames it, the named one stays unused and the SDK's new
+  implicit reference fails the locked restore again; the weekly run would show it within a week.
+- `blazor.web.js` stays on the named patch until `update-nuget.sh` moves it, whatever SDK builds.
+
+The alternative most projects took is an exact SDK pin (`global.json` with `rollForward: disable`, and
+`setup-dotnet` reading it), which every machine, IDE and agent then has to match. Without either, CI goes red at each
+monthly SDK patch until someone regenerates the lock files.
+
+### What only GitHub will prove
+
+The CI changes of 0.8.8 were tested locally, with `CI=true` set on the command; these only the real runs will show:
+
+- The weekly schedule fires from the default branch only, so after a merge, on the first Monday; GitHub may delay a
+  scheduled run, and disables the schedule after 60 days without activity on a public repository.
+- `CI=true` reaching MSBuild on the runner (documented as always set), and the lock files restoring on Linux with the
+  SDK CI installs (reasoned: no runtime-specific section, and the one SDK-coupled package is named).
+- `npm install -g markdownlint-cli@0.50.1` on the runner's Node.
+- The release step on a real tag (above).
+- `ProcessHardeningTests`, which skips off Linux: it has been seen neither failing nor passing, and its proof by
+  revert needs a Linux run, CI's or the NAS's.
 
 ### The .NET 11 migration is postponed
 
@@ -477,15 +609,23 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessHandle` and `ProcessTerminator` have no tests, and `DownloaderService` only for
-its lookup deadline and the file name it downloads to. The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
+`ProcessTerminator` has no test of its own, and `SystemProcessHandle` is tested only through `ProcessRunnerTests` (its
+tree kill and its `Exited` event with the exit code, on real processes, 0.8.8). `DownloaderService` is tested for its
+lookup deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
+`RuntimeServiceTests`, the SHA-512 check; the release lookup itself is still untested against a real index.
+The controllers and `AuthorizeSessionAttribute` are gone since 0.8.7 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
-(`Routes_RendersNoPage_*`). The two FluentValidation validators are
-exercised indirectly through service tests but not directly. `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
-the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login, Home, NotFound, the website and
-licenses dialogs, and the message boxes. FileSelection, DotnetVersions and AspNetReleases are not rendered by
-any test.
+(`Routes_RendersNoPage_*`), and so is the log archive endpoint's own check (`LogEndpointsTests`). The models'
+validation rules are tested directly (`WebSiteConfigurationTests`, `LoginCredentialsTests`, `ValidationMessageTests`),
+and the forms' through `ComponentRenderingTests`. The forwarded-header trust that keys the throttles is tested through
+the real pipeline (`ForwardedHeadersTests`), and the request body limit on Kestrel itself (`RequestBodyLimitTests`,
+the only tests that bind a loopback port; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
+framework update that renames it fails loudly). `ProcessHardening` is covered on Linux only (`ProcessHardeningTests`,
+never run yet). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
+the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, the
+website, licenses and releases dialogs, the environment variables field, and the message boxes. FileSelection and
+DotnetVersions are not rendered by any test.
 
 `ResourceCompletenessTests` hardcodes `fr-FR`, so a newly added culture would be silently untested for key
 parity — which undercuts the "drop in a `.resx`, zero code changes" story.
