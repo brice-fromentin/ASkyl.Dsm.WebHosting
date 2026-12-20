@@ -342,12 +342,18 @@ public class DsmSessionTests : IDisposable
         Assert.Equal(hangingCall, sent.Count);
     }
 
-    [Fact]
-    public async Task LoginAsync_WhenTheAdministratorCheckHangs_RevokesTheFreshSid_AndEndsOnTheDiagnostic()
+    [Theory]
+    // The administrator check ran out of time: no refusal, the sign-in ends on the diagnostic
+    [InlineData(false, ApiErrorCode.DsmUnreachable)]
+    // The user is no administrator: the page's plain refusal
+    [InlineData(true, ApiErrorCode.Failure)]
+    public async Task LoginAsync_AfterTheAdministratorCheck_RevokesTheFreshSid_WithinTheRevocationsOwnBudget(bool checkRefuses, ApiErrorCode expected)
     {
-        // DSM accepted the password, then its administrator check ran out of time: that SID is live and nobody holds it
+        // DSM accepted the password, then its administrator check refused the user or ran out of time: that SID is live
+        // and nobody holds it. A DSM that hangs on the check may hang on the logout too, left unanswered here
         var time = new ManualTimeProvider();
-        var (reached, release, sent) = AnswerWhenReleased(SignInAnswers[0], SignInAnswers[1], "{\"success\":true}");
+        var budget = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);
+        var (reached, release, sent) = AnswerWhenReleased(SignInAnswers[0], SignInAnswers[1], $"{{\"success\":false,\"error\":{{\"code\":{PermissionDeniedCode}}}}}");
         DiagnosticReports(isHealthy: false);
 
         var login = CreateAuthenticationService(time).LoginAsync("admin", "password123", null);
@@ -359,16 +365,26 @@ public class DsmSessionTests : IDisposable
         }
 
         Assert.True(await reached.WaitAsync(HangGuard));
-        time.Advance(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds));
+
+        if (checkRefuses)
+        {
+            release.Release();
+        }
+        else
+        {
+            time.Advance(budget);
+        }
 
         if (await Task.WhenAny(login, reached.WaitAsync(HangGuard)) == login)
         {
             Assert.Fail($"The sign-in ended without revoking its SID: {(await login).ErrorCode}");
         }
 
-        release.Release();
+        // Only the revocation's own budget ends the sign-in, not the HTTP client's 100 s
+        time.Advance(budget);
 
-        Assert.Equal(ApiErrorCode.DsmUnreachable, (await login.WaitAsync(HangGuard)).ErrorCode);
+        Assert.Equal(expected, (await login.WaitAsync(HangGuard)).ErrorCode);
+        Assert.Equal(4, sent.Count);
         Assert.True(IsTheRevocationOfTestSid(sent[^1]));
     }
 
