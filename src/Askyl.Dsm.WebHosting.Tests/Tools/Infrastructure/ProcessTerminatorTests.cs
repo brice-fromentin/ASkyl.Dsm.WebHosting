@@ -61,7 +61,7 @@ public class ProcessTerminatorTests
     [Fact]
     public async Task SendGracefulShutdownSignal_AProcessThatEnded_IsLeftAlone()
     {
-        // Reaped, its id names no process: kill would fail with ESRCH, and a stop racing the site's own exit would throw
+        // Reaped, its id names no process: without the exit check, kill fails with ESRCH and the call throws
         if (OperatingSystem.IsWindows())
         {
             return;

@@ -325,7 +325,8 @@ requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there
 - Any exit counts, code 0 included: an application that ends on purpose is started again.
 - A start the administrator asks for (the **Start** button, an edit that starts or restarts the site) clears the
   count once its process is started, so the next unexpected exit is restarted again, from 1 of 3; the automatic
-  restarts and a refused start (the site already running) keep it. The maintainer's decision, 2026-12-20.
+  restarts and a refused start (the site already running) keep it. The reset is the maintainer's decision
+  (2026-12-20); keeping the count on a refused start was the implementation's choice, his to confirm.
 - An edit that restarts the process during the 5 s wait, with **Auto start** off, cancels the pending restart and
   leaves the site stopped, since its live state says it is not running.
 - A requested start that arrives between an unexpected exit and the handler taking the site's lock takes the dead
@@ -684,19 +685,21 @@ DSM with the real packages before shipping.
 ## Test coverage
 
 `ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`, 0.9.0): SIGTERM ends a child with the exit
-code .NET reports for it, 143; a process that already ended is left alone (without its exit check, a stop after the
-site's own exit fails on `ESRCH`, seen by removing it); and a refused signal throws its `IOException`, tested on init
+code .NET reports for it, 143; a process that already ended is left alone (without its exit check, the call itself throws
+on `ESRCH`, seen by removing it; a stop is not at stake, since its callers check the exit first and `StopSiteAsync`
+takes an `IOException` as stopped); and a refused signal throws its `IOException`, tested on init
 only once a signal-0 probe shows the kernel refuses it, so never as root. `SystemProcessHandle` is tested only through
 `ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes, 0.9.0); its graceful
 stop, which logs and calls `ProcessTerminator`, runs in no test. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),
-served on loopback because the library fetches with an HttpClient of its own: the channels in version order, a
-channel's releases with a release candidate kept, the chosen, configured or newest channel (the newest is the preview
+served on loopback because the library fetches with an HttpClient of its own: the channels and a channel's
+releases sorted newest first from an index that lists them out of order, a release candidate kept, the chosen, configured or newest channel (the newest is the preview
 channel when the index lists one), the file and hash taken for the machine's runtime identifier among musl and other
 architectures, and a missing version failing before any download. No test reaches Microsoft's servers, by the
-maintainer's choice, so a schema change upstream would show first in the product.
+maintainer's choice, so a schema change upstream would show first in the product; on a machine with `http_proxy` or
+`https_proxy` set, these tests send even loopback through the proxy, the library's HttpClient being out of reach.
 The controllers and `AuthorizeSessionAttribute` are gone since 0.9.0 (`98e26c3`); the three access
 checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*` tests in `ComponentRenderingTests`,
 `CircuitActivityGateTests`), including the router rendering nothing for a navigation the guard refused
@@ -704,7 +707,7 @@ checks that replace the attribute are tested (`AppRedirectTests`, the `Routes_*`
 validation rules are tested directly (`WebSiteConfigurationTests`, `LoginCredentialsTests`, `ValidationMessageTests`),
 and the forms' through `ComponentRenderingTests`. The forwarded-header trust that keys the throttles is tested through
 the real pipeline (`ForwardedHeadersTests`), and the request body limit on Kestrel itself (`RequestBodyLimitTests`,
-the only tests that run the host on Kestrel; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
+the only tests that run the application's host on Kestrel; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
 framework update that renames it fails loudly). `ProcessHardening` is covered on Linux only (`ProcessHardeningTests`,
 never run yet). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, every

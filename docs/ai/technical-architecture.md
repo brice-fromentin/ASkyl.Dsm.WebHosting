@@ -124,7 +124,7 @@ a WebSocket without negotiation still served from the page's own origin and refu
 negotiation refused once the server is stopping), `ForwardedHeadersTests` (a startup filter sets the peer address:
 from loopback, the address nginx appended keys the throttle; from any other peer, the header is ignored) and
 `LogEndpointsTests` (the log archive refused without a session DSM confirms, streamed with one).
-`RequestBodyLimitTests` is the only class to run the host on Kestrel (`UseKestrel(0)`, a loopback port of its own),
+`RequestBodyLimitTests` is the only class to run the application's host on Kestrel (`UseKestrel(0)`, a loopback port of its own),
 which the in-memory server's lack of a body limit requires: the ticket's form, Blazor's disconnect beacon with a real
 circuit id, and the hub's negotiation, each within and past the 4 KB limit (0.9.0).
 
