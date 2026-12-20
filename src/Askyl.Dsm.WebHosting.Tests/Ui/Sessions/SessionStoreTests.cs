@@ -1,5 +1,14 @@
+using System.Collections.Concurrent;
+using System.Net;
+using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
+using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Sessions;
 
@@ -9,14 +18,34 @@ public sealed class SessionStoreTests : IDisposable
 
     static readonly SessionEntry Entry = new("sid-1", "admin", "enu", null, null);
 
+    /// <summary>
+    /// Waits for a revocation, which may complete off the test's thread; reached at once when the code is right.
+    /// </summary>
+    static readonly TimeSpan RevocationWait = TimeSpan.FromSeconds(10);
+
     #endregion
 
     readonly MemoryCache _cache = new(new MemoryCacheOptions());
     readonly ManualTimeProvider _clock = new();
+    readonly RecordingDsm _dsm = new();
+    readonly HttpClient _httpClient;
+    readonly CapturingLogger<SessionStore> _logger = new();
 
-    public void Dispose() => _cache.Dispose();
+    public SessionStoreTests() => _httpClient = new(_dsm) { BaseAddress = new("https://localhost:5001/") };
 
-    SessionStore CreateStore(IMemoryCache? cache = null) => new(cache ?? _cache, _clock);
+    public void Dispose()
+    {
+        _cache.Dispose();
+        _httpClient.Dispose();
+    }
+
+    SessionStore CreateStore(IMemoryCache? cache = null)
+    {
+        var client = new DsmApiClient(Mock.Of<IHttpClientFactory>(factory => factory.CreateClient(It.IsAny<string>()) == _httpClient), FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance);
+        client.ApiInformations.Replace(new Dictionary<string, ApiInformation> { { ApiConstants.Auth, new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 } } });
+
+        return new(cache ?? _cache, _clock, client, _logger);
+    }
 
     [Fact]
     public void Redeem_OpensTheSession_UnderAFreshIdentifier()
@@ -51,6 +80,33 @@ public sealed class SessionStoreTests : IDisposable
         _clock.Advance(TimeSpan.FromSeconds(SessionStore.SessionTicketLifetimeSeconds + 1));
 
         Assert.Null(store.Redeem(ticket));
+    }
+
+    [Fact]
+    public async Task AnUnredeemedTicket_RevokesItsSid_WhenItExpires()
+    {
+        // Nothing can ever use that SID once its ticket is gone, yet DSM keeps it live until its own timeout
+        var store = CreateStore();
+        var ticket = store.IssueTicket(Entry, null);
+
+        _clock.Advance(TimeSpan.FromSeconds(SessionStore.SessionTicketLifetimeSeconds + 1));
+
+        Assert.Contains(2900016, _logger.EventIds);
+        await _dsm.Revoked.Task.WaitAsync(RevocationWait);
+        Assert.Equal([DsmApiClient.SessionCookiePrefix + Entry.Sid], _dsm.RevokedSessions);
+        Assert.Null(store.Redeem(ticket));
+    }
+
+    [Fact]
+    public void ARedeemedTicket_RevokesNothing_WhenItsLifetimeEnds()
+    {
+        var store = CreateStore();
+        Assert.NotNull(store.Redeem(store.IssueTicket(Entry, null)));
+
+        _clock.Advance(TimeSpan.FromSeconds(2 * SessionStore.SessionTicketLifetimeSeconds));
+
+        Assert.DoesNotContain(2900016, _logger.EventIds);
+        Assert.Empty(_dsm.RevokedSessions);
     }
 
     [Theory]
@@ -92,6 +148,29 @@ public sealed class SessionStoreTests : IDisposable
         store.Remove(sessionId);
 
         Assert.Null(store.Find(sessionId));
+    }
+
+    /// <summary>
+    /// DSM as the store reaches it: records the session each logout names, and accepts it.
+    /// </summary>
+    sealed class RecordingDsm : HttpMessageHandler
+    {
+        public ConcurrentQueue<string> RevokedSessions { get; } = new();
+
+        public TaskCompletionSource Revoked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? String.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+
+            if (body.Contains($"method={new AuthLogoutParameters().Method}", StringComparison.Ordinal))
+            {
+                RevokedSessions.Enqueue(request.Headers.TryGetValues(DsmApiClient.CookieHeader, out var cookies) ? cookies.Single() : String.Empty);
+                Revoked.TrySetResult();
+            }
+
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"success":true}""") };
+        }
     }
 
     /// <summary>

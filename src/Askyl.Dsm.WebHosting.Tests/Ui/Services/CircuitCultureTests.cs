@@ -1,6 +1,8 @@
 using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
@@ -21,7 +23,7 @@ public sealed class CircuitCultureTests : IDisposable
     readonly MemoryCache _cache = new(new MemoryCacheOptions());
     readonly SessionStore _store;
 
-    public CircuitCultureTests() => _store = new(_cache, TimeProvider.System);
+    public CircuitCultureTests() => _store = new(_cache, TimeProvider.System, new DsmApiClient(Mock.Of<IHttpClientFactory>(), FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance), NullLogger<SessionStore>.Instance);
 
     public void Dispose() => _cache.Dispose();
 

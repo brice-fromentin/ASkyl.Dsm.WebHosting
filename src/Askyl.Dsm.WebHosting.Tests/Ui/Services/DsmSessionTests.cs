@@ -64,7 +64,7 @@ public class DsmSessionTests : IDisposable
         // One cache shared by every session the fixture builds, mirroring the Singleton registration:
         // a per-instance cache would hide the very defect these tests cover.
         _cache = new MemoryCache(new MemoryCacheOptions());
-        _store = new SessionStore(_cache, TimeProvider.System);
+        _store = new SessionStore(_cache, TimeProvider.System, CreateClient(), NullLogger<SessionStore>.Instance);
     }
 
     DsmApiClient CreateClient()

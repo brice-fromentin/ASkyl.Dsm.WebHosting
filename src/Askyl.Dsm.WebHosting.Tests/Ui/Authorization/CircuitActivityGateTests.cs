@@ -2,6 +2,8 @@ using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -32,7 +34,7 @@ public class CircuitActivityGateTests
     CircuitActivityGate CreateGate(string page, string? culture = null)
     {
         var settings = Mock.Of<IGlobalizationSettings>(s => s.SupportedCultures == new[] { CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("fr-FR") } && s.SystemCulture == culture);
-        var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System);
+        var store = new SessionStore(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System, new DsmApiClient(Mock.Of<IHttpClientFactory>(), FakeDsmSettings.Create(), NullLogger<DsmApiClient>.Instance), NullLogger<SessionStore>.Instance);
         var circuitCulture = new CircuitCulture(_sessionContext, store, settings, NullLogger<CircuitCulture>.Instance);
 
         return new(_sessionContext, circuitCulture, _dsmSession.Object, new FixedNavigationManager(BaseUri, page), _jsRuntime.Object, _httpContextAccessor.Object, TimeProvider.System, _logger);
