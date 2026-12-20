@@ -60,6 +60,7 @@ public partial class LoadingOverlay(TimeProvider timeProvider, ILocalizer locali
 
     public void Dispose() => StopCounting();
 
+    // Re-rendering here also pins the overlay's Visible to IsWorking against an open event arriving after the wait
     private void OnOverlayToggled(bool open) => _overlayOpen = open;
 
     private void StopCounting()

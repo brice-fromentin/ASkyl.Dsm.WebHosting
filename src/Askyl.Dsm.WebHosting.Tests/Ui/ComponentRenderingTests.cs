@@ -807,6 +807,21 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public void LoadingOverlay_StaysClosed_WhenItsOpenEventArrivesAfterTheWork()
+    {
+        // The dialog's open event can reach the server once the wait has ended: FluentOverlay then sets its own Visible from
+        // it, and nothing dismisses a manual overlay. Only the re-render on VisibleChanged hands it IsWorking back
+        var worker = new Worker { IsWorking = true, Message = SiteName };
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, worker));
+
+        worker.IsWorking = false;
+        cut.Render();
+        OpenOverlay(cut);
+
+        Assert.False(cut.Find("fluent-overlay").HasAttribute("visible"));
+    }
+
+    [Fact]
     public void LoadingOverlay_KeepsItsCounterOutOfTheLiveRegion()
     {
         // A counter inside the region would be read out every second
