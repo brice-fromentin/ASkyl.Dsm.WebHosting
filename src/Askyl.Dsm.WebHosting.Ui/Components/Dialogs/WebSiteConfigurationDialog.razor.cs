@@ -74,7 +74,7 @@ public partial class WebSiteConfigurationDialog(
             }
 
             Configuration.Protocol = protocol;
-            ClearServerMessages();
+            ClearServerMessage(nameof(WebSiteConfiguration.HostName));
         }
     }
 
@@ -107,12 +107,17 @@ public partial class WebSiteConfigurationDialog(
         _serverMessages = new(_editContext);
 
         // A refusal shown under the address goes as soon as the host name is typed in or the protocol changed, and once a
-        // changed public port is left; the next submit clears it too, the server judging the address again
+        // changed public port is left; one under the name, as soon as the name is typed in. The next submit clears it too,
+        // the server judging again
         _editContext.OnFieldChanged += (_, args) =>
         {
             if (args.FieldIdentifier.FieldName is nameof(WebSiteConfiguration.HostName) or nameof(WebSiteConfiguration.PublicPort))
             {
-                ClearServerMessages();
+                ClearServerMessage(nameof(WebSiteConfiguration.HostName));
+            }
+            else if (args.FieldIdentifier.FieldName is nameof(WebSiteConfiguration.Name))
+            {
+                ClearServerMessage(nameof(WebSiteConfiguration.Name));
             }
         };
 
@@ -123,9 +128,9 @@ public partial class WebSiteConfigurationDialog(
     private static int DefaultPort(ProtocolType protocol)
         => protocol == ProtocolType.HTTP ? DefaultHttpPublicPort : WebSiteConstants.DefaultPublicPort;
 
-    private void ClearServerMessages()
+    private void ClearServerMessage(string fieldName)
     {
-        _serverMessages.Clear();
+        _serverMessages.Clear(_editContext.Field(fieldName));
         _editContext.NotifyValidationStateChanged();
     }
 
@@ -179,10 +184,17 @@ public partial class WebSiteConfigurationDialog(
                 }
             }
 
-            // Another site has this address: said under it, where it is changed
-            if (result.ErrorCode == ApiErrorCode.AddressInUse)
+            // Another site has this name or this address: said under it, where it is changed
+            var refusedField = result.ErrorCode switch
             {
-                _serverMessages.Add(_editContext.Field(nameof(WebSiteConfiguration.HostName)), result.Message ?? localizer[LK.Error.OperationFailed]);
+                ApiErrorCode.NameInUse => nameof(WebSiteConfiguration.Name),
+                ApiErrorCode.AddressInUse => nameof(WebSiteConfiguration.HostName),
+                _ => null
+            };
+
+            if (refusedField is not null)
+            {
+                _serverMessages.Add(_editContext.Field(refusedField), result.Message ?? localizer[LK.Error.OperationFailed]);
                 _editContext.NotifyValidationStateChanged();
                 return;
             }

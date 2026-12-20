@@ -122,6 +122,12 @@ public class WebSiteHostingServiceTests : IDisposable
         return added.Value.Instance.Id;
     }
 
+    /// <summary>
+    /// A directory where the atomic save wants to put its temporary file: every later write fails.
+    /// </summary>
+    void BlockTheConfigurationSave()
+        => Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
+
     #region GetAllWebsitesAsync
 
     [Fact]
@@ -489,26 +495,23 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task AddWebsiteAsync_WhenPersistenceFails_DeletesTheReverseProxyRuleItCreated()
     {
-        // Arrange — AddSiteAsync rejects a duplicate name after the rule exists in DSM, where a leftover is invisible from here.
+        // Arrange — the save fails after the rule exists in DSM, where a leftover is invisible from here.
         SetupRunningProcess();
         _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var service = CreateService();
-
-        await AddRunningSiteAsync(service);
-
-        var duplicate = CreateRunnableConfiguration();
-        duplicate.HostName = "other.local";
+        var configuration = CreateRunnableConfiguration();
+        BlockTheConfigurationSave();
 
         // Act
-        var result = await service.AddWebsiteAsync(duplicate, _reverseProxyManager.Object);
+        var result = await service.AddWebsiteAsync(configuration, _reverseProxyManager.Object);
 
         // Assert
         Assert.False(result.Success);
         // By value: the service keeps a copy of what it was given
-        _reverseProxyManager.Verify(r => r.CreateAsync(It.Is<WebSiteConfiguration>(c => c.HostName == duplicate.HostName), It.IsAny<CancellationToken>()), Times.Once);
-        _reverseProxyManager.Verify(r => r.DeleteAsync(It.Is<WebSiteConfiguration>(c => c.HostName == duplicate.HostName), It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.Is<WebSiteConfiguration>(c => c.HostName == configuration.HostName), It.IsAny<CancellationToken>()), Times.Once);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.Is<WebSiteConfiguration>(c => c.HostName == configuration.HostName), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -522,9 +525,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var service = CreateService();
         var configuration = CreateRunnableConfiguration();
-
-        // A directory where the atomic save wants to put its temporary file: the write fails
-        Directory.CreateDirectory(Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName + WebSitesConfigurationService.ConfigurationTempExtension));
+        BlockTheConfigurationSave();
 
         var result = await service.AddWebsiteAsync(configuration, _reverseProxyManager.Object);
 
@@ -632,6 +633,57 @@ public class WebSiteHostingServiceTests : IDisposable
         {
             File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_UnderAnotherSitesName_IsRefusedBeforeAnyDsmCall()
+    {
+        // Refused only by the save, it reached DSM twice (rule created, then deleted) and read as "The operation failed"
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var namesake = CreateRunnableConfiguration();
+        namesake.HostName = "other.local";
+        _reverseProxyManager.Invocations.Clear();
+
+        var result = await service.AddWebsiteAsync(namesake, _reverseProxyManager.Object);
+
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.SiteNameInUse], result.Message);
+        // What the dialog shows under the name rather than in a message box
+        Assert.Equal(ApiErrorCode.NameInUse, result.ErrorCode);
+        _reverseProxyManager.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task UpdateWebsiteAsync_OntoAnotherSitesName_IsRefusedBeforeAnyDsmCall()
+    {
+        SetupRunningProcess();
+
+        var service = CreateService();
+
+        await AddRunningSiteAsync(service);
+
+        var second = CreateRunnableConfiguration();
+        second.Name = "SecondSite";
+        second.HostName = "second.local";
+
+        var added = await service.AddWebsiteAsync(second, _reverseProxyManager.Object);
+
+        var renamed = CreateRunnableConfiguration();
+        renamed.Id = added.Value!.Instance.Id;
+        renamed.HostName = second.HostName;
+        _reverseProxyManager.Invocations.Clear();
+
+        var result = await service.UpdateWebsiteAsync(renamed, _reverseProxyManager.Object);
+
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.SiteNameInUse], result.Message);
+        Assert.Equal(ApiErrorCode.NameInUse, result.ErrorCode);
+        _reverseProxyManager.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -771,8 +823,8 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task UpdateWebsiteAsync_WhenPersistenceFails_RestoresThePreviousReverseProxyRule()
     {
-        // Arrange — two sites, then rename the second onto the first's name. UpdateSiteAsync rejects
-        // that, but DSM has already been pointed at the new configuration.
+        // Arrange — two sites, then rename the second while the save fails, DSM being already pointed at the new
+        // configuration by then.
         SetupRunningProcess();
 
         var service = CreateService();
@@ -789,8 +841,10 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var renamed = CreateRunnableConfiguration();
         renamed.Id = added.Value!.Instance.Id;
+        renamed.Name = "RenamedSite";
         renamed.HostName = "second.local";
 
+        BlockTheConfigurationSave();
         _reverseProxyManager.Invocations.Clear();
 
         // Act

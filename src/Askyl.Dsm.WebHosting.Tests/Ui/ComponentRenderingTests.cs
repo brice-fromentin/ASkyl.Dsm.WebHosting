@@ -25,6 +25,7 @@ using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1518,6 +1519,31 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         Assert.Empty(cut.FindAll(MessageBoxTextSelector));
 
         cut.FindAll("fluent-text-input")[HostField].Input("other.example");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain(taken, Decoded(cut), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_AnotherSitesName_IsSaidUnderTheName_UntilItChanges()
+    {
+        var taken = _localizer[LK.Error.SiteNameInUse];
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.NameInUse));
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        var editContext = cut.FindComponent<EditForm>().Instance.EditContext!;
+        var nameField = editContext.Field(nameof(WebSiteConfiguration.Name));
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Equal([taken], editContext.GetValidationMessages(nameField)));
+        Assert.Contains(taken, Decoded(cut), StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll(MessageBoxTextSelector));
+
+        // A host name changed and left keeps it: only the name was judged
+        cut.FindAll("fluent-text-input")[HostField].Change("other.example");
+        Assert.Contains(taken, Decoded(cut), StringComparison.Ordinal);
+
+        cut.FindAll("fluent-text-input")[NameField].Input("Other site");
 
         cut.WaitForAssertion(() => Assert.DoesNotContain(taken, Decoded(cut), StringComparison.Ordinal));
     }

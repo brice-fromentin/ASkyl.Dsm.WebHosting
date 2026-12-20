@@ -101,6 +101,13 @@ public partial class WebSiteHostingService(
                 return unloadedResult;
             }
 
+            var sharedNameResult = ValidateNameNotShared(configuration, Guid.Empty);
+
+            if (sharedNameResult is not null)
+            {
+                return sharedNameResult;
+            }
+
             var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
 
             if (sharedRuleResult is not null)
@@ -205,6 +212,13 @@ public partial class WebSiteHostingService(
             configuration.InternalPort = previousConfiguration.InternalPort;
 
             // Before the readability check, which may have the user grant folder access for nothing
+            var sharedNameResult = ValidateNameNotShared(configuration, configuration.Id);
+
+            if (sharedNameResult is not null)
+            {
+                return sharedNameResult;
+            }
+
             var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
 
             if (sharedRuleResult is not null)
@@ -702,6 +716,16 @@ public partial class WebSiteHostingService(
             ? ValidateApplicationReadable(configuration)
             : ApiResult<SavedWebSite>.CreateFailure(refusals.ToMessage());
     }
+
+    /// <summary>
+    /// Refuses another site's name before any DSM write: the configuration holds one site per name, and its own refusal,
+    /// once the rule was written, read as a generic failure.
+    /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
+    /// </summary>
+    private ApiResult<SavedWebSite>? ValidateNameNotShared(WebSiteConfiguration configuration, Guid siteId)
+        => _sites.Values.Any(entry => entry.Instance.Id != siteId && entry.Instance.Configuration.Name == configuration.Name)
+            ? ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.SiteNameInUse], ApiErrorCode.NameInUse)
+            : null;
 
     /// <summary>
     /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), and the package finds its

@@ -553,6 +553,9 @@
   <data name="Error_ReverseProxyRuleShared" xml:space="preserve">
     <value>Le site '{0}' a les mêmes nom d'hôte, protocole et port public : chaque site a besoin des siens, pour sa propre règle de proxy inverse</value>
   </data>
+  <data name="Error_SiteNameInUse" xml:space="preserve">
+    <value>Un autre site porte déjà ce nom : chaque site a besoin du sien</value>
+  </data>
   <data name="Error_NoFreeInternalPort" xml:space="preserve">
     <value>Tous les ports de 64001 à 64099 sont pris : supprimez un site, ou libérez un port, avant d'en ajouter un autre</value>
   </data>

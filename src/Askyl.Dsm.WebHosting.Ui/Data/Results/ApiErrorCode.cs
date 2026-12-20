@@ -35,6 +35,11 @@ public enum ApiErrorCode
     AddressInUse = 1004,
 
     /// <summary>
+    /// Another site has the same name: the configuration holds one site per name.
+    /// </summary>
+    NameInUse = 1005,
+
+    /// <summary>
     /// Authentication or authorization failed.
     /// </summary>
     Unauthorized = 401,
