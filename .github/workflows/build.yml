@@ -129,6 +129,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Locked mode here as in every other job, implicit restores included: RestoreLockedMode in
+      # src/Directory.Build.props, set when CI=true
       - name: Restore dependencies
         run: dotnet restore ./src/Askyl.Dsm.WebHosting.slnx
 

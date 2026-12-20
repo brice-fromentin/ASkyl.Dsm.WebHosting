@@ -13,7 +13,14 @@
     <!-- Centralized versioning -->
     <Version>0.8.8</Version>
   </PropertyGroup>
-  
+
+  <PropertyGroup>
+    <!-- packages.lock.json pins every package, transitive ones included. In CI (GitHub sets CI=true) every restore,
+         implicit ones included, refuses a graph the lock files do not hold; update-nuget.sh regenerates them -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- Enable .NET Analyzers for code quality and style enforcement -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

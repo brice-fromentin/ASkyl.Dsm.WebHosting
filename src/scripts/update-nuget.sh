@@ -21,4 +21,8 @@ cd "$PROJECT_ROOT"
 dotnet outdated ./Askyl.Dsm.WebHosting.slnx -u --version-lock Major
 echo "Held back on purpose: every major (reason in this script)."
 
+# CI restores in locked mode: every project's packages.lock.json, transitive packages included, must match the update
+echo "Regenerating the lock files..."
+dotnet restore ./Askyl.Dsm.WebHosting.slnx --force-evaluate
+
 echo "NuGet package update process finished."

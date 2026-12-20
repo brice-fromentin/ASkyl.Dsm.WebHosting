@@ -20,6 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Web SDK references this one itself (blazor.web.js) at its own bundled patch: named here, the version comes
+         from this file and update-nuget.sh, so a newer SDK in CI does not break the locked restore -->
+    <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="10.0.16" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Deployment.DotNet.Releases" Version="1.0.2" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.1.0">
