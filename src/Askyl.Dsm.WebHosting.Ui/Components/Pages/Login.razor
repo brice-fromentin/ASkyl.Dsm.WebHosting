@@ -24,7 +24,7 @@
         else if (_checked)
         {
             <EditForm Model="@_model" OnValidSubmit="Authenticate">
-                <FluentValidator />
+                <ModelValidator />
 
                 @* The forms' one model, as in the site dialog: the title, the fields 12px apart, the button, one Fluent step apart *@
                 <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">

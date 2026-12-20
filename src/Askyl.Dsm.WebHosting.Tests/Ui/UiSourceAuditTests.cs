@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
-using Blazilla;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -76,7 +75,6 @@ public partial class UiSourceAuditTests
     static readonly Assembly[] ComponentAssemblies =
     [
         typeof(FluentButton).Assembly,
-        typeof(FluentValidator).Assembly,
         typeof(Routes).Assembly,
         typeof(EditForm).Assembly,
         typeof(RouteView).Assembly,

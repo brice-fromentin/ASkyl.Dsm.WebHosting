@@ -11,7 +11,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
@@ -84,7 +83,7 @@ public class DsmSessionTests : IDisposable
 
     // Over the real session: what DsmApiClient returns must reach the verdict the pages act on
     AuthenticationService CreateAuthenticationService()
-        => new(CreateSession(), _diagnostic.Object, new LoginCredentialsValidator(), _context, _loginLimiter, TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
+        => new(CreateSession(), _diagnostic.Object, _context, _loginLimiter, TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
 
     public void Dispose()
     {

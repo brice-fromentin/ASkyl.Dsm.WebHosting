@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Threading.RateLimiting;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -6,7 +7,6 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
-using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
@@ -18,7 +18,6 @@ namespace Askyl.Dsm.WebHosting.Ui.Services;
 public partial class AuthenticationService(
     IDsmSession dsmSession,
     IDsmConnectionDiagnosticService diagnosticService,
-    IValidator<LoginCredentials> credentialsValidator,
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
     TimeProvider timeProvider,
@@ -49,12 +48,12 @@ public partial class AuthenticationService(
         }
 
         // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
-        var validation = await credentialsValidator.ValidateAsync(model, cancellationToken);
+        List<ValidationResult> refusals = [];
 
-        if (!validation.IsValid)
+        if (!Validator.TryValidateObject(model, new(model), refusals))
         {
             LogLoginFailed(clientAddress);
-            return ApiResult<string>.CreateFailure(validation.ToMessage());
+            return ApiResult<string>.CreateFailure(refusals.ToMessage());
         }
 
         ApiResult<string> connection;

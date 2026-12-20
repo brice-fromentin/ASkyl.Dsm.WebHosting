@@ -1,6 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Globalization.Validators;
+using Askyl.Dsm.WebHosting.Globalization;
 
 namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.WebSites;
 
@@ -17,7 +18,7 @@ public class WebSiteConfigurationTests
             Id = Guid.NewGuid(),
             Name = "Site",
             HostName = "site.example",
-            InternalPort = WebSiteConfigurationValidator.MinWebApplicationPort + 1,
+            InternalPort = WebSiteConfiguration.MinWebApplicationPort + 1,
             AdditionalEnvironmentVariables = { ["KEY"] = "value" }
         };
 
@@ -49,7 +50,9 @@ public class WebSiteConfigurationTests
     [Fact]
     public void Validate_TheValidConfiguration_Passes()
     {
-        Assert.True(new WebSiteConfigurationValidator().Validate(CreateValidConfig()).IsValid);
+        var config = CreateValidConfig();
+
+        Assert.True(Validator.TryValidateObject(config, new(config), null));
     }
 
     [Theory]
@@ -70,8 +73,25 @@ public class WebSiteConfigurationTests
     }
 
     [Theory]
-    [InlineData(WebSiteConfigurationValidator.MaxNameLength, true)]
-    [InlineData(WebSiteConfigurationValidator.MaxNameLength + 1, false)]
+    [InlineData(nameof(WebSiteConfiguration.Name), "", LK.WebSiteConfiguration.NameRequired)]
+    [InlineData(nameof(WebSiteConfiguration.ApplicationPath), "", LK.WebSiteConfiguration.ApplicationPathRequired)]
+    [InlineData(nameof(WebSiteConfiguration.HostName), "", LK.WebSiteConfiguration.HostNameRequired)]
+    [InlineData(nameof(WebSiteConfiguration.PublicPort), 0, LK.WebSiteConfiguration.PublicPortRequired)]
+    public void Validate_AValueBreakingSeveralRules_GetsTheFirstRefusalOnly(string property, object value, string resourceKey)
+    {
+        // One message per field: an empty value is not also of the wrong form, a port of 0 not also out of range
+        var config = CreateValidConfig();
+        typeof(WebSiteConfiguration).GetProperty(property)!.SetValue(config, value);
+
+        var refusal = Assert.Single(config.Validate(new(config)));
+
+        Assert.Equal([property], refusal.MemberNames);
+        Assert.Equal(new Localizer()[resourceKey], refusal.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(WebSiteConfiguration.MaxNameLength, true)]
+    [InlineData(WebSiteConfiguration.MaxNameLength + 1, false)]
     public void Validate_Name_IsAcceptedUpToItsMaximumLength(int length, bool accepted)
     {
         var config = CreateValidConfig();
@@ -81,9 +101,9 @@ public class WebSiteConfigurationTests
     }
 
     [Theory]
-    [InlineData(WebSiteConfigurationValidator.MinProcessTimeoutSeconds - 1, false)]
+    [InlineData(WebSiteConfiguration.MinProcessTimeoutSeconds - 1, false)]
     [InlineData(WebSiteConstants.MaxProcessTimeoutSeconds + 1, false)]
-    [InlineData(WebSiteConfigurationValidator.MinProcessTimeoutSeconds, true)]
+    [InlineData(WebSiteConfiguration.MinProcessTimeoutSeconds, true)]
     [InlineData(WebSiteConstants.MaxProcessTimeoutSeconds, true)]
     public void Validate_ProcessTimeoutSeconds_IsAcceptedWithinItsBounds(int seconds, bool accepted)
     {
@@ -101,9 +121,9 @@ public class WebSiteConfigurationTests
     [InlineData(1, false)]
     // Between the well-known ports and the first a web application may use
     [InlineData(500, false)]
-    [InlineData(WebSiteConfigurationValidator.MinWebApplicationPort, true)]
-    [InlineData(WebSiteConfigurationValidator.MaxWebApplicationPort, true)]
-    [InlineData(WebSiteConfigurationValidator.MaxWebApplicationPort + 1, false)]
+    [InlineData(WebSiteConfiguration.MinWebApplicationPort, true)]
+    [InlineData(WebSiteConfiguration.MaxWebApplicationPort, true)]
+    [InlineData(WebSiteConfiguration.MaxWebApplicationPort + 1, false)]
     // DSM refuses a rule listening on the package's declared range, with a code the user cannot act on
     [InlineData(WebSiteConstants.ReservedPortFirst, false)]
     [InlineData(WebSiteConstants.ReservedPortLast, false)]
@@ -122,10 +142,10 @@ public class WebSiteConfigurationTests
     #region Helpers
 
     /// <summary>
-    /// Whether the validator leaves <paramref name="property"/> without an error; refused implies an invalid configuration.
+    /// Whether the rules leave <paramref name="property"/> without a refusal; refused implies an invalid configuration.
     /// </summary>
     private static bool IsAccepted(WebSiteConfiguration config, string property)
-        => !new WebSiteConfigurationValidator().Validate(config).Errors.Any(e => e.PropertyName == property);
+        => !config.Validate(new(config)).Any(refusal => refusal.MemberNames.Contains(property));
 
     private static WebSiteConfiguration CreateValidConfig()
     {

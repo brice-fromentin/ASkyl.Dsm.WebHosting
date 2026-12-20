@@ -1,13 +1,46 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
+using Askyl.Dsm.WebHosting.Globalization;
 
 namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
-public sealed class WebSiteConfiguration
+/// <summary>
+/// A site's configuration. Its rules serve the site dialog and the hosting service alike, through
+/// <see cref="Validator.TryValidateObject(Object, ValidationContext, ICollection{ValidationResult}?)"/>.
+/// </summary>
+public sealed partial class WebSiteConfiguration : IValidatableObject
 {
     #region Constants
 
     private const string DefaultEnvironment = "Production";
+
+    internal const int MaxNameLength = 100;
+
+    internal const int MinProcessTimeoutSeconds = WebSiteConstants.DefaultProcessTimeoutSeconds;
+
+    /// <summary>
+    /// Allowed as public ports although below <see cref="MinWebApplicationPort"/>.
+    /// </summary>
+    private static readonly int[] WellKnownWebPorts = [80, 443];
+
+    /// <summary>
+    /// Lower ports belong to system services.
+    /// </summary>
+    internal const int MinWebApplicationPort = 1024;
+
+    internal const int MaxWebApplicationPort = 65535;
+
+    /// <summary>
+    /// Dot-separated alphanumeric labels; a hyphen is allowed except at a label's ends.
+    /// </summary>
+    private const string HostNamePattern = @"^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?)*$";
+
+    /// <summary>
+    /// Reads the culture current when a rule runs, not when the type loaded: a culture switch applies.
+    /// </summary>
+    private static readonly Localizer Messages = new();
 
     #endregion
 
@@ -73,6 +106,72 @@ public sealed class WebSiteConfiguration
 
         return copy;
     }
+
+    #endregion
+
+    #region Validation
+
+    /// <summary>
+    /// One refusal at most per field, each naming it: an empty name is not also of the wrong length.
+    /// </summary>
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (String.IsNullOrWhiteSpace(Name))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.NameRequired, nameof(Name));
+        }
+        else if (Name.Length > MaxNameLength)
+        {
+            yield return Refusal(LK.WebSiteConfiguration.NameLength, nameof(Name));
+        }
+
+        if (String.IsNullOrWhiteSpace(ApplicationPath))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.ApplicationPathRequired, nameof(ApplicationPath));
+        }
+        else if (!ApplicationPath.StartsWith('/'))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.InvalidPath, nameof(ApplicationPath));
+        }
+
+        if (String.IsNullOrWhiteSpace(Environment))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.EnvironmentRequired, nameof(Environment));
+        }
+
+        if (ProcessTimeoutSeconds is < MinProcessTimeoutSeconds or > WebSiteConstants.MaxProcessTimeoutSeconds)
+        {
+            yield return Refusal(LK.WebSiteConfiguration.ProcessTimeoutRange, nameof(ProcessTimeoutSeconds));
+        }
+
+        if (String.IsNullOrWhiteSpace(HostName))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.HostNameRequired, nameof(HostName));
+        }
+        else if (!HostNameFormat().IsMatch(HostName))
+        {
+            yield return Refusal(LK.WebSiteConfiguration.InvalidHostName, nameof(HostName));
+        }
+
+        if (PublicPort <= 0)
+        {
+            yield return Refusal(LK.WebSiteConfiguration.PublicPortRequired, nameof(PublicPort));
+        }
+        else if (!WellKnownWebPorts.Contains(PublicPort) && PublicPort is < MinWebApplicationPort or > MaxWebApplicationPort)
+        {
+            yield return Refusal(LK.WebSiteConfiguration.PublicPortRange, nameof(PublicPort));
+        }
+        else if (PublicPort is >= WebSiteConstants.ReservedPortFirst and <= WebSiteConstants.ReservedPortLast)
+        {
+            // DSM refuses it anyway once the range is declared, with a code the user cannot act on
+            yield return Refusal(LK.WebSiteConfiguration.PublicPortReserved, nameof(PublicPort));
+        }
+    }
+
+    private static ValidationResult Refusal(string resourceKey, string member) => new(Messages[resourceKey], [member]);
+
+    [GeneratedRegex(HostNamePattern)]
+    private static partial Regex HostNameFormat();
 
     #endregion
 }

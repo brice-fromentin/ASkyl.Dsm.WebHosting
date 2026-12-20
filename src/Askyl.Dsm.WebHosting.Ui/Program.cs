@@ -2,7 +2,6 @@ using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Globalization.Resources;
 using Askyl.Dsm.WebHosting.Tools.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
@@ -15,7 +14,6 @@ using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
-using FluentValidation;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -83,10 +81,6 @@ builder.Services.AddSingleton<ILocalizer, Localizer>();
 builder.Services.AddSingleton<IGlobalizationSettings, GlobalizationSettings>();
 
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
-
-// Singleton: the validators are stateless and the Singleton WebSiteHostingService injects one. Called explicitly,
-// not through the deprecated FluentValidation.AspNetCore, so failures stay in the Result pattern.
-builder.Services.AddValidatorsFromAssemblyContaining<SharedResource>(lifetime: ServiceLifetime.Singleton);
 
 builder.Services.AddRazorComponents()
                 .AddInteractiveServerComponents();

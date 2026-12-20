@@ -64,7 +64,6 @@ public class WebSiteHostingServiceTests : IDisposable
             _processRunner.Object,
             configService,
             _assemblyRuntimeDetector.Object,
-            new WebSiteConfigurationValidator(),
             localizer ?? _localizer);
     }
 
@@ -1044,9 +1043,9 @@ public class WebSiteHostingServiceTests : IDisposable
         // Act
         var result = await service.AddWebsiteAsync(config, _reverseProxyManager.Object);
 
-        // Assert — compared against the validator's own output rather than a literal, so the
-        // assertion holds under any culture and proves the message came from the validator.
-        var expected = new WebSiteConfigurationValidator().Validate(config).ToMessage();
+        // Assert — compared against the configuration's own rules rather than a literal, so the
+        // assertion holds under any culture and proves the message came from those rules.
+        var expected = config.Validate(new(config)).ToMessage();
 
         Assert.False(result.Success);
         Assert.Equal(expected, result.Message);

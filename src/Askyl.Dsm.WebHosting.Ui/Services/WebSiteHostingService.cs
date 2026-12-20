@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
 using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
@@ -8,7 +9,6 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
-using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
@@ -22,7 +22,6 @@ public partial class WebSiteHostingService(
     IProcessRunner processRunner,
     WebSitesConfigurationService configService,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    IValidator<WebSiteConfiguration> configurationValidator,
     ILocalizer localizer) : BackgroundService, IWebSiteHostingService
 {
     #region Constants
@@ -109,7 +108,7 @@ public partial class WebSiteHostingService(
                 return sharedRuleResult;
             }
 
-            var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
+            var validationResult = ValidateConfiguration(configuration);
 
             if (validationResult is not null)
             {
@@ -213,7 +212,7 @@ public partial class WebSiteHostingService(
                 return sharedRuleResult;
             }
 
-            var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
+            var validationResult = ValidateConfiguration(configuration);
 
             if (validationResult is not null)
             {
@@ -693,13 +692,15 @@ public partial class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Runs the shared validation rules; null when the configuration is valid.
+    /// Runs the configuration's own rules, the site dialog's; null when the configuration is valid.
     /// </summary>
-    private async Task<ApiResult<SavedWebSite>?> ValidateConfigurationAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private ApiResult<SavedWebSite>? ValidateConfiguration(WebSiteConfiguration configuration)
     {
-        var validation = await configurationValidator.ValidateAsync(configuration, cancellationToken);
+        List<ValidationResult> refusals = [];
 
-        return validation.IsValid ? ValidateApplicationReadable(configuration) : ApiResult<SavedWebSite>.CreateFailure(validation.ToMessage());
+        return Validator.TryValidateObject(configuration, new(configuration), refusals)
+            ? ValidateApplicationReadable(configuration)
+            : ApiResult<SavedWebSite>.CreateFailure(refusals.ToMessage());
     }
 
     /// <summary>

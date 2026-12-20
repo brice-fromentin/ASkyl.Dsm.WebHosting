@@ -1,4 +1,4 @@
-using FluentValidation.Results;
+using System.ComponentModel.DataAnnotations;
 
 namespace Askyl.Dsm.WebHosting.Globalization.Validators;
 
@@ -13,12 +13,12 @@ public static class ValidationResultExtensions
 
     #endregion
 
-    extension(ValidationResult result)
+    extension(IEnumerable<ValidationResult> refusals)
     {
         /// <summary>
-        /// Joins every failure into one message, already localized by <see cref="DeferredMessageExtensions"/>.
+        /// Joins every refusal into one message, each already worded in the culture current when its rule ran.
         /// </summary>
         public string ToMessage()
-            => String.Join(MessageSeparator, result.Errors.Select(failure => failure.ErrorMessage));
+            => String.Join(MessageSeparator, refusals.Select(refusal => refusal.ErrorMessage));
     }
 }

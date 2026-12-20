@@ -12,7 +12,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Globalization.Resources;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Components.Controls;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
@@ -25,7 +24,6 @@ using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Bunit;
 using Bunit.TestDoubles;
-using FluentValidation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,7 +129,6 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddFluentUIComponentsWithDefaults();
         ctx.Services.AddSingleton<ILocalizer, Localizer>();
-        ctx.Services.AddValidatorsFromAssemblyContaining<SharedResource>();
         ctx.Services.AddSingleton(_authService.Object);
         ctx.Services.AddSingleton(_hostingService.Object);
         ctx.Services.AddSingleton(Mock.Of<IReverseProxyManagerService>());
@@ -310,6 +307,18 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(_ctx.JSInterop.Invocations, i => i.Identifier == Login.SessionRotate && (string?)i.Arguments[2] == "ticket"));
         Assert.True(cut.Instance.IsWorking);
+    }
+
+    [Fact]
+    public void Login_AnEmptySubmit_SaysWhatIsMissing_WithoutSigningIn()
+    {
+        var cut = _ctx.Render<Login>();
+
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.LoginCredentials.LoginRequired], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        Assert.Contains(_localizer[LK.LoginCredentials.PasswordRequired], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal);
+        _authService.Verify(service => service.LoginAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

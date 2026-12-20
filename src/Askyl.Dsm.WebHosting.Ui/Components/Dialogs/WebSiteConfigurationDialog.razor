@@ -15,7 +15,7 @@
     <ChildContent>
         @* novalidate: the validator, not the browser, says what is wrong *@
         <EditForm EditContext="@_editContext" OnValidSubmit="ConfirmAsync" novalidate>
-            <FluentValidator />
+            <ModelValidator />
             @* The forms' one model: sections and the buttons one Fluent step apart, fields 12px apart within a section,
                the stacks doing all the spacing (fields and headings keep no margin of their own) *@
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">

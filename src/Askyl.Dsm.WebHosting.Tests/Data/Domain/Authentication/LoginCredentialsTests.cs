@@ -1,5 +1,5 @@
+using System.ComponentModel.DataAnnotations;
 using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
-using Askyl.Dsm.WebHosting.Globalization.Validators;
 
 namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Authentication;
 
@@ -12,10 +12,11 @@ public class LoginCredentialsTests
     [InlineData("admin", null, nameof(LoginCredentials.Password))]
     public void Validate_AMissingLoginOrPassword_Fails(string? login, string? password, string property)
     {
-        var result = new LoginCredentialsValidator().Validate(new LoginCredentials(login!, password!, null));
+        var credentials = new LoginCredentials(login!, password!, null);
+        List<ValidationResult> refusals = [];
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == property);
+        Assert.False(Validator.TryValidateObject(credentials, new(credentials), refusals));
+        Assert.Contains(refusals, refusal => refusal.MemberNames.Contains(property));
     }
 
     // The one-time code is optional: only accounts with two-step verification have one
@@ -25,6 +26,8 @@ public class LoginCredentialsTests
     [InlineData("123456")]
     public void Validate_ALoginAndPassword_PassWithOrWithoutOtpCode(string? otpCode)
     {
-        Assert.True(new LoginCredentialsValidator().Validate(new LoginCredentials("admin", "password", otpCode)).IsValid);
+        var credentials = new LoginCredentials("admin", "password", otpCode);
+
+        Assert.True(Validator.TryValidateObject(credentials, new(credentials), null));
     }
 }

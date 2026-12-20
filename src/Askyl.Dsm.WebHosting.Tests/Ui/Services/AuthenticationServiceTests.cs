@@ -5,7 +5,6 @@ using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Globalization.Validators;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
@@ -34,7 +33,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     public void Dispose() => _loginLimiter.Dispose();
 
     AuthenticationService CreateService(ILogger<AuthenticationService>? logger = null)
-        => new(_dsmSession.Object, _diagnostic.Object, new LoginCredentialsValidator(), _sessionContext, _loginLimiter, _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
+        => new(_dsmSession.Object, _diagnostic.Object, _sessionContext, _loginLimiter, _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
 
     #region LoginAsync — DSM Unreachable
 
