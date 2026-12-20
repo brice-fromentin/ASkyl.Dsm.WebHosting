@@ -23,6 +23,9 @@ public class CircuitActivityGateTests
 
     const string BaseUri = "https://nas.example/adwh/";
 
+    // Guards a refusal that never comes: a session check left without its budget would hang the test, not fail it
+    static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(15);
+
     #endregion
 
     readonly Mock<IDsmSession> _dsmSession = new();
@@ -142,6 +145,50 @@ public class CircuitActivityGateTests
 
         Assert.Null(_sessionContext.SessionId);
         Assert.Contains(2900013, _logger.EventIds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SessionCheck_IsDsmsAnswer(bool dsmAnswer)
+    {
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dsmAnswer);
+        List<Exception> failures = [];
+
+        Assert.Equal(dsmAnswer, await CircuitActivityGate.IsSessionValidAsync(_dsmSession.Object, TimeProvider.System, failures.Add));
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public async Task SessionCheck_ThatFails_Refuses_AndReportsWhy()
+    {
+        var failure = new HttpRequestException("DSM restarting");
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+        List<Exception> failures = [];
+
+        Assert.False(await CircuitActivityGate.IsSessionValidAsync(_dsmSession.Object, TimeProvider.System, failures.Add));
+        Assert.Equal([failure], failures);
+    }
+
+    [Fact]
+    public async Task SessionCheck_DsmNeverAnswers_RefusesOnceTheLoginBudgetRunsOut()
+    {
+        var time = new ManualTimeProvider();
+        var checking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dsmSession.Setup(s => s.ValidateSessionAsync(It.IsAny<CancellationToken>())).Returns<CancellationToken>(async cancellationToken =>
+        {
+            checking.SetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return true;
+        });
+        List<Exception> failures = [];
+
+        var check = CircuitActivityGate.IsSessionValidAsync(_dsmSession.Object, time, failures.Add);
+        await checking.Task.WaitAsync(HangGuard);
+        time.Advance(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds));
+
+        Assert.False(await check.WaitAsync(HangGuard));
+        Assert.IsAssignableFrom<OperationCanceledException>(Assert.Single(failures));
     }
 
     sealed class FixedNavigationManager : NavigationManager

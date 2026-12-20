@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Mime;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Http.Features;
@@ -29,7 +30,8 @@ public static partial class LogEndpoints
     #endregion
 
     /// <summary>
-    /// Maps <c>GET logs/archive</c>. Not a page: the circuit gate never sees it, so it runs the gate's session check itself.
+    /// Maps <c>GET logs/archive</c>. Not a page: the circuit gate never sees it, so it runs the gate's own session check,
+    /// <see cref="CircuitActivityGate.IsSessionValidAsync"/>.
     /// </summary>
     public static void MapLogEndpoints(this IEndpointRouteBuilder routes)
         => routes.MapGet(ApplicationConstants.LogArchiveRoute, DownloadArchiveAsync);
@@ -38,7 +40,7 @@ public static partial class LogEndpoints
     internal static async Task<IResult> DownloadArchiveAsync(
         HttpContext context, IDsmSession dsmSession, LogDownloadService logs, TimeProvider timeProvider, ILogger<LogDownloadService> logger)
     {
-        if (!await IsSessionValidAsync(dsmSession, timeProvider, logger))
+        if (!await CircuitActivityGate.IsSessionValidAsync(dsmSession, timeProvider, exception => LogArchiveSessionCheckFailed(logger, exception)))
         {
             LogArchiveRefused(logger, LoginRateLimitPolicy.ResolvePartitionKey(context));
             return TypedResults.Redirect($"{context.Request.PathBase}/{ApplicationConstants.LoginPagePath}");
@@ -53,24 +55,6 @@ public static partial class LogEndpoints
         var fileName = String.Format(CultureInfo.InvariantCulture, ArchiveFileNameFormat, timeProvider.GetLocalNow());
 
         return TypedResults.Stream(body => logs.WriteLogArchiveAsync(body, context.RequestAborted), MediaTypeNames.Application.Zip, fileName);
-    }
-
-    // The circuit gate's check (CircuitActivityGate): DSM's confirmation within a login's budget; no session, DSM's
-    // refusal, no answer in time and a failed check all refuse
-    private static async Task<bool> IsSessionValidAsync(IDsmSession dsmSession, TimeProvider timeProvider, ILogger logger)
-    {
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds), timeProvider);
-
-            return await dsmSession.ValidateSessionAsync(timeout.Token);
-        }
-        catch (Exception exception)
-        {
-            LogArchiveSessionCheckFailed(logger, exception);
-
-            return false;
-        }
     }
 
     #region Logging

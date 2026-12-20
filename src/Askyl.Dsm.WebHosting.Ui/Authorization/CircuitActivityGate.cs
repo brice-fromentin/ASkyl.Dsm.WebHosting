@@ -45,8 +45,12 @@ public sealed partial class CircuitActivityGate(
         return Task.CompletedTask;
     }
 
-    // Bounded like the sign-in, and fail closed: a DSM that never answers or a transport error is a refusal, not an error bar
-    private async Task<bool> IsSessionValidAsync()
+    /// <summary>
+    /// The session check of every protected entry point, a circuit's activities and the log archive's download alike:
+    /// DSM's confirmation within a login's budget. Fails closed: no session, DSM's refusal, no answer in time and a failed
+    /// check all refuse, the last two reported to <paramref name="logFailure"/>; a refusal, never an error bar.
+    /// </summary>
+    internal static async Task<bool> IsSessionValidAsync(IDsmSession dsmSession, TimeProvider timeProvider, Action<Exception> logFailure)
     {
         try
         {
@@ -56,7 +60,7 @@ public sealed partial class CircuitActivityGate(
         }
         catch (Exception exception)
         {
-            LogCircuitSessionCheckFailed(exception);
+            logFailure(exception);
 
             return false;
         }
@@ -75,7 +79,7 @@ public sealed partial class CircuitActivityGate(
             CultureInfo.CurrentCulture = circuitCulture.Current;
             CultureInfo.CurrentUICulture = circuitCulture.Current;
 
-            if (PageAccess.IsPublic(navigation) || await IsSessionValidAsync())
+            if (PageAccess.IsPublic(navigation) || await IsSessionValidAsync(dsmSession, timeProvider, LogCircuitSessionCheckFailed))
             {
                 await next(activity);
                 return;
