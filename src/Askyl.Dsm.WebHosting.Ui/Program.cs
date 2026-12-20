@@ -239,6 +239,33 @@ app.Use((context, next) =>
     return next();
 });
 
+// The page's own origin only: the circuit's session comes from a cookie, and cookies ignore ports, so a page on the
+// NAS's name and another port (a hosted site, a container) could open a circuit with the administrator's session.
+// Browsers send Origin with every WebSocket handshake and every POST, the negotiation's included; the expected origin
+// is the request's as this process sees it after the forwarded headers, which carry nginx's scheme and the browser's Host
+app.Use((context, next) =>
+{
+    var path = context.Request.Path.Value?.TrimEnd('/');
+
+    if (!String.Equals(path, BlazorHubPath, StringComparison.OrdinalIgnoreCase) && !String.Equals(path, BlazorHubNegotiatePath, StringComparison.OrdinalIgnoreCase))
+    {
+        return next();
+    }
+
+    var origin = context.Request.Headers.Origin.ToString();
+    var ownOrigin = $"{context.Request.Scheme}://{context.Request.Host}";
+
+    if (String.Equals(origin, ownOrigin, StringComparison.OrdinalIgnoreCase))
+    {
+        return next();
+    }
+
+    LogCircuitOriginRefused(applicationLogger, origin, ownOrigin);
+    context.Features.Get<IStatusCodePagesFeature>()?.Enabled = false;
+    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+    return Task.CompletedTask;
+});
+
 app.UseRouting();
 
 app.MapErrorEndpoints();
@@ -270,6 +297,11 @@ public partial class Program
     /// The Blazor hub's path below the path base; the circuit's WebSocket connects here.
     /// </summary>
     internal const string BlazorHubPath = "/" + ApplicationConstants.BlazorHubRelativePath;
+
+    /// <summary>
+    /// The hub's negotiation, which SignalR maps below the hub's path.
+    /// </summary>
+    internal const string BlazorHubNegotiatePath = BlazorHubPath + "/negotiate";
 
     /// <summary>
     /// Under the package's var folder on the NAS, beside the scripts' logs; else relative to the working directory. The
@@ -346,6 +378,12 @@ public partial class Program
     /// </summary>
     [LoggerMessage(EventId = 3000003, Level = LogLevel.Warning, Message = "Process memory stays readable by other processes of the same user: prctl failed with errno {Error}")]
     private static partial void LogProcessMemoryNotClosed(Microsoft.Extensions.Logging.ILogger logger, int error);
+
+    /// <summary>
+    /// Logs a hub request refused because its origin, empty when the browser sent none, is not the page's own.
+    /// </summary>
+    [LoggerMessage(EventId = 3000004, Level = LogLevel.Warning, Message = "Circuit refused: origin '{Origin}' is not the page's own, {OwnOrigin}")]
+    private static partial void LogCircuitOriginRefused(Microsoft.Extensions.Logging.ILogger logger, string origin, string ownOrigin);
 
     #endregion
 }

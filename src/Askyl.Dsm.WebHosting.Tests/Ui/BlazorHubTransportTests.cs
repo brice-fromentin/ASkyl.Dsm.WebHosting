@@ -2,14 +2,17 @@ using System.Net;
 using System.Net.WebSockets;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Net.Http.Headers;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
 /// <summary>
 /// The circuit runs over WebSockets only: long polling is refused at the hub's path, the paths below it stay reachable,
-/// and a stopping server refuses the hub.
+/// a stopping server refuses the hub, and the hub and its negotiation accept only the page's own origin.
 /// </summary>
 public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
@@ -17,7 +20,46 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
 
     static readonly string HubPath = ApplicationConstants.ApplicationUrlSubPath + Program.BlazorHubPath;
 
+    static readonly string NegotiatePath = ApplicationConstants.ApplicationUrlSubPath + Program.BlazorHubNegotiatePath;
+
+    const string ForeignOrigin = "http://evil.example";
+
+    // The in-memory host answers on WebApplicationFactory's default address: a page it served has this origin
+    static readonly string OwnOrigin = new WebApplicationFactoryClientOptions().BaseAddress.GetLeftPart(UriPartial.Authority);
+
     #endregion
+
+    /// <summary>
+    /// Origins the hub must refuse: another host, another port and another scheme of the same host, and none at all.
+    /// </summary>
+    public static TheoryData<string?> ForeignOrigins => [ForeignOrigin, "http://localhost:5001", "https://localhost", null];
+
+    static HttpRequestMessage Negotiation(string? origin, string trailingSlash = "")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{NegotiatePath}{trailingSlash}?negotiateVersion=1");
+
+        if (origin is not null)
+        {
+            request.Headers.Add(HeaderNames.Origin, origin);
+        }
+
+        return request;
+    }
+
+    async Task<WebSocket> ConnectAsync(string? origin, string trailingSlash = "")
+    {
+        // Starts the in-memory host, which Server alone does not
+        _ = factory.CreateClient();
+        var client = factory.Server.CreateWebSocketClient();
+        var uri = new UriBuilder(factory.Server.BaseAddress) { Scheme = "ws", Path = HubPath + trailingSlash }.Uri;
+
+        if (origin is not null)
+        {
+            client.ConfigureRequest = request => request.Headers.Origin = origin;
+        }
+
+        return await client.ConnectAsync(uri, CancellationToken.None);
+    }
 
     // Routing matches the hub's path with a trailing slash as well
     [Theory]
@@ -39,8 +81,35 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
     public async Task Hub_StillAnswersItsNegotiation()
     {
         using var client = factory.CreateClient();
+        using var request = Negotiation(OwnOrigin);
 
-        using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignOrigins))]
+    public async Task Hub_RefusesItsNegotiation_FromAnotherOrigin(string? origin)
+    {
+        using var client = factory.CreateClient();
+        using var request = Negotiation(origin);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hub_AnswersItsNegotiation_FromThePageBehindNginx()
+    {
+        // The origin is compared as the application sees it after the forwarded headers: the browser's Host, port
+        // included, and the scheme nginx reports
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new("http://nas.example.test:5001") });
+        using var request = Negotiation("https://nas.example.test:5001");
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttps);
+
+        using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -61,7 +130,8 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
         {
             negotiation = Task.Run(async () =>
             {
-                using var response = await client.PostAsync($"{HubPath}/negotiate?negotiateVersion=1", null);
+                using var request = Negotiation(OwnOrigin);
+                using var response = await client.SendAsync(request);
                 return response.StatusCode;
             });
 
@@ -91,12 +161,33 @@ public class BlazorHubTransportTests(ApplicationHostFactory factory) : IClassFix
     [Fact]
     public async Task Hub_AcceptsAWebSocket_WithoutNegotiation()
     {
-        // Starts the in-memory host, which Server alone does not
-        _ = factory.CreateClient();
-        var uri = new UriBuilder(factory.Server.BaseAddress) { Scheme = "ws", Path = HubPath }.Uri;
-
-        using var socket = await factory.Server.CreateWebSocketClient().ConnectAsync(uri, CancellationToken.None);
+        using var socket = await ConnectAsync(OwnOrigin);
 
         Assert.Equal(WebSocketState.Open, socket.State);
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignOrigins))]
+    public async Task Hub_RefusesAWebSocket_FromAnotherOrigin(string? origin)
+    {
+        // Cookies ignore ports: a page on the NAS's own name and another port would otherwise open the circuit with the
+        // administrator's session. The test server reports a refused handshake by its status code
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectAsync(origin));
+
+        Assert.EndsWith($" {(int)HttpStatusCode.Forbidden}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Hub_RefusesAnotherOrigin_WithATrailingSlash()
+    {
+        // Routing serves the hub and its negotiation with a trailing slash too: the check must not miss them there
+        using var client = factory.CreateClient();
+        using var request = Negotiation(ForeignOrigin, "/");
+
+        using var negotiation = await client.SendAsync(request);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectAsync(ForeignOrigin, "/"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, negotiation.StatusCode);
+        Assert.EndsWith($" {(int)HttpStatusCode.Forbidden}", error.Message, StringComparison.Ordinal);
     }
 }
