@@ -460,8 +460,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
 - **Extensions/** — globalization (`ApplyDsmSystemCulture()`, `UseGlobalizationRequestLocalization()`) and the UI
   extensions below.
 - **Infrastructure/** — `GlobalizationSettings`: discovers supported cultures from satellite assemblies at construction;
-  `LoginRateLimitPolicy`: the one partitioned limiter every throttle draws from (login, DSM re-check, ticket redemption
-  and its refusal log), a bucket per window and client address, and the client address they are keyed by.
+  `LoginRateLimitPolicy`: the one partitioned limiter every throttle draws from (login, DSM re-check, ticket redemption,
+  and the once-a-minute refusal logs), a bucket per window and client address, and the client address they are keyed by.
 - **Interfaces/** — the UI-only service interface `ILicenseService` (GetLicensesAsync).
 - **Sessions/** — `SessionStore` (sessions and sign-in tickets), `SessionContext` (one scope's copy of the browser's
   cookies, address and languages), `SessionEntry`, `RedeemedTicket`.
@@ -1249,8 +1249,9 @@ navigates through the checks.
      (`LoginRateLimitPolicy.MayLog`, 0.8.8): the redemption's, the hub's origin check (3000004), the log archive
      (7700001), the sign-in's and the re-check's throttles (1000009, 3100006) and the circuit gate (2900012)
    - all draw from one partitioned limiter, `LoginRateLimitPolicy.CreateLimiter()`, with a bucket per window and
-     address, so one replenishment timer; each throttle is a keyed view of it (`For`). The address is the
-     one `SessionContext` captured, after the forwarded headers
+     address, so one replenishment timer; each of the four throttles is a keyed view of it (`For`), and a refusal log
+     takes its window's bucket from it directly (`MayLog(limiter, window, address)`). The address is the one
+     `SessionContext` captured, after the forwarded headers
 4. **Error Handling** — Generic messages to the browser; full details server-side via `[LoggerMessage]`.
    Deliberate exception: a login refused for lack of administrator rights returns a distinct localized
    message, since the user must be told the application is admin-only rather than retry valid credentials.
