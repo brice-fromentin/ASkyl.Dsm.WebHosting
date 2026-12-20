@@ -235,7 +235,9 @@ public sealed partial class RuntimeService(ILogger<RuntimeService> logger, ILoca
 
             try
             {
-                Extract(archive);
+                // Off the caller's thread: on a circuit, tens of seconds of extraction froze that tab's rendering, the
+                // install overlay's elapsed-seconds counter included
+                await Task.Run(() => Extract(archive), CancellationToken.None);
             }
             finally
             {

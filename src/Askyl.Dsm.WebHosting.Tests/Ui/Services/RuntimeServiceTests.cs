@@ -7,6 +7,7 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Runtime;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tests.Tools.Runtime;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -342,6 +343,35 @@ public sealed class RuntimeServiceTests : IDisposable
         Assert.False(result.Success);
         Assert.False(Directory.Exists(Path.Combine(Runtimes, AspNetCore, "8.0.5")));
         Assert.Empty(Directory.EnumerateFileSystemEntries(Downloads));
+    }
+
+    [Fact]
+    public async Task InstallFrameworkAsync_ExtractsOffTheCallersSynchronizationContext()
+    {
+        // On a circuit the caller's context is the circuit's: extracting on it, tens of seconds on a NAS, froze that tab's
+        // rendering, the install overlay's elapsed-seconds counter included
+        DownloadsArchive(path => WriteArchive(path, "shared/Microsoft.AspNetCore.App/8.0.5/marker.txt"));
+        var logger = new ContextRecordingLogger();
+        var service = CreateService(logger: logger);
+        var circuit = new CircuitContext();
+        var previous = SynchronizationContext.Current;
+        Task<ApiResult> install;
+        SynchronizationContext.SetSynchronizationContext(circuit);
+
+        try
+        {
+            install = service.InstallFrameworkAsync("8.0.5", "8.0");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        Assert.True((await install).Success);
+
+        // 2100003: the archive extracted, logged at the end of the extraction
+        Assert.True(logger.Contexts.TryGetValue(2100003, out var extractedOn));
+        Assert.NotSame(circuit, extractedOn);
     }
 
     [Fact]
@@ -696,6 +726,43 @@ public sealed class RuntimeServiceTests : IDisposable
                           write(archive);
                           return archive;
                       });
+
+    /// <summary>
+    /// A caller's context as a circuit's is one: what is posted to it runs with it current.
+    /// </summary>
+    sealed class CircuitContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+            => base.Post(_ =>
+            {
+                var previous = Current;
+                SetSynchronizationContext(this);
+
+                try
+                {
+                    d(state);
+                }
+                finally
+                {
+                    SetSynchronizationContext(previous);
+                }
+            }, null);
+    }
+
+    /// <summary>
+    /// Records the synchronization context each event is logged on.
+    /// </summary>
+    sealed class ContextRecordingLogger : ILogger<RuntimeService>
+    {
+        public Dictionary<int, SynchronizationContext?> Contexts { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Contexts[eventId.Id] = SynchronizationContext.Current;
+    }
 
     /// <summary>
     /// The real download serves the install, from a fake server: only Microsoft's release lookup is left out.
