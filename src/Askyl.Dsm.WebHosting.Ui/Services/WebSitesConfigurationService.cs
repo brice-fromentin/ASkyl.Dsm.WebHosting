@@ -19,6 +19,11 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
 
     private const string NullConfigurationMessage = "The configuration file holds null";
 
+    /// <summary>
+    /// Owner-only: the file holds environment values, connection strings among them.
+    /// </summary>
+    private const UnixFileMode ConfigurationFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
     #endregion
 
     #region Fields
@@ -92,6 +97,12 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
             // On the disk before the rename: renamed first, a power cut can leave websites.json empty
             await using (var stream = File.Create(tempPath))
             {
+                // On the handle, before any content: it also closes a temporary file a crash left behind
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(stream.SafeFileHandle, ConfigurationFileMode);
+                }
+
                 await JsonSerializer.SerializeAsync(stream, collection, IndentedJsonOptions, cancellationToken);
                 stream.Flush(flushToDisk: true);
             }

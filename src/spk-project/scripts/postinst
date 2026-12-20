@@ -19,6 +19,10 @@ update_progress 0.2 "Setting up directories"
 log_info "Creating var directory..."
 mkdir -p "$VAR_DIR"
 mkdir -p "$VAR_DIR/logs"
+# Owner-only, an upgrade's included: the logs name accounts and client addresses, websites.json holds environment values,
+# and DSM's umask left both open to every account on the NAS
+chmod 700 "$VAR_DIR/logs"
+[ ! -e "$VAR_DIR/websites.json" ] || chmod 600 "$VAR_DIR/websites.json"
 log_info "Var directory created at: $VAR_DIR"
 
 # -----------------------------------------------------------------------------

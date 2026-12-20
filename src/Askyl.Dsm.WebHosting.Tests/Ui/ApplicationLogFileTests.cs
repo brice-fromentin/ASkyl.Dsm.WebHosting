@@ -60,6 +60,29 @@ public partial class ApplicationLogFileTests : IDisposable
         Assert.DoesNotContain(lines, entry => entry.Line.Contains("Request starting", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Host_KeepsTheLogsFolderToItsOwner()
+    {
+        // The logs name accounts and client addresses and carry the sites' output; an upgrade finds the folder open to
+        // every account, as DSM's umask made it
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var logs = Directory.CreateDirectory(Path.Combine(_varDirectory, LogsFolder)).FullName;
+        File.SetUnixFileMode(logs, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+        await using var factory = new ApplicationHostFactory();
+
+        await using (var host = factory.WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
+        {
+            await host.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
+        }
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(logs));
+    }
+
     // Serilog keeps the file open for writing
     static IEnumerable<string> ReadShared(string path)
     {

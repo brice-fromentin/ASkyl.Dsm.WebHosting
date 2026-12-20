@@ -27,7 +27,17 @@ var varDirectory = builder.Configuration[ApplicationConstants.VarDirectoryVariab
 
 // A local run logs more, to a file of its own and to the console too
 var isDevelopment = builder.Environment.IsDevelopment();
-var logFilePath = isDevelopment ? DevelopmentLogFilePath : ApplicationLogFilePath;
+var logFileName = isDevelopment ? DevelopmentLogFilePath : ApplicationLogFilePath;
+var logFilePath = varDirectory is null ? logFileName : Path.Combine(varDirectory, logFileName);
+
+// Owner-only before the first line: the logs name accounts and client addresses and carry the sites' output, and DSM's
+// umask leaves the folder open to every account on the NAS
+if (!OperatingSystem.IsWindows())
+{
+    var logDirectory = Directory.CreateDirectory(Path.GetDirectoryName(logFilePath)!).FullName;
+    File.SetUnixFileMode(logDirectory, LogDirectoryMode);
+}
+
 var logging = new LoggerConfiguration()
     .MinimumLevel.Is(isDevelopment ? LogEventLevel.Debug : LogEventLevel.Information)
     .MinimumLevel.Override(MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
@@ -35,7 +45,7 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
     .Enrich.FromLogContext()
     .WriteTo.File(
-        varDirectory is null ? logFilePath : Path.Combine(varDirectory, logFilePath),
+        logFilePath,
         outputTemplate: LogOutputTemplate,
         fileSizeLimitBytes: LogFileSizeLimitBytes,
         rollingInterval: RollingInterval.Day,
@@ -318,6 +328,8 @@ public partial class Program
     private const int RetainedLogFileCount = 7;
 
     private const int LogFlushIntervalSeconds = 1;
+
+    private const UnixFileMode LogDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private const string MicrosoftLogCategory = "Microsoft";
 

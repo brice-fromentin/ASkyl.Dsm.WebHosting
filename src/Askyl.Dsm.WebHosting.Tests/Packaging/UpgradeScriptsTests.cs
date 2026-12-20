@@ -109,6 +109,23 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.Equal("10.0.16", (await File.ReadAllTextAsync(BundledVersionRecord)).Trim());
     }
 
+    [Fact]
+    public async Task PostInst_KeepsTheLogsAndTheSiteListToTheirOwner()
+    {
+        // As an older release left them on the NAS, open to every account: the logs name accounts and client addresses,
+        // the site list holds environment values
+        var logs = Directory.CreateDirectory(Path.Combine(Var, "logs")).FullName;
+        var sites = Path.Combine(Var, "websites.json");
+        File.SetUnixFileMode(logs, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        await File.WriteAllTextAsync(sites, Marker);
+        File.SetUnixFileMode(sites, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        await InstallPackageAsync("10.0.16", "UPGRADE");
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(logs));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(sites));
+    }
+
     [Theory]
     [InlineData("UNINSTALL", false)]
     [InlineData("UPGRADE", true)]

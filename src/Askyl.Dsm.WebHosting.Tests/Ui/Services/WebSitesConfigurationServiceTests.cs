@@ -276,6 +276,29 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.False(File.Exists(tempFilePath), "Temp file should be cleaned up after atomic write");
     }
 
+    [Fact]
+    public async Task SaveConfiguration_LeavesTheFileReadableByItsOwnerOnly()
+    {
+        // Environment values, connection strings among them: the default umask left the file readable by every account
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode openToAll = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        var tempFilePath = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
+
+        // A file an older release wrote, and the temporary file a crash left behind: both open to every account
+        SetupEmptyConfig();
+        File.SetUnixFileMode(_configFilePath, openToAll);
+        File.WriteAllText(tempFilePath, String.Empty);
+        File.SetUnixFileMode(tempFilePath, openToAll);
+
+        await CreateService().AddSiteAsync(new WebSiteConfiguration { Name = "Secret", ApplicationPath = "/volume1/web/secret" });
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(_configFilePath));
+    }
+
     #endregion
 
     #region RemoveSiteAsync
