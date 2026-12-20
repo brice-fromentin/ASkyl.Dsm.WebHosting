@@ -20,6 +20,7 @@ public partial class AuthenticationService(
     IDsmConnectionDiagnosticService diagnosticService,
     SessionContext sessionContext,
     [FromKeyedServices(ApplicationConstants.RateLimitPolicyLogin)] PartitionedRateLimiter<string> loginLimiter,
+    [FromKeyedServices(ApplicationConstants.RateLimitPolicyLoginFailures)] PartitionedRateLimiter<string> failedLoginLimiter,
     TimeProvider timeProvider,
     ILogger<AuthenticationService> logger,
     ILocalizer localizer) : IAuthenticationService
@@ -33,20 +34,48 @@ public partial class AuthenticationService(
     /// <inheritdoc/>
     public async Task<ApiResult<string>> LoginAsync(string login, string password, string? otpCode, CancellationToken cancellationToken = default)
     {
-        var model = new LoginCredentials(login, password, otpCode);
-
         // Failures log who tried, never what was typed as the account: a password lands there by mistake
         var clientAddress = sessionContext.ClientAddress;
 
-        // Five attempts a minute and twenty an hour per client address: the form signs in from its circuit, no middleware sees it
-        using var lease = loginLimiter.AttemptAcquire(clientAddress);
+        // Per client address, twenty failures an hour and five attempts a minute: the form signs in from its circuit, no
+        // middleware sees it. Asking for no permit only checks the hour; a failure spends one below
+        using var hourLease = failedLoginLimiter.AttemptAcquire(clientAddress, 0);
 
-        if (!lease.IsAcquired)
+        if (!hourLease.IsAcquired)
+        {
+            LogLoginThrottled(clientAddress);
+            return ApiResult<string>.CreateFailure(localizer[LK.Error.LoginBlockedForTheHour]);
+        }
+
+        using var minuteLease = loginLimiter.AttemptAcquire(clientAddress);
+
+        if (!minuteLease.IsAcquired)
         {
             LogLoginThrottled(clientAddress);
             return ApiResult<string>.CreateFailure(localizer[LK.Error.RateLimitExceeded]);
         }
 
+        var signedIn = false;
+
+        try
+        {
+            var result = await SignInAsync(new(login, password, otpCode), clientAddress, cancellationToken);
+            signedIn = result.Success;
+            return result;
+        }
+        finally
+        {
+            // Every attempt that did not sign in spends one of the hour, a timeout or a cancellation too: only a success
+            // leaves it untouched, so an administrator who signs in often never locks themself out
+            if (!signedIn)
+            {
+                failedLoginLimiter.AttemptAcquire(clientAddress).Dispose();
+            }
+        }
+    }
+
+    private async Task<ApiResult<string>> SignInAsync(LoginCredentials model, string clientAddress, CancellationToken cancellationToken)
+    {
         // Validated here, not by a filter, so a rejection is a localized failure result rather than a 400
         List<ValidationResult> refusals = [];
 
@@ -89,7 +118,7 @@ public partial class AuthenticationService(
             return ApiResult<string>.CreateFailure(localizer[reason]);
         }
 
-        LogLoginSuccessful(login);
+        LogLoginSuccessful(model.Login);
         return ApiResult<string>.CreateSuccess(connection.Value!);
     }
 

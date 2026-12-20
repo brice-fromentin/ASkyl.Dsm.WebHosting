@@ -487,6 +487,9 @@
   <data name="Error_RateLimitExceeded" xml:space="preserve">
     <value>Trop de tentatives de connexion. Veuillez attendre une minute avant de réessayer.</value>
   </data>
+  <data name="Error_LoginBlockedForTheHour" xml:space="preserve">
+    <value>Trop de tentatives de connexion échouées. La connexion depuis cette adresse est bloquée pendant une heure au plus.</value>
+  </data>
   <data name="Error_FailedToLoadWebsites" xml:space="preserve">
     <value>Échec du chargement des sites</value>
   </data>

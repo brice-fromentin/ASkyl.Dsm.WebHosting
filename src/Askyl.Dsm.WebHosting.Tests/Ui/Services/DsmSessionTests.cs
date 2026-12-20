@@ -83,7 +83,15 @@ public class DsmSessionTests : IDisposable
 
     // Over the real session: what DsmApiClient returns must reach the verdict the pages act on
     AuthenticationService CreateAuthenticationService()
-        => new(CreateSession(), _diagnostic.Object, _context, LoginRateLimitPolicy.ForLogin(_throttles), TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
+        => new(
+            CreateSession(),
+            _diagnostic.Object,
+            _context,
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
+            TimeProvider.System,
+            NullLogger<AuthenticationService>.Instance,
+            new Localizer());
 
     public void Dispose()
     {

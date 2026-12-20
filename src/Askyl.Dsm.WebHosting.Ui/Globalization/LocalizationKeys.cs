@@ -208,6 +208,7 @@ public static class LK
         public const string OperationFailed = "Error_OperationFailed";
         public const string DotnetReleaseServiceUnreachable = "Error_DotnetReleaseServiceUnreachable";
         public const string RateLimitExceeded = "Error_RateLimitExceeded";
+        public const string LoginBlockedForTheHour = "Error_LoginBlockedForTheHour";
         public const string FailedToLoadWebsites = "Error_FailedToLoadWebsites";
         public const string FailedToDeleteWebsite = "Error_FailedToDeleteWebsite";
         public const string FailedToStartWebsite = "Error_FailedToStartWebsite";

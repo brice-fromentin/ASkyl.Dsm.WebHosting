@@ -33,7 +33,15 @@ public sealed class AuthenticationServiceTests : IDisposable
     public void Dispose() => _throttles.Dispose();
 
     AuthenticationService CreateService(ILogger<AuthenticationService>? logger = null)
-        => new(_dsmSession.Object, _diagnostic.Object, _sessionContext, LoginRateLimitPolicy.ForLogin(_throttles), _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
+        => new(
+            _dsmSession.Object,
+            _diagnostic.Object,
+            _sessionContext,
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginMinute),
+            LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour),
+            _time,
+            logger ?? NullLogger<AuthenticationService>.Instance,
+            _localizer);
 
     #region LoginAsync — DSM Unreachable
 
@@ -264,11 +272,62 @@ public sealed class AuthenticationServiceTests : IDisposable
         var result = await service.LoginAsync("admin", "wrong", null);
 
         Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.RateLimitExceeded], result.Message);
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Exactly(LoginRateLimitPolicy.LoginRateLimitPermitLimit));
     }
 
+    /// <summary>
+    /// The hour's permits this client address has left, spent in counting them.
+    /// </summary>
+    int HourLeft()
+    {
+        using var hour = LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.LoginHour);
+        return Enumerable.Range(0, LoginRateLimitPolicy.LoginHourlyPermitLimit).Count(_ => hour.AttemptAcquire(_sessionContext.ClientAddress).IsAcquired);
+    }
+
     [Fact]
-    public async Task LoginAsync_OnceTheHourIsSpent_RefusesWithTheThrottlesMessage_WithoutContactingDsm()
+    public async Task LoginAsync_Successes_LeaveTheHourUntouched()
+    {
+        // An administrator who signs in often must never lock themself out: the hour counts what a guesser spends
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<string>.CreateSuccess("ticket"));
+        var service = CreateService();
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            Assert.True((await service.LoginAsync("admin", "password123", null)).Success);
+        }
+
+        Assert.Equal(LoginRateLimitPolicy.LoginHourlyPermitLimit, HourLeft());
+    }
+
+    [Fact]
+    public async Task LoginAsync_EveryFailure_SpendsOneOfTheHour_ButNotAnAttemptTheMinuteRefuses()
+    {
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
+        var service = CreateService();
+
+        for (var i = 0; i <= LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            await service.LoginAsync("admin", "wrong", null);
+        }
+
+        Assert.Equal(LoginRateLimitPolicy.LoginHourlyPermitLimit - LoginRateLimitPolicy.LoginRateLimitPermitLimit, HourLeft());
+    }
+
+    [Fact]
+    public async Task LoginAsync_ATransportFailure_SpendsOneOfTheHour()
+    {
+        // Else a guesser whom DSM refuses slower than it accepts would read every timeout as a free wrong password
+        _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OperationCanceledException());
+        DiagnosticReports(isHealthy: false);
+
+        await CreateService().LoginAsync("admin", "password123", null);
+
+        Assert.Equal(LoginRateLimitPolicy.LoginHourlyPermitLimit - 1, HourLeft());
+    }
+
+    [Fact]
+    public async Task LoginAsync_OnceTheHourIsSpent_SaysTheBlockLastsUpToAnHour_WithoutContactingDsm()
     {
         _dsmSession.Setup(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<string>.CreateFailure(null, ApiErrorCode.Unauthorized));
@@ -281,8 +340,9 @@ public sealed class AuthenticationServiceTests : IDisposable
 
         var result = await CreateService().LoginAsync("admin", "wrong", null);
 
+        // Not the minute's "wait a minute": the block lasts until the hour's window ends
         Assert.False(result.Success);
-        Assert.Equal(_localizer[LK.Error.RateLimitExceeded], result.Message);
+        Assert.Equal(_localizer[LK.Error.LoginBlockedForTheHour], result.Message);
         _dsmSession.Verify(s => s.ConnectAsync(It.IsAny<LoginCredentials>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

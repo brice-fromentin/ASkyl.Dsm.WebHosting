@@ -86,18 +86,18 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public void Host_RefusesTheLogin_OnceItsHourIsSpent()
+    public void Host_CountsTheLoginFailures_InTheSharedLimitersHour()
     {
         const string clientAddress = "192.0.2.78";
         var throttles = factory.Services.GetRequiredService<PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)>>();
-        var login = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyLogin);
+        var failures = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyLoginFailures);
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginHourlyPermitLimit; i++)
         {
             Assert.True(throttles.AttemptAcquire((LoginRateLimitPolicy.Window.LoginHour, clientAddress)).IsAcquired);
         }
 
-        Assert.False(login.AttemptAcquire(clientAddress).IsAcquired);
+        Assert.False(failures.AttemptAcquire(clientAddress, 0).IsAcquired);
     }
 
     [Fact]

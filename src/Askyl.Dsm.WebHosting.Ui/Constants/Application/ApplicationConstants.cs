@@ -87,7 +87,15 @@ public static class ApplicationConstants
     /// </summary>
     public const string DeviceTokenCookieName = "ADWH.Device";
 
+    /// <summary>
+    /// The sign-in's attempts within a minute, per client address, each spending one.
+    /// </summary>
     public const string RateLimitPolicyLogin = "login-throttle";
+
+    /// <summary>
+    /// The sign-in's failures within an hour, per client address: checked before an attempt, spent only by one that fails.
+    /// </summary>
+    public const string RateLimitPolicyLoginFailures = "login-failures-throttle";
 
     /// <summary>
     /// Partitioned like login but in its own bucket, so re-running the diagnostic never spends a login attempt.

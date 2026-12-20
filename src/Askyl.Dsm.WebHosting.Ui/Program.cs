@@ -99,7 +99,8 @@ builder.Services.AddScoped<SessionContext>();
 // The login and the DSM re-check are throttled where they now run, in the circuit, and the ticket's redemption over HTTP,
 // per client address: each in its own buckets of one shared limiter, which runs one replenishment timer for them all
 builder.Services.AddSingleton(_ => LoginRateLimitPolicy.CreateLimiter());
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (provider, _) => LoginRateLimitPolicy.ForLogin(provider.GetRequiredService<SharedRateLimiter>()));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LoginMinute));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginFailures, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.LoginHour));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotate, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotate));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotateLog, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotateLog));

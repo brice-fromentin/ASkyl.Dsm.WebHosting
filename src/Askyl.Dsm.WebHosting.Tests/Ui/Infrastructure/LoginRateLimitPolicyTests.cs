@@ -33,10 +33,10 @@ public class LoginRateLimitPolicyTests
     }
 
     [Fact]
-    public void ForLogin_RefusesTheSixthAttempt_AndKeepsAnotherAddressAllowed()
+    public void TheLoginMinute_RefusesTheSixthAttempt_AndKeepsAnotherAddressAllowed()
     {
         using var throttles = LoginRateLimitPolicy.CreateLimiter();
-        using var limiter = LoginRateLimitPolicy.ForLogin(throttles);
+        using var limiter = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginMinute);
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
@@ -48,37 +48,21 @@ public class LoginRateLimitPolicyTests
     }
 
     [Fact]
-    public void ForLogin_RefusesOnceTheHourIsSpent_ThoughTheMinuteIsFresh()
+    public void TheLoginHour_AskedForNoPermit_SaysWhetherOneIsLeft_WithoutSpendingIt()
     {
-        // Five a minute alone let a guesser go on for ever: DSM's Auto Block never sees the package's loopback address
+        // The sign-in checks the hour this way before each attempt and spends a permit only on a failure
         using var throttles = LoginRateLimitPolicy.CreateLimiter();
         using var hour = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginHour);
-        using var login = LoginRateLimitPolicy.ForLogin(throttles);
+
+        Assert.True(hour.AttemptAcquire("192.0.2.1", 0).IsAcquired);
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginHourlyPermitLimit; i++)
         {
             Assert.True(hour.AttemptAcquire("192.0.2.1").IsAcquired);
         }
 
-        Assert.False(login.AttemptAcquire("192.0.2.1").IsAcquired);
-        Assert.True(login.AttemptAcquire("192.0.2.2").IsAcquired);
-    }
-
-    [Fact]
-    public void ForLogin_AnAttemptTheMinuteRefuses_SpendsNoneOfTheHour()
-    {
-        using var throttles = LoginRateLimitPolicy.CreateLimiter();
-        using var hour = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginHour);
-        using var login = LoginRateLimitPolicy.ForLogin(throttles);
-
-        for (var i = 0; i <= LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
-        {
-            login.AttemptAcquire("192.0.2.1");
-        }
-
-        var left = Enumerable.Range(0, LoginRateLimitPolicy.LoginHourlyPermitLimit).Count(_ => hour.AttemptAcquire("192.0.2.1").IsAcquired);
-
-        Assert.Equal(LoginRateLimitPolicy.LoginHourlyPermitLimit - LoginRateLimitPolicy.LoginRateLimitPermitLimit, left);
+        Assert.False(hour.AttemptAcquire("192.0.2.1", 0).IsAcquired);
+        Assert.True(hour.AttemptAcquire("192.0.2.2", 0).IsAcquired);
     }
 
     [Fact]
@@ -86,7 +70,7 @@ public class LoginRateLimitPolicyTests
     {
         // Re-running the diagnostic never spends a sign-in attempt, nor the reverse, though both draw from one limiter
         using var throttles = LoginRateLimitPolicy.CreateLimiter();
-        using var login = LoginRateLimitPolicy.ForLogin(throttles);
+        using var login = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginMinute);
         using var recheck = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck);
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
@@ -102,7 +86,7 @@ public class LoginRateLimitPolicyTests
     {
         using var throttles = LoginRateLimitPolicy.CreateLimiter();
 
-        LoginRateLimitPolicy.ForLogin(throttles).Dispose();
+        LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.LoginMinute).Dispose();
 
         Assert.True(LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck).AttemptAcquire("192.0.2.1").IsAcquired);
     }
