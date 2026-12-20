@@ -139,8 +139,8 @@ builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSi
 
 // DSM's nginx proxies over loopback and appends the client last to X-Forwarded-For: the default ForwardLimit of 1
 // reads only that entry, so the login throttle, keyed by client address, sees the real, unspoofable address. nginx also terminates TLS:
-// without XForwardedProto, Request.IsHttps is always false and UseHsts writes nothing. Only the loopback proxies below
-// may set either header, so a client cannot spoof them.
+// without XForwardedProto, Request.Scheme is always http and the hub's origin check refuses every HTTPS page. Only the
+// loopback proxies below may set either header, so a client cannot spoof them.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -187,10 +187,11 @@ app.Use((context, next) =>
 // After path base, before routing
 app.UseGlobalizationRequestLocalization();
 
+// No UseHsts: /adwh shares DSM's host name, and HSTS covers that name on every port, DSM over HTTP and every HTTP-only
+// service of the NAS included. DSM's own HSTS setting decides
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
 }
 
 app.UseStatusCodePagesWithReExecute(ApplicationConstants.NotFoundPagePath, NotFoundPageQueryFormat, createScopeForStatusCodePages: true);

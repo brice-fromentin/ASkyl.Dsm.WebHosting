@@ -33,7 +33,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     const string MissingPathSegment = "definitely-not-a-real-page";
 
     /// <summary>
-    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default and would hide the header.
+    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default: a header sent again would show.
     /// </summary>
     const string ProxiedBaseAddress = "http://nas.example.test";
 
@@ -218,22 +218,21 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Application_SendsHsts_OnlyWhenTheProxyReportsHttps()
+    public async Task Application_NeverSendsHsts_OverHttpOrHttps()
     {
-        // DSM's nginx forwards plain HTTP over loopback: unless X-Forwarded-Proto is honoured, Request.IsHttps is false and
-        // HstsMiddleware sends HSTS to nobody, which no status code or body assertion can reveal.
+        // /adwh shares DSM's host name, and HSTS covers that name on every port: one visit would turn DSM over HTTP and every
+        // HTTP-only service of the NAS into HTTPS in that browser. DSM's own HSTS switch decides, not the package. Over
+        // HTTPS as nginx reports it, the one case HstsMiddleware would answer, on a host it does not exclude
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new(ProxiedBaseAddress) });
 
-        var forwarded = new HttpRequestMessage(HttpMethod.Get, ApplicationConstants.ApplicationUrlSubPath);
+        using var forwarded = new HttpRequestMessage(HttpMethod.Get, ApplicationConstants.ApplicationUrlSubPath);
         forwarded.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttps);
 
-        var overHttps = await client.SendAsync(forwarded);
-        var overHttp = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
+        using var overHttps = await client.SendAsync(forwarded);
+        using var overHttp = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        Assert.True(overHttps.Headers.Contains(HeaderNames.StrictTransportSecurity));
-
-        // The negative half matters as much: a header sent unconditionally would pass the assertion
-        // above while telling a plain-HTTP client to never speak plain HTTP again.
+        Assert.Equal(HttpStatusCode.OK, overHttps.StatusCode);
+        Assert.False(overHttps.Headers.Contains(HeaderNames.StrictTransportSecurity));
         Assert.False(overHttp.Headers.Contains(HeaderNames.StrictTransportSecurity));
     }
 }
