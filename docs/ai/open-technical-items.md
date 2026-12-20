@@ -54,10 +54,11 @@ What is closed:
   on Linux (0.8.8); it has never run yet, macOS skipping it.
 - **DSM's session at the port** (0.8.8, `16d53be`): the alias forwards only the package's own cookies
   (`technical-architecture.md`, *Nginx Reverse Proxy Integration*; measured with the filter on DSM's nginx).
-- **A squatter left in place** (0.8.8, `3058bc8`): a start stops a process of the package's own user holding `64000`
-  that is not the interface (*A port of the package's range taken after the fact*). It holds against a naive squatter
-  only: one that hides its `/proc/<pid>/fd` (not dumpable) or carries the interface's dll name in its command line is
-  spared, and the start refuses as before; a respawning one can take the port back once the interface listens.
+- **A squatter left in place** (0.8.8, `3058bc8`, `c8ab4b3`): a start, an upgrade and a fresh install stop a process
+  of the package's own user holding `64000` that is not the interface (*A port of the package's range taken after the
+  fact*). It holds against a naive squatter only: one that hides its `/proc/<pid>/fd` (not dumpable) or carries the
+  interface's dll name in its command line is spared, and the check refuses as before; a respawning one can take the
+  port back once the interface listens.
 - **The warning where the decision is made** (0.8.8, `cc00322`): the README's installation section and the add-site
   dialog say that a hosted site runs with the interface's rights, so host only applications one would trust with a
   DSM administrator account; the wiki's Known Limitations too.
@@ -78,9 +79,11 @@ DSM sees every sign-in through the package come from loopback, which its Auto Bl
 `dsm-api-notes.md`). A guesser therefore meets DSM's Account Protection, which after five failures refuses the account
 to every client that never signed in with it, for 30 minutes by default (measured on 2026-12-16), and the package's
 own throttle, never Auto Block's ban of the address after 10 failures in 5 minutes. Since 0.8.8 the throttle has two
-windows per client address, 5 attempts a minute and 20 an hour, chained so that an attempt the minute refuses spends
-none of the hour (`LoginRateLimitPolicy`, the same refusal message; `75ff093`). That is still 480 attempts a day per
-address, spread over as many accounts as the guesser likes, where DSM's own page bans an address after 10, and a
+windows per client address, 5 attempts a minute and 20 failed sign-ins an hour; a success spends none of the hour, so
+an administrator who signs in often never meets it, and the hour's refusal has its own message, "blocked for up to an
+hour" (`LoginRateLimitPolicy`, `AuthenticationService`; `75ff093`, `56fed8e`). Behind one shared address (a front
+proxy, a NAT), 20 wrong passwords from anyone block every administrator behind it for up to an hour (reasoned; the
+wiki's Known Limitations says so). That is still 480 failed attempts a day per address, spread over as many accounts as the guesser likes, where DSM's own page bans an address after 10, and a
 caller with many addresses (an IPv6 prefix) gets one allowance each. The hourly window is not measured on the Virtual
 DSM. Possible next steps, the maintainer's call: key IPv6 clients by prefix, or keep a ban list of the package's own.
 The entry went missing in an earlier rewrite while *Still open* below kept pointing to it (found by the fresh review).
@@ -109,6 +112,24 @@ thousands of WebSockets grows the admin UI's memory on a NAS that also runs the 
 `builder.WebHost.ConfigureKestrel(o => o.Limits.MaxConcurrentUpgradedConnections = N)`, at the price of a hostile
 client being able to fill the slots and lock administrators out; a cap per client address would avoid that, at the
 cost of a counter in `CircuitActivityGate`. The maintainer decides; found in the final review of the migration.
+
+### A refused circuit is logged by Blazor at every refusal
+
+Since 0.8.8 the circuit gate's own refusal line (2900012) is written at most once per client address and minute
+(`32feea1`). The gate still refuses by throwing `UnauthorizedAccessException`, and Blazor's `CircuitHost` logs an
+unhandled exception in a circuit at Error, with its stack trace (`CircuitUnhandledException`, "Unhandled exception in
+circuit '{CircuitId}'.", a message found in `Microsoft.AspNetCore.Components.Server.dll` 10.0.16 with `strings`). That
+the gate's throw reaches it is reasoned from how `CircuitHost` wraps inbound activities, not measured. A circuit is
+anyone's to open, and its start URI is the client's choice: pointing it at a protected page would then write that
+longer line once per refused circuit, at will, which `LoginRateLimitPolicy.MayLog` cannot gate. Two ways out, the
+maintainer's call:
+
+- The gate stops throwing and runs nothing, as it already does for a signed-out circuit: still fail closed, the
+  circuit inert until its connection closes, as any anonymous client can already hold one on the login page.
+- A Serilog filter drops `CircuitHost`'s unhandled-exception events whose exception is the gate's refusal, which needs
+  an exception type of its own: `System.IO`'s `UnauthorizedAccessException` must stay visible.
+
+Measure first on the Virtual DSM: one scripted circuit to a protected page, then count the lines.
 
 ## Reliability
 
@@ -154,10 +175,11 @@ third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
 Configuration*), and since 0.8.6 a start does too, unless, since 0.8.8, the holder is a process of the package's own
 user other than the interface: such a holder can only be a hosted site's code, and the start stops it and names it in
-`service.log` (*A hosted site holds the admin UI's identity*). A start also fails when the interface dies before
+`service.log` (*A hosted site holds the admin UI's identity*); since 0.8.8 too, the upgrade and a fresh install stop
+such a holder the same way, named in `install.log` (`c8ab4b3`). A start also fails when the interface dies before
 listening: Package Center reports the failure rather than a package running with nothing behind it (measured on DSM
 7.2.2, code `272` both ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the
-interface is down. `preupgrade` still refuses an upgrade while such a holder keeps the port: only the start stops it.
+interface is down.
 
 A site's port is checked when it is assigned (no site holds it, nothing listens on it), not against a port another
 package declares in the range, and not later: a site whose port was taken since then fails to start, which pressing
@@ -328,13 +350,26 @@ message. The field's `input` and `change` events in a real browser, and its look
 exercised in bUnit; the next acceptance on the Virtual DSM checks them. A `null` dictionary in a hand-edited
 `websites.json` throws in `Clone()` before any validation, as it did before.
 
+### A site can still move its own address
+
+Since 0.8.8 (`6595c0b`, `5c7ff84`) the variables field refuses the names that would replace the address or the
+environment the package gives a site: `ASPNETCORE_URLS`, `URLS`, `DOTNET_URLS`, `ASPNETCORE_ENVIRONMENT`,
+`DOTNET_ENVIRONMENT` and any endpoint of Kestrel's configuration, however spelt (each measured on ASP.NET Core 10 to
+detach a site; the `*_PORTS` names and `Kestrel__EndpointDefaults__*` measured not to, so accepted). Two ways around
+it remain, which no check can see:
+
+- The site's own `appsettings.json` (a `urls` key, a Kestrel endpoint) still fixes its address: DSM's rule then
+  forwards to a port nothing listens on, which the wiki warns about (*Hosting a Website*, step 1).
+- A site saved before 0.8.8 with a now-refused variable keeps it and starts with it, since the rule runs only when a
+  site is saved: its next edit is refused under the field until the variable is removed (read from the code).
+
 ### The runtime check reads roll-forward in part
 
 `RuntimeService.CanRun` (0.8.8, `6a3f763`) applies .NET's roll-forward rule to the policy a site's
-`runtimeconfig.json` declares. Its limits, read from the code:
+`runtimeconfig.json` declares, or to the site's own `DOTNET_ROLL_FORWARD`, which overrides it as .NET's host does
+(`19ff156`; an empty value is read as unset, reasoned from hostfxr). Its limits, read from the code:
 
 - An unknown `rollForward` value is read as `Minor`, where the .NET host refuses to start the application.
-- `DOTNET_ROLL_FORWARD` set among a site's own environment variables is not considered.
 - A `runtimeconfig.json` with a `frameworks` array still falls back to the target framework's channel.
 - The releases dialog's uninstall warning names the sites by channel (`RequiredFramework`), so a site declaring
   `Major`, which a newer major would still run, is named too: a false positive in a warning.
@@ -342,10 +377,12 @@ exercised in bUnit; the next acceptance on the Virtual DSM checks them. A `null`
 ### A proxy in front of DSM that rewrites `Host` loses the circuit
 
 Since 0.8.7 the hub accepts only the page's own origin, compared with the scheme `X-Forwarded-Proto` gives and the
-browser's `Host` the alias forwards (`technical-architecture.md`, *Origin check*). A router, reverse proxy or relay in
-front of DSM that terminates TLS and reaches DSM over HTTP, or rewrites `Host`, now has its circuits refused with 403
-where they used to open; the refusal is logged with both origins (3000004), so `compare-logs.sh` shows it. Reasoned,
-not measured. Over HTTP/3 `$http_host` is empty and the alias falls back to `$host`, without the port; DSM 7.2.2's
+browser's `Host` the alias forwards (`technical-architecture.md`, *Origin check*). Since 0.8.8 a proxy that ends TLS
+and reaches DSM over HTTP keeps its circuits: seen over HTTP, the HTTPS origin of the same host and port is accepted
+(`b15a2b5`, `BlazorHubTransportTests`; not measured through a real front proxy, nor QuickConnect). One that rewrites
+`Host` still has its circuits refused with 403 where they used to open; the refusal is logged with the client address
+and both origins (3000004, once per address and minute), so `compare-logs.sh` shows it. Reasoned, not measured.
+Over HTTP/3 `$http_host` is empty and the alias falls back to `$host`, without the port; DSM 7.2.2's
 nginx 1.23.1 has no HTTP/3 module (measured on 2026-12-20), so that path is not reachable there.
 
 ### Resolved by the fresh review (0.8.8)
@@ -362,6 +399,32 @@ Two independent reviews of 0.8.7 (`a08c937`) found what these fixes close. Track
   JavaScript call; `GET logs/archive` streams it, so neither the one-minute limit nor the in-memory copies remain.
 - **Two refusals by design read as failures** (`aa6bc1a`): both answer `Error_RuntimeKeptOnPurpose`, and a runtime
   folder that cannot be read is still reported as an error, never as "kept on purpose".
+- **A sign-in whose administrator check ran out of time left its fresh SID live** (`80b8ee6`): each DSM call of a
+  sign-in has its own budget since `1240fd5`, so the revocation now runs with its own after a timeout or a transport
+  failure of that check; only the caller's own cancellation revokes nothing (`DsmSessionTests`).
+
+A second review round of the fixes themselves closed, with the commit:
+
+- **One budget for the whole sign-in** (`1240fd5`): handshake, login, administrator check, preferences and a
+  revocation each get `DsmLoginTimeoutSeconds`, so a slow but alive DSM signs in.
+- **The origin check refused the HTTPS page behind a TLS-ending proxy** (`b15a2b5`).
+- **Anonymous refusals logged once per request** (`b7c84fa`, `32feea1`): the hub's origin refusals, the log archive's,
+  the sign-in's and the re-check's throttles and the circuit gate's are logged once per address and minute, each in a
+  bucket of its own, as the redemption's were; 3000004 now names the address and cuts both origins to 128 characters.
+- **The hour counted successes** (`56fed8e`, `f65080c`): only a sign-in that fails spends one of the hour, and the hour
+  has its own message.
+- **Two copies of the session check** (`113a339`): the circuit gate and the log archive share one fail-closed method.
+- **`Redeem`'s own expiry comparison untested** (`4eb1eb7`).
+- **`LogEndpoints` numbered in another class's block** (`fac8a6f`): it owns 77000xx; the retired ids 1900002, 1900004
+  and 1900005 are recorded in `WebSitesConfigurationService`.
+- **The cookie filter half pinned** (`8b8569f`, `693389e`): every line is pinned, and `NginxAliasTests` runs the alias
+  in a real nginx where one is installed (CI's first run proves it).
+- **A deleted site could be restarted during its restart wait** (`70db26f`): a delete stops the site whatever it reads
+  as.
+- **The squatter stop at start only** (`c8ab4b3`): upgrade and install stop it too.
+- **Variables that detach a site, and `DOTNET_ROLL_FORWARD` ignored** (`6595c0b`, `5c7ff84`, `19ff156`).
+- **opencode's command wrappers** (`50dd740`): `timeout`, `awk` and `webfetch` now ask, since the first two ran any
+  command they wrapped and a fetched URL could carry local values out in its query string.
 
 ### Measured, not defects (0.8.8)
 
@@ -488,16 +551,16 @@ Known behaviour of the diagnostic:
 
 - An unhealthy report stays cached, so one transient failure during a login keeps the diagnostic in front of
   every visitor until someone presses Re-check. By design: the report is computed on demand, never on a timer.
-- A login gives DSM 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs; until 0.8.7 the browser also waited
-  25 s, enough for both, and since then the login runs in the circuit with no HTTP wait at all.
-  `AuthenticationServiceTests` asserts that a DSM that never answers still ends on the diagnostic. Measured on the
+- Each DSM call of a login gets 10 s (`DsmLoginTimeoutSeconds`) before the diagnostic runs (one 10 s for all of them
+  until 0.8.8); until 0.8.7 the browser also waited 25 s, enough for both, and since then the login runs in the
+  circuit with no HTTP wait at all. `DsmSessionTests` asserts that a DSM answering each call after 9 s signs in, and
+  that one hanging on any call ends on the diagnostic within that call's budget; a call hanging after slow ones can
+  therefore end later than the 13 s measured below, with the shared budget. Measured on the
   Virtual DSM (7.2.2) on 2026-10-27, with the WebAssembly client and DSM's web API frozen (`synoscgi` stopped with `SIGSTOP`): before, DSM's own nginx ended the call after 60 s and the
   `/adwh` proxy answered 504; now the login answers `DsmUnreachable` after 13 s, including when the frozen call is
   the first `SYNO.API.Info` handshake, and Chrome shows the diagnostic. DSM took 4.5 to 6.6 s to refuse a wrong
-  password, which is why the budget is not shorter: at 5 s, two refusals in three ran the diagnostic. Other DSM
-  calls have no budget of their own.
-- A login whose budget runs out after DSM accepted the password leaves that SID live on DSM, and held by no session
-  here, until DSM expires it (read from the code, not measured).
+  password, which is why the budget is not shorter: at 5 s, two refusals in three ran the diagnostic. Outside a
+  sign-in and the session check, DSM calls have no budget of their own, the sign-out's revocation included.
 - A session check that never reached DSM refuses access but keeps the session (0.8.7). Measured on the Virtual DSM
   on 2026-12-19, a signed-in administrator navigating with `synoscgi` frozen: one failed check at 10 s, then two
   diagnostic runs of 3 s, the second ending about 17 s after the freeze, with no second session check; once thawed,
@@ -508,7 +571,7 @@ Known behaviour of the diagnostic:
     as well: a second 10 s wait.
   - A signed-in browser that reaches the login page while an unhealthy report is kept and its re-check is refused
     (five a minute per address) sees the diagnostic instead of being sent home.
-- A sign-in whose administrator check gets no answer revokes the fresh SID; DSM likely answers that revocation with
+- A sign-in whose administrator check gets no answer, or none within its budget, revokes the fresh SID; DSM likely answers that revocation with
   the same 502, and the log then reads "DSM refused the session revocation (error 0)" (event 2900006), though DSM
   never answered (read from the code).
 
