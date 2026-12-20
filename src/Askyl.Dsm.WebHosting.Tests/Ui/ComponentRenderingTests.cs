@@ -742,12 +742,19 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // At 40 % a dialog and the page around it differed by 1.18:1 on the dark theme, and the form stayed sharp under the
         // loading message. FluentUI 5.1.0's web component drops any background it is given, which bUnit cannot see (it
-        // runs no script): the dimming comes from app.css, keyed on the class FluentOverlay renders as dialog-class
+        // runs no script): the dimming comes from the component's scoped stylesheet, which App.razor links, so it already
+        // applies to the router's overlay on the first navigation, before MainLayout links app.css
         var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true }));
-        var css = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "Askyl.Dsm.WebHosting.Ui", "wwwroot", "css", "app.css"));
+        var ui = Path.Combine(UiSourceAuditTests.SourceRoot(), "Askyl.Dsm.WebHosting.Ui");
+        var scoped = File.ReadAllText(Path.Combine(ui, "Components", "Controls", "LoadingOverlay.razor.css"));
+        var anchor = cut.Find(".loading-overlay");
 
-        Assert.Contains("loading-overlay", cut.Find("fluent-overlay").GetAttribute("dialog-class"), StringComparison.Ordinal);
-        Assert.Matches(@"fluent-overlay\[dialog-class~=""loading-overlay""\]\s*\{\s*--overlayBackground:\s*var\(--colorBackgroundOverlay\)\s*!important;", css);
+        // ::deep reaches the overlay and the card from an element the component renders, the one carrying its scope
+        Assert.Contains(anchor.Attributes, attribute => attribute.Name.StartsWith("b-", StringComparison.Ordinal));
+        Assert.NotNull(anchor.QuerySelector("fluent-overlay .loading-card"));
+        Assert.Matches(@"\.loading-overlay\s+::deep\s+fluent-overlay\s*\{\s*--overlayBackground:\s*var\(--colorBackgroundOverlay\)\s*!important;", scoped);
+        Assert.Matches(@"\.loading-overlay\s+::deep\s+\.loading-card\s*\{", scoped);
+        Assert.DoesNotContain("loading-", File.ReadAllText(Path.Combine(ui, "wwwroot", "css", "app.css")), StringComparison.Ordinal);
     }
 
     [Fact]

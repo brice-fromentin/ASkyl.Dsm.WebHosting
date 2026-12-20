@@ -98,17 +98,3 @@ body {
     width: min(640px, 100%);
     height: auto;
 }
-
-/* The loading overlay dims the page with the token whole, as FluentUI's dialogs and ReconnectModal do.
-   shortcut: FluentUI 5.1.0's fluent-overlay drops any background it is given (its background setter writes an empty
-   attribute, which its attribute callback then removes), so Opacity and BackgroundColor never apply and it always dims
-   at its 40 % default, about 16 % black. This beats the inline value it sets; drop it once a FluentUI release keeps
-   the attribute (check fluent-overlay's style while it is open). FluentOverlay renders Class as dialog-class. */
-fluent-overlay[dialog-class~="loading-overlay"] {
-    --overlayBackground: var(--colorBackgroundOverlay) !important;
-}
-
-/* The loading overlay's card, at a fixed width so that the text appearing in it does not resize it */
-.loading-card {
-    width: min(20rem, 90vw);
-}
