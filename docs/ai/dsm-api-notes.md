@@ -196,8 +196,9 @@ DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
 Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
 exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
 list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
-DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.8.8, 20 an hour
-per client address, slows one down (the hourly window not measured on the NAS). That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.8.8, 20 failed
+logins an hour per client address, slows one down (the hourly window not measured on the NAS).
+That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
 30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
 HTTP client kept from the last login (Transport, above), so DSM counted them against the trusted client itself.
 
