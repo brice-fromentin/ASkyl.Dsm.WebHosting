@@ -529,6 +529,9 @@
   <data name="Error_SiteAlreadyRunning" xml:space="preserve">
     <value>Le site '{0}' est déjà en cours d'exécution</value>
   </data>
+  <data name="Error_SiteDisabled" xml:space="preserve">
+    <value>Le site '{0}' est désactivé, et un site désactivé ne démarre jamais : cochez d'abord « Activé » dans ses paramètres</value>
+  </data>
   <data name="Error_ApplicationBinaryNotFound" xml:space="preserve">
     <value>Binaire de l'application introuvable : {0}</value>
   </data>

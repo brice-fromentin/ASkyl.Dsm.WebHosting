@@ -164,6 +164,23 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.NotEqual(ApiErrorCode.None, result.ErrorCode);
     }
 
+    [Fact]
+    public async Task StartWebsiteAsync_RefusesADisabledSite()
+    {
+        // The Start button ran a site saved as disabled, against the dialog's rule that a disabled site never starts
+        SetupRunningProcess();
+        var service = CreateService();
+        var configuration = CreateRunnableConfiguration();
+        configuration.IsEnabled = false;
+        var added = await service.AddWebsiteAsync(configuration, _reverseProxyManager.Object);
+
+        var result = await service.StartWebsiteAsync(added.Value!.Instance.Id);
+
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.SiteDisabled, configuration.Name], result.Message);
+        _processRunner.Verify(r => r.Start(It.IsAny<ProcessStartInfo>()), Times.Never);
+    }
+
     #endregion
 
     #region StopWebsiteAsync

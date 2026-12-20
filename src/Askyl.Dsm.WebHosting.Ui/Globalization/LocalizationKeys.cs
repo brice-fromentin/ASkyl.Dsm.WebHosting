@@ -222,6 +222,7 @@ public static class LK
         public const string UninstallationFailed = "Error_UninstallationFailed";
         public const string SiteConfigUpdating = "Error_SiteConfigUpdating";
         public const string SiteAlreadyRunning = "Error_SiteAlreadyRunning";
+        public const string SiteDisabled = "Error_SiteDisabled";
         public const string ApplicationBinaryNotFound = "Error_ApplicationBinaryNotFound";
         public const string ApplicationNotReadable = "Error_ApplicationNotReadable";
         public const string SiteAccessGrantFailed = "Error_SiteAccessGrantFailed";

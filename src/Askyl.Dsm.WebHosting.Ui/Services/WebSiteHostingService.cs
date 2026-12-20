@@ -292,6 +292,13 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
+        // The dialog's rule, for the Start button too: a disabled site never starts
+        if (!entry.Instance.Configuration.IsEnabled)
+        {
+            LogCannotStartSiteDisabled(entry.Instance.Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteDisabled, entry.Instance.Configuration.Name]);
+        }
+
         var result = await entry.LifecycleManager.StartAsync();
 
         if (result.Success)
@@ -983,6 +990,12 @@ public partial class WebSiteHostingService(
     /// </summary>
     [LoggerMessage(EventId = 1800034, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: the configuration holds sites this process did not load at startup; restart the package once it is readable")]
     private partial void LogSitesNotLoaded(Exception? exception, string siteName);
+
+    /// <summary>
+    /// Logs a start refused because the site is disabled.
+    /// </summary>
+    [LoggerMessage(EventId = 1800035, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': it is disabled")]
+    private partial void LogCannotStartSiteDisabled(string siteName);
 
     #endregion
 }

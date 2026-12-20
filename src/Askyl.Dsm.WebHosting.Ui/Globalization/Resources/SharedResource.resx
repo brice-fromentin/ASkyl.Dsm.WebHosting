@@ -529,6 +529,9 @@
   <data name="Error_SiteAlreadyRunning" xml:space="preserve">
     <value>Site '{0}' is already running</value>
   </data>
+  <data name="Error_SiteDisabled" xml:space="preserve">
+    <value>Site '{0}' is disabled, and a disabled site never starts: tick "Enabled" in its settings first</value>
+  </data>
   <data name="Error_ApplicationBinaryNotFound" xml:space="preserve">
     <value>Application binary not found: {0}</value>
   </data>
