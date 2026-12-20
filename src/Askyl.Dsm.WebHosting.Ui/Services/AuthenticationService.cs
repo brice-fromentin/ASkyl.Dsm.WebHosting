@@ -27,6 +27,11 @@ public partial class AuthenticationService(
 {
     #region Constants
 
+    /// <summary>
+    /// A fixed window asked for no permit only tells whether one is left, spending none.
+    /// </summary>
+    private const int CheckOnly = 0;
+
     static readonly TimeSpan DsmTimeout = TimeSpan.FromSeconds(ApplicationConstants.DsmLoginTimeoutSeconds);
 
     #endregion
@@ -38,8 +43,8 @@ public partial class AuthenticationService(
         var clientAddress = sessionContext.ClientAddress;
 
         // Per client address, twenty failures an hour and five attempts a minute: the form signs in from its circuit, no
-        // middleware sees it. Asking for no permit only checks the hour; a failure spends one below
-        using var hourLease = failedLoginLimiter.AttemptAcquire(clientAddress, 0);
+        // middleware sees it. The hour is only checked here; a failure spends one of it below
+        using var hourLease = failedLoginLimiter.AttemptAcquire(clientAddress, CheckOnly);
 
         if (!hourLease.IsAcquired)
         {
