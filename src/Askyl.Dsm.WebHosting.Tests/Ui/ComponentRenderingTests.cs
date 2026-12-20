@@ -793,6 +793,20 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
+    public void LoadingOverlay_ShowsItsMessageATickLater_WithoutTheToggleEvent()
+    {
+        // Browsers before Chrome and Edge 132, Firefox 133 and Safari 26 fire no toggle event at a dialog: the message never
+        // showed there, nor was it announced. A tick into the wait, the dialog has long been open with its region empty
+        var cut = _ctx.Render<LoadingOverlay>(parameters => parameters.Add(overlay => overlay.WorkingState, new Worker { IsWorking = true, Message = SiteName }));
+
+        Assert.Equal(String.Empty, cut.Find("[role=status]").TextContent.Trim());
+
+        _time.Advance(LoadingOverlay.Tick);
+
+        cut.WaitForAssertion(() => Assert.Equal(SiteName, cut.Find("[role=status]").TextContent.Trim()));
+    }
+
+    [Fact]
     public void LoadingOverlay_KeepsItsCounterOutOfTheLiveRegion()
     {
         // A counter inside the region would be read out every second

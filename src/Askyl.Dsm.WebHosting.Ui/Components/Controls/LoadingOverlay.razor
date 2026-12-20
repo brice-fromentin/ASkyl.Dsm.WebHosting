@@ -17,7 +17,7 @@
                 @* Color.Default, or the overlay's native dialog gives the text the browser's colour: black on the dark theme *@
                 @* A live region announces the text that enters it, not the text it is shown with *@
                 <FluentText Id="@_messageId" role="status" aria-live="polite" As="TextTag.H5" Size="TextSize.Size400" Weight="TextWeight.Semibold" Color="Color.Default" Align="TextAlign.Center" Class="full-size">
-                    @if (_overlayOpen)
+                    @if (ShowsMessage)
                     {
                         @WorkingState.Message
                     }
