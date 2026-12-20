@@ -66,6 +66,10 @@ if (isDevelopment)
 // test run starts, so one host stopping could close another's
 builder.Host.UseSerilog(logging.CreateLogger(), dispose: true);
 
+// Kestrel's default body limit, about 30 MB, suits an API taking uploads; the largest body read here is Blazor's circuit
+// disconnect beacon, a few hundred bytes. Circuits are not affected: the limit never applies to an upgraded connection
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBodyBytes);
+
 // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
 builder.Host.ConfigureHostOptions(options => options.ShutdownTimeout = TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + HostShutdownMarginSeconds));
 
@@ -367,6 +371,12 @@ public partial class Program
     /// Added to <see cref="WebSiteConstants.MaxProcessTimeoutSeconds"/> for the host's own shutdown; start-stop-status waits for both.
     /// </summary>
     internal const int HostShutdownMarginSeconds = 5;
+
+    /// <summary>
+    /// The largest request body Kestrel accepts. The bodies read here are the ticket's form, about 70 bytes, and Blazor's
+    /// disconnect beacon, a circuit identifier of about 220 characters in a multipart form.
+    /// </summary>
+    internal const long MaxRequestBodyBytes = 4 * 1024;
 
     #endregion
 

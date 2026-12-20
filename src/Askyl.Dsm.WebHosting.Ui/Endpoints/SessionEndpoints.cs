@@ -51,8 +51,7 @@ public static partial class SessionEndpoints
             return TypedResults.Redirect(loginPage);
         }
 
-        var form = context.Request.HasFormContentType ? await context.Request.ReadFormAsync(context.RequestAborted) : null;
-        var redeemed = store.Redeem(form?[ApplicationConstants.SessionTicketFormField].ToString());
+        var redeemed = store.Redeem(await ReadTicketAsync(context));
 
         if (redeemed is null)
         {
@@ -82,6 +81,28 @@ public static partial class SessionEndpoints
         LogSessionOpened(logger, clientAddress);
 
         return TypedResults.Redirect($"{context.Request.PathBase}/");
+    }
+
+    /// <summary>
+    /// The ticket the form carries; null for none, and for a body past Kestrel's limit or malformed, which reading it throws
+    /// on: a refusal like the others, never an unhandled exception and its stack trace in the log.
+    /// </summary>
+    static async Task<string?> ReadTicketAsync(HttpContext context)
+    {
+        if (!context.Request.HasFormContentType)
+        {
+            return null;
+        }
+
+        try
+        {
+            var form = await context.Request.ReadFormAsync(context.RequestAborted);
+            return form[ApplicationConstants.SessionTicketFormField].ToString();
+        }
+        catch (Exception exception) when (exception is BadHttpRequestException or InvalidDataException)
+        {
+            return null;
+        }
     }
 
     static bool MayLog(PartitionedRateLimiter<string> refusalLog, string clientAddress)
