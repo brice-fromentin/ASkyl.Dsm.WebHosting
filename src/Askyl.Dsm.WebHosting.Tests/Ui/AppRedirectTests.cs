@@ -4,6 +4,7 @@ using Askyl.Dsm.WebHosting.Ui.Authorization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,15 +20,22 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
 {
     #region Constants
 
+    // As DSM's nginx forwards a browser's request: its Host, port included, over plain HTTP, the scheme in X-Forwarded-Proto
+    const string ProxiedBaseAddress = "http://nas.example.test:5001";
+
     static readonly string Home = $"{ApplicationConstants.ApplicationUrlSubPath}/";
     static readonly string Login = $"{ApplicationConstants.ApplicationUrlSubPath}/{ApplicationConstants.LoginPagePath}";
+
+    // DSM's HTTPS port is rarely 443: the absolute redirect must keep the one the browser used
+    static readonly string LoginAsTheBrowserSeesIt = $"https://nas.example.test:5001{Login}";
 
     #endregion
 
     async Task<HttpResponseMessage> GetAsync(string url, string? sessionId)
     {
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false, BaseAddress = new(ProxiedBaseAddress) });
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttps);
 
         if (sessionId is not null)
         {
@@ -43,7 +51,7 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
         using var response = await GetAsync(Home, null);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", response.Headers.Location?.OriginalString);
+        Assert.Equal(LoginAsTheBrowserSeesIt, response.Headers.Location?.OriginalString);
     }
 
     [Fact]
@@ -52,7 +60,7 @@ public class AppRedirectTests(ApplicationHostFactory factory) : IClassFixture<Ap
         using var response = await GetAsync(Home, "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.EndsWith($"/{ApplicationConstants.LoginPagePath}", response.Headers.Location?.OriginalString);
+        Assert.Equal(LoginAsTheBrowserSeesIt, response.Headers.Location?.OriginalString);
     }
 
     [Fact]

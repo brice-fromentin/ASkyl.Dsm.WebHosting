@@ -44,6 +44,15 @@ public partial class ServiceConfigurationTests
     }
 
     [Fact]
+    public void Nginx_ForwardsTheBrowsersHost_PortIncluded()
+    {
+        // The login redirect is absolute, built from Host: $host drops the port, and sent the browser to 443, where /adwh is not served
+        var alias = File.ReadAllText(Path.Combine(Package, "package", "etc", "adwh-alias.conf"));
+
+        Assert.Contains("proxy_set_header Host $http_host;", alias, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Nginx_KeepsAnIdleCircuitOpen_PastTheSignalRKeepAlive()
     {
         // Below the server's keep-alive, nginx closes a circuit nobody is touching
