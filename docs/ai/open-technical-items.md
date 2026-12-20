@@ -113,24 +113,6 @@ thousands of WebSockets grows the admin UI's memory on a NAS that also runs the 
 client being able to fill the slots and lock administrators out; a cap per client address would avoid that, at the
 cost of a counter in `CircuitActivityGate`. The maintainer decides; found in the final review of the migration.
 
-### A refused circuit is logged by Blazor at every refusal
-
-Since 0.8.8 the circuit gate's own refusal line (2900012) is written at most once per client address and minute
-(`32feea1`). The gate still refuses by throwing `UnauthorizedAccessException`, and Blazor's `CircuitHost` logs an
-unhandled exception in a circuit at Error, with its stack trace (`CircuitUnhandledException`, "Unhandled exception in
-circuit '{CircuitId}'.", a message found in `Microsoft.AspNetCore.Components.Server.dll` 10.0.16 with `strings`). That
-the gate's throw reaches it is reasoned from how `CircuitHost` wraps inbound activities, not measured. A circuit is
-anyone's to open, and its start URI is the client's choice: pointing it at a protected page would then write that
-longer line once per refused circuit, at will, which `LoginRateLimitPolicy.MayLog` cannot gate. Two ways out, the
-maintainer's call:
-
-- The gate stops throwing and runs nothing, as it already does for a signed-out circuit: still fail closed, the
-  circuit inert until its connection closes, as any anonymous client can already hold one on the login page.
-- A Serilog filter drops `CircuitHost`'s unhandled-exception events whose exception is the gate's refusal, which needs
-  an exception type of its own: `System.IO`'s `UnauthorizedAccessException` must stay visible.
-
-Measure first on the Virtual DSM: one scripted circuit to a protected page, then count the lines.
-
 ## Reliability
 
 ### Uninstalling leaves the sites' reverse-proxy rules in DSM
@@ -428,8 +410,8 @@ A second review round of the fixes themselves closed, with the commit:
 
 ### Measured, not defects (0.8.8)
 
-Two findings of that review were measured on the Virtual DSM (7.2.2) on 2026-12-20 and need no change. Recorded so
-that nobody proposes them again without new evidence:
+Three findings, two of that review and one of its fix wave, were measured on the Virtual DSM (7.2.2) on 2026-12-20
+and need no change. Recorded so that nobody proposes them again without new evidence:
 
 - **Server GC stays.** Workstation GC (`DOTNET_gcServer=0`, checked in each process's environment and by its threads)
   saves nothing: the interface's median RSS was about 1.9 MB higher under it, in each of four runs, and a minimal
@@ -439,6 +421,12 @@ that nobody proposes them again without new evidence:
   ports, out of the interface's reach; both `synopkg stop` then `start` and a plain `synopkg start` left none of them
   behind (measured). Reasoned: DSM's systemd unit for the package kills
   its process group.
+- **A refused circuit makes Blazor log no error.** The gate refuses by throwing, and `CircuitHost` has an
+  unhandled-exception Error with a stack trace (`CircuitUnhandledException`, in the 10.0.16 assembly): the fix wave
+  feared one such line per refused circuit, which anyone could repeat at will. Measured on 0.8.8 (`80b8ee6`): a page
+  with no session asked its circuit three times to show a protected page (client-side navigation, `accept.mjs
+  refused-circuit`); the gate refused each, the browser went back to the login page with no reconnection dialog, and
+  the log held one Warning 2900012 for the three, no Error and no stack trace line.
 
 ### Resolved by Interactive Server (0.8.7)
 
