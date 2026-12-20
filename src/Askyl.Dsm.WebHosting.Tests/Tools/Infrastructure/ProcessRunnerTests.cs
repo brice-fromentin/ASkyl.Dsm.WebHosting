@@ -36,6 +36,75 @@ public class ProcessRunnerTests
         Assert.True(handle.HasExited);
     }
 
+    [Fact]
+    public async Task Kill_EndsTheProcessChildrenToo()
+    {
+        // The kill a stop falls back on reached the main process only: a site's own children outlived it
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var childPidFile = Path.Combine(Path.GetTempPath(), $"adwh-child-{Guid.NewGuid():N}");
+        var runner = new SystemProcessRunner(NullLogger<SystemProcessRunner>.Instance, NullLoggerFactory.Instance);
+        var childPid = 0;
+
+        try
+        {
+            using var handle = runner.Start(new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", $"sleep 60 & echo $! > \"{childPidFile}\"; wait" } });
+            Assert.True(await WaitUntilAsync(() => File.Exists(childPidFile) && Int32.TryParse(File.ReadAllText(childPidFile), out childPid)), "the child never started");
+            Assert.True(IsAlive(childPid));
+
+            handle.Kill();
+
+            // Real processes: the kill is a signal, delivered and reaped outside this test
+            Assert.True(await WaitUntilAsync(() => !IsAlive(childPid)), $"child {childPid} survived the kill");
+        }
+        finally
+        {
+            if (childPid != 0 && IsAlive(childPid))
+            {
+                using var survivor = Process.GetProcessById(childPid);
+                survivor.Kill();
+            }
+
+            File.Delete(childPidFile);
+        }
+    }
+
+    /// <summary>
+    /// Polls <paramref name="condition"/> for at most five seconds; false if it never holds.
+    /// </summary>
+    static async Task<bool> WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        while (!condition())
+        {
+            if (timeout.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            await Task.Delay(50);
+        }
+
+        return true;
+    }
+
+    static bool IsAlive(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Builds a POSIX shell child flooding stdout and stderr, without coreutils so it runs on any host.
     /// </summary>

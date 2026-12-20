@@ -18,6 +18,9 @@ public interface IProcessHandle : IDisposable
 
     Task WaitForExitAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Kills the process and every process it started (SIGKILL).
+    /// </summary>
     void Kill();
 }
 
@@ -61,7 +64,8 @@ internal sealed partial class SystemProcessHandle(ILogger<SystemProcessHandle> l
     public void Kill()
     {
         LogSigKillSent(process.Id);
-        process.Kill();
+        // The whole tree: a site's own children would otherwise outlive it, holding what it held
+        process.Kill(entireProcessTree: true);
     }
 
     public void Dispose()
@@ -98,7 +102,7 @@ internal sealed partial class SystemProcessHandle(ILogger<SystemProcessHandle> l
     /// <summary>
     /// Logs SIGKILL signal sent to process.
     /// </summary>
-    [LoggerMessage(EventId = 2600004, Level = LogLevel.Warning, Message = "Sending SIGKILL to process {ProcessId}")]
+    [LoggerMessage(EventId = 2600004, Level = LogLevel.Warning, Message = "Sending SIGKILL to process {ProcessId} and its children")]
     private partial void LogSigKillSent(int processId);
 
     #endregion
