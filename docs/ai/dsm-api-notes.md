@@ -196,8 +196,8 @@ DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
 Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
 exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
 list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
-DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute per client address, slows one
-down. That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and, since 0.8.8, 20 an hour
+per client address, slows one down (the hourly window not measured on the NAS). That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
 30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
 HTTP client kept from the last login (Transport, above), so DSM counted them against the trusted client itself.
 
@@ -227,7 +227,43 @@ $connection_upgrade` (`upgrade` by default, `close` when the request asks for no
 
 DSM includes the package's `/adwh` alias (`conf.d/alias.*.conf`) in its server blocks, which set a longer
 `proxy_read_timeout` only in DSM's own locations (`3600s`, socket.io; measured in `/etc/nginx/nginx.conf` on the
-Virtual DSM 7.2.2, 2026-12-16): the alias got nginx's 60 s default until it set its own.
+Virtual DSM 7.2.2, 2026-12-16): the alias got nginx's 60 s default until it set its own. (The link to the alias
+measured on 2026-12-20 is named `dsm.pkg-static.AskylWebHosting-<n>.conf`, and `nginx.conf` includes `conf.d/dsm.*.conf`
+there: see the next section.)
+
+## How DSM installs the `/adwh` alias, and what it forwards
+
+Measured on the Virtual DSM 7.2.2 on 2026-12-20, with the package 0.8.7 installed, as root over SSH:
+
+- **The copy.** The `web-config` resource (`nginx-static-config`, type `dsm`) copies `etc/adwh-alias.conf` to
+  `/usr/local/etc/nginx/conf.d-available/<uuid>.w3conf`, a regular file, 644 `root:root`, byte-identical to the
+  package's. Its date was the last install or upgrade; about ten package starts that day left it untouched.
+- **The link follows the package's state.** `synopkg start` creates
+  `/usr/local/etc/nginx/conf.d/dsm.pkg-static.AskylWebHosting-<n>.conf`, a link to that copy; `synopkg stop` removes the
+  link and keeps the copy. `/etc/nginx/conf.d` links to `/usr/local/etc/nginx/conf.d`, and `nginx.conf` includes
+  `conf.d/dsm.*.conf` in DSM's two default servers (`server_name _`, its HTTP and its HTTPS port).
+- **DSM reloads nginx on both**, through `systemctl reload nginx`, whose `ExecReload` is
+  `/usr/syno/bin/synow3tool --nginx=reload`; the reload loads the copy as it stands. Right after a stop, `/adwh/probe`
+  answered DSM's `404` and nothing reached a listener on port `64000`: while the package is stopped, nginx forwards
+  nothing to whatever holds that port.
+- **nginx** runs as `nginx -c /etc/nginx/nginx.conf.run`, identical to `nginx.conf` there, version 1.23.1, built
+  without an HTTP/3 module (its build options read on the instance).
+- **Every cookie the browser sends reached the port.** DSM's `id` and `did` have `path=/`, so a browser sends them to
+  `/adwh` too. Through the alias as 0.8.7 shipped it, a listener on `127.0.0.1:64000` that logged header and cookie
+  names received `id`, `did`, `_SSID` and the package's own three cookies; two HTTP/2 `cookie` headers arrived merged
+  into one. Other headers: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`,
+  `Connection` and the client's own.
+- **A `set`/`if` filter works there.** The alias is included in a `server` block, where `map` is not allowed. With
+  regex captures building the `Cookie` header at the top of its `location`, `nginx -t` passed and the same listener
+  received only `__Host-ADWH.Session`, `ADWH.Device` and `.AspNetCore.Antiforgery.<suffix>`, in every combination
+  tried: look-alike names such as `xADWH.Device` and DSM's cookies stayed out, a request carrying only DSM's cookies
+  arrived with no `Cookie` header, and the two merged HTTP/2 headers were filtered the same way. Only names were
+  logged, not values. 0.8.8 ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
+  final file, with the `Host` fallback, passed `nginx -t` on the same instance, the installed copy swapped in and
+  restored byte for byte.
+
+Every change was undone: the copy restored from a `cp -p` copy and compared with `cmp`, `nginx -t` passing and nginx
+reloaded, the hand-made link removed, and `synopkg start` recreating its own.
 
 ## DSM logs the account of a failed loopback login
 
@@ -295,3 +331,8 @@ Codes shared by several APIs:
 - Version ceilings per API. The handshake response carries `MinVersion`/`MaxVersion` for every API, but
   nothing reads them — each parameters class hardcodes its own `Version`, and the reported range has
   never been recorded from a real NAS.
+- Whether `SYNO.Core.ACL` `set` accepts the package's own user as `owner_name`, so that a site's folder could be
+  granted to that user instead of the `http` group. A replay on the Virtual DSM 7.2.2 on 2026-12-20 returned a
+  `task_id`, but `status` then answered `6206` and nothing was applied, for an `http` control as well, with raw and
+  JSON-quoted paths alike: the call's shape was wrong, so this is no answer yet. Replay it as DSM's own editor sends
+  it (above) before concluding.
