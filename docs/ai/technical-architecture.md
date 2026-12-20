@@ -760,7 +760,8 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Force kill fallback, of the whole process tree
 ├── Exit nobody asked for (Exited, no requested stop): logged with its code (1600023); an enabled site restarts after
 │   5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning (1600025); a
-│   requested start or stop, a disposal or a disabling edit cancels a pending restart
+│   requested start or stop, a disposal or a disabling edit cancels a pending restart, and a requested start that
+│   starts the process clears the count of automatic restarts
 ├── Thread-safe via a SemaphoreSlim per site: one start, stop, disposal or automatic restart at a time (no TOCTOU race)
 └── Running state read without the lock, so a stop in progress never delays the home grid
 ```

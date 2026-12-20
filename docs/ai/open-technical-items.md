@@ -323,8 +323,9 @@ the site started in a process group of its own.
 requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there, the maintainer's to revisit:
 
 - Any exit counts, code 0 included: an application that ends on purpose is started again.
-- A manual **Start** does not reset the counter: after the cap, a site started by hand that dies again within the
-  window is left stopped at once.
+- A start the administrator asks for (the **Start** button, an edit that starts or restarts the site) clears the
+  count once its process is started, so the next unexpected exit is restarted again, from 1 of 3; the automatic
+  restarts and a refused start (the site already running) keep it. The maintainer's decision, 2026-12-20.
 - An edit that restarts the process during the 5 s wait, with **Auto start** off, cancels the pending restart and
   leaves the site stopped, since its live state says it is not running.
 - A requested start that arrives between an unexpected exit and the handler taking the site's lock takes the dead
