@@ -17,6 +17,8 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
     /// </summary>
     internal const string ConfigurationTempExtension = ".tmp";
 
+    private const string NullConfigurationMessage = "The configuration file holds null";
+
     #endregion
 
     #region Fields
@@ -59,19 +61,10 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
         {
             var jsonContent = await File.ReadAllTextAsync(_configurationFilePath, cancellationToken);
 
-            if (String.IsNullOrWhiteSpace(jsonContent))
-            {
-                LogConfigurationFileEmpty();
-                return new();
-            }
-
-            var collection = JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, IndentedJsonOptions);
-
-            if (collection is null)
-            {
-                LogConfigurationDeserializationNull();
-                return new();
-            }
+            // An empty file, the shape a power cut leaves, fails here as invalid JSON: loaded as "no sites", the next save
+            // would replace every site. The application writes neither it nor null
+            var collection = JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, IndentedJsonOptions)
+                ?? throw new JsonException(NullConfigurationMessage);
 
             LogConfigurationLoadedSuccessfully(collection.Sites.Count);
             return collection;
@@ -96,9 +89,13 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
 
         try
         {
-            var jsonContent = JsonSerializer.Serialize(collection, IndentedJsonOptions);
+            // On the disk before the rename: renamed first, a power cut can leave websites.json empty
+            await using (var stream = File.Create(tempPath))
+            {
+                await JsonSerializer.SerializeAsync(stream, collection, IndentedJsonOptions, cancellationToken);
+                stream.Flush(flushToDisk: true);
+            }
 
-            await File.WriteAllTextAsync(tempPath, jsonContent, cancellationToken);
             File.Move(tempPath, _configurationFilePath, true);
 
             LogConfigurationSaved(_configurationFilePath);
@@ -265,18 +262,6 @@ public partial class WebSitesConfigurationService(ILogger<WebSitesConfigurationS
     /// </summary>
     [LoggerMessage(EventId = 1900003, Level = LogLevel.Information, Message = "Configuration file not found, creating empty collection")]
     private partial void LogConfigurationFileNotFound();
-
-    /// <summary>
-    /// Logs that configuration file is empty.
-    /// </summary>
-    [LoggerMessage(EventId = 1900004, Level = LogLevel.Warning, Message = "Configuration file is empty, creating new collection")]
-    private partial void LogConfigurationFileEmpty();
-
-    /// <summary>
-    /// Logs that configuration deserialization returned null.
-    /// </summary>
-    [LoggerMessage(EventId = 1900005, Level = LogLevel.Warning, Message = "Configuration deserialization returned null, creating new collection")]
-    private partial void LogConfigurationDeserializationNull();
 
     /// <summary>
     /// Logs successful configuration load with site count.

@@ -319,13 +319,16 @@ public class WebSitesConfigurationServiceTests : IDisposable
 
     #region Unreadable File
 
-    [Fact]
-    public async Task GetAllSitesAsync_WhenTheFileIsCorrupted_FailsAndLeavesTheFileAlone()
+    [Theory]
+    [InlineData("{ this is not json")]
+    [InlineData("")]
+    [InlineData(" \n\t ")]
+    [InlineData("null")]
+    public async Task GetAllSitesAsync_WhenTheFileIsCorrupted_FailsAndLeavesTheFileAlone(string damaged)
     {
         // The file is the only copy of the truth: an unreadable one must not load as empty, stopping every site silently
-        // and letting the next write persist that emptiness.
-        const string damaged = "{ this is not json";
-
+        // and letting the next write persist that emptiness. Empty is how a power cut leaves a file whose data never
+        // reached the disk; the application writes neither it nor null.
         File.WriteAllText(_configFilePath, damaged);
 
         var service = CreateService();
@@ -337,12 +340,14 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Empty(Directory.GetFiles(_tempDir, "*.bak"));
     }
 
-    [Fact]
-    public async Task AddSiteAsync_WhenTheFileIsCorrupted_RefusesToWriteOverIt()
+    [Theory]
+    [InlineData("{ this is not json")]
+    [InlineData("")]
+    [InlineData(" \n\t ")]
+    [InlineData("null")]
+    public async Task AddSiteAsync_WhenTheFileIsCorrupted_RefusesToWriteOverIt(string damaged)
     {
         // The destructive half: a load that answers "empty" makes the next write look legitimate.
-        const string damaged = "{ this is not json";
-
         File.WriteAllText(_configFilePath, damaged);
 
         var service = CreateService();
