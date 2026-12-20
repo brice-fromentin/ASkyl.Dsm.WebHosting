@@ -83,7 +83,10 @@ windows per client address, 5 attempts a minute and 20 failed sign-ins an hour; 
 an administrator who signs in often never meets it, and the hour's refusal has its own message, "blocked for up to an
 hour" (`LoginRateLimitPolicy`, `AuthenticationService`; `75ff093`, `56fed8e`). Behind one shared address (a front
 proxy, a NAT), 20 wrong passwords from anyone block every administrator behind it for up to an hour (reasoned; the
-wiki's Known Limitations says so). That is still 480 failed attempts a day per address, spread over as many accounts as the guesser likes, where DSM's own page bans an address after 10, and a
+wiki's Known Limitations says so). Attempts that overlap can pass the hour: it is read without spending a permit, so with one
+failure left, five wrong passwords sent at once all reached DSM (measured by the last re-review, in the test host);
+the minute window bounds the overshoot, to about 29 failures an hour (reasoned). That is still 480 failed attempts a
+day per address, spread over as many accounts as the guesser likes, where DSM's own page bans an address after 10, and a
 caller with many addresses (an IPv6 prefix) gets one allowance each. The hourly window is not measured on the Virtual
 DSM. Possible next steps, the maintainer's call: key IPv6 clients by prefix, or keep a ban list of the package's own.
 The entry went missing in an earlier rewrite while *Still open* below kept pointing to it (found by the fresh review).
@@ -112,6 +115,14 @@ thousands of WebSockets grows the admin UI's memory on a NAS that also runs the 
 `builder.WebHost.ConfigureKestrel(o => o.Limits.MaxConcurrentUpgradedConnections = N)`, at the price of a hostile
 client being able to fill the slots and lock administrators out; a cap per client address would avoid that, at the
 cost of a counter in `CircuitActivityGate`. The maintainer decides; found in the final review of the migration.
+
+### The circuit gate starts at the first root-component update
+
+`CircuitActivityGate` is wired when the circuit applies its first root-component update, not when the connection
+opens: hub calls a client sends before that update run without it (measured by the last re-review on 15 circuits in
+the test host). Nothing reachable was found in that window: no component has rendered yet and the application
+exposes no `JSInvokable` method. It predates 0.8.8. Re-check it whenever a `JSInvokable` method or a hub-level
+handler is added.
 
 ## Reliability
 
