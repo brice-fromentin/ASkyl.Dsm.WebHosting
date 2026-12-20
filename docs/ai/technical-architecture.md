@@ -114,8 +114,8 @@ methods now sit beside the class that logs (see [Logging](#6-logging)). They kee
 **Purpose:** Unit tests for domain models, globalization, tools, and UI services, plus one in-memory
 startup test class: `ApplicationStartupTests` (fourteen tests) boots the real `Program.cs` through `ApplicationHostFactory`
 (`WebApplicationFactory<App>`) and asserts on the served host page, its CSP without the WebAssembly grant, the security
-headers, the 404 page, no HSTS over HTTP or HTTPS behind the proxy, the shared rate limiter's buckets and the login's
-hourly window through the real registrations, the host's shutdown timeout, the site list in the var folder, a start
+headers, the 404 page, no HSTS over HTTP or HTTPS behind the proxy, the shared rate limiter's buckets and the login
+failures' hourly window through the real registrations, the host's shutdown timeout, the site list in the var folder, a start
 without synoinfo.conf, the browser's language when DSM gives none, a developer's `ADWH_DSM_URL` ignored, and the
 anonymous diagnostic over loopback. More classes go through the same host: `AppRedirectTests` (the HTTP redirect
 to the login page, asserted whole as a browser reaches it through nginx, DSM's port included, and the circuit gate
@@ -137,6 +137,8 @@ Tests mirror source structure: Data/Domain (model classes and their validation r
 management, localization, validation messages),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading; `ProcessHardeningTests` runs on Linux only and is skipped elsewhere),
+Packaging (the SPK scripts run over a fake package, the alias, `adwh.sc` and the linker as text, and the alias in a
+real nginx where one is installed, `NginxAliasTests`, skipped elsewhere),
 Ui (startup, the HTTP redirect, the hub's transport, the forwarded headers, the request body limit, the DSM client's
 TLS wiring, component rendering, the UI source audit), Ui/Components/Controls (the environment variables field),
 Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error, session rotation and log archive endpoints),
@@ -388,7 +390,8 @@ the other sites or DSM belongs in the service, as the name and address checks do
   deadline (`ReleaseLookupTimeoutSeconds`; Microsoft's library takes no token, so the wait is abandoned, never the
   request), the release file picked for this machine's runtime identifier, assembly runtime detection from
   `*.runtimeconfig.json`, judged against the installed releases by .NET's roll-forward rule for the policy it declares
-  (`rollForward`, `Minor` when absent or unknown; `RuntimeService.CanRun`)
+  (`rollForward`, `Minor` when absent or unknown), or the site's own `DOTNET_ROLL_FORWARD`, which overrides it as .NET's
+  host does (`RuntimeService.CanRun`, `AssemblyRuntimeDetector`)
 
 **Infrastructure Services:**
 
@@ -496,7 +499,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   submit and stayed, even under a corrected value (measured). The number field deliberately avoids
   `FluentNumberInput`, which loads IMask from unpkg.com on first render and is refused by the CSP.
   `EnvironmentVariablesField` (a site's variables as text in a `FluentTextArea`, one `NAME=value` per line, blank lines
-  skipped, order kept, validated as the real-time fields are) and `ModelValidator` (the models' `IValidatableObject`
+  skipped, order kept, validated as the real-time fields are; a name that would override the package's address or
+  environment is refused under the field) and `ModelValidator` (the models' `IValidatableObject`
   rules under their fields: all on submit, one field when it changes), both 0.8.8.
 - **Components/Dialogs/** — FluentUI dialog wrappers: AspNetReleases (channel selection, version grid, install/uninstall;
   uninstalling a channel's last stable release first names the sites that need it),  
@@ -597,8 +601,8 @@ name in the log line is its method's, `LogSiteStarted`. Four classes borrow anot
   `public partial class Program` of `Program.cs`, take the `ILogger<App>` the top-level code resolves, and name
   `Microsoft.Extensions.Logging.ILogger` in full because the file also imports Serilog's
 - `SessionEndpoints`, a static class, logs under `SessionStore`, whose tickets it redeems
-- `LogEndpoints`, a static class, logs under `LogDownloadService`, whose archive it sends, with ids in that class's
-  block (1300008, 1300009)
+- `LogEndpoints`, a static class, logs under `LogDownloadService`, whose archive it sends, with ids in a block of its
+  own (7700001, 7700002)
 - `GlobalizationExtensions`, a static class, logs under `GlobalizationSettings`, whose system culture it sets
 
 Every category is therefore the full name of a type under `Askyl.Dsm`, which the Serilog override below covers.
@@ -736,15 +740,20 @@ WebSiteHostingService (BackgroundService, Singleton)
 ├── Refuses a name another site has before any DSM call (ValidateNameNotShared, ApiErrorCode.NameInUse), beside the
 │   address check; the persisted check stays as the backstop
 ├── Refuses to start a disabled site, the Start button included
-├── Decides a delete's stop and an edit's restart from the lifecycle manager's live state, never the instance's
-│   cached IsRunning
+├── Stops a deleted site whatever it reads as, which also cancels a pending automatic restart; decides an edit's
+│   restart from the lifecycle manager's live state, never the instance's cached IsRunning
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Starts/stops processes via IProcessRunner abstraction (unit-testable)
 ├── Validates framework compatibility on start
 ├── IProcessHandle? delegates to SystemProcessHandle
-├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars)
+├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars), none of which may
+│   override the first two: WebSiteConfiguration refuses ASPNETCORE_URLS, URLS, DOTNET_URLS, ASPNETCORE_ENVIRONMENT,
+│   DOTNET_ENVIRONMENT and any endpoint of Kestrel's configuration (Kestrel__Endpoints__*, or with ':', with or
+│   without the ASPNETCORE_/DOTNET_ prefix), in any case (measured on ASP.NET Core 10: each overrides the package's
+│   value; the *_PORTS names and Kestrel__EndpointDefaults__* do not). A site's own appsettings.json can still fix
+│   its address (open-technical-items.md)
 ├── Graceful shutdown: ProcessTerminator (SIGTERM)
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback, of the whole process tree
@@ -800,9 +809,11 @@ The login form runs inside the circuit, which cannot set a cookie: a successful 
 the browser redeems over HTTP for the session cookie (0.8.7).
 
 ```text
-1. Login form (in the circuit) → AuthenticationService.LoginAsync(login, password, otpCode): the login throttle, five
-   attempts a minute and twenty an hour per client address (the address the circuit's connection came from), then the
-   credentials' own rules (`LoginCredentials`, `IValidatableObject`)
+1. Login form (in the circuit) → AuthenticationService.LoginAsync(login, password, otpCode): the login throttle per
+   client address (the address the circuit's connection came from): twenty failed sign-ins an hour, checked without
+   spending one, then five attempts a minute; only an attempt that does not sign in, a timeout included, spends one of
+   the hour, and each window's refusal says its own wait. Then the credentials' own rules (`LoginCredentials`,
+   `IValidatableObject`)
 2. DsmSettingsService → endpoint read at startup, on each diagnostic run and whenever DSM.json changes; language read
    once at startup. Endpoint: 127.0.0.1 on
    the HTTPS port of DSM.json (default 5001), or the host and port of ADWH_DSM_URL when set; the language from
@@ -847,12 +858,14 @@ cookies, never DSM's session (_Nginx Reverse Proxy Integration_).
 
 A login that throws before DSM answers re-runs the connection diagnostic; when DSM is unreachable the result
 carries `ApiErrorCode.DsmUnreachable` and the login page shows the diagnostic. An administrator check that fails
-without DSM's answer after DSM issued the SID (a transport error, a status other than 200) revokes it first, as a
-refused one does; one cut off by a cancellation, the login's own budget included, does not, since the revocation
-would run on the cancelled token, and that SID stays live on DSM until it expires. `AuthenticationService` catches
-anything from `ConnectAsync` except the caller's own cancellation, and gives it `DsmLoginTimeoutSeconds` (10 s,
-the `SYNO.API.Info` handshake included), so that a DSM that never answers still ends on the diagnostic while the
-overlay counts the seconds. DSM takes seconds to refuse a wrong password, which bounds the budget from below. There
+without DSM's answer after DSM issued the SID (a transport error, a status other than 200, no answer within its
+budget) revokes it first, as a refused one does, the revocation within a budget of its own; only the caller's own
+cancellation revokes nothing, since it would cancel the revocation too (0.8.8). `AuthenticationService` catches
+anything from `ConnectAsync` except the caller's own cancellation; `DsmSession` gives each DSM call of the sign-in
+its own `DsmLoginTimeoutSeconds` (10 s each: the `SYNO.API.Info` handshake, the login, the administrator check, the
+preferences, a revocation; 0.8.8, one budget for all until then), so that a slow but alive DSM signs in and one that
+never answers still ends on the diagnostic after one call's budget, while the overlay counts the seconds
+(`DsmSessionTests`). A DSM answering every call just inside its budget makes a sign-in last about 40 s (reasoned). DSM takes seconds to refuse a wrong password, which bounds the budget from below. There
 is no HTTP timeout between the page and the service any more (0.8.7). The navigation guard denies on any exception:
 one that escaped it read to Blazor as a cancelled task, which `ComponentBase` drops, so the Router rendered the page
 anyway (measured in Chrome on the WebAssembly client, the home page shown to a visitor who never signed in).
@@ -873,10 +886,10 @@ anyway (measured in Chrome on the WebAssembly client, the home page shown to a v
 5. Cache result for 1 minute (absolute, so a session revoked on the NAS is not kept alive by clicks)
 
 `AuthenticationService.IsAuthenticatedAsync()` wraps it for the HTTP check and the router guard: a browser whose
-session DSM refuses loses it (`Disconnect`: the entry is removed and its cache entry evicted). The circuit gate calls
-`ValidateSessionAsync` itself and refuses the activity.
+session DSM refuses loses it (`Disconnect`: the entry is removed and its cache entry evicted). The circuit gate and the
+log archive endpoint call one check, `CircuitActivityGate.IsSessionValidAsync`, and refuse.
 
-The DSM call gets the login's budget, `DsmLoginTimeoutSeconds`. A DSM that takes connections and never answers
+The DSM call gets one budget, `DsmLoginTimeoutSeconds`, as each call of a sign-in does. A DSM that takes connections and never answers
 used to hold every navigation until the browser gave up. Past the budget, on any failure before DSM answers, or on
 a status other than 200, `IsAuthenticatedAsync` refuses like step 4 (event 1000008,
 `LogSessionValidationTransportFailed`) but keeps the session, which DSM never refused, and re-runs the connection
@@ -997,17 +1010,24 @@ nginx would close an idle circuit (`ServiceConfigurationTests`). The CSP no long
 
 **Origin check.** A second middleware answers 403 on the hub's path and its negotiation, trailing slash included,
 unless `Origin` equals the request's own origin as this process sees it after the forwarded headers
-(`X-Forwarded-Proto`'s scheme, the browser's `Host` with its port); a missing `Origin` is refused too (0.8.7). Browsers
-always send `Origin` on a WebSocket handshake and on a POST; a refusal is logged with both origins (EventId 3000004).
-The disconnect beacon and the initializers below `/_blazor` are left alone. A proxy in front of DSM that rewrites
-`Host`, or reaches DSM over HTTP while the browser uses HTTPS, has its circuits refused (reasoned, not measured).
+(`X-Forwarded-Proto`'s scheme, the browser's `Host` with its port); a missing `Origin` is refused too (0.8.7). Seen
+over HTTP, the HTTPS origin of the same host and port is accepted too: a proxy that ends TLS in front of DSM reaches
+it over HTTP, and only it serves HTTPS on that authority; never the reverse, which would be a downgrade (0.8.8).
+`Host` carries no port for 80 and 443, so those two are not told apart: harmless, the `Secure` session cookie never
+travels over `ws://` and browsers block an HTTPS page's `ws://`. Browsers always send `Origin` on a WebSocket
+handshake and on a POST; a refusal is logged with the client address and both origins, each cut to 128 characters
+(`MaxLoggedOriginLength`), at most once per client address and minute (EventId 3000004, 0.8.8). The disconnect beacon
+and the initializers below `/_blazor` are left alone. A proxy in front of DSM that rewrites `Host` still has its
+circuits refused (reasoned, not measured): the application cannot tell its upstream name from a foreign one without
+trusting a header DSM's nginx does not forward.
 
 **What stays HTTP:** the host page, `POST session/rotate`, `GET logs/archive`, the two error endpoints and static
 assets. Everything else goes through the circuit. The log archive left it in 0.8.8: the circuit carried it whole, in
 memory on both sides and within Blazor's one-minute JavaScript call limit. `LogEndpoints` now zips the logs straight
 into the response (`ZipArchive.CreateAsync`, one file at a time), with `Cache-Control: no-store` and the usual name,
 after the circuit gate's own check: DSM's confirmation within `DsmLoginTimeoutSeconds`, and no session, a refusal, no
-answer or a failure all redirect to `/login` (`LogEndpointsTests`). .NET 10's zip entry stream still disposes
+answer or a failure all redirect to `/login` (`LogEndpointsTests`), the refusal logged at most once per client
+address and minute. .NET 10's zip entry stream still disposes
 synchronously, so that response alone allows synchronous IO: about 10 KB per file, measured (a `shortcut:` comment in
 `LogEndpoints`). The home page's button is a `FluentAnchorButton` with `ForceLoad`, whose same-origin navigation
 FluentUI hands to `Blazor.navigateTo(…, forceLoad)`: a real browser navigation, which the attachment answers without
@@ -1147,16 +1167,19 @@ check itself (item 4).
    browser event, JS-to-.NET call, navigation): on a page `PageAccess` does not list as public, the activity runs only
    if `ValidateSessionAsync()` confirms the session within `DsmLoginTimeoutSeconds`. Any failure is a refusal: the
    gate sends `location.replace` towards the login page without awaiting it (the browser's answer would be one more
-   activity, refused in turn), then throws, which tears the circuit down. Fail closed. One exception: a circuit whose
+   activity, refused in turn), then throws, which tears the circuit down. Fail closed. The
+   refusal is logged at most once per client address and minute (2900012, 0.8.8); Blazor's own log of the thrown
+   exception is not (see `open-technical-items.md`). One exception: a circuit whose
    own user signed out (`SessionContext.SignedOut`) runs nothing either but neither logs nor throws, and sends
    `location.replace` once, in case the sign-out's reload was lost with the connection; a client that ignores both
    keeps an inert circuit until its connection closes, as an open login page does. Blazor also rejects events for
    handlers it has not rendered, so a protected service is reachable only through a component rendered on a
    protected page, past this gate
 4. **Log archive endpoint, outside the circuit** — `LogEndpoints.DownloadArchiveAsync` (`GET logs/archive`, 0.8.8)
-   runs the gate's check itself: `ValidateSessionAsync()` within `DsmLoginTimeoutSeconds`, any failure a redirect to
-   `/login`, logged as 1300008, after 1300009 when the check failed instead of answering (`LogEndpointsTests`).
-   `PageAccess` does not list it. The check is a copy of the gate's, not shared with it
+   calls the gate's own check, `CircuitActivityGate.IsSessionValidAsync` (one fail-closed method for both, with its
+   own tests in `CircuitActivityGateTests`): any failure a redirect to `/login`, logged as 7700001 at most once per
+   client address and minute, after 7700002 when the check failed instead of answering (`LogEndpointsTests`).
+   `PageAccess` does not list it
 
 Public pages: `/login` only (`PageAccess`). The not-found page is not public, and its button to the home page
 navigates through the checks.
@@ -1215,13 +1238,18 @@ navigates through the checks.
    (a name required, 256 key, 4096 value; `WebSiteConfiguration`'s rules)
 3. **Rate Limiting** — enforced in the services, since no middleware sees a circuit's actions, and in the one
    anonymous endpoint that writes:
-   - login: 5 attempts a minute and 20 an hour per client address (`AuthenticationService`; the two windows are
-     chained, the minute first, so an attempt it refuses spends none of the hour's; 0.8.8)
+   - login: 5 attempts a minute and 20 failed sign-ins an hour per client address (`AuthenticationService`, 0.8.8):
+     the hour is checked first without spending a permit, the minute spends one per attempt, and only an attempt that
+     does not sign in, a timeout or a cancellation included, spends one of the hour; each window's refusal says its own
+     wait
    - DSM re-check: 5 a minute per client address, in a separate bucket (`DiagnosticRecheck`)
    - ticket redemption: 10 a minute per client address, checked before the form is read, refusals logged once per
      address and minute (`SessionEndpoints`, 0.8.8)
+   - every refusal anyone can repeat is logged once per address and minute, each in a bucket of its own
+     (`LoginRateLimitPolicy.MayLog`, 0.8.8): the redemption's, the hub's origin check (3000004), the log archive
+     (7700001), the sign-in's and the re-check's throttles (1000009, 3100006) and the circuit gate (2900012)
    - all draw from one partitioned limiter, `LoginRateLimitPolicy.CreateLimiter()`, with a bucket per window and
-     address, so one replenishment timer; each throttle is a keyed view of it (`ForLogin`, `For`). The address is the
+     address, so one replenishment timer; each throttle is a keyed view of it (`For`). The address is the
      one `SessionContext` captured, after the forwarded headers
 4. **Error Handling** — Generic messages to the browser; full details server-side via `[LoggerMessage]`.
    Deliberate exception: a login refused for lack of administrator rights returns a distinct localized
@@ -1418,7 +1446,11 @@ were merged first, and `nginx -t` passed with the final file. Not measured: valu
 interface behind the filter, several antiforgery cookies. Only the first antiforgery cookie is forwarded; the
 interface's own is scoped to `/adwh`, so browsers list it before a `/`-scoped one (RFC 6265 §5.4, reasoned).
 `ServiceConfigurationTests` runs the alias's captures on a header carrying DSM's cookies and a look-alike, with the
-antiforgery cookie's real name read from the host. `Host` is the browser's (_Forwarded headers are load-bearing_).
+antiforgery cookie's real name read from the host, and holds every line of the filter and of the `Host` fallback,
+whatever the indentation (emptying one `set` passed every test before, 0.8.8). `NginxAliasTests` runs the real alias
+in a real nginx, where one is installed (CI's Ubuntu runner), in front of a listener on 64000, and checks the cookies
+and the `Host` that arrive, the HTTP/1.0 no-`Host` fallback included; it has never run on the maintainer's Mac, which
+has no nginx, so its first run is CI's. `Host` is the browser's (_Forwarded headers are load-bearing_).
 
 WebSockets go through both kinds of proxy (0.8.6). The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
@@ -1508,16 +1540,19 @@ and the host exits on `AddressInUseException`, written only to `application.log`
 `.sc` files declare (our own `adwh_http` once installed), not a process listening on one, and it answers the package
 user. So `preinst` refuses a fresh install, and `preupgrade` an upgrade once our interface has stopped (DSM then starts
 the old package again), while a listener holds `64000` (`/proc/net/tcp`) or another package declares it
-(`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
+(`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). A listener of
+the package's own user that is not the interface is stopped first, as at start (0.8.8), and named in `install.log`. `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
 `adminport`, which `INFO` does not set.
 
 A start checks too (0.8.6): `start-stop-status start` refuses while another user's listener holds `64000`. A holder of
 the package's own user that is not the interface can only be a hosted site's code (a site runs as that user and can
-kill the interface to listen in its place, where `/adwh` sends administrators): since 0.8.8 the start stops it, with
-TERM and then KILL after 3 s (`SQUATTER_STOP_SECONDS`), names its command line in `service.log`, and goes on. The
+kill the interface to listen in its place, where `/adwh` sends administrators): since 0.8.8 the start, the upgrade and a
+fresh install stop it (`admin_port_free` in `common-functions.sh`), with TERM and then KILL after 3 s
+(`SQUATTER_STOP_SECONDS`), name its command line in `service.log` (`install.log` for the upgrade and the install),
+and go on. The
 holder is found from the socket's inode in `/proc/net/tcp` and the holders' `/proc/<pid>/fd`, which the kernel shows
 to the same user only, and only while dumpable: a holder that hides them, or carries the interface's dll name in its
-command line, is not stopped, and the start refuses as before. It can also take the port back once the interface is
+command line, is not stopped, and the check refuses as before. It can also take the port back once the interface is
 up (reasoned). `UpgradeScriptsTests` runs the real script over a fake proc folder (`ADWH_PROC_DIR`). The start then
 waits up to 60 s for the interface to listen and fails if its process dies first. DSM then reports the failed start, code `272`, rather
 than a package running with nothing behind it (measured on DSM 7.2.2: port taken, assembly unreadable); a process
@@ -1527,9 +1562,9 @@ still alive at the deadline counts as started, a slow NAS's.
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Refuses a fresh install while another service holds port 64000 |
+| `preinst` | Refuses a fresh install while another service holds port 64000; a process of the package's own user squatting it is stopped first |
 | `postinst` | On an install and an upgrade alike: makes `var/logs` owner-only (700) and an existing `websites.json` too (600), extracts the bundled .NET runtime for the architecture reported by `uname -m` into `var/runtimes/`, removes the previous bundled one when superseded by a patch of its channel, links `target/runtimes` to it, verifies it |
-| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000 |
+| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000; a process of the package's own user squatting it is stopped first |
 | `postupgrade` | Port registration refresh; does not start the service itself |
 | `preuninst` | Service stop, PID file cleanup |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), empties `var`: runtimes, sites and logs |
