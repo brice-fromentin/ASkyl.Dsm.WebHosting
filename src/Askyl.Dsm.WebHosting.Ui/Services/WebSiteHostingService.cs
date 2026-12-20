@@ -442,7 +442,8 @@ public partial class WebSiteHostingService(
     {
         var existingInstance = entry.Instance;
 
-        var wasRunning = existingInstance.IsRunning;
+        // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
+        var wasRunning = entry.LifecycleManager.GetRuntimeState().IsRunning;
         var oldConfiguration = existingInstance.Configuration;
         var requiresRestart = ConfigurationRequiresRestart(oldConfiguration, newConfiguration);
 
@@ -470,10 +471,13 @@ public partial class WebSiteHostingService(
 
         LogInstanceUpdated(newConfiguration.Name);
 
-        if (newConfiguration.IsEnabled && !existingInstance.IsRunning && (wasRunning || newConfiguration.AutoStart))
+        if (newConfiguration.IsEnabled && !entry.LifecycleManager.GetRuntimeState().IsRunning && (wasRunning || newConfiguration.AutoStart))
         {
             await StartWebsiteAsync(existingInstance.Id);
         }
+
+        // Returned to the dialog, which decides from it whether to start the site
+        UpdateInstanceRuntimeState(existingInstance, entry.LifecycleManager.GetRuntimeState());
     }
 
     private SiteLifecycleManager CreateLifecycleManager(WebSiteConfiguration configuration)
@@ -506,7 +510,8 @@ public partial class WebSiteHostingService(
 
         try
         {
-            if (instance.IsRunning)
+            // The process's state, not the instance's copy: a site restarted since the last read would be killed, not stopped
+            if (entry.LifecycleManager.GetRuntimeState().IsRunning)
             {
                 var stopResult = await entry.LifecycleManager.StopAsync();
 

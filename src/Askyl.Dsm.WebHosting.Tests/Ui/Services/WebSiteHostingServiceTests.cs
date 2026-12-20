@@ -141,6 +141,32 @@ public class WebSiteHostingServiceTests : IDisposable
     static void RaiseExited(Mock<IProcessHandle> handle) => handle.Raise(h => h.Exited += null, EventArgs.Empty);
 
     /// <summary>
+    /// The process dies on its own: it reads as exited, then says so.
+    /// </summary>
+    static void Crash(Mock<IProcessHandle> handle)
+    {
+        handle.Object.Kill();
+        RaiseExited(handle);
+    }
+
+    /// <summary>
+    /// Adds a running site whose process then dies and is restarted, read as stopped in between: its cached running flag
+    /// stays false while it runs again.
+    /// </summary>
+    async Task<Guid> AddSiteRestartedBehindItsFlagAsync(WebSiteHostingService service, List<Mock<IProcessHandle>> handles)
+    {
+        var id = await AddRunningSiteAsync(service);
+        Crash(handles[0]);
+        Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
+
+        _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
+
+        Assert.Equal(2, handles.Count);
+        Assert.False(handles[1].Object.HasExited);
+        return id;
+    }
+
+    /// <summary>
     /// Adds a site and returns its id; AddWebsiteAsync starts it, IsEnabled and AutoStart both defaulting to true.
     /// </summary>
     async Task<Guid> AddRunningSiteAsync(WebSiteHostingService service)
@@ -524,6 +550,57 @@ public class WebSiteHostingServiceTests : IDisposable
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         Assert.Equal(2, handles.Count);
+    }
+
+    [Fact]
+    public async Task DeletingASite_RunningBehindAStaleFlag_StopsItGracefully()
+    {
+        // Read from the instance's cached flag, the delete skipped the stop of a site restarted since: killed, not stopped
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddSiteRestartedBehindItsFlagAsync(service, handles);
+
+        await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object);
+
+        handles[1].Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+    }
+
+    [Fact]
+    public async Task EditingASite_RunningBehindAStaleFlag_RestartsIt()
+    {
+        // Read from the cached flag, an edit that restarts the process stopped a running site for good, AutoStart off
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddSiteRestartedBehindItsFlagAsync(service, handles);
+        var edited = CreateRunnableConfiguration();
+        edited.Id = id;
+        edited.Environment = "Staging";
+        edited.AutoStart = false;
+
+        var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object);
+
+        handles[1].Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+        Assert.Equal(3, handles.Count);
+        Assert.True(result.Value!.Instance.IsRunning);
+    }
+
+    [Fact]
+    public async Task EditingASite_ThatDiedBehindItsFlag_ReturnsItStopped()
+    {
+        // The site died and its flag still says running: the edit must neither take it for running nor return it so
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        Crash(handles[0]);
+        var edited = CreateRunnableConfiguration();
+        edited.Id = id;
+        edited.Environment = "Staging";
+        edited.AutoStart = false;
+
+        var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object);
+
+        Assert.Single(handles);
+        Assert.False(result.Value!.Instance.IsRunning);
     }
 
     #endregion
