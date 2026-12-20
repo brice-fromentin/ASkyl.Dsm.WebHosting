@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -7,6 +8,7 @@ using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -63,6 +65,24 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         await host.Services.GetRequiredService<WebSitesConfigurationService>().AddSiteAsync(new WebSiteConfiguration { Name = nameof(Host_KeepsTheSiteList_InTheVarFolder) });
 
         Assert.Contains(nameof(Host_KeepsTheSiteList_InTheVarFolder), await File.ReadAllTextAsync(Path.Combine(host.StateDirectory, WebSitesConfigurationService.ConfigurationFileName)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Host_DrawsTheLoginAndTheRecheck_FromOneSharedLimiter_InBucketsOfTheirOwn()
+    {
+        // One partitioned limiter, so one replenishment timer; an address no other test uses, the fixture's host being shared
+        const string clientAddress = "192.0.2.77";
+        var throttles = factory.Services.GetRequiredService<PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)>>();
+        var login = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyLogin);
+        var recheck = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyDiagnostic);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            Assert.True(throttles.AttemptAcquire((LoginRateLimitPolicy.Window.LoginMinute, clientAddress)).IsAcquired);
+        }
+
+        Assert.False(login.AttemptAcquire(clientAddress).IsAcquired);
+        Assert.True(recheck.AttemptAcquire(clientAddress).IsAcquired);
     }
 
     [Fact]

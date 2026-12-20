@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using Serilog.Events;
+using SharedRateLimiter = System.Threading.RateLimiting.PartitionedRateLimiter<(Askyl.Dsm.WebHosting.Ui.Infrastructure.LoginRateLimitPolicy.Window Window, string ClientAddress)>;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -77,9 +78,11 @@ builder.Services.AddSingleton<SessionStore>();
 // One per request or circuit, captured by its own scope only: a scope nobody captured holds no session, never another's
 builder.Services.AddScoped<SessionContext>();
 
-// The login and the DSM re-check are throttled where they now run, in the circuit: one limiter each, per client address
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (_, _) => LoginRateLimitPolicy.CreateLimiter());
-builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (_, _) => LoginRateLimitPolicy.CreateLimiter());
+// The login and the DSM re-check are throttled where they now run, in the circuit, per client address: each in its own
+// buckets of one shared limiter, which runs one replenishment timer for them all
+builder.Services.AddSingleton(_ => LoginRateLimitPolicy.CreateLimiter());
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLogin, (provider, _) => LoginRateLimitPolicy.ForLogin(provider.GetRequiredService<SharedRateLimiter>()));
+builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 
 // DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();

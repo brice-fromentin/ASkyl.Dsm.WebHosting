@@ -108,7 +108,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
     readonly Mock<ILogDownloadService> _logDownloadService = new();
     readonly Mock<IDownloaderService> _downloader = new();
-    readonly PartitionedRateLimiter<string> _recheckLimiter = LoginRateLimitPolicy.CreateLimiter();
+    readonly PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> _throttles = LoginRateLimitPolicy.CreateLimiter();
     readonly ManualTimeProvider _time = new();
     readonly ILocalizer _localizer;
 
@@ -140,7 +140,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
         ctx.Services.AddSingleton(_logDownloadService.Object);
-        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), _recheckLimiter, NullLogger<DiagnosticRecheck>.Instance, new Localizer()));
+        ctx.Services.AddSingleton(new DiagnosticRecheck(_diagnosticService.Object, new SessionContext(), LoginRateLimitPolicy.For(_throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck), NullLogger<DiagnosticRecheck>.Instance, new Localizer()));
         // The framework dialog the site dialog opens
         ctx.Services.AddSingleton(new RuntimeService(NullLogger<RuntimeService>.Instance, new Localizer(), new ConfigurationBuilder().Build(), _downloader.Object));
         ctx.Services.AddSingleton(new DsmHttpsEndpoint(MovedDsmHttpsPort));
@@ -153,7 +153,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await _ctx.DisposeAsync();
-        _recheckLimiter.Dispose();
+        _throttles.Dispose();
     }
 
     [Fact]

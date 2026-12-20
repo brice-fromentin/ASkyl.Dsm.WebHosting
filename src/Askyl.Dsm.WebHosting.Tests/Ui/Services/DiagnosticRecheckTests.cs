@@ -19,7 +19,8 @@ public class DiagnosticRecheckTests
     {
         var diagnostic = new Mock<IDsmConnectionDiagnosticService>();
         diagnostic.Setup(d => d.RecheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult<DsmConnectionReport>.CreateFailure("down"));
-        using var limiter = LoginRateLimitPolicy.CreateLimiter();
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+        var limiter = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck);
         var recheck = new DiagnosticRecheck(diagnostic.Object, Client("192.0.2.1"), limiter, NullLogger<DiagnosticRecheck>.Instance, new Localizer());
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)

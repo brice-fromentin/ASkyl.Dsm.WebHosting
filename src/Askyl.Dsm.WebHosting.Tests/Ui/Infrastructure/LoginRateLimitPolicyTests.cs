@@ -33,9 +33,10 @@ public class LoginRateLimitPolicyTests
     }
 
     [Fact]
-    public void CreateLimiter_RefusesTheSixthAttempt_AndKeepsAnotherAddressAllowed()
+    public void ForLogin_RefusesTheSixthAttempt_AndKeepsAnotherAddressAllowed()
     {
-        using var limiter = LoginRateLimitPolicy.CreateLimiter();
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+        using var limiter = LoginRateLimitPolicy.ForLogin(throttles);
 
         for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
         {
@@ -44,5 +45,31 @@ public class LoginRateLimitPolicyTests
 
         Assert.False(limiter.AttemptAcquire("192.0.2.1").IsAcquired);
         Assert.True(limiter.AttemptAcquire("192.0.2.2").IsAcquired);
+    }
+
+    [Fact]
+    public void OneSharedLimiter_KeepsTheLoginAndTheRecheck_InBucketsOfTheirOwn()
+    {
+        // Re-running the diagnostic never spends a sign-in attempt, nor the reverse, though both draw from one limiter
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+        using var login = LoginRateLimitPolicy.ForLogin(throttles);
+        using var recheck = LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            Assert.True(login.AttemptAcquire("192.0.2.1").IsAcquired);
+        }
+
+        Assert.True(recheck.AttemptAcquire("192.0.2.1").IsAcquired);
+    }
+
+    [Fact]
+    public void DisposingAThrottle_LeavesTheSharedLimiterOpen()
+    {
+        using var throttles = LoginRateLimitPolicy.CreateLimiter();
+
+        LoginRateLimitPolicy.ForLogin(throttles).Dispose();
+
+        Assert.True(LoginRateLimitPolicy.For(throttles, LoginRateLimitPolicy.Window.DiagnosticRecheck).AttemptAcquire("192.0.2.1").IsAcquired);
     }
 }

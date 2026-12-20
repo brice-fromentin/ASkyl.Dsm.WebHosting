@@ -52,7 +52,7 @@ public class DsmSessionTests : IDisposable
     readonly MemoryCache _cache;            // sessions, tickets and validations in one cache, as Program.cs registers it
     readonly SessionStore _store;
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
-    readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
+    readonly PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> _throttles = LoginRateLimitPolicy.CreateLimiter();
     SessionContext _context = new();
 
     public DsmSessionTests()
@@ -83,14 +83,14 @@ public class DsmSessionTests : IDisposable
 
     // Over the real session: what DsmApiClient returns must reach the verdict the pages act on
     AuthenticationService CreateAuthenticationService()
-        => new(CreateSession(), _diagnostic.Object, _context, _loginLimiter, TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
+        => new(CreateSession(), _diagnostic.Object, _context, LoginRateLimitPolicy.ForLogin(_throttles), TimeProvider.System, NullLogger<AuthenticationService>.Instance, new Localizer());
 
     public void Dispose()
     {
         _httpClient.Dispose();
         _httpHandler.Object.Dispose();
         _cache.Dispose();
-        _loginLimiter.Dispose();
+        _throttles.Dispose();
     }
 
     #region ValidateSessionAsync

@@ -20,7 +20,7 @@ public sealed class AuthenticationServiceTests : IDisposable
     readonly Mock<IDsmSession> _dsmSession;
     readonly Localizer _localizer = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnostic = new();
-    readonly PartitionedRateLimiter<string> _loginLimiter = LoginRateLimitPolicy.CreateLimiter();
+    readonly PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)> _throttles = LoginRateLimitPolicy.CreateLimiter();
     SessionContext _sessionContext = new();
     TimeProvider _time = TimeProvider.System;
 
@@ -30,10 +30,10 @@ public sealed class AuthenticationServiceTests : IDisposable
     }
 
     // A partitioned limiter keeps an idle-sweep timer until disposed
-    public void Dispose() => _loginLimiter.Dispose();
+    public void Dispose() => _throttles.Dispose();
 
     AuthenticationService CreateService(ILogger<AuthenticationService>? logger = null)
-        => new(_dsmSession.Object, _diagnostic.Object, _sessionContext, _loginLimiter, _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
+        => new(_dsmSession.Object, _diagnostic.Object, _sessionContext, LoginRateLimitPolicy.ForLogin(_throttles), _time, logger ?? NullLogger<AuthenticationService>.Instance, _localizer);
 
     #region LoginAsync — DSM Unreachable
 
