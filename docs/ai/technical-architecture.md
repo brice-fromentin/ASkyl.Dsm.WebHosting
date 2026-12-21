@@ -1484,7 +1484,7 @@ antiforgery cookie's real name read from the host, and holds every line of the f
 whatever the indentation (emptying one `set` passed every test before). `NginxAliasTests` runs the real alias
 in a real nginx, where one is installed (CI's Ubuntu runner), in front of a listener on 64000, and checks the cookies
 and the `Host` that arrive, the HTTP/1.0 no-`Host` fallback included; it has never run on the maintainer's Mac, which
-has no nginx, so its first run is CI's. `Host` is the browser's (_Forwarded headers are load-bearing_).
+has no nginx, and passes in CI. `Host` is the browser's (_Forwarded headers are load-bearing_).
 
 WebSockets go through both kinds of proxy. The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every

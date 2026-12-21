@@ -50,7 +50,7 @@ What is closed:
 - **The running admin UI's memory**: any process of the package user used to read its `/proc/<pid>/mem`,
   administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself not dumpable at
   startup in production, and the same read is refused (measured before and after). `ProcessHardeningTests` checks it
-  on Linux; it has never run yet, macOS skipping it.
+  on Linux, in CI; macOS skips it.
 - **DSM's session at the port**: the alias forwards only the package's own cookies
   (`technical-architecture.md`, *Nginx Reverse Proxy Integration*; measured with the filter on DSM's nginx).
 - **A squatter left in place**: a start, an upgrade and a fresh install stop a process
@@ -650,16 +650,18 @@ monthly SDK patch until someone regenerates the lock files.
 
 ### What only GitHub will prove
 
-These CI steps were tested locally only, with `CI=true` set on the command; only the real runs will show:
+These CI steps were tested locally, with `CI=true` set on the command. The first pull request run on the runner
+(format, build-test and lint green, no test skipped) settled the lock files restoring on Linux with the
+SDK CI installs, markdownlint-cli on the runner's Node, and `ProcessHardeningTests` and `NginxAliasTests` passing.
+Only later runs will show:
 
 - The weekly schedule fires from the default branch only, so after a merge, on the first Monday; GitHub may delay a
   scheduled run, and disables the schedule after 60 days without activity on a public repository.
-- `CI=true` reaching MSBuild on the runner (documented as always set), and the lock files restoring on Linux with the
-  SDK CI installs (reasoned: no runtime-specific section, and the one SDK-coupled package is named).
-- `npm install -g markdownlint-cli@0.50.1` on the runner's Node.
+- `CI=true` reaching MSBuild, hence the restore actually locked there: the run's minimal log does not say (reasoned
+  from GitHub's documentation, which says it is always set).
 - The release step on a real tag (above).
-- `ProcessHardeningTests`, which skips off Linux: it has been seen neither failing nor passing, and its proof by
-  revert needs a Linux run, CI's or the NAS's.
+- `ProcessHardeningTests` failing for the right reason: its proof by revert needs a Linux run with the hardening
+  removed, CI's or the NAS's.
 
 ### The .NET 11 migration is postponed
 
@@ -708,7 +710,7 @@ and the forms' through `ComponentRenderingTests`. The forwarded-header trust tha
 the real pipeline (`ForwardedHeadersTests`), and the request body limit on Kestrel itself (`RequestBodyLimitTests`,
 the only tests that run the application's host on Kestrel; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
 framework update that renames it fails loudly). `ProcessHardening` is covered on Linux only (`ProcessHardeningTests`,
-never run yet). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
+passing in CI, never proven by revert). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, every
 dialog (website, licenses, releases, file selection, and .NET versions over a runtimes folder of the package's shape),
 the environment variables field, and the message boxes.
