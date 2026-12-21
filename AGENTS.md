@@ -523,17 +523,23 @@ both for one question is the waste this rule exists to prevent.
 3. **GET** explicit confirmation
 4. **RUN `git status`** first
 
-### Committing: the pull request is the gate, not the commit
+### Committing: work locally, publish once
 
-Nothing reaches `main` without a merge, so gating each commit on a feature branch is a checkpoint on a
-checkpoint. Encoded in `.claude/settings.json`, which allows `git add`, `git commit` and
-`gh pr create --draft`. The reasoning is in the description of PR #43, where it landed.
+This repository is public and a pushed commit cannot be taken back (§3), and its only reviewers are agents. So a
+branch stays on this machine until its work is finished, reviewed and accepted, then goes out in one pull request
+whose CI is the last gate. The computer's daily backup holds the local branch; a `git bundle` kept outside the
+repository adds a copy before a long pause. Nothing reaches `main` without a merge, so gating each commit is a
+checkpoint on a checkpoint: `.claude/settings.json` allows `git add` and `git commit`.
 
-- ✅ Commit freely on a feature branch once format, build and test are green — no approval round-trip
-- ✅ Open the draft PR at the first commit, so CI runs from the start
-- ✅ Keep a branch to **one purpose**. PR #30 was 151 commits and unreviewable; every defect caught in
-  review since has been caught in a branch of one to three. If a second purpose appears while working,
-  say so and let the maintainer decide whether to split
+- ✅ Commit freely on a local feature branch once format, build and test are green — no approval round-trip
+- ✅ Review with agents before publishing: each finished step, then the final range, by two independent reviews
+- ✅ Accept on the disposable vDSM (§13) before publishing, through Package Center at least once on the head
+- ✅ Before the first push, check every commit and message of the branch against `.git/forbidden-patterns`, as
+  the pre-push hook will, and look at every image added, which no pattern reads
+- ✅ Push and open the pull request on the maintainer's go only. Its CI is the branch's first run on Linux: read
+  the test summary (no test skipped), not only the colour
+- ✅ Keep a branch to one version's work. If a second purpose appears while working, say so and let the
+  maintainer decide whether to split
 - ✅ Say what was committed and why, after the fact, in a line or two
 - ✅ Bump the version in every pull request that changes the shipped package — application code,
   configuration, SPK scripts — by editing `<Version>` in `src/Directory.Build.props`: patch for a fix, minor for
@@ -541,9 +547,12 @@ checkpoint. Encoded in `.claude/settings.json`, which allows `git add`, `git com
   Without it two different builds install under one number and nothing tells which one runs: one
   number once covered 49 commits
 - ❌ Never commit on `main`, and never merge a PR, without explicit authorization
+- ✅ After the squash merge, the branch's commits stay reachable through the pull request:
+  `git fetch origin pull/<number>/head` brings them back for `git bisect`
 - ❌ Never commit a red build, a failing test, or an unformatted tree
 
-**Correct workflow:** make changes → format → build → test → commit → push → draft PR → report
+**Correct workflow:** make changes → format → build → test → commit → agent reviews → vDSM acceptance → scan
+→ push and pull request (maintainer's go) → CI → merge (maintainer's go) → watch the run on `main` → report
 
 Ask before committing only when the change is genuinely the maintainer's call — amending this file or
 `AGENTS-WORKING-PREFERENCES.md`, touching personal tooling such as `.vscode/`, adding a dependency, or
@@ -575,8 +584,9 @@ BaseAddress for /adwh sub path mapping.
 ### Safe Operations (No Confirmation Needed)
 
 - ✅ `git status`, `git diff`, `git log`, `git branch`, `git checkout -b`
-- ✅ `git add`, `git commit`, and `git push -u origin <branch>` on a feature branch
-- ✅ `gh pr create --draft`, `gh pr checks`, `gh pr view`
+- ✅ `git add` and `git commit` on a feature branch
+- ✅ `gh pr checks`, `gh pr view`
+- ✅ `git push -u origin <branch>` and `gh pr create`, once the maintainer has given the go to publish
 
 Always push with the explicit `git push -u origin <branch>` form, every time. Argument-less `git push` is
 gated because what it pushes depends on remote state rather than on the command.
