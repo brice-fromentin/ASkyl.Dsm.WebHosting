@@ -419,8 +419,6 @@ A second review round of the fixes themselves closed, with the commit:
   as.
 - **The squatter stop at start only**: upgrade and install stop it too.
 - **Variables that detach a site, and `DOTNET_ROLL_FORWARD` ignored**.
-- **opencode's command wrappers**: `timeout`, `awk` and `webfetch` now ask, since the first two ran any
-  command they wrapped and a fetched URL could carry local values out in its query string.
 
 ### Measured, not defects
 
