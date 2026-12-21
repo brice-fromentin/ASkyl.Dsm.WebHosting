@@ -103,7 +103,7 @@ jobs:
           fi
           exit $found
 
-      # Only tracked files: .opencode/node_modules ships hundreds of third-party .md files that
+      # Only tracked files: an untracked folder, such as a tool's node_modules, can hold third-party .md files that
       # do not meet this repository's rules and are not ours to reformat.
       # Pinned, so a new release's rules cannot fail an unchanged tree; keep it on the version run locally
       # (`markdownlint --version`)
