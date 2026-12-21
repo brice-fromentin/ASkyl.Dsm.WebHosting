@@ -536,6 +536,11 @@ checkpoint on a checkpoint: `.claude/settings.json` allows `git add` and `git co
 - ✅ Accept on the disposable vDSM (§13) before publishing, through Package Center at least once on the head
 - ✅ Before the first push, check every commit and message of the branch against `.git/forbidden-patterns`, as
   the pre-push hook will, and look at every image added, which no pattern reads
+- ✅ Before asking to publish, answer the questions that caught what the reviews missed: are the docs current
+  with what the branch changed and what its acceptance and CI showed (a "not yet" or "never run" turns false the
+  day it happens); does any commit carry something harmful (the scan above); does any test risk more than it
+  protects, judged by its worst case and not only by its guard; was each product choice an agent made put to the
+  maintainer, and never written down as the maintainer's decision
 - ✅ Push and open the pull request on the maintainer's go only. Its CI is the branch's first run on Linux: read
   the test summary (no test skipped), not only the colour
 - ✅ Keep a branch to one version's work. If a second purpose appears while working, say so and let the
@@ -551,8 +556,8 @@ checkpoint on a checkpoint: `.claude/settings.json` allows `git add` and `git co
   `git fetch origin pull/<number>/head` brings them back for `git bisect`
 - ❌ Never commit a red build, a failing test, or an unformatted tree
 
-**Correct workflow:** make changes → format → build → test → commit → agent reviews → vDSM acceptance → scan
-→ push and pull request (maintainer's go) → CI → merge (maintainer's go) → watch the run on `main` → report
+**Correct workflow:** make changes → format → build → test → commit → agent reviews → vDSM acceptance → scan and
+questions → push and pull request (maintainer's go) → CI → merge (maintainer's go) → watch the run on `main` → report
 
 Ask before committing only when the change is genuinely the maintainer's call — amending this file or
 `AGENTS-WORKING-PREFERENCES.md`, touching personal tooling such as `.vscode/`, adding a dependency, or
