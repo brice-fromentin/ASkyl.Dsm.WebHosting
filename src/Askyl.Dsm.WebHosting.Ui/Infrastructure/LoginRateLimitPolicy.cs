@@ -4,20 +4,92 @@ using Askyl.Dsm.WebHosting.Constants.Application;
 namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 
 /// <summary>
-/// Login throttle partitioned per client address, so one caller cannot exhaust everyone's allowance.
+/// The throttles of what anyone can reach, partitioned per client address, so one caller cannot exhaust everyone's
+/// allowance. One partitioned limiter holds them all, a bucket per window and address: each partitioned limiter runs its
+/// own replenishment timer.
 /// </summary>
 public static class LoginRateLimitPolicy
 {
+    #region Constants
+
     /// <summary>
-    /// Builds the fixed window partition for a request, keyed on the client address.
+    /// Per client, within <see cref="LoginRateLimitWindowMinutes"/>; the login page's DSM re-check gets as many, apart.
     /// </summary>
-    public static RateLimitPartition<string> Partition(HttpContext context)
+    internal const int LoginRateLimitPermitLimit = 5;
+
+    private const int LoginRateLimitWindowMinutes = 1;
+
+    /// <summary>
+    /// Failed sign-ins per client, within <see cref="LoginHourlyWindowMinutes"/>, beside the minute's attempts: DSM sees
+    /// every sign-in through the package come from loopback, which its Auto Block exempts, so this is the only limit a
+    /// guesser meets for long. A success spends none, so an administrator who signs in often never meets it.
+    /// </summary>
+    internal const int LoginHourlyPermitLimit = 20;
+
+    private const int LoginHourlyWindowMinutes = 60;
+
+    /// <summary>
+    /// Ticket redemptions per client, within <see cref="LoginRateLimitWindowMinutes"/>: a browser posts one per sign-in, and
+    /// sign-ins are five a minute.
+    /// </summary>
+    internal const int SessionRotatePermitLimit = 10;
+
+    /// <summary>
+    /// Refusal lines per client, within <see cref="LoginRateLimitWindowMinutes"/>, at each refusal anyone can reach: the
+    /// ticket's redemption, the hub's origin check, the log archive, the sign-in's and the re-check's throttles, the
+    /// circuit gate.
+    /// </summary>
+    private const int RefusalLogPermitLimit = 1;
+
+    #endregion
+
+    /// <summary>
+    /// A bucket per client address in each.
+    /// </summary>
+    public enum Window
     {
-        return RateLimitPartition.GetFixedWindowLimiter(ResolvePartitionKey(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = ApplicationConstants.LoginRateLimitPermitLimit,
-            Window = TimeSpan.FromMinutes(ApplicationConstants.LoginRateLimitWindowMinutes)
-        });
+        LoginMinute,
+        LoginHour,
+        DiagnosticRecheck,
+        SessionRotate,
+        SessionRotateLog,
+        CircuitOriginLog,
+        LogArchiveLog,
+        LoginThrottledLog,
+        DiagnosticRecheckLog,
+        CircuitActivityLog
+    }
+
+    /// <summary>
+    /// The one limiter every throttle draws from; its owner disposes it.
+    /// </summary>
+    public static PartitionedRateLimiter<(Window Window, string ClientAddress)> CreateLimiter()
+        => PartitionedRateLimiter.Create<(Window Window, string ClientAddress), (Window, string)>(key => RateLimitPartition.GetFixedWindowLimiter(key, _ => WindowOptions(key.Window)));
+
+    static FixedWindowRateLimiterOptions WindowOptions(Window window) => window switch
+    {
+        Window.LoginMinute or Window.DiagnosticRecheck => new() { PermitLimit = LoginRateLimitPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.LoginHour => new() { PermitLimit = LoginHourlyPermitLimit, Window = TimeSpan.FromMinutes(LoginHourlyWindowMinutes) },
+        Window.SessionRotate => new() { PermitLimit = SessionRotatePermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        Window.SessionRotateLog or Window.CircuitOriginLog or Window.LogArchiveLog or Window.LoginThrottledLog or Window.DiagnosticRecheckLog or Window.CircuitActivityLog
+            => new() { PermitLimit = RefusalLogPermitLimit, Window = TimeSpan.FromMinutes(LoginRateLimitWindowMinutes) },
+        _ => throw new ArgumentOutOfRangeException(nameof(window), window, null)
+    };
+
+    /// <summary>
+    /// One window's buckets, keyed by client address. The shared limiter stays open: disposing this disposes nothing of it.
+    /// </summary>
+    public static PartitionedRateLimiter<string> For(PartitionedRateLimiter<(Window Window, string ClientAddress)> limiter, Window window)
+        => limiter.WithTranslatedKey<string>(clientAddress => (window, clientAddress), leaveOpen: true);
+
+    /// <summary>
+    /// Whether a refusal from this client address may still be logged in its window, one of the <c>…Log</c> ones: anyone
+    /// can reach these refusals, so each takes one line per address and window, whatever their number.
+    /// </summary>
+    public static bool MayLog(PartitionedRateLimiter<(Window Window, string ClientAddress)> limiter, Window window, string clientAddress)
+    {
+        using var lease = limiter.AttemptAcquire((window, clientAddress));
+        return lease.IsAcquired;
     }
 
     /// <summary>

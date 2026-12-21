@@ -18,17 +18,11 @@ log_info "Service stopped successfully"
 rm -f "$VAR_DIR/admin-ui.pid" || true
 log_info "Cleaned PID files"
 
-# Refuses the upgrade, DSM starting the old package again: its interface stopped above, so a listener left is another's
-if admin_port_listened || admin_port_declared; then
+# Refuses the upgrade, DSM starting the old package again: its interface stopped above, so a listener left is another
+# service's, or a hosted site's code, which is stopped as at start
+if ! admin_port_free || admin_port_declared; then
     log_temp "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then upgrade again."
     log_error "Port $ADMIN_UI_PORT already in use: upgrade refused"
-    exit 1
-fi
-
-backup_file "$PACKAGE_DIR/admin-ui/websites.json"
-
-# Refuses the upgrade: the old package stays in place, with its runtimes
-if ! backup_runtimes; then
     exit 1
 fi
 

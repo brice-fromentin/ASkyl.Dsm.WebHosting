@@ -1,75 +1,46 @@
 using System.IO.Compression;
-using Askyl.Dsm.WebHosting.Logging;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class LogDownloadServiceTests
 {
-    readonly Mock<ILogger<ILogLogDownloadService>> _logger;
     readonly Mock<IFileReader> _fileReader;
 
     public LogDownloadServiceTests()
     {
-        _logger = new Mock<ILogger<ILogLogDownloadService>>();
         _fileReader = new Mock<IFileReader>();
     }
 
-    LogDownloadService CreateService()
-        => new(_logger.Object, _fileReader.Object);
+    LogDownloadService CreateService(string? varDirectory = null)
+        => new(NullLogger<LogDownloadService>.Instance, _fileReader.Object, new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { [ApplicationConstants.VarDirectoryVariable] = varDirectory }).Build());
+
+    // The archive as the browser receives it, read back from memory
+    async Task<ZipArchive> WriteArchiveAsync(string? varDirectory = null)
+    {
+        var destination = new MemoryStream();
+        await CreateService(varDirectory).WriteLogArchiveAsync(destination);
+        destination.Position = 0;
+
+        return new ZipArchive(destination, ZipArchiveMode.Read);
+    }
 
     #region Archive Creation - No Files
 
     [Fact]
-    public async Task CreateLogZipStreamAsync_NoFiles_ReturnsValidEmptyZip()
+    public async Task WriteLogArchiveAsync_NoFiles_WritesAValidEmptyZip()
     {
-        // Arrange
-        _fileReader.Setup(f => f.FileExists(It.IsAny<string>())).Returns(false);
         _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
 
-        // Act
-        using var stream = await CreateService().CreateLogZipStreamAsync();
+        using var archive = await WriteArchiveAsync();
 
-        // Assert
-        Assert.IsType<MemoryStream>(stream);
-        Assert.True(stream.Length > 0, "ZIP archive should not be empty");
-
-        stream.Position = 0;
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        Assert.NotNull(archive);
-    }
-
-    #endregion
-
-    #region Archive Creation - With Debug Log
-
-    [Fact]
-    public async Task CreateLogZipStreamAsync_WithDebugLog_ContainsDebugEntry()
-    {
-        // Arrange
-        var debugContent = "debug log content";
-        var debugPath = "/tmp/adwh-debug.log";
-
-        _fileReader.Setup(f => f.FileExists(debugPath)).Returns(true);
-        _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
-        _fileReader.Setup(f => f.OpenRead(debugPath)).Returns(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(debugContent)));
-
-        // Act
-        using var stream = await CreateService().CreateLogZipStreamAsync();
-
-        // Assert
-        stream.Position = 0;
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        var debugEntry = archive.Entries.FirstOrDefault(e => e.Name.Contains("debug"));
-        Assert.NotNull(debugEntry);
-
-        using var entryStream = debugEntry.Open();
-        using var reader = new StreamReader(entryStream);
-        var content = await reader.ReadToEndAsync();
-        Assert.Equal(debugContent, content);
+        Assert.Empty(archive.Entries);
     }
 
     #endregion
@@ -77,7 +48,7 @@ public class LogDownloadServiceTests
     #region Archive Creation - With Directory Logs
 
     [Fact]
-    public async Task CreateLogZipStreamAsync_WithLogDirectory_ContainsDirectoryEntries()
+    public async Task WriteLogArchiveAsync_WithLogDirectory_ContainsDirectoryEntries()
     {
         // Arrange
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
@@ -94,52 +65,33 @@ public class LogDownloadServiceTests
         _fileReader.Setup(f => f.OpenRead(logFile2)).Returns(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("log file 2")));
 
         // Act
-        using var stream = await CreateService().CreateLogZipStreamAsync();
+        using var archive = await WriteArchiveAsync();
 
         // Assert
-        stream.Position = 0;
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
         Assert.Equal(2, archive.Entries.Count);
     }
 
-    #endregion
-
-    #region Stream Position Reset
-
     [Fact]
-    public async Task CreateLogZipStreamAsync_ReturnsStreamAtPositionZero()
+    public async Task WriteLogArchiveAsync_OnTheNas_ArchivesTheLogsOfTheVarFolder()
     {
-        // Arrange
-        _fileReader.Setup(f => f.FileExists(It.IsAny<string>())).Returns(false);
+        // The application's logs went with target at every upgrade; in var, they sit beside the scripts' own, the hosted
+        // sites' output in a file of its own
+        var varDirectory = Path.Combine(Path.GetTempPath(), "package-var");
+        var logDir = Path.Combine(varDirectory, LogConstants.LogsDirectoryName);
+        var scriptLog = Path.Combine(logDir, "install.log");
+        var applicationLog = Path.Combine(logDir, "adwh-20261218.txt");
+        var siteOutputLog = Path.Combine(logDir, "sites-20261218.txt");
+
         _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
+        _fileReader.Setup(f => f.DirectoryExists(logDir)).Returns(true);
+        _fileReader.Setup(f => f.GetFiles(logDir, "*", true)).Returns([scriptLog, applicationLog, siteOutputLog]);
+        _fileReader.Setup(f => f.OpenRead(scriptLog)).Returns(new MemoryStream("install"u8.ToArray()));
+        _fileReader.Setup(f => f.OpenRead(applicationLog)).Returns(new MemoryStream("application"u8.ToArray()));
+        _fileReader.Setup(f => f.OpenRead(siteOutputLog)).Returns(new MemoryStream("site"u8.ToArray()));
 
-        // Act
-        using var stream = await CreateService().CreateLogZipStreamAsync();
+        using var archive = await WriteArchiveAsync(varDirectory);
 
-        // Assert
-        Assert.Equal(0, stream.Position);
-    }
-
-    #endregion
-
-    #region Multiple Invocations
-
-    [Fact]
-    public async Task CreateLogZipStreamAsync_MultipleCalls_ReturnsIndependentStreams()
-    {
-        // Arrange
-        _fileReader.Setup(f => f.FileExists(It.IsAny<string>())).Returns(false);
-        _fileReader.Setup(f => f.DirectoryExists(It.IsAny<string>())).Returns(false);
-        var service = CreateService();
-
-        // Act
-        using var stream1 = await service.CreateLogZipStreamAsync();
-        using var stream2 = await service.CreateLogZipStreamAsync();
-
-        // Assert
-        Assert.NotSame(stream1, stream2);
-        Assert.True(stream1.Length > 0);
-        Assert.True(stream2.Length > 0);
+        Assert.Equal(["logs/adwh-20261218.txt", "logs/install.log", "logs/sites-20261218.txt"], archive.Entries.Select(entry => entry.FullName).Order());
     }
 
     #endregion

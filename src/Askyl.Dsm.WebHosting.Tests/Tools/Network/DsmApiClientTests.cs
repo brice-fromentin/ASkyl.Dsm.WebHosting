@@ -1,41 +1,45 @@
+using System.Diagnostics;
 using System.Net;
+using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 
 [Trait("Category", "FileSystem")]
-public class DsmApiClientTests : IDisposable
+public partial class DsmApiClientTests : IDisposable
 {
+    #region Constants
+
+    internal const string ApiInformationJson = """{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}}}""";
+
+    #endregion
+
     readonly Mock<HttpMessageHandler> _httpHandler;
     readonly HttpClient _httpClient;
     readonly DsmSettingsService _settingsService;
-    readonly Mock<ILogger<ILogDsmApiClient>> _logger;
 
     public DsmApiClientTests()
     {
         _httpHandler = new Mock<HttpMessageHandler>();
         _httpClient = new HttpClient(_httpHandler.Object) { BaseAddress = new Uri("https://localhost:5001/") };
         _settingsService = FakeDsmSettings.Create();
-        _logger = new Mock<ILogger<ILogDsmApiClient>>();
     }
 
-    DsmApiClient CreateClient(ILogger<ILogDsmApiClient>? logger = null)
+    DsmApiClient CreateClient(ILogger<DsmApiClient>? logger = null)
     {
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, _settingsService, logger ?? _logger.Object);
+        var client = new DsmApiClient(factory.Object, _settingsService, logger ?? NullLogger<DsmApiClient>.Instance);
 
         client.ApiInformations.Replace(new Dictionary<string, ApiInformation>
         {
@@ -72,14 +76,14 @@ public class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>("test-session-id", parameters);
 
         // Assert
         Assert.NotNull(receivedRequest);
-        Assert.True(receivedRequest.Headers.TryGetValues(NetworkConstants.CookieHeader, out var cookies));
+        Assert.True(receivedRequest.Headers.TryGetValues(DsmApiClient.CookieHeader, out var cookies));
         // Written out, not through the constant: the cookie DSM reads, measured; a _SSID cookie alone is refused with 119
         Assert.Contains(cookies, c => c == "id=test-session-id");
     }
@@ -102,72 +106,14 @@ public class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>(null, parameters);
 
         // Assert
         Assert.NotNull(receivedRequest);
-        Assert.False(receivedRequest.Headers.TryGetValues(NetworkConstants.CookieHeader, out _));
-    }
-
-    #endregion
-
-    #region Serialization Strategy
-
-    [Fact]
-    public async Task ExecuteAsync_FormSerialization_UsesToForm()
-    {
-        // Arrange
-        var receivedContent = String.Empty;
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync((HttpRequestMessage req, CancellationToken _) =>
-            {
-                receivedContent = req.Content?.ReadAsStringAsync().Result ?? String.Empty;
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
-            })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestFormParameters();
-
-        // Act
-        await client.ExecuteAsync<TestResponse>(null, parameters);
-
-        // Assert
-        Assert.NotEmpty(receivedContent);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_JsonSerialization_UsesToJson()
-    {
-        // Arrange
-        var receivedContentType = String.Empty;
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync((HttpRequestMessage req, CancellationToken _) =>
-            {
-                receivedContentType = req.Content?.Headers.ContentType?.MediaType ?? String.Empty;
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
-            })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestJsonParameters();
-
-        // Act
-        await client.ExecuteAsync<TestResponse>(null, parameters);
-
-        // Assert
-        Assert.Equal(NetworkConstants.ApplicationJson, receivedContentType);
+        Assert.False(receivedRequest.Headers.TryGetValues(DsmApiClient.CookieHeader, out _));
     }
 
     #endregion
@@ -187,7 +133,7 @@ public class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         var result = await client.ExecuteAsync<TestResponse>(null, parameters);
@@ -218,7 +164,7 @@ public class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act
         await client.ExecuteAsync<TestResponse>(null, parameters);
@@ -227,32 +173,6 @@ public class DsmApiClientTests : IDisposable
         Assert.NotNull(receivedUrl);
         Assert.Contains(_settingsService.Server, receivedUrl);
         Assert.Contains(_settingsService.Port.ToString(), receivedUrl);
-    }
-
-    #endregion
-
-    #region ExecuteSimpleAsync
-
-    [Fact]
-    public async Task ExecuteSimpleAsync_DelegatesToExecuteAsync()
-    {
-        // Arrange
-        _httpHandler.Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") })
-            .Verifiable();
-
-        var client = CreateClient();
-        var parameters = new TestFormParameters();
-
-        // Act
-        var result = await client.ExecuteSimpleAsync(null, parameters);
-
-        // Assert
-        Assert.NotNull(result);
     }
 
     #endregion
@@ -277,7 +197,7 @@ public class DsmApiClientTests : IDisposable
             .Verifiable();
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act — 10 concurrent requests with different SIDs
         var tasks = Enumerable.Range(0, 10)
@@ -298,12 +218,12 @@ public class DsmApiClientTests : IDisposable
     public async Task ExecuteAsync_WhenDsmRefusesTheCall_LeavesTheSeverityToTheCaller()
     {
         // A wrong password, a non-administrator or an expired session is an expected refusal: the caller reports it
-        var recorder = new CapturingLogger<ILogDsmApiClient>();
+        var recorder = new CapturingLogger<DsmApiClient>();
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"success":false,"error":{"code":400}}""") });
 
-        var result = await CreateClient(recorder).ExecuteSimpleAsync(null, new TestFormParameters());
+        var result = await CreateClient(recorder).ExecuteAsync<ApiResponseBase<object>>(null, new TestParameters());
 
         Assert.False(result?.Success);
         Assert.DoesNotContain(recorder.Entries, entry => entry.Level >= LogLevel.Warning);
@@ -325,7 +245,7 @@ public class DsmApiClientTests : IDisposable
             .ThrowsAsync(new HttpRequestException("network down"));
 
         var client = CreateClient();
-        var parameters = new TestFormParameters();
+        var parameters = new TestParameters();
 
         // Act & Assert
         var exception = await Assert.ThrowsAsync<HttpRequestException>(
@@ -352,20 +272,18 @@ public class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        var client = new DsmApiClient(factory.Object, _settingsService, _logger.Object);
+        var client = new DsmApiClient(factory.Object, _settingsService, NullLogger<DsmApiClient>.Instance);
 
         // Act & Assert — WaitAsync turns a token that never reaches the handshake into a failure, not a hang
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => client.ExecuteAsync<TestResponse>(null, new TestFormParameters(), caller.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+            () => client.ExecuteAsync<TestResponse>(null, new TestParameters(), caller.Token).WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     #endregion
 
     #region Probe
 
-    internal const string ApiInformationJson = """{"success":true,"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}}}""";
-
-    DsmApiClient CreateClientWithEmptyCache(HttpStatusCode status, string body)
+    DsmApiClient CreateClientWithEmptyCache(HttpStatusCode status, string body, ILogger<DsmApiClient>? logger = null)
     {
         _httpHandler.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
@@ -374,77 +292,87 @@ public class DsmApiClientTests : IDisposable
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(_httpClient);
 
-        return new DsmApiClient(factory.Object, _settingsService, _logger.Object);
+        return new DsmApiClient(factory.Object, _settingsService, logger ?? NullLogger<DsmApiClient>.Instance);
     }
 
-    [Fact]
-    public async Task ProbeAsync_WhenDsmAnswers_ReportsItWithoutTouchingTheCache()
+    [Theory]
+    [InlineData(HttpStatusCode.OK, ApiInformationJson, true)]  // DSM answers
+    [InlineData(HttpStatusCode.BadGateway, "", false)]         // Something else answers: its status is reported
+    [InlineData(HttpStatusCode.OK, "<html></html>", false)]    // A page answers: not DSM
+    public async Task ProbeAsync_ReportsWhetherDsmAnswered_WithoutTouchingTheCache(HttpStatusCode status, string body, bool expected)
     {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.OK, ApiInformationJson);
+        var client = CreateClientWithEmptyCache(status, body);
 
         var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
 
-        Assert.True(answered);
-        Assert.Equal((int)HttpStatusCode.OK, statusCode);
+        Assert.Equal(expected, answered);
+        Assert.Equal((int)status, statusCode);
         Assert.Null(client.ApiInformations.Get(ApiConstants.Auth));
     }
 
     [Fact]
-    public async Task ProbeAsync_WhenSomethingElseAnswers_ReportsItsStatus()
+    public async Task ProbeAsync_SharesTheHandshakeRequestPath_TimingIncluded()
     {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.BadGateway, String.Empty);
+        var logger = new CapturingLogger<DsmApiClient>();
+        var client = CreateClientWithEmptyCache(HttpStatusCode.BadGateway, String.Empty, logger);
 
-        var (answered, statusCode) = await client.ProbeAsync(CancellationToken.None);
+        await client.ProbeAsync(CancellationToken.None);
 
-        Assert.False(answered);
-        Assert.Equal((int)HttpStatusCode.BadGateway, statusCode);
-    }
-
-    [Fact]
-    public async Task ProbeAsync_WhenAPageAnswers_ReportsNotDsm()
-    {
-        var client = CreateClientWithEmptyCache(HttpStatusCode.OK, "<html></html>");
-
-        var (answered, _) = await client.ProbeAsync(CancellationToken.None);
-
-        Assert.False(answered);
+        Assert.Single(logger.Messages, message => message.StartsWith("DSM API request: POST https://dsm.test:5001/webapi/query.cgi/SYNO.API.Info - Status 502 (", StringComparison.Ordinal));
     }
 
     #endregion
 
-    #region Test Helpers
+    #region Request Log
 
-    sealed class TestFormParameters : IApiParameters
+    [Fact]
+    public async Task ExecuteAsync_LogsEveryCallInTheShapeCompareLogsReads()
     {
-        public string Name => "test";
-        public int Version => 1;
-        public string Method => "test";
-        public SerializationFormats SerializationFormat => SerializationFormats.Form;
+        // compare-logs.sh ranks the slowest DSM calls from this line: a status and whole milliseconds, a failed send included
+        const int delayMilliseconds = 20;
+        var logger = new CapturingLogger<DsmApiClient>();
+        var calls = 0;
+        _httpHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async () =>
+            {
+                if (++calls > 1)
+                {
+                    throw new HttpRequestException("Connection refused");
+                }
 
-        public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
+                await Task.Delay(delayMilliseconds);
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") };
+            });
 
-        public StringContent ToForm() => new("api=test&version=1&method=test");
-        public StringContent ToJson() => new("{}");
+        var client = CreateClient(logger);
+
+        // Bounded by a reference started first: the logged duration cannot exceed it, while a wrong unit would. The lower
+        // bound is half the delay, as a timer may end a tick early and the log truncates to whole milliseconds
+        var reference = Stopwatch.StartNew();
+        await client.ExecuteAsync<TestResponse>(null, new TestParameters());
+        var referenceMilliseconds = reference.ElapsedMilliseconds;
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.ExecuteAsync<TestResponse>(null, new TestParameters()));
+
+        var lines = logger.Messages.Where(message => message.StartsWith("DSM API request: ", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(2, lines.Count);
+
+        var answered = RequestLogLine().Match(lines[0]);
+        var failed = RequestLogLine().Match(lines[1]);
+
+        Assert.True(answered.Success && failed.Success, String.Join(Environment.NewLine, lines));
+        Assert.Equal("500", answered.Groups[1].Value);
+        Assert.InRange(Int64.Parse(answered.Groups[2].Value), delayMilliseconds / 2, referenceMilliseconds);
+        Assert.Equal("0", failed.Groups[1].Value);
     }
 
-    sealed class TestJsonParameters : IApiParameters
-    {
-        public string Name => "test";
-        public int Version => 1;
-        public string Method => "test";
-        public SerializationFormats SerializationFormat => SerializationFormats.Json;
-
-        public string BuildUrl(string server, int port, string path) => $"https://{server}:{port}/webapi/{path}/test";
-
-        public StringContent ToForm() => new("api=test&version=1&method=test");
-        public StringContent ToJson() => new("{}", System.Text.Encoding.UTF8, NetworkConstants.ApplicationJson);
-    }
-
-    sealed class TestResponse : IApiResponse
-    {
-        public bool Success => true;
-        public ApiError? Error => null;
-    }
+    /// <summary>
+    /// The part of the line compare-logs.sh parses: status, then whole milliseconds.
+    /// </summary>
+    [GeneratedRegex(@"^DSM API request: POST \S+/test - Status (\d+) \((\d+)ms\)$")]
+    private static partial Regex RequestLogLine();
 
     #endregion
 }

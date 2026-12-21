@@ -25,8 +25,8 @@ spk-project/
 │   ├── postinst                    # Post-installation script
 │   ├── preuninst                   # Pre-uninstallation script
 │   ├── postuninst                  # Post-uninstallation script
-│   ├── preupgrade                  # Pre-upgrade script: stop, configuration and runtimes backup
-│   ├── postupgrade                 # Post-upgrade script: restore, port registration refresh
+│   ├── preupgrade                  # Pre-upgrade script: stop, port check
+│   ├── postupgrade                 # Post-upgrade script: port registration refresh
 │   ├── start-stop-status           # Service control script
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
@@ -39,7 +39,8 @@ spk-project/
 │   ├── ui/                         # DSM main menu entry (dsmuidir)
 │   │   ├── config                  # Menu entry: title, icon, URL
 │   │   └── images/icon.png         # Menu icon
-│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build)
+│   ├── runtimes/downloads/         # Bundled ASP.NET Core archives (filled by the build); postinst replaces
+│   │                               # runtimes/ with a link to var/runtimes once the matching one is extracted
 │   └── admin-ui/                   # Published .NET application files
 ├── PACKAGE_ICON.PNG                # 72x72 package icon
 ├── PACKAGE_ICON_256.PNG            # 256x256 high-res icon
@@ -65,7 +66,7 @@ spk-project/
 - TLS and its certificate are DSM's own: the package configures none
 - Signing in needs HTTPS, since the session cookies are Secure; opened over HTTP, the login page offers HTTPS
 - X-Frame-Options, X-Content-Type-Options, Referrer-Policy and a Content Security Policy on the application's
-  responses; HSTS when nginx reports HTTPS
+  responses; no HSTS, which would cover DSM's whole host name on every port: DSM's own setting decides
 
 ## Building the Package
 
@@ -96,7 +97,7 @@ The generated `.spk` file will be available in the `dist/` directory.
 
 ### INFO
 
-Contains package metadata, port configuration, and DSM integration settings.
+Contains package metadata, port configuration, and DSM integration settings. It has no `version=` line: `build-spk.sh` adds the `<Version>` of `Directory.Build.props` to the INFO it packages.
 
 ### conf/resource
 
@@ -126,27 +127,20 @@ The package scripts use various environment variables for configuration and Syno
 | Variable | Description | Default Value | Usage |
 |----------|-------------|---------------|-------|
 | `PACKAGE_DIR` | Package installation directory | `$SYNOPKG_PKGDEST` or `/var/packages/AskylWebHosting/target` | Application files location |
-| `VAR_DIR` | Package variable data directory | `$SYNOPKG_PKGVAR` or `/var/packages/AskylWebHosting/var` | Runtime data, logs, PID files |
+| `VAR_DIR` | Package variable data directory | `$SYNOPKG_PKGVAR` or `/var/packages/AskylWebHosting/var` | `websites.json`, runtimes, logs, PID file: kept by an upgrade, emptied by an uninstall |
 | `LOG_FILE` | Default log file path | `$VAR_DIR/logs/install.log` | Installation and upgrade logs |
 
 ### Application-Specific Variables
 
 | Variable | Description | Value | Usage |
 |----------|-------------|-------|-------|
-| `ASPNETCORE_ENVIRONMENT` | .NET environment mode | `Production` | Application configuration |
 | `ASPNETCORE_URLS` | .NET application binding | `http://127.0.0.1:$ADMIN_UI_PORT` (64000) | Loopback only, behind nginx's `/adwh` |
+| `ADWH_VAR_DIR` | The application's state folder | `$VAR_DIR` | `websites.json` and the Serilog logs, kept across upgrades |
 | `APP_DIR` | Application directory | `$PACKAGE_DIR/admin-ui` | .NET application files |
 | `APP_NAME` | Application executable name | `Askyl.Dsm.WebHosting.Ui` | Main DLL name |
 | `PID_FILE` | Service process ID file | `$VAR_DIR/admin-ui.pid` | Process management |
 | `SERVICE_LOG_FILE` | Service control logs | `$VAR_DIR/logs/service.log` | Start/stop operations |
 | `APP_LOG_FILE` | Application output logs | `$VAR_DIR/logs/application.log` | .NET app stdout/stderr |
-
-### Debug and Beta Mode Variables
-
-| Variable | Description | Values | Usage |
-|----------|-------------|--------|-------|
-| `_IS_BETA_MODE` | Beta mode detection (internal) | `true`/`false` | Debug logging behavior |
-| `_BETA_MODE_INITIALIZED` | Beta mode init flag (internal) | `true`/`false` | Performance optimization |
 
 ### Usage Examples
 
@@ -163,18 +157,6 @@ update_progress 0.5 "Installing .NET runtime"
 # Log to specific file
 log_info "Custom message" "/path/to/custom.log"
 ```
-
-### Beta Mode Behavior
-
-When `beta="yes"` in the INFO file:
-
-- Debug logs go to `/tmp/adwh-debug.log`
-- More verbose logging for troubleshooting
-
-When `beta="no"` (release mode):
-
-- Debug logs go to standard log files
-- Production-level logging
 
 ## Development Notes
 

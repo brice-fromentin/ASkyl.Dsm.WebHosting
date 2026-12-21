@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -13,9 +12,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 public class DsmConnectionChecksTests
 {
+    #region Constants
+
     static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
     static readonly string LoopbackAddress = IPAddress.Loopback.ToString();
+
+    #endregion
 
     static DsmCertificatePolicy Policy(bool rootListens) => new(Mock.Of<IRootListenerProbe>(probe => probe.IsRootListening(It.IsAny<IPAddress>(), It.IsAny<int>()) == rootListens), TestCertificates.Pin(null));
 
@@ -39,7 +42,7 @@ public class DsmConnectionChecksTests
         // The guarantee that the check observes validation instead of bypassing it: localhost is a name, never relaxed
         await using var server = SelfSignedServer();
 
-        var (failure, errors, _) = await DsmConnectionChecks.InspectCertificateAsync(NetworkConstants.Localhost, server.Port, Policy(rootListens: true), Timeout);
+        var (failure, errors, _) = await DsmConnectionChecks.InspectCertificateAsync(TestCertificates.HostName, server.Port, Policy(rootListens: true), Timeout);
 
         Assert.Equal(DsmCheckFailure.NotTrusted, failure);
         Assert.True(errors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors));
@@ -72,7 +75,7 @@ public class DsmConnectionChecksTests
         var policy = new DsmCertificatePolicy(Mock.Of<IRootListenerProbe>(), TestCertificates.Pin(certificate.GetCertHashString(HashAlgorithmName.SHA256)));
         await using var server = LocalTlsServer.Start(certificate);
 
-        var (failure, _, _) = await DsmConnectionChecks.InspectCertificateAsync(NetworkConstants.Localhost, server.Port, policy, Timeout);
+        var (failure, _, _) = await DsmConnectionChecks.InspectCertificateAsync(TestCertificates.HostName, server.Port, policy, Timeout);
 
         Assert.Equal(DsmCheckFailure.None, failure);
     }

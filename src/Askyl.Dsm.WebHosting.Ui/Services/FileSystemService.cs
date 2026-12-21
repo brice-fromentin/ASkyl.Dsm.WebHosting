@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -8,31 +7,96 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
-using Askyl.Dsm.WebHosting.Data.Exceptions;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
 /// Server-side IFileSystemService over DSM's FileStation and ACL APIs.
 /// </summary>
-public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
+public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSystemService> logger, ILocalizer localizer) : Data.Contracts.IFileSystemService
 {
-    public async Task<SharedFoldersResult> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
+    #region Constants
+
+    internal const string AclPermissionTypeAllow = "allow";
+
+    internal const string AclOwnerTypeGroup = "group";
+
+    /// <summary>
+    /// DSM's web services group, which the package's account belongs to.
+    /// </summary>
+    internal const string AclOwnerNameHttp = "http";
+
+    /// <summary>
+    /// The <c>type</c> of a <c>get</c> that returns explicit and inherited entries alike.
+    /// </summary>
+    private const string AclGetTypeAll = "all";
+
+    /// <summary>
+    /// The <c>level</c> of an entry set on the path itself; inherited entries count the folders above.
+    /// </summary>
+    private const int AclExplicitLevel = 0;
+
+    /// <summary>
+    /// Between two <c>status</c> calls on a <c>set</c> task; DSM finished in 0.2 s on the Virtual DSM.
+    /// </summary>
+    private const int AclTaskPollIntervalMilliseconds = 200;
+
+    /// <summary>
+    /// How long a <c>set</c> task may run before the grant is reported as failed.
+    /// </summary>
+    private const int AclTaskTimeoutSeconds = 10;
+
+    private const string AdditionalPathSizeTimeFields = "[\"real_path\", \"size\", \"time\"]";
+
+    private const string PatternAll = "*";
+
+    private const string PatternDllsExes = "*.dll,*.exe";
+
+    private const string SortByName = "name";
+
+    private const string SortDirectionAsc = "asc";
+
+    private const string TypeAll = "all";
+
+    private const string TypeDirectory = "dir";
+
+    private const string TypeFile = "file";
+
+    private const string PathTraversalLiteral = "..";
+
+    private static readonly CoreAclRule HttpTraverseRule = new()
     {
-        logger.RetrievingSharedFolders();
+        OwnerType = AclOwnerTypeGroup,
+        OwnerName = AclOwnerNameHttp,
+        PermissionType = AclPermissionTypeAllow,
+        Permission = new() { ExeFile = true },
+        Inherit = new() { ThisFolder = true }
+    };
+
+    private static readonly CoreAclRule HttpReadRule = HttpTraverseRule with
+    {
+        Permission = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true },
+        Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }
+    };
+
+    #endregion
+
+    public async Task<ApiResult<List<FsEntry>>> GetSharedFoldersAsync(CancellationToken cancellationToken = default)
+    {
+        LogRetrievingSharedFolders();
 
         try
         {
             var sharedFolders = await ExecuteFileStationListShareAsync(cancellationToken);
 
-            logger.RetrievedSharedFolders(sharedFolders.Count);
+            LogRetrievedSharedFolders(sharedFolders.Count);
 
-            return SharedFoldersResult.CreateSuccess([.. sharedFolders.Select(CreateFsEntry)]);
+            return ApiResult<List<FsEntry>>.CreateSuccess([.. sharedFolders.Select(CreateFsEntry).OfType<FsEntry>()]);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -40,45 +104,45 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         }
         catch (Exception ex)
         {
-            logger.ErrorRetrievingSharedFolders(ex);
-            return SharedFoldersResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            LogErrorRetrievingSharedFolders(ex);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
-    public async Task<DirectoryContentsResult> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<List<FsEntry>>> GetDirectoryContentsAsync(string path, bool directoryOnly, CancellationToken cancellationToken = default)
     {
         if (!IsPathValid(path))
         {
-            logger.PathValidationFailed(path);
-            return DirectoryContentsResult.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
+            LogPathValidationFailed(path);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
         }
 
-        logger.RetrievingDirectoryContents(path, directoryOnly);
+        LogRetrievingDirectoryContents(path, directoryOnly);
 
         try
         {
             if (directoryOnly)
             {
-                var directoryFiles = await ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
+                var directoryFiles = await ExecuteFileStationListAsync(path, PatternAll, TypeDirectory, cancellationToken);
 
-                logger.RetrievedDirectories(directoryFiles.Count, path);
+                LogRetrievedDirectories(directoryFiles.Count, path);
 
-                return DirectoryContentsResult.CreateSuccess([.. directoryFiles.Select(CreateFsEntry)]);
+                return ApiResult<List<FsEntry>>.CreateSuccess([.. directoryFiles.Select(CreateFsEntry).OfType<FsEntry>()]);
             }
 
             // Two listings in parallel: directories and files take different patterns
-            var dirsTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternAll, FileStationDefaults.TypeDirectory, cancellationToken);
-            var filesTask = ExecuteFileStationListAsync(path, FileStationDefaults.PatternDllsExes, FileStationDefaults.TypeFile, cancellationToken);
+            var dirsTask = ExecuteFileStationListAsync(path, PatternAll, TypeDirectory, cancellationToken);
+            var filesTask = ExecuteFileStationListAsync(path, PatternDllsExes, TypeFile, cancellationToken);
 
             var allResults = await Task.WhenAll(dirsTask, filesTask);
             var directories = allResults[0];
             var files = allResults[1];
 
-            List<FsEntry> allContents = [.. directories.Concat(files).Select(CreateFsEntry)];
+            List<FsEntry> allContents = [.. directories.Concat(files).Select(CreateFsEntry).OfType<FsEntry>()];
 
-            logger.RetrievedDirectoriesAndFiles(directories.Count, files.Count, path);
+            LogRetrievedDirectoriesAndFiles(directories.Count, files.Count, path);
 
-            return DirectoryContentsResult.CreateSuccess(allContents);
+            return ApiResult<List<FsEntry>>.CreateSuccess(allContents);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -86,8 +150,8 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         }
         catch (Exception ex)
         {
-            logger.ErrorRetrievingDirectory(ex, path);
-            return DirectoryContentsResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            LogErrorRetrievingDirectory(ex, path);
+            return ApiResult<List<FsEntry>>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
@@ -97,7 +161,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (paths is null)
         {
-            logger.PathValidationFailed(request.ApplicationPath);
+            LogPathValidationFailed(request.ApplicationPath);
             return ApiResult.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
         }
 
@@ -122,7 +186,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         }
         catch (Exception ex)
         {
-            logger.SiteAccessGrantError(ex, request.ApplicationPath);
+            LogSiteAccessGrantError(ex, request.ApplicationPath);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAccessGrantFailed, request.ApplicationPath]);
         }
 
@@ -173,11 +237,11 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         foreach (var (realPath, sharePath) in paths)
         {
-            var current = await dsmSession.ExecuteAsync<CoreAclGetResponse>(new CoreAclGetParameters(new() { FilePath = realPath, Type = AclConstants.GetTypeAll, IncludeNonameRules = true }), cancellationToken);
+            var current = await dsmSession.ExecuteAsync<CoreAclGetResponse>(new CoreAclGetParameters(new() { FilePath = realPath, Type = AclGetTypeAll, IncludeNonameRules = true }), cancellationToken);
 
             if (current?.Success != true || current.Data is null)
             {
-                logger.SiteAccessRefused(sharePath, ApiConstants.MethodGet, current?.Error?.Code);
+                LogSiteAccessRefused(sharePath, ApiConstants.MethodGet, current?.Error?.Code);
                 return ([], LK.Error.SiteAccessGrantFailed);
             }
 
@@ -185,7 +249,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
             // admin's) while its files keep their modes, so the dll would stay unreadable anyway
             if (!current.Data.IsAcl)
             {
-                logger.SiteFolderNotAcl(sharePath);
+                LogSiteFolderNotAcl(sharePath);
                 return ([], LK.Error.SiteFolderNotAcl);
             }
 
@@ -193,7 +257,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
             // answer missing either would wipe the folder's own entries or cut it off from its parent
             if (current.Data.IsInherited is null || current.Data.Acl.Any(r => r.Level is null))
             {
-                logger.AclAnswerIncomplete(sharePath);
+                LogAclAnswerIncomplete(sharePath);
                 return ([], LK.Error.SiteAccessGrantFailed);
             }
 
@@ -219,21 +283,6 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         return true;
     }
 
-    private static readonly CoreAclRule HttpTraverseRule = new()
-    {
-        OwnerType = AclConstants.OwnerTypeGroup,
-        OwnerName = AclConstants.OwnerNameHttp,
-        PermissionType = AclConstants.PermissionTypeAllow,
-        Permission = new() { ExeFile = true },
-        Inherit = new() { ThisFolder = true }
-    };
-
-    private static readonly CoreAclRule HttpReadRule = HttpTraverseRule with
-    {
-        Permission = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true },
-        Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }
-    };
-
     /// <summary>
     /// Adds one http entry to a folder the way DSM's own permission editor does: send every explicit entry of the ACL
     /// just read back with the new one (<c>set</c> replaces them all), then wait for the task DSM answers with.
@@ -241,8 +290,8 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
     private async Task<bool> GrantHttpAccessAsync(SiteFolder folder, bool isSiteFolder, CancellationToken cancellationToken)
     {
         var (realPath, sharePath, current) = folder;
-        List<CoreAclRule> explicitRules = [.. current.Acl.Where(r => r.Level == AclConstants.ExplicitLevel).Select(r => r with { Level = null })];
-        var httpRule = explicitRules.FirstOrDefault(r => r.OwnerType == AclConstants.OwnerTypeGroup && r.OwnerName == AclConstants.OwnerNameHttp);
+        List<CoreAclRule> explicitRules = [.. current.Acl.Where(r => r.Level == AclExplicitLevel).Select(r => r with { Level = null })];
+        var httpRule = explicitRules.FirstOrDefault(r => r.OwnerType == AclOwnerTypeGroup && r.OwnerName == AclOwnerNameHttp);
 
         // An http entry someone set is theirs: replacing it could take away what they gave, or lift what they denied.
         // The exception is this method's own passage-only entry, on a folder that now holds a site and needs Read
@@ -251,7 +300,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (httpRule is not null && !(isSiteFolder && ownPassage))
         {
-            logger.SiteAccessLeftAlone(sharePath);
+            LogSiteAccessLeftAlone(sharePath);
             return true;
         }
 
@@ -270,17 +319,17 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (response?.Success != true || String.IsNullOrEmpty(response.Data?.TaskId))
         {
-            logger.SiteAccessRefused(sharePath, ApiConstants.MethodSet, response?.Error?.Code);
+            LogSiteAccessRefused(sharePath, ApiConstants.MethodSet, response?.Error?.Code);
             return false;
         }
 
         if (!await WaitForAclTaskAsync(response.Data.TaskId, cancellationToken))
         {
-            logger.AclTaskTimedOut(sharePath, AclConstants.TaskTimeoutSeconds);
+            LogAclTaskTimedOut(sharePath, AclTaskTimeoutSeconds);
             return false;
         }
 
-        logger.SiteAccessGranted(sharePath, isSiteFolder);
+        LogSiteAccessGranted(sharePath, isSiteFolder);
         return true;
     }
 
@@ -293,25 +342,25 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         var started = Stopwatch.GetTimestamp();
         var finished = false;
 
-        while (!finished && Stopwatch.GetElapsedTime(started).TotalSeconds < AclConstants.TaskTimeoutSeconds)
+        while (!finished && Stopwatch.GetElapsedTime(started).TotalSeconds < AclTaskTimeoutSeconds)
         {
             var status = await dsmSession.ExecuteAsync<CoreAclStatusResponse>(new CoreAclStatusParameters(task), cancellationToken);
             finished = status?.Data?.Finished == true;
 
             if (!finished)
             {
-                await Task.Delay(AclConstants.TaskPollIntervalMilliseconds, cancellationToken);
+                await Task.Delay(AclTaskPollIntervalMilliseconds, cancellationToken);
             }
         }
 
         try
         {
-            await dsmSession.ExecuteSimpleAsync(new CoreAclStopParameters(task), cancellationToken);
+            await dsmSession.ExecuteAsync<ApiResponseBase<object>>(new CoreAclStopParameters(task), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Releasing the task is housekeeping: the ACL is already applied, or never will be
-            logger.AclTaskReleaseFailed(ex, taskId);
+            LogAclTaskReleaseFailed(ex, taskId);
         }
 
         return finished;
@@ -321,9 +370,9 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
     {
         var entry = new FileStationListShare
         {
-            Additional = FileStationDefaults.AdditionalPathSizeTimeFields,
-            SortBy = FileStationDefaults.SortByName,
-            SortDirection = FileStationDefaults.SortDirectionAsc
+            Additional = AdditionalPathSizeTimeFields,
+            SortBy = SortByName,
+            SortDirection = SortDirectionAsc
         };
 
         var parameters = new FileStationListShareParameters(entry);
@@ -332,7 +381,7 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (response?.Success != true || response.Data?.Shares is null)
         {
-            throw new FileStationApiException($"FileStation list share operation failed: Success={response?.Success}, ErrorCode={response?.Error?.Code}", response?.Success, response?.Error?.Code);
+            throw new InvalidOperationException($"FileStation list share operation failed: Success={response?.Success}, ErrorCode={response?.Error?.Code}");
         }
 
         return response.Data.Shares;
@@ -343,11 +392,11 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
         var entry = new FileStationList
         {
             FolderPath = path,
-            Additional = FileStationDefaults.AdditionalPathSizeTimeFields,
-            SortBy = FileStationDefaults.SortByName,
-            SortDirection = FileStationDefaults.SortDirectionAsc,
-            Pattern = !String.IsNullOrEmpty(pattern) ? pattern : FileStationDefaults.PatternAll,
-            FileType = !String.IsNullOrEmpty(fileType) ? fileType : FileStationDefaults.TypeAll
+            Additional = AdditionalPathSizeTimeFields,
+            SortBy = SortByName,
+            SortDirection = SortDirectionAsc,
+            Pattern = !String.IsNullOrEmpty(pattern) ? pattern : PatternAll,
+            FileType = !String.IsNullOrEmpty(fileType) ? fileType : TypeAll
         };
 
         var parameters = new FileStationListParameters(entry);
@@ -356,51 +405,150 @@ public class FileSystemService(IDsmSession dsmSession, ILogger<ILogFileSystemSer
 
         if (response?.Success != true || response.Data?.Files is null)
         {
-            throw new FileStationApiException($"Failed to retrieve directory contents for {path}: Success={response?.Success}, ErrorCode={response?.Error?.Code}", response?.Success, response?.Error?.Code, path);
+            throw new InvalidOperationException($"Failed to retrieve directory contents for {path}: Success={response?.Success}, ErrorCode={response?.Error?.Code}");
         }
 
         return response.Data.Files;
     }
 
     /// <summary>
-    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
+    /// Null, logged, for an entry DSM describes only in part although every listing requests AdditionalPathSizeTimeFields:
+    /// one odd entry must not fail the whole listing.
     /// </summary>
-    private static FsEntry CreateFsEntry(FileStationFile file)
-        => new(file.Path, file.Name, file.IsDirectory, file.Additional!.RealPath!, Size: file.IsDirectory ? null : file.Additional!.Size!, Modified: DateTimeOffset.FromUnixTimeSeconds(file.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
-
-    /// <summary>
-    /// Additional is always populated: every listing requests AdditionalPathSizeTimeFields.
-    /// </summary>
-    private static FsEntry CreateFsEntry(FileStationShare share)
-        => new(share.Path, share.Name, share.IsDirectory, share.Additional!.RealPath!, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(share.Additional!.Time!.ModifyTime!.Value).LocalDateTime);
-
-    /// <summary>
-    /// Validates a DSM virtual path to prevent path traversal attacks.
-    /// </summary>
-    private static bool IsPathValid(string path)
+    private FsEntry? CreateFsEntry(FileStationFile file)
     {
-        if (String.IsNullOrWhiteSpace(path))
+        if (file.Additional is { RealPath: { } realPath, Time.ModifyTime: { } modified })
         {
-            return false;
+            return new(file.Path, file.Name, file.IsDirectory, realPath, Size: file.IsDirectory ? null : file.Additional.Size, Modified: DateTimeOffset.FromUnixTimeSeconds(modified).LocalDateTime);
         }
 
-        if (path.Contains(ValidationConstants.PathTraversalLiteral))
-        {
-            return false;
-        }
-
-        var lowerPath = path.ToLowerInvariant();
-
-        if (lowerPath.Contains(ValidationConstants.PathTraversalEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalEncodedSlash))
-        {
-            return false;
-        }
-
-        if (lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedDot) || lowerPath.Contains(ValidationConstants.PathTraversalDoubleEncodedSlash))
-        {
-            return false;
-        }
-
-        return true;
+        LogIncompleteEntrySkipped(file.Path);
+        return null;
     }
+
+    /// <summary>
+    /// Null, logged, for a share DSM describes only in part, as for a file.
+    /// </summary>
+    private FsEntry? CreateFsEntry(FileStationShare share)
+    {
+        if (share.Additional is { RealPath: { } realPath, Time.ModifyTime: { } modified })
+        {
+            return new(share.Path, share.Name, share.IsDirectory, realPath, Size: null, Modified: DateTimeOffset.FromUnixTimeSeconds(modified).LocalDateTime);
+        }
+
+        LogIncompleteEntrySkipped(share.Path);
+        return null;
+    }
+
+    /// <summary>
+    /// Validates a DSM virtual path to prevent path traversal attacks. It reaches this service through the circuit, never
+    /// URL-decoded, and DSM gets it form-encoded once: a percent sequence in it is part of a name.
+    /// </summary>
+    private static bool IsPathValid(string path) => !String.IsNullOrWhiteSpace(path) && !path.Contains(PathTraversalLiteral);
+
+    #region Logging
+
+    /// <summary>
+    /// Logs retrieval of shared folders from DSM FileStation API.
+    /// </summary>
+    [LoggerMessage(EventId = 1100001, Level = LogLevel.Debug, Message = "Retrieving shared folders from DSM FileStation API")]
+    private partial void LogRetrievingSharedFolders();
+
+    /// <summary>
+    /// Logs the count of shared folders retrieved.
+    /// </summary>
+    [LoggerMessage(EventId = 1100002, Level = LogLevel.Information, Message = "Retrieved {Count} shared folders")]
+    private partial void LogRetrievedSharedFolders(int count);
+
+    /// <summary>
+    /// Logs an error during shared folder retrieval.
+    /// </summary>
+    [LoggerMessage(EventId = 1100003, Level = LogLevel.Error, Message = "Error retrieving shared folders")]
+    private partial void LogErrorRetrievingSharedFolders(Exception ex);
+
+    /// <summary>
+    /// Logs retrieval of directory contents.
+    /// </summary>
+    [LoggerMessage(EventId = 1100004, Level = LogLevel.Debug, Message = "Retrieving directory contents for path: {Path}, DirectoryOnly: {DirectoryOnly}")]
+    private partial void LogRetrievingDirectoryContents(string path, bool directoryOnly);
+
+    /// <summary>
+    /// Logs the count of directories retrieved from a path.
+    /// </summary>
+    [LoggerMessage(EventId = 1100005, Level = LogLevel.Debug, Message = "Retrieved {DirectoryCount} directories from {Path}")]
+    private partial void LogRetrievedDirectories(int directoryCount, string path);
+
+    /// <summary>
+    /// Logs the count of directories and files retrieved from a path.
+    /// </summary>
+    [LoggerMessage(EventId = 1100006, Level = LogLevel.Debug, Message = "Retrieved {DirectoryCount} directories and {FileCount} files from {Path}")]
+    private partial void LogRetrievedDirectoriesAndFiles(int directoryCount, int fileCount, string path);
+
+    /// <summary>
+    /// Logs an error during directory retrieval.
+    /// </summary>
+    [LoggerMessage(EventId = 1100007, Level = LogLevel.Error, Message = "Error retrieving directory contents for {Path}")]
+    private partial void LogErrorRetrievingDirectory(Exception ex, string path);
+
+    /// <summary>
+    /// Logs path validation failure.
+    /// </summary>
+    [LoggerMessage(EventId = 1100009, Level = LogLevel.Warning, Message = "Path validation failed: {Path}")]
+    private partial void LogPathValidationFailed(string path);
+
+    /// <summary>
+    /// Logs the http group given access to one folder of a site's path.
+    /// </summary>
+    [LoggerMessage(EventId = 1100013, Level = LogLevel.Information, Message = "http group given access to {SharePath} (Read: {Read}; passage only otherwise)")]
+    private partial void LogSiteAccessGranted(string sharePath, bool read);
+
+    /// <summary>
+    /// Logs a folder left as it is because it already holds an explicit http entry.
+    /// </summary>
+    [LoggerMessage(EventId = 1100014, Level = LogLevel.Information, Message = "{SharePath} already holds an explicit http entry, left as it is")]
+    private partial void LogSiteAccessLeftAlone(string sharePath);
+
+    /// <summary>
+    /// Logs DSM refusing one step of a grant.
+    /// </summary>
+    [LoggerMessage(EventId = 1100015, Level = LogLevel.Error, Message = "DSM refused the ACL {Step} on {SharePath}: error code {ErrorCode}")]
+    private partial void LogSiteAccessRefused(string sharePath, string step, int? errorCode);
+
+    /// <summary>
+    /// Logs an ACL task DSM did not finish in time.
+    /// </summary>
+    [LoggerMessage(EventId = 1100016, Level = LogLevel.Error, Message = "DSM's ACL task on {SharePath} did not finish within {Seconds} s")]
+    private partial void LogAclTaskTimedOut(string sharePath, int seconds);
+
+    /// <summary>
+    /// Logs an ACL task that could not be released once over.
+    /// </summary>
+    [LoggerMessage(EventId = 1100017, Level = LogLevel.Debug, Message = "Could not release DSM's ACL task {TaskId}")]
+    private partial void LogAclTaskReleaseFailed(Exception ex, string taskId);
+
+    /// <summary>
+    /// Logs a grant that failed on an exception.
+    /// </summary>
+    [LoggerMessage(EventId = 1100018, Level = LogLevel.Error, Message = "Granting the http group access for {ApplicationPath} failed")]
+    private partial void LogSiteAccessGrantError(Exception ex, string applicationPath);
+
+    /// <summary>
+    /// Logs a grant refused because a folder of the path uses Linux permissions instead of an ACL.
+    /// </summary>
+    [LoggerMessage(EventId = 1100019, Level = LogLevel.Warning, Message = "{SharePath} uses Linux permissions, which the grant does not convert: nothing changed")]
+    private partial void LogSiteFolderNotAcl(string sharePath);
+
+    /// <summary>
+    /// Logs a grant refused because DSM's ACL answer lacks a field the rewrite depends on.
+    /// </summary>
+    [LoggerMessage(EventId = 1100020, Level = LogLevel.Error, Message = "DSM's ACL answer for {SharePath} lacks an entry level or the inheritance flag: nothing changed")]
+    private partial void LogAclAnswerIncomplete(string sharePath);
+
+    /// <summary>
+    /// Logs a listed entry left out because DSM's answer lacks its real path or its modification time.
+    /// </summary>
+    [LoggerMessage(EventId = 1100021, Level = LogLevel.Warning, Message = "{Path} left out of the listing: DSM's answer lacks its real path or modification time")]
+    private partial void LogIncompleteEntrySkipped(string path);
+
+    #endregion
 }

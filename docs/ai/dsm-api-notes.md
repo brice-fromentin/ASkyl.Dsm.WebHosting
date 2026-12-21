@@ -14,14 +14,15 @@ handshake, except for `SYNO.API.Info` itself which is hardcoded to `query.cgi`. 
 call.
 
 `id` is the cookie DSM reads. Measured on the Virtual DSM 7.2.2 on 2026-12-16, with `SYNO.Core.UserSettings` `get`: a
-live SID as `id` answered; the same SID as `_SSID`, the cookie the code sent from 2024 until 0.8.6 while this section
+live SID as `id` answered; the same SID as `_SSID`, the cookie the code once sent while this section
 already said `id`, was refused with `119`, alone or beside a dead `id`. The calls worked all along only because the
 HTTP client kept cookies: DSM's login sets `id` and `did`, and the one container of the client serving every browser
-sent the last login's to everyone's calls. The client keeps none since 0.8.6 (`UseCookies = false` in
+sent the last login's to everyone's calls. The client now keeps none (`UseCookies = false` in
 `DsmCertificatePolicy`). Whether that mixed two administrators' sessions in practice was not measured.
 
-Each `IApiParameters` implementation picks its own body encoding, `Form` or `Json`. The choice is not
-cosmetic: DSM rejects the wrong one. Established by working code, per API below.
+Each `IApiParameters` implementation builds its own body (`ToContent()`), `Form` or `Json`: both are form-encoded,
+`Json` sending the payload as one URL-encoded JSON field (`entry` or `uuids`). The choice is not cosmetic: DSM rejects
+the wrong one. Established by working code, per API below.
 
 ## APIs in use
 
@@ -38,7 +39,6 @@ cosmetic: DSM rejects the wrong one. Established by working code, per API below.
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `create` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `update` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `delete` | **Json** | |
-| `SYNO.FileStation.Info` | — | — | — | Requested in the handshake, not yet called |
 | `SYNO.FileStation.List` | 2 | `list`, `list_share` | Form | |
 
 `SYNO.Core.AppPortal.ReverseProxy` mixes both encodings: `list` is Form, the three mutating methods are
@@ -175,7 +175,7 @@ Measured on the Virtual DSM 7.2.2 (kernel 4.4.302+) on 2026-12-16, with the same
 - **No user namespaces.** `/proc/self/ns/user` does not exist, and neither `unshare`, `setpriv` nor `bwrap` is
   installed, so no unprivileged sandbox can run a site under another identity.
 - **No Yama.** A process of the package user read the admin UI's `/proc/<pid>/environ` and `/proc/<pid>/mem`;
-  `nobody` could not. Once the admin UI marks itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`, 0.8.6), its `/proc`
+  `nobody` could not. Once the admin UI marks itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`), its `/proc`
   entries belong to root and both reads are refused.
 
 ## Account Protection trusts a client by the `did` cookie
@@ -196,15 +196,16 @@ DSM 7.2.2 on 2026-12-16, over loopback, at DSM's default settings:
 Measured earlier, on 2026-10-31, with DSM's Auto Block on at its defaults (10 attempts in 5 minutes): Auto Block
 exempts loopback. 100 failed logins through the package in 35 s, from 20 simulated client addresses, left its deny
 list empty, while the same attempts from a non-loopback address of the NAS were refused with `407` from the 10th on:
-DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute per client address, slows one
-down. That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
+DSM never sees a guesser's own address, so only the package's limit, 5 logins a minute and 20 failed
+logins an hour per client address, slows one down (the hourly window not measured on the NAS).
+That day, 10 failed logins jailed the package's trusted token (`tjail`) and the administrator was refused for
 30 minutes. Inferred from the 2026-12-16 measurements, not measured again: the failures carried the `did` cookie the
 HTTP client kept from the last login (Transport, above), so DSM counted them against the trusted client itself.
 
 ## The new package's `postinst` runs with `UPGRADE`
 
 On an upgrade from 0.8.5 to 0.8.6 on the Virtual DSM 7.2.2 (2026-12-16), the new package's `postinst` and
-`postupgrade` both ran, and the bundled archives, which `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
+`postupgrade` both ran, and the bundled archives, which 0.8.6's `postinst` drops unless `SYNOPKG_PKG_STATUS` is `UPGRADE`,
 were dropped once, by `postupgrade`.
 
 ## A rule's WebSockets need DSM's pair in `customize_headers`
@@ -227,7 +228,43 @@ $connection_upgrade` (`upgrade` by default, `close` when the request asks for no
 
 DSM includes the package's `/adwh` alias (`conf.d/alias.*.conf`) in its server blocks, which set a longer
 `proxy_read_timeout` only in DSM's own locations (`3600s`, socket.io; measured in `/etc/nginx/nginx.conf` on the
-Virtual DSM 7.2.2, 2026-12-16): the alias got nginx's 60 s default until it set its own.
+Virtual DSM 7.2.2, 2026-12-16): the alias got nginx's 60 s default until it set its own. (The link to the alias
+measured on 2026-12-20 is named `dsm.pkg-static.AskylWebHosting-<n>.conf`, and `nginx.conf` includes `conf.d/dsm.*.conf`
+there: see the next section.)
+
+## How DSM installs the `/adwh` alias, and what it forwards
+
+Measured on the Virtual DSM 7.2.2 on 2026-12-20, with a pre-release build of 0.9.0 installed, as root over SSH:
+
+- **The copy.** The `web-config` resource (`nginx-static-config`, type `dsm`) copies `etc/adwh-alias.conf` to
+  `/usr/local/etc/nginx/conf.d-available/<uuid>.w3conf`, a regular file, 644 `root:root`, byte-identical to the
+  package's. Its date was the last install or upgrade; about ten package starts that day left it untouched.
+- **The link follows the package's state.** `synopkg start` creates
+  `/usr/local/etc/nginx/conf.d/dsm.pkg-static.AskylWebHosting-<n>.conf`, a link to that copy; `synopkg stop` removes the
+  link and keeps the copy. `/etc/nginx/conf.d` links to `/usr/local/etc/nginx/conf.d`, and `nginx.conf` includes
+  `conf.d/dsm.*.conf` in DSM's two default servers (`server_name _`, its HTTP and its HTTPS port).
+- **DSM reloads nginx on both**, through `systemctl reload nginx`, whose `ExecReload` is
+  `/usr/syno/bin/synow3tool --nginx=reload`; the reload loads the copy as it stands. Right after a stop, `/adwh/probe`
+  answered DSM's `404` and nothing reached a listener on port `64000`: while the package is stopped, nginx forwards
+  nothing to whatever holds that port.
+- **nginx** runs as `nginx -c /etc/nginx/nginx.conf.run`, identical to `nginx.conf` there, version 1.23.1, built
+  without an HTTP/3 module (its build options read on the instance).
+- **Every cookie the browser sends reached the port.** DSM's `id` and `did` have `path=/`, so a browser sends them to
+  `/adwh` too. Through the alias as it stood before the fresh review, a listener on `127.0.0.1:64000` that logged header and cookie
+  names received `id`, `did`, `_SSID` and the package's own three cookies; two HTTP/2 `cookie` headers arrived merged
+  into one. Other headers: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`,
+  `Connection` and the client's own.
+- **A `set`/`if` filter works there.** The alias is included in a `server` block, where `map` is not allowed. With
+  regex captures building the `Cookie` header at the top of its `location`, `nginx -t` passed and the same listener
+  received only `__Host-ADWH.Session`, `ADWH.Device` and `.AspNetCore.Antiforgery.<suffix>`, in every combination
+  tried: look-alike names such as `xADWH.Device` and DSM's cookies stayed out, a request carrying only DSM's cookies
+  arrived with no `Cookie` header, and the two merged HTTP/2 headers were filtered the same way. Only names were
+  logged, not values. The package ships that filter (`technical-architecture.md`, *Nginx Reverse Proxy Integration*); its
+  final file, with the `Host` fallback, passed `nginx -t` on the same instance, the installed copy swapped in and
+  restored byte for byte.
+
+Every change was undone: the copy restored from a `cp -p` copy and compared with `cmp`, `nginx -t` passing and nginx
+reloaded, the hand-made link removed, and `synopkg start` recreating its own.
 
 ## DSM logs the account of a failed loopback login
 
@@ -274,12 +311,15 @@ maintainer for the purpose, then removed:
 Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
 that is not included in the Synology Dev Center. Four of the APIs in use are unpublished:
 `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
-`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16; a
-question to Synology is pending.
+`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16.
+Asked through its developer application form whether published alternatives exist and whether such a package can be
+accepted, Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
+technical support to existing development partners only, pointing to its public developer documentation and keeping
+the inquiry on file; the questions went unanswered.
 
 ## Error codes
 
-Shared codes live in `Constants/DSM/API/DsmConstants.cs`:
+Codes shared by several APIs:
 
 - `-4` — authentication failed (invalid or expired SID). Any API can return it.
 - `105` — insufficient privilege. Returned by administrator-only APIs such as `SYNO.Core.User`.
@@ -291,5 +331,9 @@ Shared codes live in `Constants/DSM/API/DsmConstants.cs`:
   accident. Currently only known empirically, one method at a time.
 - Version ceilings per API. The handshake response carries `MinVersion`/`MaxVersion` for every API, but
   nothing reads them — each parameters class hardcodes its own `Version`, and the reported range has
-  never been recorded from a real NAS. `ApiConstants.MinVersion`/`MaxVersion` (1 and 7) are unused
-  leftovers, not a negotiated range.
+  never been recorded from a real NAS.
+- Whether `SYNO.Core.ACL` `set` accepts the package's own user as `owner_name`, so that a site's folder could be
+  granted to that user instead of the `http` group. A replay on the Virtual DSM 7.2.2 on 2026-12-20 returned a
+  `task_id`, but `status` then answered `6206` and nothing was applied, for an `http` control as well, with raw and
+  JSON-quoted paths alike: the call's shape was wrong, so this is no answer yet. Replay it as DSM's own editor sends
+  it (above) before concluding.

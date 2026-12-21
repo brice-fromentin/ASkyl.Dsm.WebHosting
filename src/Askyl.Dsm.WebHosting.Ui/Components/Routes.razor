@@ -1,0 +1,14 @@
+﻿@inherits WorkingStateBase
+
+<Router AppAssembly="typeof(Routes).Assembly" NotFoundPage="typeof(NotFound)" OnNavigateAsync="OnNavigateAsync">
+    <Found Context="routeData">
+        @if (IsAllowed)
+        {
+            <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector=".toolbar fluent-button" />
+        }
+    </Found>
+</Router>
+
+@* Outside the layout, which holds the toasts: the Router's own Navigating content would replace the layout and drop them *@
+<LoadingOverlay WorkingState="@this" />

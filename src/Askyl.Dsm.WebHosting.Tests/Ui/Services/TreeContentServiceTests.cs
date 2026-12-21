@@ -2,7 +2,7 @@ using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Ui.Client.Services;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 
@@ -11,16 +11,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 public class TreeContentServiceTests
 {
     private readonly Mock<IFileSystemService> _fileSystemService;
-    private readonly Mock<ILocalizer> _localizer;
 
     public TreeContentServiceTests()
     {
         _fileSystemService = new Mock<IFileSystemService>();
-        _localizer = new Mock<ILocalizer>();
     }
 
     private TreeContentService CreateService()
-        => new(_fileSystemService.Object, _localizer.Object);
+        => new(_fileSystemService.Object, new Localizer());
 
     #region Successful Directory Loading
 
@@ -34,7 +32,7 @@ public class TreeContentServiceTests
             new("/path/dir2", "dir2", true, "/path/dir2", 0, DateTime.UtcNow),
         };
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess(contents));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess(contents));
         var service = CreateService();
 
         // Act
@@ -55,7 +53,7 @@ public class TreeContentServiceTests
     {
         // Arrange
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/empty", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess([]));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess([]));
         var service = CreateService();
 
         // Act
@@ -74,7 +72,7 @@ public class TreeContentServiceTests
     {
         // Arrange
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateFailure("API error"));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateFailure("API error"));
         bool errorHandlerCalled = false;
         var service = CreateService();
 
@@ -120,7 +118,7 @@ public class TreeContentServiceTests
             new("/path/dir1", "dir1", true, "/path/dir1", 0, DateTime.UtcNow),
         };
         _fileSystemService.Setup(f => f.GetDirectoryContentsAsync("/path", true))
-            .ReturnsAsync(DirectoryContentsResult.CreateSuccess(contents));
+            .ReturnsAsync(ApiResult<List<FsEntry>>.CreateSuccess(contents));
 
         List<string> expandedItems = [];
         var loadChildren = new Func<string, Task<List<TreeViewItem>>>(async id =>

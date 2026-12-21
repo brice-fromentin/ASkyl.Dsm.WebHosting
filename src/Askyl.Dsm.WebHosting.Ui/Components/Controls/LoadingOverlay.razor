@@ -1,0 +1,34 @@
+@implements IDisposable
+
+@using Askyl.Dsm.WebHosting.Globalization
+
+@* The scoped stylesheet's anchor: it dims the page and sizes the card from here, FluentUI 5.1.0 dropping the Opacity and
+   BackgroundColor it is given *@
+<div class="loading-overlay">
+@* Without FullScreen, FluentUI 5 centres the content on the overlay's parent, a 0x0 box inside a dialog. Manual: a click
+   or Escape cancels nothing of the work, so neither may uncover the page before it ends *@
+<FluentOverlay Visible="@WorkingState.IsWorking" VisibleChanged="@OnOverlayToggled" FullScreen="true" CloseMode="OverlayCloseMode.Manual">
+    @if (WorkingState.IsWorking)
+    {
+        @* An opaque surface: the dimmed page shows around the message, never under it *@
+        <FluentCard Class="loading-card">
+            <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
+                <FluentSpinner Size="SpinnerSize.Huge" aria-labelledby="@_messageId" />
+                @* Color.Default, or the overlay's native dialog gives the text the browser's colour: black on the dark theme *@
+                @* A live region announces the text that enters it, not the text it is shown with *@
+                <FluentText Id="@_messageId" role="status" aria-live="polite" As="TextTag.H5" Size="TextSize.Size400" Weight="TextWeight.Semibold" Color="Color.Default" Align="TextAlign.Center" Class="full-size">
+                    @if (ShowsMessage)
+                    {
+                        @WorkingState.Message
+                    }
+                </FluentText>
+                @* Outside the live region, which would read it out every second *@
+                @if (Elapsed is { } elapsed)
+                {
+                    <FluentText Color="Color.Default">@localizer[LK.Loading.StillWorking, (int)elapsed.TotalSeconds]</FluentText>
+                }
+            </FluentStack>
+        </FluentCard>
+    }
+</FluentOverlay>
+</div>

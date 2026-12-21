@@ -1,0 +1,34 @@
+@using Askyl.Dsm.WebHosting.Globalization
+
+@inherits WorkingStateBase
+
+@using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
+
+<LoadingOverlay WorkingState="@this" />
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@localizer[LK.Licenses.DialogTitle]</FluentText>
+    </TitleTemplate>
+    <ChildContent>
+        @if (_licenses is not null)
+        {
+            <FluentTabs Orientation="Orientation.Vertical" Class="licenses-tabs">
+                @foreach (var license in _licenses)
+                {
+                    @* Per-tab data, so inline: the value fluent-tab misses, see TabLabelProperty *@
+                    <FluentTab Header="@license.Name" HeaderStyle="@($"{TabLabelProperty}: '{license.Name}'")">
+                        <pre>@license.Content</pre>
+                    </FluentTab>
+                }
+            </FluentTabs>
+        }
+        else
+        {
+            <FluentSpinner Size="SpinnerSize.Huge" />
+        }
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="CancelAsync" Appearance="ButtonAppearance.Primary" Class="flex-full-width">@localizer[LK.Common.Close]</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>

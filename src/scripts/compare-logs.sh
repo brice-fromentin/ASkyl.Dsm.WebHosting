@@ -25,7 +25,7 @@ set -eu
 export LC_ALL=C
 
 REVIEW_DIR="${LOG_REVIEW_DIR:-logs-review}"
-EVENT_ID_REGISTRY="src/Askyl.Dsm.WebHosting.Constants/Logging/LogEventIds.cs"
+EVENT_ID_SOURCES="src/Askyl.Dsm.WebHosting.Ui"
 SLOWEST_COUNT=10
 BOOT_DIFF_LIMIT=40
 DELTA_ROWS=12
@@ -33,10 +33,13 @@ WORK_DIR="$(mktemp -d)"
 
 trap 'rm -rf "$WORK_DIR"' EXIT
 
+# Every event id below is read after its "EventId:{ Id: " prefix, never as a bare "Id: N": a continuation
+# line, such as an exception's, may hold "SiteId: 3" in its text.
+
 # --- input resolution ---------------------------------------------------------------------------
 
 # Turns a .zip, a directory or a single file into one flat text stream: the application's *.txt and the
-# package's own *.log (install, service, application output, debug), read one by one so a path with spaces
+# package's own *.log (install, service, application output), read one by one so a path with spaces
 # survives.
 collect() {
     local source="$1" target="$2" root=""
@@ -126,25 +129,49 @@ printf '  current  : %s  (%s)\n\n' "$NEW_SOURCE" "$(build_of "$WORK_DIR/new.txt"
 
 # --- service attribution ------------------------------------------------------------------------
 
-# Each service owns an EventId range declared in LogEventIds.cs as `public const int XxxBase = N;`.
-# Parsing the constants rather than the region comments keeps this to plain ASCII.
-if [ -f "$EVENT_ID_REGISTRY" ]; then
-    grep -oE 'const int [A-Za-z]+Base = [0-9]+' "$EVENT_ID_REGISTRY" \
-        | sed -E 's/const int ([A-Za-z]+)Base = ([0-9]+)/\2 \1/' \
-        | sort -n > "$WORK_DIR/ranges.txt"
+# Each class that logs declares its events inside itself, one `EventId = N` per `[LoggerMessage]`, wherever it sits in
+# the attribute: the owner of N is the class declared nearest above it and less indented, so a nested class declared
+# earlier in the body is passed over. An id no longer declared, from an older set, goes to the nearest id declared below
+# it in its own block of 100,000, the end of the block its class used; none there reads `?`.
+if [ -d "$EVENT_ID_SOURCES" ]; then
+    find "$EVENT_ID_SOURCES" -name '*.cs' -exec awk '
+        FNR == 1 { split("", owner) }
+        /^[ \t]*([a-z]+[ \t]+)*class[ \t]+[A-Za-z_]/ {
+            depth = match($0, /[^ \t]/) - 1
+            name = $0
+            sub(/^[ \t]*([a-z]+[ \t]+)*class[ \t]+/, "", name)
+            match(name, /^[A-Za-z_][A-Za-z0-9_]*/)
+            for (level in owner) if (level + 0 >= depth) delete owner[level]
+            owner[depth] = substr(name, 1, RLENGTH)
+        }
+        match($0, /EventId = [0-9]+/) {
+            id = substr($0, RSTART + 10, RLENGTH - 10)
+            depth = match($0, /[^ \t]/) - 1
+            enclosing = -1
+            for (level in owner) if (level + 0 < depth && level + 0 > enclosing) enclosing = level + 0
+            if (enclosing >= 0) print id, owner[enclosing]
+        }
+    ' {} + | sort -n > "$WORK_DIR/owners.txt"
+
+    # An attribute written another way (a positional id, or outside any class) would be credited to a neighbour
+    attributes=$(find "$EVENT_ID_SOURCES" -name '*.cs' -exec grep -ho '\[LoggerMessage' {} + | wc -l | tr -d ' ')
+    read_ids=$(wc -l < "$WORK_DIR/owners.txt" | tr -d ' ')
+    if [ "$attributes" != "$read_ids" ]; then
+        echo "warning: $attributes [LoggerMessage] attributes but $read_ids event ids read: some owners may be wrong" >&2
+    fi
 else
-    : > "$WORK_DIR/ranges.txt"
+    : > "$WORK_DIR/owners.txt"
 fi
 
 owner_of() {
-    awk -v id="$1" '$1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/ranges.txt"
+    awk -v id="$1" 'int($1 / 100000) == int(id / 100000) && $1 <= id { name = $2 } END { print (name == "" ? "?" : name) }' "$WORK_DIR/owners.txt"
 }
 
-ids_of() { grep -oE 'Id: [0-9]+' "$1" | awk '{print $2}'; }
+ids_of() { grep -oE 'EventId:[{] Id: [0-9]+' "$1" | awk '{print $NF}'; }
 
 # From either set: an id that disappeared is named only in the previous one
 name_of_id() {
-    grep -hoE "Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" "$WORK_DIR/old.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
+    grep -hoE "EventId:[{] Id: $1, Name: \"[A-Za-z]+\"" "$WORK_DIR/new.txt" "$WORK_DIR/old.txt" | head -1 | sed -E 's/.*Name: "([A-Za-z]+)"/\1/'
 }
 
 # --- 1. event ids that never appeared before ------------------------------------------------------
@@ -155,7 +182,7 @@ ids_of "$WORK_DIR/new.txt" | sort -u > "$WORK_DIR/new-ids.txt"
 
 if comm -13 "$WORK_DIR/old-ids.txt" "$WORK_DIR/new-ids.txt" | grep -q .; then
     comm -13 "$WORK_DIR/old-ids.txt" "$WORK_DIR/new-ids.txt" | while read -r id; do
-        printf '  %-9s %-22s %s\n' "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
+        printf '  %-9s %-30s %s\n' "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
     done
 else
     printf '  none\n'
@@ -181,7 +208,7 @@ if [ -s "$WORK_DIR/deltas.txt" ]; then
             continue
         fi
 
-        printf '  %-9s %-22s %6s -> %-6s %s\n' "$id" "$(owner_of "$id")" "$before" "$after" "$(name_of_id "$id")"
+        printf '  %-9s %-30s %6s -> %-6s %s\n' "$id" "$(owner_of "$id")" "$before" "$after" "$(name_of_id "$id")"
         shown=$((shown + 1))
     done < "$WORK_DIR/deltas.txt"
 
@@ -204,15 +231,15 @@ APP_PROBLEM='^[0-9-]+ [0-9:.]+ [+-][0-9:]+ \[(WRN|ERR|FTL)\]'
 SCRIPT_PROBLEM="^[0-9-]+ [0-9:]+$(printf '\t')\\[(WRN|ERR|FTL)\\]"
 
 grep -E "$APP_PROBLEM" "$WORK_DIR/new.txt" > "$WORK_DIR/app-problems.txt" || true
-grep -oE 'Id: [0-9]+' "$WORK_DIR/app-problems.txt" | awk '{print $2}' | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt" || true
+grep -oE 'EventId:[{] Id: [0-9]+' "$WORK_DIR/app-problems.txt" | awk '{print $NF}' | sort | uniq -c | sort -rn > "$WORK_DIR/problems.txt" || true
 
-without_id=$(grep -vc 'Id: [0-9]' "$WORK_DIR/app-problems.txt" || true)
-site_problems=$(grep 'Id: 2500002,' "$WORK_DIR/new.txt" | grep -cE '(fail|warn|crit): ' || true)
+without_id=$(grep -vc 'EventId:[{] Id: [0-9]' "$WORK_DIR/app-problems.txt" || true)
+site_problems=$(grep 'EventId:[{] Id: 2500002,' "$WORK_DIR/new.txt" | grep -cE '(fail|warn|crit): ' || true)
 script_problems=$(grep -cE "$SCRIPT_PROBLEM" "$WORK_DIR/new.txt" || true)
 
 if [ -s "$WORK_DIR/problems.txt" ]; then
     while read -r count id; do
-        printf '  %5sx  %-9s %-22s %s\n' "$count" "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
+        printf '  %5sx  %-9s %-30s %s\n' "$count" "$id" "$(owner_of "$id")" "$(name_of_id "$id")"
     done < "$WORK_DIR/problems.txt"
 fi
 
@@ -233,14 +260,16 @@ fi
 # ResolvingConfigPath before) to 1800010 HostingServiceStarted. "Application started" is no marker:
 # Microsoft.Hosting.Lifetime writes it at Information, which production filters out, and the only such
 # text left is a hosted site's own, relayed. A boot that never reached 1800010 is the one shown, if last.
+# Compared by event id, which a renamed log method keeps (0.9.0 prefixed every one with Log, and so every
+# event name), and shown by name.
 printf '\n── 4. Startup sequence ──────────────────────────────────────\n'
 
 last_boot() {
     awk '
-        /Id: 3000001,/ { block = ""; inside = 1 }
-        /Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
-        inside && match($0, /Name: "[A-Za-z]+"/) { block = block substr($0, RSTART + 7, RLENGTH - 8) "\n" }
-        /Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
+        /EventId:[{] Id: 3000001,/ { block = ""; inside = 1 }
+        /EventId:[{] Id: 2800004,/ { if (!inside) { block = ""; inside = 1 } }
+        inside && match($0, /EventId:[{] Id: [0-9]+/) { block = block substr($0, RSTART + 14, RLENGTH - 14) "\n" }
+        /EventId:[{] Id: 1800010,/ { if (inside) { last = block; inside = 0 } }
         END { printf "%s", (inside ? block : last) }
     ' "$1"
 }
@@ -266,7 +295,10 @@ else
             "$(wc -l < "$WORK_DIR/new-boot.txt" | tr -d ' ')"
         printf '  Compare two consecutive deployments instead, or inspect the boot blocks by hand.\n'
     else
-        sed 's/^</  removed:/; s/^>/  added:  /' "$WORK_DIR/boot-diff.txt"
+        while read -r sign id; do
+            if [ "$sign" = "<" ]; then label='removed:'; else label='added:  '; fi
+            printf '  %s %s\n' "$label" "$(name_of_id "$id")"
+        done < "$WORK_DIR/boot-diff.txt"
     fi
 fi
 
@@ -279,7 +311,7 @@ printf '\n── 5. Slowest DSM calls ──────────────
 
 # milliseconds, API, status, method: one line per call
 dsm_calls() {
-    grep 'Id: 2000001,' "$1" | sed -nE 's#.*DSM API request: ([A-Z]+) [^ ]*/([^/ ]+) - Status ([0-9]+) \(([0-9.]+)ms\).*#\4 \2 \3 \1#p' | sort -rn
+    grep 'EventId:[{] Id: 2000001,' "$1" | sed -nE 's#.*DSM API request: ([A-Z]+) [^ ]*/([^/ ]+) - Status ([0-9]+) \(([0-9.]+)ms\).*#\4 \2 \3 \1#p' | sort -rn
 }
 
 summarise() {

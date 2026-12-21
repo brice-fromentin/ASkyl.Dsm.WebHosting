@@ -5,14 +5,14 @@ set -euo pipefail
 
 source "$(dirname "$0")/common-functions.sh"
 
-# Environment variables
-export ASPNETCORE_ENVIRONMENT="Production"
+# Environment variables; ASP.NET Core runs as Production when none names an environment
 # Loopback only: nginx's /adwh alias, where TLS ends, is the only way in
 export ASPNETCORE_URLS="http://127.0.0.1:$ADMIN_UI_PORT"
+# Where the application keeps websites.json and its logs: var, which upgrades keep (ApplicationConstants.VarDirectoryVariable)
+export ADWH_VAR_DIR="$VAR_DIR"
 
 # Application specific variables
 APP_DIR="$PACKAGE_DIR/admin-ui"
-APP_NAME="Askyl.Dsm.WebHosting.Ui"
 PID_FILE="$VAR_DIR/admin-ui.pid"
 
 # The host stops every site at once, each within its own timeout (WebSiteConstants.MaxProcessTimeoutSeconds, 120 s),
@@ -27,17 +27,10 @@ APP_LOG_MAX_BYTES=1048576
 SERVICE_LOG_FILE="$VAR_DIR/logs/service.log"
 APP_LOG_FILE="$VAR_DIR/logs/application.log"
 
-mkdir -p "$(dirname "$SERVICE_LOG_FILE")"
-start_log "start-stop-status" "$SERVICE_LOG_FILE"
-
-log_debug "START-STOP-STATUS: Starting with command: ${1:-}"
-log_debug "START-STOP-STATUS: User ID: $(id)"
-log_debug "START-STOP-STATUS: Working directory: $(pwd)"
-log_debug "START-STOP-STATUS: APP_DIR: $APP_DIR"
-log_debug "START-STOP-STATUS: PID_FILE: $PID_FILE"
-log_debug "START-STOP-STATUS: VAR_DIR: $VAR_DIR"
-log_debug "START-STOP-STATUS: VAR_DIR permissions: $(ls -la "$(dirname "$VAR_DIR")" 2>/dev/null | grep "$(basename "$VAR_DIR")" || echo 'not found')"
-log_debug "START-STOP-STATUS: Can write to VAR_DIR: $(test -w "$VAR_DIR" && echo 'yes' || echo 'no')"
+# DSM polls status often: it writes nothing, while start and stop are events worth a line
+if [ "${1:-}" != "status" ]; then
+    start_log "start-stop-status" "$SERVICE_LOG_FILE"
+fi
 
 # Start application function
 start_app() {
@@ -45,10 +38,10 @@ start_app() {
 
     # Check if already running
     if [ -f "$PID_FILE" ]; then
-        if ps -p $(cat "$PID_FILE") > /dev/null 2>&1; then
-            log_debug "Application already running (PID: $(cat "$PID_FILE"))"
+        if is_app_process "$(cat "$PID_FILE")"; then
             log_info "START: Application already running (PID: $(cat "$PID_FILE"))"
-            return 1
+            # Starting what runs succeeds, as stopping what is stopped does
+            return 0
         else
             log_info "START: Removing stale PID file"
             rm -f "$PID_FILE"
@@ -58,14 +51,12 @@ start_app() {
     if [ ! -d "$APP_DIR" ]; then
         log_fatal_with_temp "Application directory missing: $APP_DIR" \
                            "Package corrupted - application directory missing"
-        log_debug "Error: Package corrupted - application directory missing"
         return 1
     fi
 
     if [ ! -f "$APP_DIR/$APP_NAME.dll" ]; then
         log_fatal_with_temp "Application DLL missing: $APP_NAME.dll" \
                            "Package corrupted - application DLL missing"
-        log_debug "Error: Package corrupted - application DLL missing"
         return 1
     fi
 
@@ -76,8 +67,9 @@ start_app() {
         mv -f "$APP_LOG_FILE" "$APP_LOG_FILE.1"
     fi
 
-    # Taken while the package was stopped, the port would leave a process that dies at once, reported running
-    if admin_port_listened; then
+    # Taken while the package was stopped, the port would leave a process that dies at once, reported running. A
+    # hosted site's code is stopped; anything else keeps the start refused
+    if ! admin_port_free; then
         log_fatal_with_temp "Port $ADMIN_UI_PORT is already used by another service" \
                            "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then start the package again."
         return 1
@@ -86,14 +78,15 @@ start_app() {
     log_info "START: Starting .NET application"
     # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
     echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"
-    nohup dotnet "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
+    # By the package's own runtime, not PATH: the start never depends on DSM's /usr/local/bin/dotnet link, which once
+    # went missing and failed it with ENOENT (vDSM, DSM 7.2.2)
+    nohup "$PACKAGE_DIR/runtimes/dotnet" "$APP_NAME.dll" >> "$APP_LOG_FILE" 2>&1 &
     APP_PID=$!
 
     # Recorded before the wait: a start ended during it would otherwise leave an interface status and stop cannot find
     if ! echo "$APP_PID" > "$PID_FILE" 2>/dev/null; then
         log_error "START: Failed to write PID file: $PID_FILE"
         kill "$APP_PID" 2>/dev/null || true
-        log_debug "Error: Failed to write PID file"
         return 1
     fi
 
@@ -112,7 +105,6 @@ start_app() {
     done
 
     log_info "START: Application started with PID: $APP_PID"
-    log_debug "Application started (PID: $APP_PID)"
     return 0
 }
 
@@ -122,58 +114,41 @@ stop_app() {
 
     if [ -f "$PID_FILE" ]; then
         PID=$(cat "$PID_FILE")
-        if ps -p $PID > /dev/null 2>&1; then
+        if is_app_process "$PID"; then
             log_info "STOP: Signalling process with PID: $PID"
             # It may have exited since the check
             kill "$PID" 2>/dev/null || true
 
             # The host is stopping its sites, each within its own timeout: killed early, none would shut down gracefully
             local waited=0
-            while ps -p $PID > /dev/null 2>&1 && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
+            while is_app_process "$PID" && [ "$waited" -lt "$STOP_TIMEOUT_SECONDS" ]; do
                 sleep 1
                 waited=$((waited + 1))
             done
 
-            if ps -p $PID > /dev/null 2>&1; then
+            if is_app_process "$PID"; then
                 log_warning "STOP: Process still running after ${STOP_TIMEOUT_SECONDS}s, force killing"
                 kill -9 "$PID" 2>/dev/null || true
             fi
 
             rm -f "$PID_FILE"
-            log_debug "Application stopped (PID: $PID)"
             log_info "STOP: Application stopped successfully"
             return 0
         else
             log_info "STOP: Process not running, removing stale PID file"
             rm -f "$PID_FILE"
-            log_debug "Application already stopped"
-            return 1
+            # Stopping what is stopped succeeds, as after a crash
+            return 0
         fi
     else
         log_info "STOP: PID file not found"
-        log_debug "Application not running"
-        return 1
+        return 0
     fi
 }
 
+# A question deletes nothing: start and stop already deal with a stale PID file
 status_app() {
-    if [ -f "$PID_FILE" ]; then
-        PID=$(cat "$PID_FILE")
-        if ps -p $PID > /dev/null 2>&1; then
-            log_debug "Application running (PID: $PID)"
-            log_info "STATUS: Application running (PID: $PID)"
-            return 0
-        else
-            log_debug "Application stopped (stale PID file)"
-            log_info "STATUS: Application stopped (stale PID file)"
-            rm -f "$PID_FILE"
-            return 1
-        fi
-    else
-        log_debug "Application stopped"
-        log_info "STATUS: Application stopped"
-        return 1
-    fi
+    [ -f "$PID_FILE" ] && is_app_process "$(cat "$PID_FILE")"
 }
 
 case "${1:-}" in
@@ -186,12 +161,10 @@ case "${1:-}" in
         stop_app
         ;;
     status)
-        log_info "COMMAND: status"
         status_app
         ;;
     *)
-        log_error "Invalid command: ${1:-}"
-        log_debug "Usage: $0 {start|stop|status}"
+        log_error "Invalid command: ${1:-} (usage: $0 {start|stop|status})"
         exit 1
         ;;
 esac

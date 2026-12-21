@@ -1,0 +1,44 @@
+@page "/login"
+
+@inherits WorkingStateBase
+
+@using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
+@using Askyl.Dsm.WebHosting.Constants.UI
+@using Askyl.Dsm.WebHosting.Globalization
+
+<PageTitle>@localizer[LK.Login.PageTitle]</PageTitle>
+
+<LoadingOverlay WorkingState="@this" />
+
+@* A page, not a modal dialog: a modal overlay blocked everything outside it, the header included *@
+<FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" Class="full-height">
+    <FluentCard Class="login-card">
+        @if (_secureUri is not null)
+        {
+            <InsecureConnectionPanel SecureUri="@_secureUri" />
+        }
+        else if (_report is { IsHealthy: false })
+        {
+            <DsmDiagnosticPanel Report="@_report" OnRecheck="Recheck" />
+        }
+        else if (_checked)
+        {
+            <EditForm Model="@_model" OnValidSubmit="Authenticate">
+                <ModelValidator />
+
+                @* The forms' one model, as in the site dialog: the title, the fields 12px apart, the button, one Fluent step apart *@
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">
+                    <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold" Class="form-heading">@localizer[LK.Login.DialogTitle]</FluentText>
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.FieldGap">
+                        <RealTimeTextField @bind-Value="_model.Login" Label="@localizer[LK.Login.LoginLabel]" Class="full-size" Autofocus="true" Name="username" />
+                        <FluentValidationMessage For="(() => _model.Login)" />
+                        <RealTimeTextField @bind-Value="_model.Password" TextInputType="TextInputType.Password" Label="@localizer[LK.Login.PasswordLabel]" Class="full-size" Name="password" />
+                        <FluentValidationMessage For="(() => _model.Password)" />
+                        <RealTimeTextField @bind-Value="_model.OtpCode" Label="@localizer[LK.Login.OTPLabel]" Class="full-size" Name="otp" />
+                    </FluentStack>
+                    <FluentButton Type="ButtonType.Submit" Appearance="ButtonAppearance.Primary">@localizer[LK.Common.OK]</FluentButton>
+                </FluentStack>
+            </EditForm>
+        }
+    </FluentCard>
+</FluentStack>

@@ -1,15 +1,10 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
-using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui;
 
@@ -18,20 +13,15 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// reads the machine's <c>/etc/synoinfo.conf</c> nor writes a <c>websites.json</c> next to the test binaries.
 /// </summary>
 /// <remarks>
-/// Typed on <see cref="App"/>: the host and the WebAssembly client both declare a top-level <c>Program</c>, ambiguous here.
+/// Typed on <see cref="App"/>, the host's own component, rather than its top-level <c>Program</c>.
 /// </remarks>
 public sealed class ApplicationHostFactory : WebApplicationFactory<App>
 {
     #region Constants
 
-    /// <summary>
-    /// Not Development: that branch calls UseWebAssemblyDebugging, which starts a debug proxy inside the test process.
-    /// </summary>
-    const string TestingEnvironmentName = "Testing";
+    internal const string ConfigPathSettingKey = DsmSettingsService.ConfigKeySynoInfoPath;
 
-    internal const string ConfigPathSettingKey = SystemDefaults.ConfigKeySynoInfoPath;
-
-    internal const string WebConfigPathSettingKey = SystemDefaults.ConfigKeyWebConfigPath;
+    internal const string WebConfigPathSettingKey = DsmSettingsService.ConfigKeyWebConfigPath;
 
     #endregion
 
@@ -51,7 +41,7 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     /// <summary>
     /// Absolute path of the synthetic DSM settings file this factory writes for the host to read.
     /// </summary>
-    public string SynoInfoPath => Path.Combine(_stateDirectory, Path.GetFileName(SystemDefaults.SynoInfoConfPath));
+    public string SynoInfoPath => Path.Combine(_stateDirectory, Path.GetFileName(DsmSettingsService.SynoInfoConfPath));
 
     #endregion
 
@@ -61,7 +51,12 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
     {
         WriteSyntheticDsmSettings();
 
-        builder.UseEnvironment(TestingEnvironmentName);
+        builder.UseEnvironment(Program.TestingEnvironmentName);
+
+        // The package's var folder, read before the host is built: websites.json and the logs go to the throwaway
+        // directory through the real registrations. Empty, so the hosted WebSiteHostingService has no site to start and
+        // spawns no real process.
+        builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _stateDirectory);
 
         // Added last, so it wins over appsettings.json (/etc/synoinfo.conf) and over a developer's ADWH_DSM_URL, which
         // names a real NAS: null hides it, so the host runs in loopback mode as on the NAS.
@@ -71,23 +66,15 @@ public sealed class ApplicationHostFactory : WebApplicationFactory<App>
                 [ConfigPathSettingKey] = SynoInfoPath,
                 // Never written: no machine's real DSM.json may give the tests a port
                 [WebConfigPathSettingKey] = Path.Combine(_stateDirectory, "DSM.json"),
-                [ApplicationConstants.DsmUrlEnvironmentVariable] = null
+                [DsmSettingsService.DsmUrlEnvironmentVariable] = null
             }));
-
-        builder.ConfigureServices(services =>
-        {
-            // An empty directory, so the hosted WebSiteHostingService has no site to start and spawns no real process.
-            services.RemoveAll<WebSitesConfigurationService>();
-            services.AddSingleton(provider => new WebSitesConfigurationService(
-                provider.GetRequiredService<ILogger<ILogWebSitesConfigurationService>>(), _stateDirectory));
-        });
     }
 
     void WriteSyntheticDsmSettings()
     {
         Directory.CreateDirectory(_stateDirectory);
 
-        File.WriteAllLines(SynoInfoPath, [$"{SystemDefaults.KeyLanguage}=\"{FakeDsmSettings.Language}\""]);
+        File.WriteAllLines(SynoInfoPath, [$"{DsmSettingsService.KeyLanguage}=\"{FakeDsmSettings.Language}\""]);
     }
 
     #endregion

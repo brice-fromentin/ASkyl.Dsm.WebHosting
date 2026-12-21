@@ -116,6 +116,15 @@ dotnet_separate_import_directive_groups = false
 dotnet_diagnostic.IDE0005.severity = warning
 
 # ============================================================================
+# BLANK LINES (RCS0008, RCS0063, Roslynator.Formatting.Analyzers) — AGENTS.md §6.3
+# ============================================================================
+
+# A blank line between a closing brace and the next statement
+dotnet_diagnostic.RCS0008.severity = error
+# No unnecessary blank line, such as one before else, catch or finally
+dotnet_diagnostic.RCS0063.severity = error
+
+# ============================================================================
 # OTHER CODE STYLE
 # ============================================================================
 
@@ -148,6 +157,9 @@ dotnet_diagnostic.CA1051.severity = none
 dotnet_diagnostic.CA1303.severity = warning
 dotnet_diagnostic.CA1309.severity = warning
 dotnet_diagnostic.CA1826.severity = warning
+# Logging through [LoggerMessage] only: a direct logger.LogInformation(...) in C# fails the build. Razor's generated
+# code is never analyzed: UiSourceAuditTests covers the .razor files
+dotnet_diagnostic.CA1848.severity = error
 dotnet_diagnostic.CA1861.severity = suggestion
 
 # ============================================================================

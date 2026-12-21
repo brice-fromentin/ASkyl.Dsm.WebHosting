@@ -1,34 +1,31 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 
 public class DsmSettingsServiceTests
 {
-    readonly Mock<ILogger<ILogDsmSettingsService>> _logger = new();
     readonly Mock<IFileReader> _fileReader = new();
 
     DsmSettingsService Create(string? dsmUrl = null)
-        => new(_logger.Object, _fileReader.Object, new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [ApplicationConstants.DsmUrlEnvironmentVariable] = dsmUrl })
+        => new(NullLogger<DsmSettingsService>.Instance, _fileReader.Object, new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [DsmSettingsService.DsmUrlEnvironmentVariable] = dsmUrl })
             .Build());
 
     void WithSynoInfo(params string[] lines)
     {
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.SynoInfoConfPath)).Returns(true);
-        _fileReader.Setup(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath)).Returns(lines);
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.SynoInfoConfPath)).Returns(true);
+        _fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath)).Returns(lines);
     }
 
     void WithWebConfig(string json)
     {
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.DsmWebConfigPath)).Returns(true);
-        _fileReader.Setup(f => f.ReadAllLines(SystemDefaults.DsmWebConfigPath)).Returns([json]);
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.DsmWebConfigPath)).Returns(true);
+        _fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.DsmWebConfigPath)).Returns([json]);
     }
 
     #region Language
@@ -45,8 +42,8 @@ public class DsmSettingsServiceTests
     [Fact]
     public void Constructor_UnreadableSynoInfo_UsesTheDefaultLanguage()
     {
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.SynoInfoConfPath)).Returns(true);
-        _fileReader.Setup(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath)).Throws(new IOException("Simulated read failure"));
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.SynoInfoConfPath)).Returns(true);
+        _fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath)).Throws(new IOException("Simulated read failure"));
 
         var service = Create();
 
@@ -77,8 +74,8 @@ public class DsmSettingsServiceTests
     public void Constructor_WebConfigPresent_ReachesDsmOverLoopbackOnItsPort()
     {
         WithSynoInfo("language=fra");
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.DsmWebConfigPath)).Returns(true);
-        _fileReader.Setup(f => f.ReadAllLines(SystemDefaults.DsmWebConfigPath)).Returns(["{\"port\":5000,", "\"ssl\":{\"port\":5443}}"]);
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.DsmWebConfigPath)).Returns(true);
+        _fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.DsmWebConfigPath)).Returns(["{\"port\":5000,", "\"ssl\":{\"port\":5443}}"]);
 
         var service = Create();
 
@@ -117,8 +114,8 @@ public class DsmSettingsServiceTests
     [Fact]
     public void Reload_PicksUpAPortChangedInDsm()
     {
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.DsmWebConfigPath)).Returns(true);
-        _fileReader.SetupSequence(f => f.ReadAllLines(SystemDefaults.DsmWebConfigPath))
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.DsmWebConfigPath)).Returns(true);
+        _fileReader.SetupSequence(f => f.ReadAllLines(DsmSettingsService.DsmWebConfigPath))
                    .Returns(["{\"ssl\":{\"port\":5001}}"])
                    .Returns(["{\"ssl\":{\"port\":5443}}"]);
 
@@ -133,8 +130,8 @@ public class DsmSettingsServiceTests
     public void Reload_LeavesTheLanguageReadAtStartup()
     {
         // The culture it sets is applied once, at startup, so a reload has no reason to reread synoinfo.conf
-        _fileReader.Setup(f => f.FileExists(SystemDefaults.SynoInfoConfPath)).Returns(true);
-        _fileReader.SetupSequence(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath))
+        _fileReader.Setup(f => f.FileExists(DsmSettingsService.SynoInfoConfPath)).Returns(true);
+        _fileReader.SetupSequence(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath))
                    .Returns(["language=\"fre\""])
                    .Returns(["language=\"ger\""]);
 
@@ -143,7 +140,7 @@ public class DsmSettingsServiceTests
         service.Reload();
 
         Assert.Equal("fre", service.Language);
-        _fileReader.Verify(f => f.ReadAllLines(SystemDefaults.SynoInfoConfPath), Times.Once);
+        _fileReader.Verify(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath), Times.Once);
     }
 
     #endregion
@@ -186,7 +183,7 @@ public class DsmSettingsServiceTests
     {
         var ex = Assert.Throws<InvalidOperationException>(() => Create(url));
 
-        Assert.Contains(ApplicationConstants.DsmUrlEnvironmentVariable, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(DsmSettingsService.DsmUrlEnvironmentVariable, ex.Message, StringComparison.Ordinal);
     }
 
     #endregion

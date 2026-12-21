@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
@@ -7,11 +6,9 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
-using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -21,23 +18,40 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 public class FileSystemServiceTests
 {
-    readonly FakeDsmSession _dsmSession;
-    readonly Mock<ILogger<ILogFileSystemService>> _logger;
-    readonly Mock<ILocalizer> _localizer;
+    #region Constants
+
+    // The only APIs FileSystemService may call: its setups answer no other
+    static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
+
+    #endregion
+
+    readonly Mock<IDsmSession> _dsmSession;
+    readonly Localizer _localizer = new();
 
     public FileSystemServiceTests()
     {
-        _dsmSession = new FakeDsmSession();
-        _logger = new Mock<ILogger<ILogFileSystemService>>();
-        _localizer = new Mock<ILocalizer>();
-        _localizer.Setup(l => l[LK.Error.OperationFailed]).Returns("Operation failed");
-        _localizer.Setup(l => l[LK.Validation.PathTraversalDetected]).Returns("Path traversal detected");
+        _dsmSession = new Mock<IDsmSession>();
     }
 
     FileSystemService CreateService()
     {
-        return new FileSystemService(_dsmSession, _logger.Object, _localizer.Object);
+        return new FileSystemService(_dsmSession.Object, NullLogger<FileSystemService>.Instance, _localizer);
     }
+
+    void Answer<T>(T? response) where T : IApiResponse
+        => _dsmSession.Setup(s => s.ExecuteAsync<T>(It.Is<IApiParameters>(p => AllowedApis.Contains(p.Name)), It.IsAny<CancellationToken>())).ReturnsAsync(response);
+
+    void AnswerInTurn<T>(params T?[] responses) where T : IApiResponse
+    {
+        var sequence = _dsmSession.SetupSequence(s => s.ExecuteAsync<T>(It.Is<IApiParameters>(p => AllowedApis.Contains(p.Name)), It.IsAny<CancellationToken>()));
+
+        foreach (var response in responses)
+        {
+            sequence = sequence.ReturnsAsync(response);
+        }
+    }
+
+    List<IApiParameters> Sent() => [.. _dsmSession.Invocations.Select(invocation => invocation.Arguments[0]).OfType<IApiParameters>()];
 
     static FileStationShareAdditional CreateShareAdditional(string realPath)
     {
@@ -79,7 +93,7 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteAsync<FileStationListShareResponse>(new FileStationListShareResponse { Success = true, Data = shares });
+        Answer(new FileStationListShareResponse { Success = true, Data = shares });
 
         // Act
         var result = await service.GetSharedFoldersAsync();
@@ -89,7 +103,28 @@ public class FileSystemServiceTests
         Assert.NotNull(result.Value);
         Assert.Single(result.Value);
         Assert.Equal("test", result.Value[0].Name);
-        Assert.Single(_dsmSession.ExecuteCalls);
+        Assert.Single(_dsmSession.Invocations);
+    }
+
+    [Fact]
+    public async Task GetSharedFoldersAsync_AShareDsmDescribesOnlyInPart_IsLeftOut()
+    {
+        // One odd entry used to throw, and the whole listing failed with it
+        var shares = new FileStationListShareData
+        {
+            Shares =
+            [
+                new FileStationShare { Name = "odd", Path = "/odd" },
+                new FileStationShare { Name = "test", Path = "/test", Additional = CreateShareAdditional("/volume1/test") }
+            ]
+        };
+
+        Answer(new FileStationListShareResponse { Success = true, Data = shares });
+
+        var result = await CreateService().GetSharedFoldersAsync();
+
+        Assert.True(result.Success);
+        Assert.Equal("test", Assert.Single(result.Value!).Name);
     }
 
     [Fact]
@@ -97,7 +132,7 @@ public class FileSystemServiceTests
     {
         // Arrange
         var service = CreateService();
-        _dsmSession.SetupExecuteAsync<FileStationListShareResponse>(null);
+        Answer<FileStationListShareResponse>(null);
 
         // Act
         var result = await service.GetSharedFoldersAsync();
@@ -129,7 +164,7 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteAsync<FileStationListResponse>(new FileStationListResponse { Success = true, Data = files });
+        Answer(new FileStationListResponse { Success = true, Data = files });
 
         // Act
         var result = await service.GetDirectoryContentsAsync("/test", directoryOnly: true);
@@ -173,12 +208,10 @@ public class FileSystemServiceTests
             ]
         };
 
-        _dsmSession.SetupExecuteSequenceAsync<FileStationListResponse>(
-        [
+        AnswerInTurn(
             new FileStationListResponse { Success = true, Data = dirs },
             new FileStationListResponse { Success = true, Data = dirs },
-            new FileStationListResponse { Success = true, Data = fileFiles },
-        ]);
+            new FileStationListResponse { Success = true, Data = fileFiles });
 
         // Act
         var result = await service.GetDirectoryContentsAsync("/test", directoryOnly: false);
@@ -190,59 +223,50 @@ public class FileSystemServiceTests
     }
 
     [Fact]
-    public async Task GetDirectoryContentsAsync_PathTraversal_ReturnsFailure()
+    public async Task GetDirectoryContentsAsync_AnEntryDsmDescribesOnlyInPart_IsLeftOut()
     {
-        // Arrange
-        var service = CreateService();
+        var files = new FileStationListData
+        {
+            Files =
+            [
+                new FileStationFile { Name = "no-time", Path = "/test/no-time", IsDirectory = true, Additional = new() { RealPath = "/volume1/test/no-time" } },
+                new FileStationFile { Name = "no-real-path", Path = "/test/no-real-path", IsDirectory = true, Additional = CreateFileAdditional(null!) },
+                new FileStationFile { Name = "subdir", Path = "/test/subdir", IsDirectory = true, Additional = CreateFileAdditional("/volume1/test/subdir") }
+            ]
+        };
 
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/test/../etc", directoryOnly: true);
+        Answer(new FileStationListResponse { Success = true, Data = files });
+        var logger = new CapturingLogger<FileSystemService>();
 
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        var result = await new FileSystemService(_dsmSession.Object, logger, _localizer).GetDirectoryContentsAsync("/test", directoryOnly: true);
+
+        Assert.True(result.Success);
+        Assert.Equal("subdir", Assert.Single(result.Value!).Name);
+        Assert.Equal(["/test/no-time", "/test/no-real-path"], logger.Messages.Where(message => message.Contains("left out", StringComparison.Ordinal)).Select(message => message.Split(' ')[0]));
     }
 
     [Fact]
-    public async Task GetDirectoryContentsAsync_EncodedPathTraversal_ReturnsFailure()
+    public async Task GetDirectoryContentsAsync_APathTraversal_IsRefusedWithoutCallingDsm()
     {
-        // Arrange
-        var service = CreateService();
+        var result = await CreateService().GetDirectoryContentsAsync("/test/../etc", directoryOnly: true);
 
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/test/%2e%2e/etc", directoryOnly: true);
-
-        // Assert
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.Empty(_dsmSession.Invocations);
     }
 
-    [Fact]
-    public async Task GetDirectoryContentsAsync_DoubleEncodedPathTraversal_ReturnsFailure()
+    [Theory]
+    [InlineData("/test/%2e%2e")]
+    [InlineData("/test/100%252f")]
+    public async Task GetDirectoryContentsAsync_APercentSequenceInAName_IsListed(string path)
     {
-        // Arrange
-        var service = CreateService();
+        // No URL carries a path since the Web API went: the circuit hands it over verbatim, and the client form-encodes
+        // it once, so DSM reads these as the characters they are, part of a name, never as a dot or a slash
+        Answer(new FileStationListResponse { Success = true, Data = new() { Files = [] } });
 
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/volume1/%252e%252e/etc/passwd", directoryOnly: true);
+        var result = await CreateService().GetDirectoryContentsAsync(path, directoryOnly: true);
 
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
-    }
-
-    [Fact]
-    public async Task GetDirectoryContentsAsync_MixedEncodingPathTraversal_ReturnsFailure()
-    {
-        // Arrange
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetDirectoryContentsAsync("/volume1/%2e%2e%252f..%252fetc", directoryOnly: true);
-
-        // Assert
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
+        Assert.True(result.Success);
+        Assert.Single(_dsmSession.Invocations);
     }
 
     #endregion
@@ -251,10 +275,10 @@ public class FileSystemServiceTests
 
     static CoreAclRule Entry(string owner, int level, bool readData = true) => new()
     {
-        OwnerType = AclConstants.OwnerTypeGroup,
+        OwnerType = FileSystemService.AclOwnerTypeGroup,
         OwnerName = owner,
         OwnerId = 101,
-        PermissionType = AclConstants.PermissionTypeAllow,
+        PermissionType = FileSystemService.AclPermissionTypeAllow,
         Permission = new() { ReadData = readData, ExeFile = true },
         Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true },
         Level = level
@@ -265,14 +289,12 @@ public class FileSystemServiceTests
 
     void SetupAcls(params CoreAclGetResponse[] folders)
     {
-        _dsmSession.SetupExecuteSequenceAsync(folders);
-        _dsmSession.SetupExecuteAsync(new CoreAclSetResponse { Success = true, Data = new() { TaskId = "task" } });
-        _dsmSession.SetupExecuteAsync(new CoreAclStatusResponse { Success = true, Data = new() { Finished = true } });
-        _localizer.Setup(l => l[LK.Error.SiteAccessGrantFailed, It.IsAny<object>()]).Returns("Grant failed");
-        _localizer.Setup(l => l[LK.Error.SiteFolderNotAcl, It.IsAny<object>()]).Returns("Linux permissions");
+        AnswerInTurn(folders);
+        Answer(new CoreAclSetResponse { Success = true, Data = new() { TaskId = "task" } });
+        Answer(new CoreAclStatusResponse { Success = true, Data = new() { Finished = true } });
     }
 
-    List<CoreAclSet> SetCalls() => [.. _dsmSession.Parameters.OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
+    List<CoreAclSet> SetCalls() => [.. Sent().OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
 
     [Fact]
     public async Task GrantSiteAccessAsync_PassesThroughEachFolderAbove_ReadsTheSiteFolder_AndKeepsTheirEntries()
@@ -319,7 +341,7 @@ public class FileSystemServiceTests
 
         await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
-        var form = Uri.UnescapeDataString(await _dsmSession.Parameters.OfType<CoreAclSetParameters>().First().ToForm().ReadAsStringAsync());
+        var form = Uri.UnescapeDataString(await Sent().OfType<CoreAclSetParameters>().First().ToContent().ReadAsStringAsync());
         Assert.Contains("\"owner_id\":101", form, StringComparison.Ordinal);
         Assert.Contains("\"write_data\":false", form, StringComparison.Ordinal);
         Assert.DoesNotContain("\"level\"", form, StringComparison.Ordinal);
@@ -330,7 +352,7 @@ public class FileSystemServiceTests
     {
         // An http entry someone set is theirs: replacing it could lift a deny or take away what they gave
         var service = CreateService();
-        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), Entry(AclConstants.OwnerNameHttp, 0)), Acl(isInherited: true));
+        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), Entry(FileSystemService.AclOwnerNameHttp, 0)), Acl(isInherited: true));
 
         var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
@@ -345,10 +367,10 @@ public class FileSystemServiceTests
         var service = CreateService();
         CoreAclRule passage = new()
         {
-            OwnerType = AclConstants.OwnerTypeGroup,
-            OwnerName = AclConstants.OwnerNameHttp,
+            OwnerType = FileSystemService.AclOwnerTypeGroup,
+            OwnerName = FileSystemService.AclOwnerNameHttp,
             OwnerId = 1023,
-            PermissionType = AclConstants.PermissionTypeAllow,
+            PermissionType = FileSystemService.AclPermissionTypeAllow,
             Permission = new() { ExeFile = true },
             Inherit = new() { ThisFolder = true },
             Level = 0
@@ -378,7 +400,7 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/copied/site/App.dll", "/volume1/data/copied/site/App.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Linux permissions", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteFolderNotAcl, "/data/copied/site/App.dll"], result.Message);
         Assert.Empty(SetCalls());
     }
 
@@ -406,20 +428,8 @@ public class FileSystemServiceTests
         var result = await service.GrantSiteAccessAsync(new("/data/site/App.dll", "/volume1/data/site/App.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Grant failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/site/App.dll"], result.Message);
         Assert.Empty(SetCalls());
-    }
-
-    [Fact]
-    public async Task GrantSiteAccessAsync_RefusesAnApplicationAtTheRootOfItsShare()
-    {
-        // Its folder is the share itself: Read there would open every file in it
-        var service = CreateService();
-
-        var result = await service.GrantSiteAccessAsync(new("/data/App.dll", "/volume1/data/App.dll"));
-
-        Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
     }
 
     [Fact]
@@ -427,99 +437,31 @@ public class FileSystemServiceTests
     {
         var service = CreateService();
         SetupAcls(Acl(isInherited: false), Acl(isInherited: true));
-        _dsmSession.SetupExecuteAsync(new CoreAclSetResponse { Success = false });
+        Answer(new CoreAclSetResponse { Success = false });
 
         var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
 
         Assert.False(result.Success);
-        Assert.Equal("Grant failed", result.Message);
+        Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/blog/Blog.dll"], result.Message);
         Assert.Single(SetCalls());
     }
 
     [Theory]
     [InlineData("/data/blog/Blog.dll", "/volume1/other/blog/Blog.dll")]
     [InlineData("/data/../etc/Blog.dll", "/volume1/data/../etc/Blog.dll")]
-    [InlineData("/data/%252e%252e/Blog.dll", "/volume1/data/%252e%252e/Blog.dll")]
     [InlineData("data/blog/Blog.dll", "/volume1/data/blog/Blog.dll")]
     [InlineData("/Blog.dll", "/volume1/Blog.dll")]
+    [InlineData("/data/App.dll", "/volume1/data/App.dll")]
     public async Task GrantSiteAccessAsync_RefusesPathsItCannotTrust_WithoutCallingDsm(string applicationPath, string realPath)
     {
-        // Both paths come from the browser: the share path must be the real path's tail, inside a shared folder
+        // Both paths come from the browser: the share path must be the real path's tail, inside a shared folder. At the
+        // root of its share, the last row, the site's folder is the share itself: Read there would open every file in it
         var service = CreateService();
 
         var result = await service.GrantSiteAccessAsync(new(applicationPath, realPath));
 
         Assert.False(result.Success);
-        Assert.Empty(_dsmSession.ExecuteCalls);
-    }
-
-    #endregion
-
-    #region FakeDsmSession
-
-    /// <summary>
-    /// Fake implementation of IDsmSession that avoids Moq's generic method handling issues.
-    /// </summary>
-    sealed class FakeDsmSession : IDsmSession
-    {
-        public string? UserLanguage { get; set; }
-        public string? UserDateFormat { get; set; }
-        public string? UserTimeFormat { get; set; }
-
-#pragma warning disable IDE0028 // Collection initialization can be simplified
-        readonly Dictionary<string, object?> _responses = new();
-        readonly Dictionary<string, Queue<object?>> _sequences = new();
-#pragma warning restore IDE0028
-        public List<string> ExecuteCalls { get; } = [];
-        public List<IApiParameters> Parameters { get; } = [];
-
-        public void SetupExecuteAsync<T>(T? response) where T : IApiResponse
-        {
-            _responses[typeof(T).Name] = response;
-        }
-
-        public void SetupExecuteSequenceAsync<T>(IEnumerable<T?> responses) where T : IApiResponse
-        {
-            _sequences[typeof(T).Name] = new Queue<object?>(responses.Cast<object?>());
-        }
-
-        public Task<ApiResult> ConnectAsync(Askyl.Dsm.WebHosting.Data.Domain.Authentication.LoginCredentials model, CancellationToken cancellationToken = default) => Task.FromResult(ApiResult.CreateSuccess());
-        public Task<bool> ValidateSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public bool HasSession => true;
-        public void Disconnect() { }
-        public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<R?> ExecuteAsync<R>(IApiParameters parameters, CancellationToken cancellationToken = default) where R : IApiResponse
-        {
-            var allowedNames = new[] { "SYNO.FileStation.List", "SYNO.Core.ACL" };
-
-            if (!allowedNames.Contains(parameters.Name))
-            {
-                throw new ArgumentException($"Unexpected API name: {parameters.Name}", nameof(parameters));
-            }
-
-            var key = typeof(R).Name;
-            ExecuteCalls.Add($"{parameters.Name}/{parameters.Method}");
-            Parameters.Add(parameters);
-
-            if (_sequences.TryGetValue(key, out var queue) && queue!.Count > 0)
-            {
-                return Task.FromResult((R?)queue!.Dequeue());
-            }
-
-            if (_responses.TryGetValue(key, out var response))
-            {
-                return Task.FromResult((R?)response);
-            }
-
-            return Task.FromResult<R?>(default!);
-        }
-
-        public Task<ApiResponseBase<object>?> ExecuteSimpleAsync(IApiParameters parameters, CancellationToken cancellationToken = default)
-        {
-            ExecuteCalls.Add("ApiResponseBase<object>");
-            return Task.FromResult<ApiResponseBase<object>?>(null);
-        }
+        Assert.Empty(_dsmSession.Invocations);
     }
 
     #endregion

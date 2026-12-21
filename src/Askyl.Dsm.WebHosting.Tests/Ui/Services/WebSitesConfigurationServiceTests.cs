@@ -1,31 +1,25 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 [Trait("Category", "FileSystem")]
 public class WebSitesConfigurationServiceTests : IDisposable
 {
-    readonly Mock<ILogger<ILogWebSitesConfigurationService>> _logger;
     readonly string _configFilePath;
     readonly string _tempDir;
 
     public WebSitesConfigurationServiceTests()
     {
-        _logger = new Mock<ILogger<ILogWebSitesConfigurationService>>();
         _tempDir = Path.Combine(Path.GetTempPath(), $"asm_cfg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
-        _configFilePath = Path.Combine(_tempDir, WebSiteConstants.ConfigurationFileName);
+        _configFilePath = Path.Combine(_tempDir, WebSitesConfigurationService.ConfigurationFileName);
     }
 
     WebSitesConfigurationService CreateService()
     {
-        return new WebSitesConfigurationService(_logger.Object, _tempDir);
+        return new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir);
     }
 
     void SetupEmptyConfig()
@@ -129,43 +123,22 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Contains(resultList, s => s.Name == "Site2");
     }
 
-    #endregion
-
-    #region GetSiteAsync
-
     [Fact]
-    public async Task GetSiteAsync_ReturnsSite_WhenExists()
+    public async Task GetAllSitesAsync_LoadsAFileWrittenByAnOlderRelease()
     {
-        // Arrange
-        var siteId = Guid.NewGuid();
-        var sites = new List<WebSiteConfiguration>
-        {
-            new() { Id = siteId, Name = "TestSite", ApplicationPath = "/volume1/web/test" }
-        };
-        SetupConfigWithSites(sites);
-        var service = CreateService();
+        // Earlier releases also wrote createdAt, lastModified and version, which nothing reads any more
+        File.WriteAllText(_configFilePath, """
+            {
+              "sites": [ { "name": "Legacy", "applicationPath": "/volume1/web/legacy" } ],
+              "createdAt": "2026-01-01T00:00:00Z",
+              "lastModified": "2026-01-02T00:00:00Z",
+              "version": "1.0"
+            }
+            """);
 
-        // Act
-        var result = await service.GetSiteAsync(siteId);
+        var site = Assert.Single(await CreateService().GetAllSitesAsync());
 
-        // Assert
-        Assert.NotNull(result);
-        Assert.Equal("TestSite", result.Name);
-        Assert.Equal(siteId, result.Id);
-    }
-
-    [Fact]
-    public async Task GetSiteAsync_ReturnsNull_WhenNotFound()
-    {
-        // Arrange
-        SetupEmptyConfig();
-        var service = CreateService();
-
-        // Act
-        var result = await service.GetSiteAsync(Guid.NewGuid());
-
-        // Assert
-        Assert.Null(result);
+        Assert.Equal("Legacy", site.Name);
     }
 
     #endregion
@@ -248,9 +221,9 @@ public class WebSitesConfigurationServiceTests : IDisposable
         await service.UpdateSiteAsync(updatedSite);
 
         // Assert
-        var loaded = await service.GetSiteAsync(existingSite.Id);
-        Assert.NotNull(loaded);
-        Assert.Equal("UpdatedName", loaded!.Name);
+        var loaded = Assert.Single(await service.GetAllSitesAsync());
+        Assert.Equal(existingSite.Id, loaded.Id);
+        Assert.Equal("UpdatedName", loaded.Name);
         Assert.Equal("/volume1/web/updated", loaded.ApplicationPath);
     }
 
@@ -281,7 +254,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
         // Arrange
         SetupEmptyConfig();
         var service = CreateService();
-        string tempFilePath = _configFilePath + WebSiteConstants.ConfigurationTempExtension;
+        string tempFilePath = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
 
         // Act
         var newSite = new WebSiteConfiguration
@@ -294,13 +267,36 @@ public class WebSitesConfigurationServiceTests : IDisposable
         // Assert - config file exists and is valid JSON
         Assert.True(File.Exists(_configFilePath));
         var jsonContent = File.ReadAllText(_configFilePath);
-        var loadedConfig = System.Text.Json.JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, JsonOptionsCache.WriteIndented);
+        var loadedConfig = System.Text.Json.JsonSerializer.Deserialize<WebSitesConfiguration>(jsonContent, WebSitesConfigurationService.IndentedJsonOptions);
         Assert.NotNull(loadedConfig);
         Assert.Single(loadedConfig!.Sites);
         Assert.Equal("AtomicTest", loadedConfig.Sites[0].Name);
 
         // Assert - temp file was cleaned up
         Assert.False(File.Exists(tempFilePath), "Temp file should be cleaned up after atomic write");
+    }
+
+    [Fact]
+    public async Task SaveConfiguration_LeavesTheFileReadableByItsOwnerOnly()
+    {
+        // Environment values, connection strings among them: the default umask left the file readable by every account
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode openToAll = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        var tempFilePath = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
+
+        // A file an older release wrote, and the temporary file a crash left behind: both open to every account
+        SetupEmptyConfig();
+        File.SetUnixFileMode(_configFilePath, openToAll);
+        File.WriteAllText(tempFilePath, String.Empty);
+        File.SetUnixFileMode(tempFilePath, openToAll);
+
+        await CreateService().AddSiteAsync(new WebSiteConfiguration { Name = "Secret", ApplicationPath = "/volume1/web/secret" });
+
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(_configFilePath));
     }
 
     #endregion
@@ -346,13 +342,16 @@ public class WebSitesConfigurationServiceTests : IDisposable
 
     #region Unreadable File
 
-    [Fact]
-    public async Task GetAllSitesAsync_WhenTheFileIsCorrupted_FailsAndLeavesTheFileAlone()
+    [Theory]
+    [InlineData("{ this is not json")]
+    [InlineData("")]
+    [InlineData(" \n\t ")]
+    [InlineData("null")]
+    public async Task GetAllSitesAsync_WhenTheFileIsCorrupted_FailsAndLeavesTheFileAlone(string damaged)
     {
         // The file is the only copy of the truth: an unreadable one must not load as empty, stopping every site silently
-        // and letting the next write persist that emptiness.
-        const string damaged = "{ this is not json";
-
+        // and letting the next write persist that emptiness. Empty is how a power cut leaves a file whose data never
+        // reached the disk; the application writes neither it nor null.
         File.WriteAllText(_configFilePath, damaged);
 
         var service = CreateService();
@@ -364,12 +363,14 @@ public class WebSitesConfigurationServiceTests : IDisposable
         Assert.Empty(Directory.GetFiles(_tempDir, "*.bak"));
     }
 
-    [Fact]
-    public async Task AddSiteAsync_WhenTheFileIsCorrupted_RefusesToWriteOverIt()
+    [Theory]
+    [InlineData("{ this is not json")]
+    [InlineData("")]
+    [InlineData(" \n\t ")]
+    [InlineData("null")]
+    public async Task AddSiteAsync_WhenTheFileIsCorrupted_RefusesToWriteOverIt(string damaged)
     {
         // The destructive half: a load that answers "empty" makes the next write look legitimate.
-        const string damaged = "{ this is not json";
-
         File.WriteAllText(_configFilePath, damaged);
 
         var service = CreateService();
@@ -378,6 +379,21 @@ public class WebSitesConfigurationServiceTests : IDisposable
             () => service.AddSiteAsync(new WebSiteConfiguration { Name = "New", ApplicationPath = _tempDir, InternalPort = 5001, HostName = "new.local" }));
 
         Assert.Equal(damaged, File.ReadAllText(_configFilePath));
+    }
+
+    [Fact]
+    public async Task GetAllSitesAsync_AfterAFailedLoad_AnswersOnceTheFileIsFixed()
+    {
+        // The load runs under the lock: a throw that kept it would hang every later call, the repaired file never read
+        File.WriteAllText(_configFilePath, "{ this is not json");
+
+        var service = CreateService();
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.GetAllSitesAsync());
+
+        File.Delete(_configFilePath);
+
+        Assert.Empty(await service.GetAllSitesAsync().WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     #endregion
@@ -400,7 +416,7 @@ public class WebSitesConfigurationServiceTests : IDisposable
 
         // A directory where the atomic save wants its temporary file: the write fails and the real
         // configuration file is left untouched.
-        var obstruction = _configFilePath + WebSiteConstants.ConfigurationTempExtension;
+        var obstruction = _configFilePath + WebSitesConfigurationService.ConfigurationTempExtension;
 
         Directory.CreateDirectory(obstruction);
 

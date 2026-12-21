@@ -2,7 +2,6 @@ using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Tests.Ui.Services;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Askyl.Dsm.WebHosting.Ui.Components;
@@ -46,7 +45,7 @@ public class DsmHttpClientWiringTests(ApplicationHostFactory factory) : IClassFi
         using var host = WithRootListener();
         await using var server = LocalTlsServer.Start(TestCertificates.CreateCertificate(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1)));
 
-        var failure = await GetFailureAsync(host, NetworkConstants.Localhost, server.Port);
+        var failure = await GetFailureAsync(host, TestCertificates.HostName, server.Port);
 
         Assert.True(HasInner<AuthenticationException>(failure), failure.ToString());
     }
@@ -85,13 +84,13 @@ public class DsmHttpClientWiringTests(ApplicationHostFactory factory) : IClassFi
         var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
 
         using var host = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration)
-            => configuration.AddInMemoryCollection([new(ApplicationConstants.DsmCertificateSha256EnvironmentVariable, pin)])));
+            => configuration.AddInMemoryCollection([new(DsmCertificatePolicy.DsmCertificateSha256EnvironmentVariable, pin)])));
         await using var server = LocalTlsServer.Start(certificate, answerHttp: true);
 
         var client = host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(ApplicationConstants.DsmHttpClientName);
 
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var response = await client.GetAsync($"https://{NetworkConstants.Localhost}:{server.Port}/", cancellation.Token);
+        using var response = await client.GetAsync($"https://{TestCertificates.HostName}:{server.Port}/", cancellation.Token);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

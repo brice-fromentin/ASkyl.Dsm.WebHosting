@@ -7,7 +7,6 @@ source "$(dirname "$0")/common-functions.sh"
 
 start_log "preuninst"
 
-log_debug "Stopping Askyl DSM Web Hosting service..."
 log_info "Stopping Askyl DSM Web Hosting service"
 # By its PID file; systemd then ends whatever is left in the package's cgroup
 "$(dirname "$0")/start-stop-status" stop || true

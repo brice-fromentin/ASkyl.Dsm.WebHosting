@@ -1,4 +1,3 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Converters;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Converters;
@@ -27,8 +26,10 @@ public class DsmLanguageToCultureConverterTests
     [InlineData("tha", "th-TH")]
     [InlineData("nor", "nb-NO")]
     [InlineData("dan", "da-DK")]
-    [InlineData("ptb", "pt-PT")]
-    [InlineData("ptg", "pt-BR")]
+    // Synology's DSM 7 Developer Guide, INFO optional fields: "ptb (Brazilian Portuguese)", "ptg (European Portuguese)"
+    // https://help.synology.com/developer-guide/synology_package/INFO_optional_fields.html
+    [InlineData("ptb", "pt-BR")]
+    [InlineData("ptg", "pt-PT")]
     public void Convert_ValidCodes_ReturnsCulture(string code, string expected)
     {
         // Act
@@ -147,17 +148,6 @@ public class DsmLanguageToCultureConverterTests
 
         // Assert
         Assert.Equal(expected, result);
-    }
-
-    #endregion
-
-    #region Constant
-
-    [Fact]
-    public void DefaultBrowser_HasExpectedValue()
-    {
-        // Assert
-        Assert.Equal("def", DsmLanguageCodes.DefaultBrowser);
     }
 
     #endregion

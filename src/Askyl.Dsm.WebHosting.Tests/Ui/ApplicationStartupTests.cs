@@ -1,16 +1,15 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using AngleSharp.Html.Parser;
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Constants.JSON;
-using Askyl.Dsm.WebHosting.Constants.WebApi;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
 using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Components;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -29,12 +28,14 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFixture<ApplicationHostFactory>
 {
+    #region Constants
+
     const string BlazorBootScriptPrefix = "_framework/blazor.web.";
 
     const string MissingPathSegment = "definitely-not-a-real-page";
 
     /// <summary>
-    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default and would hide the header.
+    /// Any host but localhost, which <c>HstsOptions.ExcludedHosts</c> skips by default: a header sent again would show.
     /// </summary>
     const string ProxiedBaseAddress = "http://nas.example.test";
 
@@ -43,13 +44,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     /// </summary>
     const string DevelopersNasUrl = "https://nas.invalid:5001";
 
-    static readonly string ProtectedRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, FileManagementRoutes.SharedFoldersFullRoute);
-
-    static readonly string DiagnosticReportRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, DsmDiagnosticRoutes.ReportFullRoute);
-
-    static readonly string DiagnosticRecheckRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, DsmDiagnosticRoutes.RecheckFullRoute);
-
-    static readonly string LoginRoute = String.Join("/", ApplicationConstants.ApplicationUrlSubPath, AuthenticationRoutes.LoginFullRoute);
+    #endregion
 
     [Fact]
     public void Host_GivesTheSitesTheirFullShutdownTimeout()
@@ -57,7 +52,52 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         // The sites stop at once, each within its own timeout: the host's 30 s default cut the slower ones short
         var options = factory.Services.GetRequiredService<IOptions<HostOptions>>().Value;
 
-        Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds), options.ShutdownTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(WebSiteConstants.MaxProcessTimeoutSeconds + Program.HostShutdownMarginSeconds), options.ShutdownTimeout);
+    }
+
+    [Fact]
+    public async Task Host_KeepsTheSiteList_InTheVarFolder()
+    {
+        // Beside the binaries, the list went with target at every upgrade. A host of its own: a site added to the
+        // fixture's would stay in its cache for the other tests
+        await using var host = new ApplicationHostFactory();
+
+        await host.Services.GetRequiredService<WebSitesConfigurationService>().AddSiteAsync(new WebSiteConfiguration { Name = nameof(Host_KeepsTheSiteList_InTheVarFolder) });
+
+        Assert.Contains(nameof(Host_KeepsTheSiteList_InTheVarFolder), await File.ReadAllTextAsync(Path.Combine(host.StateDirectory, WebSitesConfigurationService.ConfigurationFileName)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Host_DrawsTheLoginAndTheRecheck_FromOneSharedLimiter_InBucketsOfTheirOwn()
+    {
+        // One partitioned limiter, so one replenishment timer; an address no other test uses, the fixture's host being shared
+        const string clientAddress = "192.0.2.77";
+        var throttles = factory.Services.GetRequiredService<PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)>>();
+        var login = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyLogin);
+        var recheck = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyDiagnostic);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginRateLimitPermitLimit; i++)
+        {
+            Assert.True(throttles.AttemptAcquire((LoginRateLimitPolicy.Window.LoginMinute, clientAddress)).IsAcquired);
+        }
+
+        Assert.False(login.AttemptAcquire(clientAddress).IsAcquired);
+        Assert.True(recheck.AttemptAcquire(clientAddress).IsAcquired);
+    }
+
+    [Fact]
+    public void Host_CountsTheLoginFailures_InTheSharedLimitersHour()
+    {
+        const string clientAddress = "192.0.2.78";
+        var throttles = factory.Services.GetRequiredService<PartitionedRateLimiter<(LoginRateLimitPolicy.Window Window, string ClientAddress)>>();
+        var failures = factory.Services.GetRequiredKeyedService<PartitionedRateLimiter<string>>(ApplicationConstants.RateLimitPolicyLoginFailures);
+
+        for (var i = 0; i < LoginRateLimitPolicy.LoginHourlyPermitLimit; i++)
+        {
+            Assert.True(throttles.AttemptAcquire((LoginRateLimitPolicy.Window.LoginHour, clientAddress)).IsAcquired);
+        }
+
+        Assert.False(failures.AttemptAcquire(clientAddress, 0).IsAcquired);
     }
 
     [Fact]
@@ -73,12 +113,13 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Theory]
-    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr")]
-    [InlineData("fr", "fr")]
-    [InlineData("de-CH", "de")]
-    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang)
+    [InlineData("fr-FR,fr;q=0.9,en;q=0.8", "fr-FR", App.TextDirectionLtr)]
+    [InlineData("fr", "fr-FR", App.TextDirectionLtr)]
+    [InlineData("de-CH", "de", App.TextDirectionLtr)]
+    [InlineData("he-IL", "he", App.TextDirectionRtl)]
+    public async Task Application_WithoutADsmLanguage_FollowsTheBrowsersLanguage_RegionQualifiedOrNot(string acceptLanguage, string expectedLang, string expectedDir)
     {
-        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language
+        // DSM's "def" or a missing synoinfo.conf: no system culture, so the page follows the browser's first language, matched to a supported culture when there is one
         using var withoutSynoInfo = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
             new Dictionary<string, string?> { [ApplicationHostFactory.ConfigPathSettingKey] = Path.Combine(factory.StateDirectory, "missing-synoinfo.conf") })));
         var client = withoutSynoInfo.CreateClient();
@@ -87,6 +128,7 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         var document = await new HtmlParser().ParseDocumentAsync(await client.GetStringAsync(ApplicationConstants.ApplicationUrlSubPath));
 
         Assert.Equal(expectedLang, document.DocumentElement.GetAttribute("lang"));
+        Assert.Equal(expectedDir, document.DocumentElement.GetAttribute("dir"));
     }
 
     [Fact]
@@ -95,11 +137,11 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
         // A developer's ADWH_DSM_URL names a real NAS, and the gate runs without approval only because it never
         // reaches one. Placed below every other source, as the environment sits below the factory's own.
         using var withDevelopersNas = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(configuration
-            => configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = [new(ApplicationConstants.DsmUrlEnvironmentVariable, DevelopersNasUrl)] })));
+            => configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = [new(DsmSettingsService.DsmUrlEnvironmentVariable, DevelopersNasUrl)] })));
 
         var settings = withDevelopersNas.Services.GetRequiredService<IDsmSettingsService>();
 
-        Assert.Equal(SystemDefaults.LoopbackAddress, settings.Server);
+        Assert.Equal(DsmSettingsService.LoopbackAddress, settings.Server);
     }
 
     /// <summary>
@@ -121,41 +163,21 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task DsmDiagnostic_AnswersAnonymously_ReachingDsmOverLoopback()
+    public async Task DsmDiagnostic_ReachesDsmOverLoopback()
     {
         var (host, port) = WithClosedLoopbackDsm();
 
         using var loopback = host;
 
-        var result = await loopback.CreateClient().GetFromJsonAsync<DsmConnectionReportResult>(DiagnosticReportRoute, JsonOptionsCache.Options);
+        var result = await loopback.Services.GetRequiredService<IDsmConnectionDiagnosticService>().GetReportAsync();
 
         Assert.NotNull(result?.Value);
         Assert.False(result.Value.IsHealthy);
         // The report does not name the address: the host's own settings say where it checked
-        Assert.Equal(SystemDefaults.LoopbackAddress, loopback.Services.GetRequiredService<IDsmSettingsService>().Server);
+        Assert.Equal(DsmSettingsService.LoopbackAddress, loopback.Services.GetRequiredService<IDsmSettingsService>().Server);
         Assert.Equal(port, result.Value.Port);
         Assert.Equal(new DsmConnectionCheckResult(DsmConnectionCheck.PortAnswers, DsmCheckStatus.Failed, DsmCheckFailure.PortRefused), result.Value.Checks[0]);
         Assert.All(result.Value.Checks.Skip(1), check => Assert.Equal(DsmCheckStatus.Skipped, check.Status));
-    }
-
-    [Fact]
-    public async Task DsmDiagnosticRecheck_IsThrottled_WithoutSpendingLoginAttempts()
-    {
-        using var loopback = WithClosedLoopbackDsm().Host;
-        var client = loopback.CreateClient();
-
-        for (var attempt = 0; attempt < ApplicationConstants.LoginRateLimitPermitLimit; attempt++)
-        {
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(DiagnosticRecheckRoute, null)).StatusCode);
-        }
-
-        var throttled = await client.PostAsync(DiagnosticRecheckRoute, null);
-
-        // Empty credentials fail validation before any DSM call, so only the throttle can refuse them
-        var login = await client.PostAsJsonAsync(LoginRoute, new LoginCredentials(String.Empty, String.Empty, null));
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
-        Assert.NotEqual(HttpStatusCode.TooManyRequests, login.StatusCode);
     }
 
     [Fact]
@@ -172,20 +194,12 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Application_HostPage_PassesDsmHttpsPortToTheClient()
+    public async Task Application_HostPage_CarriesACspWithoutTheWebAssemblyGrant()
     {
-        // A port DSM.json names, never the default: the page must pass the one DSM really uses
-        var (host, port) = WithClosedLoopbackDsm();
+        using var response = await factory.CreateClient().GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        using var loopback = host;
-
-        var html = await loopback.CreateClient().GetStringAsync(ApplicationConstants.ApplicationUrlSubPath);
-
-        Assert.NotEqual(SystemDefaults.DefaultHttpsPort, port);
-        Assert.Contains(ApplicationConstants.DsmHttpsPortEnvironmentVariable, html, StringComparison.Ordinal);
-        // The argument right after the name, never the same digits found elsewhere in the page
-        var name = html.IndexOf($"'{ApplicationConstants.DsmHttpsPortEnvironmentVariable}'", StringComparison.Ordinal);
-        Assert.StartsWith($"'{port}'", html[name..].Split(',', 3)[1].TrimStart(), StringComparison.Ordinal);
+        Assert.True(response.Headers.TryGetValues(Program.ContentSecurityPolicyName, out var values));
+        Assert.DoesNotContain("wasm-unsafe-eval", String.Join(' ', values), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,9 +230,9 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
 
         var response = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        Assert.True(response.Headers.Contains(SecurityHeaders.ContentSecurityPolicyName));
-        Assert.True(response.Headers.Contains(SecurityHeaders.XContentTypeOptionsName));
-        Assert.True(response.Headers.Contains(SecurityHeaders.XFrameOptionsName));
+        Assert.True(response.Headers.Contains(Program.ContentSecurityPolicyName));
+        Assert.True(response.Headers.Contains(Program.XContentTypeOptionsName));
+        Assert.True(response.Headers.Contains(Program.XFrameOptionsName));
     }
 
     [Fact]
@@ -239,34 +253,21 @@ public class ApplicationStartupTests(ApplicationHostFactory factory) : IClassFix
     }
 
     [Fact]
-    public async Task Application_SendsHsts_OnlyWhenTheProxyReportsHttps()
+    public async Task Application_NeverSendsHsts_OverHttpOrHttps()
     {
-        // DSM's nginx forwards plain HTTP over loopback: unless X-Forwarded-Proto is honoured, Request.IsHttps is false and
-        // HstsMiddleware sends HSTS to nobody, which no status code or body assertion can reveal.
+        // /adwh shares DSM's host name, and HSTS covers that name on every port: one visit would turn DSM over HTTP and every
+        // HTTP-only service of the NAS into HTTPS in that browser. DSM's own HSTS switch decides, not the package. Over
+        // HTTPS as nginx reports it, the one case HstsMiddleware would answer, on a host it does not exclude
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new(ProxiedBaseAddress) });
 
-        var forwarded = new HttpRequestMessage(HttpMethod.Get, ApplicationConstants.ApplicationUrlSubPath);
+        using var forwarded = new HttpRequestMessage(HttpMethod.Get, ApplicationConstants.ApplicationUrlSubPath);
         forwarded.Headers.Add(ForwardedHeadersDefaults.XForwardedProtoHeaderName, Uri.UriSchemeHttps);
 
-        var overHttps = await client.SendAsync(forwarded);
-        var overHttp = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
+        using var overHttps = await client.SendAsync(forwarded);
+        using var overHttp = await client.GetAsync(ApplicationConstants.ApplicationUrlSubPath);
 
-        Assert.True(overHttps.Headers.Contains(HeaderNames.StrictTransportSecurity));
-
-        // The negative half matters as much: a header sent unconditionally would pass the assertion
-        // above while telling a plain-HTTP client to never speak plain HTTP again.
+        Assert.Equal(HttpStatusCode.OK, overHttps.StatusCode);
+        Assert.False(overHttps.Headers.Contains(HeaderNames.StrictTransportSecurity));
         Assert.False(overHttp.Headers.Contains(HeaderNames.StrictTransportSecurity));
-    }
-
-    [Fact]
-    public async Task ProtectedApi_WithoutSession_DoesNotSucceed()
-    {
-        var client = factory.CreateClient();
-
-        var response = await client.GetAsync(ProtectedRoute);
-
-        // Unauthorized rather than 500: ForbidResult wants an authentication scheme the application never registers.
-        Assert.False(response.IsSuccessStatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

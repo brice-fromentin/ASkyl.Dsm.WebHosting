@@ -1,5 +1,4 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Tools.Network;
 using Moq;
@@ -8,9 +7,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 
 public class ProcNetTcpRootListenerProbeTests
 {
+    #region Constants
+
     const string Header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode";
 
     static readonly IPAddress OtherAddress = IPAddress.Parse("192.0.2.10");
+
+    #endregion
 
     static string Row(string local, string state, int uid)
         => $"   0: {local} 00000000:0000 {state} 00000000:00000000 00:00000000 00000000     {uid}        0 12345 1 0000000000000000 100 0 0 10 0";
@@ -21,8 +24,8 @@ public class ProcNetTcpRootListenerProbeTests
 
         if (tcp is not null)
         {
-            reader.Setup(f => f.FileExists(SystemDefaults.ProcNetTcpPath)).Returns(true);
-            reader.Setup(f => f.ReadAllLines(SystemDefaults.ProcNetTcpPath)).Returns([Header, .. tcp.Split('\n')]);
+            reader.Setup(f => f.FileExists(ProcNetTcpRootListenerProbe.ProcNetTcpPath)).Returns(true);
+            reader.Setup(f => f.ReadAllLines(ProcNetTcpRootListenerProbe.ProcNetTcpPath)).Returns([Header, .. tcp.Split('\n')]);
         }
 
         return new(reader.Object);

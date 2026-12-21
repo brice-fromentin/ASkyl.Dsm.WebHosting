@@ -1,0 +1,40 @@
+@using Askyl.Dsm.WebHosting.Globalization
+
+@typeparam TItem where TItem : class
+
+<div class="auto-data-grid-content">
+    <div class="auto-data-grid-area">
+        <FluentDataGrid TGridItem="TItem" Items="@Items" DisplayMode="DataGridDisplayMode.Grid" ShowHover="true" GridTemplateColumns="@GridTemplateColumns" GenerateHeader="DataGridGeneratedHeaderType.Sticky" RowClass="@GetRowClass" OnRowClick="@HandleRowClick">
+            <ChildContent>
+                @ChildContent
+            </ChildContent>
+
+            <EmptyContent>
+                @if (EmptyContent is not null)
+                {
+                    @EmptyContent
+                }
+                else
+                {
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center">
+                        <FluentIcon Value="@(new IconsRegular16.Info())" />
+                        <FluentLabel>@localizer[LK.AutoDataGrid.Empty]</FluentLabel>
+                    </FluentStack>
+                }
+            </EmptyContent>
+        </FluentDataGrid>
+    </div>
+    <div class="auto-data-grid-infos-area">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Class="toolbar">
+            <FluentSpacer />
+            <FluentLabel>@localizer[LK.AutoDataGrid.ItemsCount, Items?.Count() ?? 0]</FluentLabel>
+            @if (OnReload.HasDelegate)
+            {
+                <FluentDivider Vertical="true" />
+                <FluentButton Appearance="ButtonAppearance.Default" OnClick="@HandleReloadClick" Disabled="@(!OnReload.HasDelegate)" IconOnly="true" aria-label="@localizer[LK.Common.Refresh]">
+                    <FluentIcon Value="@(new IconsRegular16.ArrowClockwise())" />
+                </FluentButton>
+            }
+        </FluentStack>
+    </div>
+</div>

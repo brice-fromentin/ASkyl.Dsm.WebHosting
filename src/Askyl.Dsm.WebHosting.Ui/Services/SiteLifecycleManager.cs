@@ -1,37 +1,82 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Threading.Channels;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Runs one site's process, serializing every operation through a command channel. Disposal is fire-and-forget:
-/// await StopAsync first when the process must actually be gone.
+/// Runs one site's process, one start, stop or disposal at a time under the site's lock, and restarts it when it exits
+/// on its own. Disposal is fire-and-forget: await StopAsync first when the process must actually be gone.
 /// </summary>
-public sealed class SiteLifecycleManager(
-    ILogger<ILogSiteLifecycleManager> logger,
+public sealed partial class SiteLifecycleManager(
+    ILogger<SiteLifecycleManager> logger,
     ILocalizer localizer,
     IProcessRunner processRunner,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    WebSiteConfiguration configuration) : IDisposable
+    TimeProvider timeProvider,
+    WebSiteConfiguration configuration) : IDisposable, IAsyncDisposable
 {
-    private readonly Channel<LifecycleCommand> _channel = Channel.CreateBounded<LifecycleCommand>(new BoundedChannelOptions(WebSiteConstants.CommandChannelCapacity)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        SingleWriter = false
-    });
-    private readonly Lock _commandLoopLock = new();
-    private volatile Task? _commandLoop;
-    private IProcessHandle? _process;
+    #region Constants
+
+    // .NET looks beside the running host before PATH: on the NAS, the package's runtimes/dotnet
+    internal const string DotnetExecutable = "dotnet";
+
+    private const int ProcessKillCleanupDelayMs = 500;
+
+    private const int MillisecondsPerSecond = 1000;
+
+    /// <summary>
+    /// Automatic restarts of a site whose process exits on its own, within <see cref="AutomaticRestartWindowMinutes"/>:
+    /// past them, the site is left stopped.
+    /// </summary>
+    internal const int MaxAutomaticRestarts = 3;
+
+    internal const int AutomaticRestartWindowMinutes = 10;
+
+    /// <summary>
+    /// The wait before each automatic restart, so a site that dies at once does not spin.
+    /// </summary>
+    internal const int AutomaticRestartDelaySeconds = 5;
+
+    #endregion
+
+    /// <summary>
+    /// Never disposed: it holds no handle, and a call that loses the race with disposal must get the refusal, not an
+    /// ObjectDisposedException.
+    /// </summary>
+    private readonly SemaphoreSlim _lock = new(1, 1);
+
+    /// <summary>
+    /// Written under the lock, read without it by <see cref="GetRuntimeState"/>.
+    /// </summary>
+    private volatile IProcessHandle? _process;
+
+    /// <summary>
+    /// Disposal asked for: every later call is refused.
+    /// </summary>
     private volatile bool _isDisposing;
+
+    /// <summary>
+    /// Disposal done, under the lock: a call that waited behind it is refused rather than start a process nothing owns.
+    /// </summary>
+    private bool _isDisposed;
+
+    /// <summary>
+    /// When each automatic restart still in the window was decided, as timestamps; under the lock. A requested start
+    /// that succeeds clears it.
+    /// </summary>
+    private readonly Queue<long> _automaticRestarts = new();
+
+    /// <summary>
+    /// The automatic restart waiting out its delay, under the lock: a requested start or stop clears it, and the restart
+    /// runs only if it is still the one pending.
+    /// </summary>
+    private object? _pendingRestart;
 
     /// <summary>
     /// The site's configuration, replaced here by an edit that keeps this manager.
@@ -39,169 +84,108 @@ public sealed class SiteLifecycleManager(
     public WebSiteConfiguration Configuration { get; set; } = configuration;
 
     /// <summary>
-    /// Starts the site's process.
+    /// Starts the site's process, as asked for: once started, its automatic restarts count from none again.
     /// </summary>
-    public async Task<ApiResult> StartAsync()
+    public Task<ApiResult> StartAsync()
+        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartRequestedSite()));
+
+    /// <summary>
+    /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped. A cancelled token
+    /// ends the wait at once: the process is killed without waiting out the timeout.
+    /// </summary>
+    public Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
+        => RunExclusiveAsync(nameof(StopAsync), LogCannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));
+
+    /// <summary>
+    /// Gets the current runtime state, without the lock: a stop in progress never delays it.
+    /// </summary>
+    public WebSiteRuntimeState GetRuntimeState()
     {
-        if (_isDisposing)
+        try
         {
-            logger.CannotStartSiteDisposing(Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
+            return new(!_isDisposing && _process?.HasExited == false);
         }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<ApiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new StartCommand(tcs)))
+        catch (InvalidOperationException)
         {
-            logger.LifecycleCommandNotQueued(nameof(StartCommand), Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStart]);
+            // Handle disposed between the read and the call (Process.HasExited then throws): its process had exited or been killed
+            return new(false);
         }
-
-        return await tcs.Task;
     }
 
     /// <summary>
-    /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped.
+    /// Refuses every later call and returns; the process is killed in the background once the operations already
+    /// holding or awaiting the lock are done.
     /// </summary>
-    public async Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
-    {
-        if (_isDisposing)
-        {
-            logger.CannotStopSiteDisposing(Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
-        }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<ApiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new StopCommand(tcs, cancellationToken)))
-        {
-            logger.LifecycleCommandNotQueued(nameof(StopCommand), Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.FailedToQueueStop]);
-        }
-
-        return await tcs.Task;
-    }
+    public void Dispose() => _ = DisposeAsync();
 
     /// <summary>
-    /// Gets the current runtime state of this instance.
+    /// Refuses every later call, and ends once the operations already holding or awaiting the lock are done and the
+    /// process is killed: a successor may then take its port.
     /// </summary>
-    public async Task<WebSiteRuntimeState> GetRuntimeStateAsync(CancellationToken cancellationToken = default)
+    public async ValueTask DisposeAsync()
     {
-        if (_isDisposing)
-        {
-            return new WebSiteRuntimeState(false, null);
-        }
-
-        EnsureLoopStarted();
-        var tcs = new TaskCompletionSource<WebSiteRuntimeState>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        if (!_channel.Writer.TryWrite(new GetStateCommand(tcs)))
-        {
-            return new WebSiteRuntimeState(false, null);
-        }
-
-        return await tcs.Task.WaitAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Queues disposal and returns; the loop drains pending commands, then kills the process in the background.
-    /// </summary>
-    public void Dispose()
-    {
-        if (_isDisposing)
-        {
-            return;
-        }
-
         _isDisposing = true;
-
-        // Runs after every command already queued
-        _ = _channel.Writer.TryWrite(new DisposeCommand());
-        _channel.Writer.Complete();
+        await DisposeUnderLockAsync();
     }
 
-    #region Command Loop
+    #region Operations
 
     /// <summary>
-    /// Starts the consumer loop once: the lock keeps the channel's SingleReader contract under concurrent callers.
+    /// Runs one operation under the site's lock; an unexpected fault becomes a failure for its caller.
     /// </summary>
-    private void EnsureLoopStarted()
+    private async Task<ApiResult> RunExclusiveAsync(string operationName, Action<string> logRefusal, Func<Task<ApiResult>> operation)
     {
-        if (_commandLoop is not null)
+        if (_isDisposing)
         {
-            return;
+            return Refuse(logRefusal);
         }
 
-        lock (_commandLoopLock)
+        await _lock.WaitAsync();
+
+        try
         {
-            _commandLoop ??= ProcessSiteCommandsAsync();
+            return _isDisposed ? Refuse(logRefusal) : await operation();
+        }
+        catch (Exception ex)
+        {
+            LogLifecycleCommandFailed(ex, operationName, Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+        }
+        finally
+        {
+            _lock.Release();
         }
     }
 
-    /// <summary>
-    /// Single consumer: commands run one at a time, so state changes cannot race.
-    /// </summary>
-    private async Task ProcessSiteCommandsAsync()
+    private ApiResult Refuse(Action<string> logRefusal)
     {
-        while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
-        {
-            while (_channel.Reader.TryRead(out var command))
-            {
-                try
-                {
-                    if (await ExecuteCommandAsync(command).ConfigureAwait(false))
-                    {
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // An escaping fault would kill the loop and strand every pending caller.
-                    // Released before logging, so a failing logger cannot strand this one.
-                    command.Fail(localizer[LK.Error.OperationFailed]);
-                    logger.LifecycleCommandFailed(ex, command.GetType().Name, Configuration.Name);
-                }
-            }
-        }
+        logRefusal(Configuration.Name);
+        return ApiResult.CreateFailure(localizer[LK.Error.SiteConfigUpdating]);
     }
 
     /// <summary>
-    /// Runs one command and completes its caller; true when the loop must end (disposal).
+    /// A start the administrator asked for, never an automatic restart: one that starts the site clears the restart
+    /// history, so its next unexpected exit is restarted again.
     /// </summary>
-    private async Task<bool> ExecuteCommandAsync(LifecycleCommand command)
+    private ApiResult StartRequestedSite()
     {
-        switch (command)
+        var result = StartSite();
+
+        if (result.Success)
         {
-            case StartCommand start:
-                start.Result.SetResult(ProcessStartCommand());
-                break;
-
-            case StopCommand stop:
-                stop.Result.SetResult(await ProcessStopCommand(stop.CancellationToken).ConfigureAwait(false));
-                break;
-
-            case GetStateCommand state:
-                state.Result.SetResult(BuildRuntimeState());
-                break;
-
-            case DisposeCommand:
-                await ProcessDisposeCommand().ConfigureAwait(false);
-                return true;
-
-            default:
-                break;
+            _automaticRestarts.Clear();
         }
 
-        return false;
+        return result;
     }
 
-    private ApiResult ProcessStartCommand()
+    private ApiResult StartSite()
     {
+        _pendingRestart = null;
+
         if (_process?.HasExited == false)
         {
-            logger.SiteAlreadyRunning(Configuration.Name);
+            LogSiteAlreadyRunning(Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAlreadyRunning, Configuration.Name]);
         }
 
@@ -214,21 +198,21 @@ public sealed class SiteLifecycleManager(
         }
         catch (UnauthorizedAccessException)
         {
-            logger.ApplicationNotReadable(Configuration.Name, Configuration.ApplicationRealPath);
+            LogApplicationNotReadable(Configuration.Name, Configuration.ApplicationRealPath);
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationNotReadable, Configuration.ApplicationPath]);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException)
         {
-            logger.ApplicationBinaryNotFound(Configuration.ApplicationRealPath);
+            LogApplicationBinaryNotFound(Configuration.ApplicationRealPath);
             return ApiResult.CreateFailure(localizer[LK.Error.ApplicationBinaryNotFound, Configuration.ApplicationRealPath]);
         }
 
-        var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath);
+        var runtimeInfo = assemblyRuntimeDetector.Detect(Configuration.ApplicationRealPath, Configuration.AdditionalEnvironmentVariables);
 
         if (runtimeInfo is { IsCompatible: false })
         {
             // Only the result is localized: the log must stay greppable on a NAS set to any language
-            logger.SiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
+            LogSiteStartBlockedIncompatible(Configuration.Name, runtimeInfo.Channel);
 
             return ApiResult.CreateFailure(localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);
         }
@@ -236,80 +220,197 @@ public sealed class SiteLifecycleManager(
         try
         {
             var startInfo = CreateProcessStartInfo();
-            _process = processRunner.Start(startInfo);
 
-            logger.SiteStarted(Configuration.Name, _process.Id);
+            // The process's output readers run as long as the site: they must not keep the session and culture of the
+            // administrator who started it, which the execution context carries
+            IProcessHandle started;
+
+            using (ExecutionContext.SuppressFlow())
+            {
+                started = processRunner.Start(startInfo);
+                // Watched before GetRuntimeState can read its HasExited: a read that saw the exit first would swallow it
+                started.Exited += (_, _) => _ = OnProcessExitedAsync(started);
+                _process = started;
+            }
+
+            LogSiteStarted(Configuration.Name, started.Id);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStartSite(ex, Configuration.Name);
+            LogFailedToStartSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
-    private async Task<ApiResult> ProcessStopCommand(CancellationToken cancellationToken)
+    private async Task<ApiResult> StopSiteAsync(CancellationToken cancellationToken)
     {
+        _pendingRestart = null;
+
         if (_process?.HasExited != false)
         {
-            logger.SiteAlreadyStopped(Configuration.Name);
+            LogSiteAlreadyStopped(Configuration.Name);
             DisposeStaleProcess();
             return ApiResult.CreateSuccess();
         }
 
-        var processToStop = _process;
+        // Disposed once stopped, or its pipes wait for the garbage collector
+        using var processToStop = _process;
         _process = null;
 
         try
         {
             await StopProcessAsync(processToStop, cancellationToken);
-            logger.SiteStopped(Configuration.Name);
+            LogSiteStopped(Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
         {
-            logger.SiteProcessNotFound(ex, Configuration.Name);
+            LogSiteProcessNotFound(ex, Configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (Exception ex)
         {
-            logger.FailedToStopSite(ex, Configuration.Name);
+            LogFailedToStopSite(ex, Configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
-    private WebSiteRuntimeState BuildRuntimeState()
+    /// <summary>
+    /// Kills the process once the operations ahead of it are done; a second disposal finds nothing left to do.
+    /// </summary>
+    private async Task DisposeUnderLockAsync()
     {
-        if (_process?.HasExited != false)
+        await _lock.WaitAsync().ConfigureAwait(false);
+
+        try
         {
-            return new WebSiteRuntimeState(false, null);
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            LogDisposingLifecycleManager(Configuration.Name);
+
+            if (_process?.HasExited == false)
+            {
+                LogForceKillingProcessOnDispose(Configuration.Name);
+
+                try
+                {
+                    _process.Kill();
+                    await Task.Delay(ProcessKillCleanupDelayMs).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    LogFailedToKillProcessOnDispose(ex, Configuration.Name);
+                }
+            }
+
+            DisposeStaleProcess();
         }
-
-        var processInfo = new ProcessInfo(_process.Id);
-
-        return new WebSiteRuntimeState(true, processInfo);
+        catch (Exception ex)
+        {
+            // Nothing awaits disposal: a fault would go unobserved
+            LogLifecycleCommandFailed(ex, nameof(Dispose), Configuration.Name);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
-    private async Task ProcessDisposeCommand()
-    {
-        logger.DisposingLifecycleManager(Configuration.Name);
+    #endregion
 
-        if (_process?.HasExited == false)
+    #region Automatic Restart
+
+    /// <summary>
+    /// Handles an exit: one nobody asked for is logged with its code, then an enabled site restarts after a delay, at most
+    /// <see cref="MaxAutomaticRestarts"/> times within the window. A requested stop clears the process before signalling
+    /// it, and disposal is flagged before its kill: their exits restart nothing.
+    /// </summary>
+    private async Task OnProcessExitedAsync(IProcessHandle process)
+    {
+        // The disposal flag only: an exit raised at once can come before StartSite, which holds the lock, publishes the process
+        if (_isDisposing)
         {
-            logger.ForceKillingProcessOnDispose(Configuration.Name);
+            return;
+        }
+
+        try
+        {
+            object? restart;
+
+            await _lock.WaitAsync().ConfigureAwait(false);
 
             try
             {
-                _process.Kill();
-                await Task.Delay(WebSiteConstants.ProcessKillCleanupDelayMs).ConfigureAwait(false);
+                // Not the current process: a requested stop, or a start that found it exited, came first
+                restart = _isDisposed || _process != process ? null : ScheduleRestartAfterExit(process);
             }
-            catch (Exception ex)
+            finally
             {
-                logger.FailedToKillProcessOnDispose(ex, Configuration.Name);
+                _lock.Release();
+            }
+
+            if (restart is null)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(AutomaticRestartDelaySeconds), timeProvider).ConfigureAwait(false);
+            await _lock.WaitAsync().ConfigureAwait(false);
+
+            try
+            {
+                // A requested start, stop or disposal during the wait came first; an edit may have disabled the site
+                if (!_isDisposed && _pendingRestart == restart && Configuration.IsEnabled)
+                {
+                    StartSite();
+                }
+            }
+            finally
+            {
+                _lock.Release();
             }
         }
+        catch (Exception ex)
+        {
+            // Nothing awaits this: a fault would go unobserved
+            LogLifecycleCommandFailed(ex, nameof(OnProcessExitedAsync), Configuration.Name);
+        }
+    }
 
+    /// <summary>
+    /// Logs an exit nobody asked for and releases its process, then schedules the restart its window allows; returns the
+    /// pending restart, or null when the site stays stopped. Under the lock.
+    /// </summary>
+    private object? ScheduleRestartAfterExit(IProcessHandle process)
+    {
+        LogSiteExitedUnexpectedly(Configuration.Name, process.Id, process.ExitCode);
         DisposeStaleProcess();
+
+        if (!Configuration.IsEnabled)
+        {
+            return null;
+        }
+
+        while (_automaticRestarts.TryPeek(out var decidedAt) && timeProvider.GetElapsedTime(decidedAt) >= TimeSpan.FromMinutes(AutomaticRestartWindowMinutes))
+        {
+            _ = _automaticRestarts.Dequeue();
+        }
+
+        if (_automaticRestarts.Count >= MaxAutomaticRestarts)
+        {
+            LogSiteLeftStopped(Configuration.Name, MaxAutomaticRestarts, AutomaticRestartWindowMinutes);
+            return null;
+        }
+
+        _automaticRestarts.Enqueue(timeProvider.GetTimestamp());
+        LogSiteRestarting(Configuration.Name, AutomaticRestartDelaySeconds, _automaticRestarts.Count, MaxAutomaticRestarts);
+
+        return _pendingRestart = new();
     }
 
     #endregion
@@ -323,17 +424,17 @@ public sealed class SiteLifecycleManager(
     {
         if (process?.HasExited != false)
         {
-            logger.ProcessAlreadyDead(Configuration.Name);
+            LogProcessAlreadyDead(Configuration.Name);
             return;
         }
 
         process.SendGracefulShutdownSignal();
 
         int timeoutSeconds = Configuration.ProcessTimeoutSeconds;
-        logger.SentSigTerm(Configuration.Name, timeoutSeconds);
+        LogSentSigTerm(Configuration.Name, timeoutSeconds);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
+        timeoutCts.CancelAfter(timeoutSeconds * MillisecondsPerSecond);
 
         try
         {
@@ -343,24 +444,25 @@ public sealed class SiteLifecycleManager(
         {
             if (!process.HasExited)
             {
-                logger.ProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * WebSiteConstants.MillisecondsPerSecond);
-                await ForceKillProcessAsync(process, cancellationToken);
+                LogProcessWaitTimeout(Configuration.Name, process.Id, timeoutSeconds * MillisecondsPerSecond);
+                await ForceKillProcessAsync(process);
             }
         }
     }
 
-    private async Task ForceKillProcessAsync(IProcessHandle process, CancellationToken cancellationToken)
+    private async Task ForceKillProcessAsync(IProcessHandle process)
     {
-        logger.DidNotStopGracefully(Configuration.Name);
+        LogDidNotStopGracefully(Configuration.Name);
 
         try
         {
             process.Kill();
-            await Task.Delay(WebSiteConstants.ProcessKillCleanupDelayMs, cancellationToken);
+            // Not the caller's token: a cancelled stop still kills, and cutting this short would report the kill as failed
+            await Task.Delay(ProcessKillCleanupDelayMs);
         }
         catch (Exception killEx)
         {
-            logger.FailedToForceKill(killEx, Configuration.Name);
+            LogFailedToForceKill(killEx, Configuration.Name);
         }
     }
 
@@ -368,8 +470,9 @@ public sealed class SiteLifecycleManager(
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName = WebSiteConstants.DotnetExecutable,
-            Arguments = Configuration.ApplicationRealPath,
+            FileName = DotnetExecutable,
+            // One argument whatever it holds: in Arguments, a space split the path and dotnet exited at once
+            ArgumentList = { Configuration.ApplicationRealPath },
             WorkingDirectory = Path.GetDirectoryName(Configuration.ApplicationRealPath)!,
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -377,7 +480,7 @@ public sealed class SiteLifecycleManager(
             CreateNoWindow = true
         };
 
-        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsEnvironmentVariable] = $"http://localhost:{Configuration.InternalPort}";
+        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
         startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
 
         foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
@@ -399,38 +502,153 @@ public sealed class SiteLifecycleManager(
 
     #endregion
 
-    #region Command Types
+    #region Logging
 
-    private abstract record LifecycleCommand
-    {
-        /// <summary>
-        /// Completes the waiting caller with a failure result when the handler throws.
-        /// </summary>
-        public abstract void Fail(string message);
-    }
+    /// <summary>
+    /// Logs failure to start site due to disposal.
+    /// </summary>
+    [LoggerMessage(EventId = 1600001, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': lifecycle manager is disposing")]
+    private partial void LogCannotStartSiteDisposing(string siteName);
 
-    private sealed record StartCommand(TaskCompletionSource<ApiResult> Result) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(ApiResult.CreateFailure(message));
-    }
+    /// <summary>
+    /// Logs failure to stop site due to disposal.
+    /// </summary>
+    [LoggerMessage(EventId = 1600002, Level = LogLevel.Warning, Message = "Cannot stop site '{SiteName}': lifecycle manager is disposing")]
+    private partial void LogCannotStopSiteDisposing(string siteName);
 
-    private sealed record StopCommand(TaskCompletionSource<ApiResult> Result, CancellationToken CancellationToken) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(ApiResult.CreateFailure(message));
-    }
+    /// <summary>
+    /// Logs that a site is already running.
+    /// </summary>
+    [LoggerMessage(EventId = 1600003, Level = LogLevel.Warning, Message = "Site '{SiteName}' is already running")]
+    private partial void LogSiteAlreadyRunning(string siteName);
 
-    private sealed record GetStateCommand(TaskCompletionSource<WebSiteRuntimeState> Result) : LifecycleCommand
-    {
-        public override void Fail(string message) => Result.TrySetResult(new WebSiteRuntimeState(false, null));
-    }
+    /// <summary>
+    /// Logs that the application binary was not found.
+    /// </summary>
+    [LoggerMessage(EventId = 1600004, Level = LogLevel.Error, Message = "Application binary not found: {ApplicationPath}")]
+    private partial void LogApplicationBinaryNotFound(string applicationPath);
 
-    private sealed record DisposeCommand : LifecycleCommand
-    {
-        public override void Fail(string message)
-        {
-            // Nothing awaits disposal.
-        }
-    }
+    /// <summary>
+    /// Logs that site start was blocked due to incompatible framework.
+    /// </summary>
+    [LoggerMessage(EventId = 1600005, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': it requires .NET {Channel}, which is not installed")]
+    private partial void LogSiteStartBlockedIncompatible(string siteName, string channel);
+
+    /// <summary>
+    /// Logs successful site start with PID.
+    /// </summary>
+    [LoggerMessage(EventId = 1600006, Level = LogLevel.Information, Message = "Site '{SiteName}' started with PID {ProcessId}")]
+    private partial void LogSiteStarted(string siteName, int processId);
+
+    /// <summary>
+    /// Logs failure to start site.
+    /// </summary>
+    [LoggerMessage(EventId = 1600007, Level = LogLevel.Error, Message = "Failed to start site: {SiteName}")]
+    private partial void LogFailedToStartSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that a site is already stopped (idempotent operation).
+    /// </summary>
+    [LoggerMessage(EventId = 1600008, Level = LogLevel.Warning, Message = "Site '{SiteName}' is already stopped (idempotent operation)")]
+    private partial void LogSiteAlreadyStopped(string siteName);
+
+    /// <summary>
+    /// Logs successful site stop.
+    /// </summary>
+    [LoggerMessage(EventId = 1600009, Level = LogLevel.Information, Message = "Site '{SiteName}' stopped successfully")]
+    private partial void LogSiteStopped(string siteName);
+
+    /// <summary>
+    /// Logs that the site process no longer exists.
+    /// </summary>
+    [LoggerMessage(EventId = 1600010, Level = LogLevel.Warning, Message = "Site '{SiteName}' process no longer exists.")]
+    private partial void LogSiteProcessNotFound(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs failure to stop site.
+    /// </summary>
+    [LoggerMessage(EventId = 1600011, Level = LogLevel.Error, Message = "Failed to stop site: {SiteName}")]
+    private partial void LogFailedToStopSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs disposal of the lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1600012, Level = LogLevel.Information, Message = "Disposing lifecycle manager for site '{SiteName}'")]
+    private partial void LogDisposingLifecycleManager(string siteName);
+
+    /// <summary>
+    /// Logs force kill of process during dispose.
+    /// </summary>
+    [LoggerMessage(EventId = 1600013, Level = LogLevel.Warning, Message = "Force killing process during dispose for site '{SiteName}'")]
+    private partial void LogForceKillingProcessOnDispose(string siteName);
+
+    /// <summary>
+    /// Logs failure to kill process during dispose.
+    /// </summary>
+    [LoggerMessage(EventId = 1600014, Level = LogLevel.Error, Message = "Failed to kill process during dispose for site '{SiteName}'")]
+    private partial void LogFailedToKillProcessOnDispose(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that the site process was already dead during cleanup.
+    /// </summary>
+    [LoggerMessage(EventId = 1600015, Level = LogLevel.Warning, Message = "Site '{SiteName}' process was already dead. Cleaning up state.")]
+    private partial void LogProcessAlreadyDead(string siteName);
+
+    /// <summary>
+    /// Logs sending SIGTERM signal to the site process.
+    /// </summary>
+    [LoggerMessage(EventId = 1600016, Level = LogLevel.Information, Message = "Site '{SiteName}' sent SIGTERM (timeout {Timeout}s)")]
+    private partial void LogSentSigTerm(string siteName, int timeout);
+
+    /// <summary>
+    /// Logs failure to stop gracefully, triggering force kill.
+    /// </summary>
+    [LoggerMessage(EventId = 1600017, Level = LogLevel.Warning, Message = "Site '{SiteName}' did not stop gracefully. Force killing process.")]
+    private partial void LogDidNotStopGracefully(string siteName);
+
+    /// <summary>
+    /// Logs failure to force kill the process.
+    /// </summary>
+    [LoggerMessage(EventId = 1600018, Level = LogLevel.Error, Message = "Failed to force kill process for site '{SiteName}'. Process may still be running.")]
+    private partial void LogFailedToForceKill(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that a process did not exit within the specified timeout.
+    /// </summary>
+    [LoggerMessage(EventId = 1600019, Level = LogLevel.Warning, Message = "Site '{SiteName}' process {ProcessId} did not exit within {TimeoutMs}ms")]
+    private partial void LogProcessWaitTimeout(string siteName, int processId, long timeoutMs);
+
+    /// <summary>
+    /// Logs an unexpected failure of a lifecycle operation, returned to its caller as a failure.
+    /// </summary>
+    [LoggerMessage(EventId = 1600020, Level = LogLevel.Error, Message = "Lifecycle command '{CommandName}' failed unexpectedly for site '{SiteName}'")]
+    private partial void LogLifecycleCommandFailed(Exception ex, string commandName, string siteName);
+
+    /// <summary>
+    /// Logs a site that cannot start because this process, which it would run as, may not read its application.
+    /// </summary>
+    [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
+    private partial void LogApplicationNotReadable(string siteName, string applicationPath);
+
+    // 1600022 (LifecycleCommandNotQueued) was removed in 0.9.0: never reuse it, compare-logs.sh matches events across builds
+
+    /// <summary>
+    /// Logs a site's process that exited without a requested stop, with its exit code.
+    /// </summary>
+    [LoggerMessage(EventId = 1600023, Level = LogLevel.Warning, Message = "Site '{SiteName}' process {ProcessId} exited unexpectedly with code {ExitCode}")]
+    private partial void LogSiteExitedUnexpectedly(string siteName, int processId, int exitCode);
+
+    /// <summary>
+    /// Logs an automatic restart scheduled after an unexpected exit.
+    /// </summary>
+    [LoggerMessage(EventId = 1600024, Level = LogLevel.Information, Message = "Site '{SiteName}' restarts in {DelaySeconds}s: automatic restart {Restart} of {MaxRestarts}")]
+    private partial void LogSiteRestarting(string siteName, int delaySeconds, int restart, int maxRestarts);
+
+    /// <summary>
+    /// Logs a site left stopped because it used up its automatic restarts.
+    /// </summary>
+    [LoggerMessage(EventId = 1600025, Level = LogLevel.Warning, Message = "Site '{SiteName}' is left stopped: it exited again after {MaxRestarts} automatic restarts within {WindowMinutes} minutes")]
+    private partial void LogSiteLeftStopped(string siteName, int maxRestarts, int windowMinutes);
 
     #endregion
 }

@@ -11,8 +11,6 @@ source "$(dirname "$0")/common-functions.sh"
 update_progress 0.1 "Initializing installation"
 start_log "postinst"
 log_info "Starting post-installation script..."
-log_debug "Package dir: $PACKAGE_DIR"
-log_debug "Var dir: $VAR_DIR"
 
 # -----------------------------------------------------------------------------
 # Directory Setup
@@ -21,6 +19,10 @@ update_progress 0.2 "Setting up directories"
 log_info "Creating var directory..."
 mkdir -p "$VAR_DIR"
 mkdir -p "$VAR_DIR/logs"
+# Owner-only, an upgrade's included: the logs name accounts and client addresses, websites.json holds environment values,
+# and DSM's umask left both open to every account on the NAS
+chmod 700 "$VAR_DIR/logs"
+[ ! -e "$VAR_DIR/websites.json" ] || chmod 600 "$VAR_DIR/websites.json"
 log_info "Var directory created at: $VAR_DIR"
 
 # -----------------------------------------------------------------------------
@@ -43,11 +45,6 @@ if ! verify_dotnet_runtime; then
     exit 1
 fi
 log_info ".NET runtime verification step completed."
-
-# An upgrade's postupgrade extracts the runtime again: it drops the archives once done with them
-if [ "${SYNOPKG_PKG_STATUS:-}" != "UPGRADE" ]; then
-    drop_runtime_archives
-fi
 
 # -----------------------------------------------------------------------------
 # Finalization

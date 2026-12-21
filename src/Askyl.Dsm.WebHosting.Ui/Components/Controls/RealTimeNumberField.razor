@@ -1,0 +1,2 @@
+@* Not FluentNumberInput: it loads IMask from unpkg.com on first render, which the CSP refuses *@
+<FluentTextInput Value="@BoundValue" @oninput="HandleInput" @onchange="HandleChange" Label="@Label" Class="@Class" TextInputType="TextInputType.Number" Name="@Name" Message="@Message" />

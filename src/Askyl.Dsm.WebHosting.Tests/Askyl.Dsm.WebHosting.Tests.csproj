@@ -7,9 +7,12 @@
     <IsPackable>false</IsPackable>
     <!-- Disabled until test compatibility with the new runner is verified (xUnit 2.9 + VSTest 3.1) -->
     <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
-    <!-- NU1608: CodeFix.Testing.XUnit (1.1.2) depends on core packages 1.1.2, but we use 1.1.4 — compatible at runtime -->
-    <NoWarn>$(NoWarn);NU1608</NoWarn>
   </PropertyGroup>
+
+  <!-- Direct, so restore prunes the framework's packages FluentUI pulls at an older patch (the WebAssembly package pinned them) -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1">
@@ -20,30 +23,20 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="bunit" Version="2.15.2" />
+    <PackageReference Include="Roslynator.Formatting.Analyzers" Version="5.1.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.CodeAnalysis.Analyzer.Testing" Version="1.1.4" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing.XUnit" Version="1.1.2" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
-    <PackageReference Include="System.Composition.AttributedModel" Version="10.0.14" />
     <PackageReference Include="AngleSharp" Version="1.11.1" />
-    <!-- Pinned above the 9.0.6 that Analyzer.Testing pulls in via NuGet.Packaging: CVE-2026-84008, CVE-2026-70162. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Constants\Askyl.Dsm.WebHosting.Constants.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Data\Askyl.Dsm.WebHosting.Data.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Globalization\Askyl.Dsm.WebHosting.Globalization.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Tools\Askyl.Dsm.WebHosting.Tools.csproj" />
     <ProjectReference Include="..\Askyl.Dsm.WebHosting.Ui\Askyl.Dsm.WebHosting.Ui.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Ui.Client\Askyl.Dsm.WebHosting.Ui.Client.csproj" />
-    <ProjectReference Include="..\Askyl.Dsm.WebHosting.Analyzers\Askyl.Dsm.WebHosting.Analyzers.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -53,5 +46,13 @@
   <ItemGroup>
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- The commit this build found, empty from a source archive without .git: ApplicationVersionTests expects the
+       application to carry exactly it -->
+  <Target Name="RecordSourceRevisionId" DependsOnTargets="InitializeSourceControlInformation" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyMetadata Include="SourceRevisionId" Value="$(SourceRevisionId)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

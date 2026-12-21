@@ -1,0 +1,4 @@
+#!/bin/sh
+# /usr/local/bin/dotnet links here: DSM's usr-local-linker links only a real file of target, and creates nothing for
+# target/runtimes/dotnet, reached through the link to var (measured on DSM 7.2.2). Runs the package's runtime.
+exec "$(dirname "$(readlink -f "$0")")/../runtimes/dotnet" "$@"

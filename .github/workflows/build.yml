@@ -11,6 +11,11 @@ on:
   # had zero checks while looking reviewed, which is the same hole that let PR #30 carry a red suite
   # and ~38 never-executing tests for a month. Verify every pull request, whatever it targets.
   pull_request:
+  # Weekly, on main: an advisory published between two pushes reaches `vulnerable` within a week, and the
+  # other checks catch what moved under an unchanged main (the latest 10.0 SDK, the runner image).
+  # `release` stays out: a scheduled run's ref is the branch, never a tag.
+  schedule:
+    - cron: '17 6 * * 1'
 
 # The checks below were one sequential job until 2026-08-17. They share no artefacts — `dotnet format`
 # loads the solution into an in-memory Roslyn workspace while `dotnet build` compiles to disk, so
@@ -21,6 +26,10 @@ on:
 #
 # `release` gates on these jobs, and a skipped dependency would skip the release with it. So every job
 # a release depends on must also run on tags — see the condition on `vulnerable`.
+
+# Read-only token by default: only `release` writes, to create the release and attach the SPK
+permissions:
+  contents: read
 
 jobs:
   format:
@@ -94,19 +103,22 @@ jobs:
           fi
           exit $found
 
-      # Only tracked files: .opencode/node_modules ships hundreds of third-party .md files that
+      # Only tracked files: an untracked folder, such as a tool's node_modules, can hold third-party .md files that
       # do not meet this repository's rules and are not ours to reformat.
+      # Pinned, so a new release's rules cannot fail an unchanged tree; keep it on the version run locally
+      # (`markdownlint --version`)
       - name: Lint markdown
         run: |
-          npm install -g markdownlint-cli
+          npm install -g markdownlint-cli@0.50.1
           markdownlint $(git ls-files '*.md')
 
   # Off the pull-request path by decision, 2026-08-17. The dependency set moves with a Dependabot PR or
   # a deliberate bump, not with the average feature branch, so paying 10s on every push to a branch
   # bought little. `github.event_name == 'push'` covers both main and tags: gating on the branch name
-  # instead would skip this on a tag and take `release` down with it.
+  # instead would skip this on a tag and take `release` down with it. The weekly schedule runs it between
+  # pushes, since advisories are published without one.
   vulnerable:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -117,6 +129,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Locked mode here as in every other job, implicit restores included: RestoreLockedMode in
+      # src/Directory.Build.props, set when CI=true
       - name: Restore dependencies
         run: dotnet restore ./src/Askyl.Dsm.WebHosting.slnx
 
@@ -142,6 +156,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [format, build-test, lint, vulnerable]
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -168,7 +184,17 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           SPK_FILE=$(ls dist/*.spk | head -1)
+          # The version DSM reads, from the INFO inside the SPK: a tag that differs would publish one number under another
+          VERSION=$(tar -xOf "$SPK_FILE" INFO | sed -n 's/^version="\(.*\)"$/\1/p')
+
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::tag $TAG does not match the package's version '$VERSION' (<Version> in src/Directory.Build.props)"
+            exit 1
+          fi
+
+          # Named as the asset is, so `sha256sum -c` checks a download from the folder it landed in
+          (cd dist && sha256sum "$(basename "$SPK_FILE")" > "$(basename "$SPK_FILE").sha256")
           gh release create "$TAG" \
             --title "Release ${TAG}" \
             --generate-notes \
-            "$SPK_FILE"
+            "$SPK_FILE" "$SPK_FILE.sha256"

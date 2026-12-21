@@ -1,14 +1,14 @@
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Converters;
+using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Extensions;
 
 /// <summary>
 /// ASP.NET Core extensions for globalization request localization.
 /// </summary>
-public static class GlobalizationExtensions
+public static partial class GlobalizationExtensions
 {
     /// <summary>
     /// Fetches the DSM system language and applies it to <see cref="IGlobalizationSettings.SystemCulture"/>.
@@ -28,8 +28,9 @@ public static class GlobalizationExtensions
 
         if (!String.IsNullOrWhiteSpace(systemCulture))
         {
-            var logger = serviceProvider.GetRequiredService<ILogger<ILogGlobalizationSettings>>();
-            logger.SystemCultureSet(systemCulture);
+            // A static class cannot be a logger category: the settings it writes name it
+            var logger = serviceProvider.GetRequiredService<ILogger<GlobalizationSettings>>();
+            LogSystemCultureSet(logger, systemCulture);
         }
     }
 
@@ -49,4 +50,14 @@ public static class GlobalizationExtensions
 
         return app.UseRequestLocalization(options);
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs that the DSM system culture has been set.
+    /// </summary>
+    [LoggerMessage(EventId = 2700004, Level = LogLevel.Information, Message = "System culture set to '{CultureName}'")]
+    private static partial void LogSystemCultureSet(ILogger logger, string cultureName);
+
+    #endregion
 }

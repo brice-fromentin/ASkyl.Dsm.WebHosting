@@ -1,38 +1,25 @@
 using System.Globalization;
-using System.Text.Json;
 using Askyl.Dsm.WebHosting.Constants.Globalization;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization.Resources;
-using Askyl.Dsm.WebHosting.Logging;
 
 namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 
 /// <summary>
 /// Server-only globalization settings — discovers supported cultures from satellite resources at construction time.
 /// </summary>
-public class GlobalizationSettings(ILogger<ILogGlobalizationSettings> logger) : IGlobalizationSettings
+public partial class GlobalizationSettings(ILogger<GlobalizationSettings> logger) : IGlobalizationSettings
 {
-    private readonly (CultureInfo[] Cultures, string Json) _data = DiscoverSupportedCulturesWithJson(logger);
-
-    public CultureInfo[] SupportedCultures => _data.Cultures;
-
-    public string SupportedCultureNamesJson => _data.Json;
+    public CultureInfo[] SupportedCultures { get; } = DiscoverSupportedCultures(logger);
 
     public string? SystemCulture { get; set; }
 
-    private static (CultureInfo[] Cultures, string Json) DiscoverSupportedCulturesWithJson(ILogger<ILogGlobalizationSettings> log)
-    {
-        var cultures = DiscoverSupportedCultures(log);
-        var json = JsonSerializer.Serialize(cultures.Select(c => c.Name).ToArray());
-        return (cultures, json);
-    }
-
-    private static CultureInfo[] DiscoverSupportedCultures(ILogger<ILogGlobalizationSettings> log)
+    private static CultureInfo[] DiscoverSupportedCultures(ILogger<GlobalizationSettings> log)
     {
         var assembly = typeof(SharedResource).Assembly;
         var assemblyName = assembly.GetName().Name!;
 
-        log.DiscoveringCultures(assemblyName);
+        LogDiscoveringCultures(log, assemblyName);
 
         var assemblyPath = assembly.Location;
 
@@ -67,12 +54,34 @@ public class GlobalizationSettings(ILogger<ILogGlobalizationSettings> logger) : 
             }
             catch (CultureNotFoundException)
             {
-                log.CultureSkippedNotSupported(name);
+                LogCultureSkippedNotSupported(log, name);
             }
         }
 
-        log.CulturesDiscovered(cultures.Count);
+        LogCulturesDiscovered(log, cultures.Count);
 
         return [.. cultures];
     }
+
+    #region Logging
+
+    /// <summary>
+    /// Logs the start of supported culture discovery from satellite resources.
+    /// </summary>
+    [LoggerMessage(EventId = 2700001, Level = LogLevel.Information, Message = "Discovering supported cultures from assembly {AssemblyName}")]
+    private static partial void LogDiscoveringCultures(ILogger logger, string assemblyName);
+
+    /// <summary>
+    /// Logs a culture skipped because it exists in the file system but not in the runtime.
+    /// </summary>
+    [LoggerMessage(EventId = 2700002, Level = LogLevel.Debug, Message = "Culture '{CultureName}' exists in file system but not supported by runtime — skipping")]
+    private static partial void LogCultureSkippedNotSupported(ILogger logger, string cultureName);
+
+    /// <summary>
+    /// Logs the total number of supported cultures discovered.
+    /// </summary>
+    [LoggerMessage(EventId = 2700003, Level = LogLevel.Information, Message = "Discovered {CultureCount} supported cultures")]
+    private static partial void LogCulturesDiscovered(ILogger logger, int cultureCount);
+
+    #endregion
 }

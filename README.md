@@ -23,7 +23,7 @@ From the repository root, run:
 ./src/scripts/build-spk.sh
 ```
 
-The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`, `dotnet`, `jq`, `awk`, `pigz`.
+The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`, `dotnet`, `jq`, `shasum`, `pigz`.
 
 ### Install on DSM
 
@@ -34,6 +34,13 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 
 The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
 
+**Before hosting a site:** a hosted site runs with the interface's rights, so host only applications you would trust
+with a DSM administrator account.
+
+An upgrade from 0.8.6 or older starts from scratch: no site, only the bundled runtime. Read the wiki's
+[Installation and Upgrade](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Installation-and-Upgrade) page
+first.
+
 ---
 
 ## 🚀 Overview
@@ -43,11 +50,11 @@ The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for admi
 ### Key Architecture Features
 
 * **Framework:** Powered by **.NET 10** (`net10.0`).
-* **UI Stack:** Built as a **Blazor Web App using the Interactive WebAssembly render mode**, utilizing Microsoft **FluentUI** components.
+* **UI Stack:** Built as a **Blazor Web App using the Interactive Server render mode**, utilizing Microsoft **FluentUI** components.
 * **Security:** the DSM session stays on the server; the browser only holds Strict, HttpOnly, Secure cookies, and only
   DSM administrators can sign in.
-* **Light on the NAS:** the interface renders in the browser, and each site runs as a native process behind DSM's own
-  reverse proxy.
+* **Light on the NAS:** the interface runs on the server over one WebSocket per open tab, with no .NET runtime for the
+  browser to download, and each site runs as a native process behind DSM's own reverse proxy.
 * **Multi-Arch Support:** Actively tested on `x64` architectures; built and packaged to support `armv7` and `armv8` systems.
 
 ---
@@ -74,8 +81,11 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 * [ ] **Deployment Pipelines:** Support direct application deployment from compressed packages (.zip/.tar.gz).
 * [ ] **Auto-Restart on Assembly Change:** Detect overwritten assemblies and automatically restart the affected website.
 * [ ] **Submit to Synology Package Center:** Get the package reviewed and listed in the official Synology repository.
-  Blocked as it stands: Synology's guideline rejects a package using an API outside its Dev Center, and publishing
-  sites, the administrator check and folder grants rely on unpublished `SYNO.Core` APIs. A question to Synology is pending.
+  On hold: Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
+  technical support to existing development partners only. Its developer program, which leads to Package Center,
+  starts with that application, so, as we read it, a new package has no way in for now. Its guideline would also
+  reject a package using an API outside its Dev Center, and publishing sites, the administrator check and folder
+  grants rely on unpublished `SYNO.Core` APIs.
 
 ### 🐛 Micro & Edge Cases
 
@@ -89,10 +99,10 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 ### 🏗️ Improvements
 
 * [ ] **Site Editing in a Side Panel:** evaluate Fluent's drawer, the admin-console pattern, against the site dialog for adding and editing a site.
-* [ ] **Blazor Server instead of WebAssembly:** evaluate moving the admin UI from Interactive WebAssembly to
-  Interactive Server: no .NET runtime for the browser to download and one set of services instead of the client's
-  HTTP proxies, against a SignalR circuit held open per browser and its memory on the NAS, to measure against the
-  least-overhead goal.
+* [x] **Blazor Server instead of WebAssembly:** evaluated against the least-overhead goal and adopted in 0.9.0: the
+  admin UI runs as Interactive Server, with no .NET runtime for the browser to download and one set of services
+  instead of the client's HTTP proxies; a circuit per tab measured no heavier on the NAS than the WebAssembly client
+  (spike, one run).
 * [ ] **Health Checks:** real website liveness — a site counts as running purely because its process exists, so one
   that has wedged still reports healthy. Plus a `/health` endpoint; DSM connectivity is already diagnosed on the login page.
 * [ ] **Configuration Migration:** Version `websites.json` schema, migration tool, backup/restore

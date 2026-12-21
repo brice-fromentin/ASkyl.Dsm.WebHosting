@@ -1,0 +1,28 @@
+{
+  "channel-version": "11.0",
+  "latest-release": "11.0.0-preview.1.26104.118",
+  "latest-release-date": "2026-02-10",
+  "latest-runtime": "11.0.0-preview.1.26104.118",
+  "latest-sdk": "11.0.100-preview.1.26104.118",
+  "support-phase": "preview",
+  "eol-date": null,
+  "release-type": "sts",
+  "releases": [
+    {
+      "release-date": "2026-02-10",
+      "release-version": "11.0.0-preview.1.26104.118",
+      "security": false,
+      "aspnetcore-runtime": {
+        "version": "11.0.0-preview.1.26104.118",
+        "files": [
+          {
+            "name": "aspnetcore-runtime-linux-x64.tar.gz",
+            "rid": "linux-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/11.0.0-preview.1.26104.118/aspnetcore-runtime-11.0.0-preview.1.26104.118-linux-x64.tar.gz",
+            "hash": "0253bf50b9dcacbc931fb7b5f2b45f620b9209e8f47f6b2d3059ad9dec0de685ae30e7bc4375af30599b18186448a284c70e0aabec2770bdc2f4d77436a75878"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,7 +1,5 @@
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
-using Microsoft.Extensions.Logging;
-using Moq;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Globalization;
 
@@ -9,8 +7,7 @@ public class GlobalizationSettingsTests
 {
     private static GlobalizationSettings CreateSettings()
     {
-        var loggerMock = new Mock<ILogger<ILogGlobalizationSettings>>();
-        return new(loggerMock.Object);
+        return new(NullLogger<GlobalizationSettings>.Instance);
     }
 
     #region Supported Cultures
@@ -23,10 +20,8 @@ public class GlobalizationSettingsTests
         // Arrange
         var settings = CreateSettings();
 
-        // Assert — both collection and JSON contain the culture
+        // Assert
         Assert.Contains(settings.SupportedCultures, c => c.Name == cultureName);
-        var jsonNames = System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson)!;
-        Assert.Contains(cultureName, jsonNames);
     }
 
     [Fact]
@@ -42,35 +37,6 @@ public class GlobalizationSettingsTests
 
     #endregion
 
-    #region JSON Serialization
-
-    [Fact]
-    public void SupportedCultureNamesJson_IsValidJson()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act & Assert
-        var exception = Record.Exception(() => System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson));
-
-        Assert.Null(exception);
-    }
-
-    [Fact]
-    public void SupportedCultureNamesJson_MatchesSupportedCultures()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act
-        var names = System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.SupportedCultureNamesJson)!;
-
-        // Assert
-        Assert.Equal(settings.SupportedCultures.Select(c => c.Name).OrderBy(n => n), names.OrderBy(n => n));
-    }
-
-    #endregion
-
     #region SystemCulture
 
     [Fact]
@@ -81,19 +47,6 @@ public class GlobalizationSettingsTests
 
         // Assert
         Assert.Null(settings.SystemCulture);
-    }
-
-    [Fact]
-    public void SystemCulture_IsSettable()
-    {
-        // Arrange
-        var settings = CreateSettings();
-
-        // Act
-        settings.SystemCulture = "fr-FR";
-
-        // Assert
-        Assert.Equal("fr-FR", settings.SystemCulture);
     }
 
     #endregion

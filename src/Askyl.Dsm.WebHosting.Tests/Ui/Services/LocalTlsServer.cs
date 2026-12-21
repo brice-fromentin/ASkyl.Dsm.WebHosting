@@ -5,8 +5,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Network;
+using Askyl.Dsm.WebHosting.Tools.Network;
 using Microsoft.Extensions.Configuration;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -16,7 +15,16 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 /// </summary>
 internal static class TestCertificates
 {
+    #region Constants
+
+    /// <summary>
+    /// The only name the certificate covers, which the tests connect to.
+    /// </summary>
+    internal const string HostName = "localhost";
+
     internal const string Subject = "CN=localhost";
+
+    #endregion
 
     internal static X509Certificate2 CreateCertificate(DateTimeOffset notBefore, DateTimeOffset notAfter)
     {
@@ -24,7 +32,7 @@ internal static class TestCertificates
         var request = new CertificateRequest(Subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
 
-        names.AddDnsName(NetworkConstants.Localhost);
+        names.AddDnsName(HostName);
         request.CertificateExtensions.Add(names.Build());
 
         using var ephemeral = request.CreateSelfSigned(notBefore, notAfter);
@@ -37,7 +45,7 @@ internal static class TestCertificates
     /// A configuration whose ADWH_DSM_CERT_SHA256 holds the given fingerprint, or nothing.
     /// </summary>
     internal static IConfiguration Pin(string? sha256)
-        => new ConfigurationBuilder().AddInMemoryCollection([new(ApplicationConstants.DsmCertificateSha256EnvironmentVariable, sha256)]).Build();
+        => new ConfigurationBuilder().AddInMemoryCollection([new(DsmCertificatePolicy.DsmCertificateSha256EnvironmentVariable, sha256)]).Build();
 }
 
 /// <summary>
@@ -46,9 +54,13 @@ internal static class TestCertificates
 /// </summary>
 internal sealed class LocalTlsServer(X509Certificate2 certificate, bool answerHttp) : IAsyncDisposable
 {
+    #region Constants
+
     const string EmptyOkResponse = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
     const string EndOfHeaders = "\r\n\r\n";
+
+    #endregion
 
     readonly TcpListener _listener = Listen();
 

@@ -3,8 +3,8 @@
 ## 1. PROJECT OVERVIEW
 
 Askyl.Dsm.WebHosting is a .NET Web sites hosting manager for Synology DSM 7.2+.
-The solution consists of multiple projects that work together to provide a web‑based
-UI for managing .NET web applications on Synology NAS devices.
+The solution consists of one application project, `Askyl.Dsm.WebHosting.Ui`, and its test project, providing a
+web-based UI for managing .NET web applications on Synology NAS devices.
 
 **Project Structure:**
 
@@ -16,41 +16,60 @@ UI for managing .NET web applications on Synology NAS devices.
 ## 2. ARCHITECTURE REFERENCE
 
 **ALL architectural details are maintained in `docs/ai/technical-architecture.md`.** Consult this document before working on any feature,
-and keep it updated when architecture changes — it has drifted before (it once claimed Interactive Server render mode when the app uses
-Interactive WebAssembly).
+and keep it updated when architecture changes — it has drifted before (it once claimed Interactive Server render mode while the app still
+used Interactive WebAssembly).
 
 The orientation below is the minimum needed to know where to look; it is not a substitute for that document.
 
 Solution: `src/Askyl.Dsm.WebHosting.slnx` (XML slnx format). All projects target `net10.0` in C# 14 (scoped
-`extension` blocks are used), with no preview features. Project dependency order: `Constants ← Data ← Globalization`; `Tools → Constants, Data, Logging`;
-`Ui.Client → all of those`; `Ui (host) → everything + Ui.Client`; `Tests → everything incl. Analyzers`.
+`extension` blocks are used), with no preview features. Two projects: `Ui` holds the whole application, its former
+support projects now folders that keep their namespaces (`Constants/`, `Data/`, `Globalization/`, `Tools/`); `Tests`
+references `Ui` only.
 
-Key structural facts that span multiple projects:
+Key structural facts that span several folders:
 
-- **Dual service implementations**: interfaces live in `Data/Contracts/` and are implemented twice — server-side in `Ui/Services/` (real logic)
-  and client-side in `Ui.Client/Services/` (HTTP proxy calling `/api/v1/...` controllers). When adding a service capability, you usually touch
-  both plus the thin controller in `Ui/Controllers/` (`[AuthorizeSession]` on everything except authentication and the DSM connection diagnostic, anonymous by
-  design: it is what a visitor sees when signing in is impossible).
-- **DSM communication chain**: Client service → Controller → `Ui/Services` → `IDsmSession` (Scoped; SID/username in ASP.NET session, TTL-cached
+- **One service implementation, called by the components**: interfaces live in `Data/Contracts/` and are implemented once, in `Ui/Services/`
+  (or `Tools`); the components, rendered as Interactive Server, inject and await them in-process, and the bUnit tests mock the same
+  interfaces. An interface exists only where a test doubles it; runtime management is one class without one, `RuntimeService`, whose
+  only seam is `IDownloaderService` (Microsoft's release index and the download). There is no Web API: adding a service capability
+  means its implementation, its interface if a test doubles it, and the component; the one data endpoint, `GET logs/archive`, streams
+  the log archive. Access is three checks, not an attribute:
+  `App.razor` redirects in HTTP; `Routes.razor` checks each navigation's destination and renders nothing for one it refuses, since on
+  the server its forced reload cancels nothing; `CircuitActivityGate`
+  checks every inbound circuit activity, and `GET logs/archive`, which no page guard sees, calls the gate's own check. Each refuses on
+  any failure; only the login page, with its DSM connection diagnostic, is
+  public (`PageAccess`), anonymous by design: it is what a visitor sees when signing in is impossible.
+- **DSM communication chain**: Component → `Ui/Services` → `IDsmSession` (Scoped, one per circuit or request; SID and user in the server-side
+  `SessionStore`, found through the opaque `__Host-ADWH.Session` cookie that `SessionContext` copies when the circuit opens; TTL-cached
   validation serialized by a `SemaphoreSlim`; validation calls the admin-only `SYNO.Core.User.get` and **fails closed**, which is also the app's
   only administrator check — do not relax it) → `DsmApiClient` (Singleton in `Tools/Network/`; stateless — SID passed per call as
   DSM's `id` cookie, and its HTTP client keeps no cookie: one client serves every browser, and a kept cookie once sent the last
-  login's session with everyone's calls; lazy `SYNO.API.Info` handshake guarded by `SemaphoreLock`, re-run before every login so a listener that took DSM's port never
-  receives a password). URL building and serialization format (Form vs Json) are driven by the `IApiParameters`
-  implementation. Facts established about the undocumented DSM APIs are recorded in `docs/ai/dsm-api-notes.md`.
+  login's session with everyone's calls; lazy `SYNO.API.Info` handshake guarded by a private `SemaphoreSlim`, re-run before every login so a listener that took DSM's port never
+  receives a password). URL building and the request body (`ToContent()`: a form field per property, or the whole
+  payload as one JSON field) are driven by the `IApiParameters` implementation. Facts established about the undocumented DSM APIs are recorded in `docs/ai/dsm-api-notes.md`.
 - **Website hosting subsystem**: `WebSiteHostingService` (Singleton + BackgroundService) owns a `ConcurrentDictionary` of sites; each site's
-  `SiteLifecycleManager` serializes start/stop/state/dispose through a bounded `Channel<LifecycleCommand>` with `TaskCompletionSource`-carrying
-  command records (avoids TOCTOU races). Processes are abstracted behind `IProcessRunner`/`IProcessHandle`; config persisted atomically to
-  `websites.json`.
-- **Custom Roslyn analyzers** (`Askyl.Dsm.WebHosting.Analyzers`, injected into every project via `src/Directory.Build.props`, severity Error):
-  ADWH01001/01002 missing blank lines and ADWH01003/01004 extra blank lines before `else`/`catch`, ADWH02001 `String.`/`string` pattern,
-  ADWH03001 no direct `ILogger` calls.
-- **Result pattern over exceptions**: `Data/Results/` (`ApiResult`, `ApiResultData<T>`, …). `IOptions<T>`/config binding are deliberately not
+  `SiteLifecycleManager` runs start, stop, disposal and the automatic restart of a process that died one at a time under a
+  per-site `SemaphoreSlim` (avoids TOCTOU races) and reads the running state without it. Processes are abstracted behind `IProcessRunner`/`IProcessHandle`;
+  config persisted atomically to `websites.json`. The package's state (`websites.json`, logs, runtimes) lives in DSM's
+  var folder, which upgrades keep and uninstall empties; `target/runtimes` is a link to it, and the interface starts
+  with the package's own `dotnet` by its path; `bin/dotnet`, a real file DSM's `usr-local-linker` will
+  link, keeps `dotnet` on PATH over SSH.
+- **Style analyzers, no custom one**: Roslynator's RCS0008 (blank line after a block) and RCS0063 (no blank line before
+  `else`/`catch`/`finally`, at either end of a block, or doubled) at error in `src/.editorconfig`; IDE0049 for the
+  `String.`/`string` pattern, run by `dotnet format`. No direct `ILogger.LogXxx()` call is the built-in `CA1848`, at
+  error in `src/.editorconfig`; it never analyzes Razor's generated code: a component's code sits in its `.razor.cs`, where it
+  fires, and `UiSourceAuditTests` covers the markup of the `.razor` files.
+- **Result pattern over exceptions**: `Data/Results/` (`ApiResult` and `ApiResult<T>`, no named subclasses; a value that carries
+  more is a small record, such as a site save's `SavedWebSite` with its runtime warning). `IOptions<T>`/config binding are deliberately not
   used — configuration is read directly.
 - **DSM endpoint**: on a NAS, `127.0.0.1` on DSM's own HTTPS port (`ssl.port` in `/usr/syno/etc/www/DSM.json`,
   5001 if absent); for local debugging, the URL in the `ADWH_DSM_URL` environment variable. `/etc/synoinfo.conf`
   supplies only the system language.
-- Server pipeline runs under path base `/adwh`; login is rate-limited (5/min); session cookies `ADWH.Session` and `ADWH.Binding` are Strict/HttpOnly/Secure,
+- Server pipeline runs under path base `/adwh`; the circuit runs over WebSockets only, from the page's own origin (long polling and any
+  other origin refused on `/_blazor`); login is rate-limited (5 attempts a minute and 20 failed sign-ins an hour per client address, in
+  `AuthenticationService`), and the ticket's redemption 10 a minute (`SessionEndpoints`), all from one shared limiter; a sign-in hands the
+  browser a one-shot ticket that `POST session/rotate`
+  exchanges for a fresh session identifier; cookies `__Host-ADWH.Session` and `ADWH.Device` are Strict/HttpOnly/Secure,
   so signing in needs HTTPS (the login page offers it when opened over HTTP).
 
 ---
@@ -60,6 +79,16 @@ Key structural facts that span multiple projects:
 **ALL AI-generated documentation MUST be placed in `docs/ai/`.** When in doubt, use `docs/ai/`.
 
 External code contributions are not accepted (translations only) — see `CONTRIBUTING.md` before proposing anything that assumes otherwise.
+
+### Describe the present, not its history
+
+Documentation, this file and comments in configuration describe the current state: no version number of the
+package ("since 1.2.0", "(1.2.0)"), commit hash or count that changes with a pull request (tests passed, files) in
+them. Each goes stale at the next bump, test or merge, since pull requests are squash-merged and a branch's commit
+hashes never reach `main`; git and the pull request already say when. State what stays true instead: "exits 0 in
+about 30 s", not how many tests passed. Exempt: platform and library versions, notes for users (the README, the
+wiki), a version that bounds data or logs still in the wild (rules created before a given version), and a dated
+measurement that justifies a decision, kept as it was measured.
 
 ### This repository is public — describe local state, never transcribe it
 
@@ -105,8 +134,8 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 25 s and exits 0 (894 tests on 2026-12-16; the lifecycle script
-tests wait on real processes). If the test host ever hangs or aborts, that is a deadlock in the
+**Test command:** a healthy run completes in about 30 s and exits 0; the only tests skipped are those that need Linux
+or an installed nginx, and the lifecycle script tests wait on real processes. If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
 
@@ -114,15 +143,13 @@ Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the t
 
 - Markdown changes: `markdownlint <file-path>` verbatim (config in `.markdownlint.yaml`)
 - SPK package build: `./src/scripts/build-spk.sh` (output lands in `dist/`)
-- Version bump: `./src/scripts/update-version.sh [x.y.z]` (syncs `src/Directory.Build.props` and
-  `src/spk-project/INFO`; with the argument it runs unattended)
+- Version bump: edit `<Version>` in `src/Directory.Build.props`, the only place; `build-spk.sh` writes it into the
+  packaged INFO
 - Deployment log review: `./src/scripts/compare-logs.sh` (see §13, and the `📊 Logs` task in VS Code)
 - NuGet update: `sh ./src/scripts/update-nuget.sh` (no execute bit). It stays within each package's current
-  major and leaves the analyzer's Roslyn and `System.Composition` alone (reasons in the script). A new major is
-  a migration of its own, taken by hand: a FluentUI one above all (4 → 5 rewrote every UI file, see
-  `technical-architecture.md`, *FluentUI 5 Notes*), and the analyzer's Roslyn stays at or below the compiler
-  of the SDK CI installs (comment in `Askyl.Dsm.WebHosting.Analyzers.csproj`; above it, CS9057 silently
-  disables every ADWH rule)
+  major, and regenerates the `packages.lock.json` files, which CI restores in locked mode: a package change committed
+  without its lock files fails every CI job. A new major is a migration of its own, taken by hand: a FluentUI one above all (4 → 5 rewrote every UI
+  file, see `technical-architecture.md`, *FluentUI 5 Notes*)
 
 The CI lint gate is `dotnet format --verify-no-changes` — a formatting slip fails the build, not just the review.
 Run it before every push: the format step can answer a rule with a fix the build accepts and the gate refuses, as an
@@ -198,7 +225,8 @@ The AI assistant MUST use an **inference-based approach** rather than hardcoded 
 
 - `String.Equals`, `String.IsNullOrWhiteSpace`, `String.Empty`, `String.Format` — **ALWAYS** PascalCase `String.` for static members
 - `string`, `int`, `bool`, `double` — **ALWAYS** lowercase for types, variables, parameters, return types
-- Enforced by `StringStaticMemberAnalyzer` (ADWH02001) with auto-fix
+- Enforced by IDE0049 in `dotnet format`: the format step fixes it and the CI lint gate rejects it; a plain build does
+  not catch it
 
 ```csharp
 String.Equals(a, b, StringComparison.Ordinal)  // ✅ static method
@@ -239,11 +267,11 @@ public async Task<Result> CreateWebsiteAsync(  // ✅ 6 params, multi-line
 **Method Calls:**
 Single-line for short calls. Multi-line for complex expressions with multiple parameters.
 
-**Blank Line Rules (enforced by ADWH01001-01004):**
+**Blank Line Rules (RCS0008 and RCS0063 enforce all but the first, which is a manual check):**
 
 - Blank lines BEFORE/AFTER complete control structures (not first/last in scope)
 - NO blank lines BETWEEN statements inside blocks
-- NO blank line before `else` or `catch` — they continue the structure above (ADWH01003/01004)
+- NO blank line before `else` or `catch` — they continue the structure above (RCS0063)
 - Comments stay with their code — no blank line between comment and its statement
 
 ```csharp
@@ -280,6 +308,9 @@ if (condition)
 - Ternary operators acceptable in expression-bodied members
 - Properties with both get/set: always multi-line format
 - Blank line after `#region`, before `#endregion` (enforced)
+- **Razor components**: a component's code lives in its `<Name>.razor.cs`, its services in that class's primary
+  constructor; no `@code`, `@functions` or `@inject` in a `.razor` file, a component that only injects services
+  included; one without code or service has no code-behind (enforced by `UiSourceAuditTests`)
 
 ### 6.4 Collections and Type Inference
 
@@ -291,37 +322,54 @@ if (condition)
 
 ### 6.5 Constants Management
 
-- Store magic numbers and strings in `Askyl.Dsm.WebHosting.Constants`
+- Name every magic number and string: as a `private const` of the class that uses it (`internal const` when tests
+  read it; `Program.cs` uses its `partial class Program`), or in `Askyl.Dsm.WebHosting.Constants`, grouped by topic,
+  when two or more classes use it. A value returned by a property that already names it (a DSM call's `Method`) needs
+  no second name
 - Use named constants or enums instead of hard‑coded values
-- If a constant does not exist, add it to the appropriate constants file first
+- Inside a type, `const` and `static readonly` fields come first, grouped in one `#region Constants` (a nested type
+  gets its own); files made only of constants are exempt by name, and a test checks each holds nothing else (enforced
+  by `UiSourceAuditTests`)
+- When a second class needs a class's constant, move it to the matching file under `Constants/`; when only one user is
+  left, move it back beside that user
 
 ### 6.6 Logging Standards
 
-**ALL logging must use `[LoggerMessage]` source-generated extension methods.** Enforced by `LoggerDirectCallAnalyzer` (ADWH03001).
+**ALL logging must use `[LoggerMessage]` source-generated methods.** Enforced by the built-in `CA1848`, at error in `src/.editorconfig`,
+and in the markup of `.razor` files, which no analyzer sees, by `UiSourceAuditTests`.
 
 **Rules:**
 
 - **No direct ILogger calls** — Never write `logger.LogInformation("...")`, `logger.LogError("...")`, etc.
-- **Use extension methods** — `logger.LoginFailed(login)`
-- **Specialized `ILogger<T>`** — Services inject `ILogger<ILogXxx>`, not bare `ILogger`
-- **EventId assignment** — Consult `Constants/Logging/LogEventIds.cs` for range base
-- **Extension file location** — `Askyl.Dsm.WebHosting.Logging/` — one file per service domain
+- **Call the class's own log method** — `LogLoginFailed(login)`
+- **Specialized `ILogger<T>`** — A class injects `ILogger<ClassName>`, not bare `ILogger`. A static class, or `Program`
+  (global namespace, outside the `Askyl.Dsm` level override), borrows the type it acts on: `SessionStore`,
+  `GlobalizationSettings`, `Components.App`
+- **EventId assignment** — An id never changes once shipped: `compare-logs.sh` matches events across versions by it,
+  the startup sequence included, and names its owner from the class that declares it (the class declared nearest above
+  the id and less indented). An event's name is its method's, `LogLoginFailed`: a rename changes the name, never the id
+- **Location** — inside the class it serves, made `partial`, in a `#region Logging` that is the type's last region:
+  `private partial void Log<Name>(...)`, on the primary constructor's `ILogger<ClassName>`. Code without an instance (a
+  static class, a static helper, `Program`) uses `private static partial void Log<Name>(ILogger logger, ...)` in the
+  same region, one form per method. A component's methods go in its `.razor.cs`
 - **XML doc comments** — Every `[LoggerMessage]` method must have `<summary>`
 
 ```csharp
-logger.LoginFailed(login);           // ✅ extension method
+LogLoginFailed(login);              // ✅ the class's [LoggerMessage] method
 logger.LogWarning("Login failed");   // ❌ direct ILogger call
 ```
 
 **When adding new log methods:**
 
-1. Identify the service's range in `Constants/Logging/LogEventIds.cs` — the `XxxBase` and `XxxLast` pair
-2. Find next available ID in corresponding extension file
-3. Add `[LoggerMessage]` method with XML doc comment
-4. Raise `XxxLast` to the new id. It is a constant, not a comment, and `LogEventIdRegistryTests` fails if it
-   disagrees with the assembly in either direction — an id past `Last`, or a `Last` past the highest id in
-   use. Deleting a log method means lowering it for the same reason. This used to be a prose range kept in
-   step by hand, and it drifted twice before anything could see it
+1. Open the class's `#region Logging`; a class that has none gets one at the end of the type, becomes `partial`, and
+   takes the next free block of 100,000, past every id in use
+2. Take the next number no method uses in the class's block (classes that once shared a category share its block, and
+   so does a class logging under a category another class already numbers: `DsmSession`, `SessionStore`,
+   `SessionEndpoints` and `CircuitActivityGate` in 29000xx)
+3. Add the `[LoggerMessage]` method with its XML doc comment, as `private partial void Log<Name>(...)`
+4. Nothing else to update: `LogEventIdTests` fails if two methods share an id, or if one sits where `compare-logs.sh`
+   would credit it to another class. There used to be a registry of
+   `Base`/`Last` ranges kept in step by hand; it drifted twice before a test could see it, and is gone
 
 ---
 
@@ -333,18 +381,23 @@ logger.LogWarning("Login failed");   // ❌ direct ILogger call
 - **Target-typed `new`** (IDE0090) and **naming** (IDE1006): `src/.editorconfig`
 - **Primary constructors**: Mandatory for classes with constructor parameters
 - **Collection expressions**: `[..]` over `.ToList()`, `.ToArray()` (when inferable)
-- **String/String Pattern** (ADWH02001): `StringStaticMemberAnalyzer` with auto-fix
-- **Logger Call Compliance** (ADWH03001): `LoggerDirectCallAnalyzer`
-- **Control Flow Blank Lines** (ADWH01001-01004): `BlankLineAnalyzer` with auto-fix
+- **String/String Pattern** (IDE0049, in `dotnet format`)
+- **Logger Call Compliance** (`CA1848`, built in, at error in `src/.editorconfig`; `.razor` markup by `UiSourceAuditTests`)
+- **Blank Lines** (RCS0008, RCS0063, Roslynator): all but the blank line before a control statement
 - **Warnings**: `TreatWarningsAsErrors` in `src/Directory.Build.props`, so a removed FluentUI component fails the build
 - **FluentUI usage** (`UiSourceAuditTests`): no attribute a component does not declare, no CDN-backed
-  component, message boxes only through the `Show*TextAsync` helpers, no FluentUI 4 token, a `ColumnId` on
-  every grid column
+  component, message boxes only through the `Show*TextAsync` helpers, no FluentUI 4 token, no colour written
+  as a value in a stylesheet (FluentUI's tokens, which follow the dark theme), a `ColumnId` on every grid column
+- **Code layout** (`UiSourceAuditTests`): constants in their type's leading `#region Constants` (an exempted
+  constants-only file checked to hold nothing else), log methods in its `#region Logging`, which comes last, and no
+  `@code`, `@functions` or `@inject` in a `.razor` file; a member written after a brace on the same line is read too
 
 ### Manual Checks Required
 
 1. **Magic Strings and Numbers** — replace ALL hardcoded strings/numbers with constants
 2. **Markdown Validation** — run `markdownlint <file-path>`, fix ALL errors
+3. **Blank line before a control statement** (`if`, `for`, `foreach`, `while`, `do`, `switch`, `try`) when it is not
+   the first statement of its block: no tool checks it since the custom analyzers went
 
 ### Non-Negotiable Enforcement
 
@@ -361,17 +414,18 @@ After EVERY code modification:
 
 - [ ] Read "Compliance Enforcement" section
 - [ ] Identify required constants (no magic strings/numbers)
-- [ ] Identify correct `[LoggerMessage]` extension method (or plan new one)
+- [ ] Identify the class's `[LoggerMessage]` method (or plan a new one in its `#region Logging`)
 - [ ] Review Git Safety Rules if git operations are needed
 
 ### During Writing
 
-- [ ] Use constants from `Askyl.Dsm.WebHosting.Constants` (create if needed)
-- [ ] Use `[LoggerMessage]` extension methods (no direct `ILogger` calls)
+- [ ] Name every literal: a constant of the class that uses it, or a shared one from `Askyl.Dsm.WebHosting.Constants`
+  when several classes use it
+- [ ] Use the class's `[LoggerMessage]` methods (no direct `ILogger` calls)
 - [ ] Method declarations with ≤ 4 params on one line (unless > 200 chars)
 - [ ] Comments/messages ONLY in English
 - [ ] Apply architectural guidelines from `docs/ai/technical-architecture.md`
-- [ ] Trust tooling for: String/String pattern, using directives, primary constructors, collection expressions, blank lines, logger calls
+- [ ] Trust tooling for: String/String pattern, using directives, primary constructors, collection expressions, blank lines (except before a control statement), logger calls
 
 ### After Writing
 
@@ -440,8 +494,8 @@ both for one question is the waste this rule exists to prevent.
 
 ## 11. PROJECT-SPECIFIC NOTES
 
-- UI uses Interactive WebAssembly render mode with antiforgery protection
-- Logs structured using Serilog with configuration‑based setup
+- UI uses Interactive Server render mode (no prerendering, WebSockets only) with antiforgery protection
+- Logs structured using Serilog, configured in code in `Program.cs` (no `Serilog` section in `appsettings*.json`)
 - Solution supports multiple CPU architectures (Any CPU/x64/x86)
 - SPK packaging includes .NET multi‑architecture packages
 
@@ -482,10 +536,10 @@ checkpoint. Encoded in `.claude/settings.json`, which allows `git add`, `git com
   say so and let the maintainer decide whether to split
 - ✅ Say what was committed and why, after the fact, in a line or two
 - ✅ Bump the version in every pull request that changes the shipped package — application code,
-  configuration, SPK scripts — with `./src/scripts/update-version.sh x.y.z`: patch for a fix, minor for
+  configuration, SPK scripts — by editing `<Version>` in `src/Directory.Build.props`: patch for a fix, minor for
   a feature. Docs-, CI- or test-only pull requests leave it alone, since the package does not change.
-  Without it two different builds install under one number and nothing tells which one runs: 0.6.0
-  covered 49 commits
+  Without it two different builds install under one number and nothing tells which one runs: one
+  number once covered 49 commits
 - ❌ Never commit on `main`, and never merge a PR, without explicit authorization
 - ❌ Never commit a red build, a failing test, or an unformatted tree
 
@@ -610,8 +664,9 @@ could: the `SYNO.API.Auth.logout` call shape (PR #38), and the validation cache 
 because `IDsmSession` is Scoped — invisible in a class that looks correct, stated plainly in the log
 (PR #39).
 
-Download the previous archive before upgrading: an upgrade erases the package's logs, so the running build's
-set is lost once the new one is installed. Then deploy, download the new archive from the application's own log
+Download the previous archive before upgrading. An upgrade keeps the logs, in the package's var folder, so an
+archive taken after it also holds the previous build's days and `compare-logs.sh` counts both builds; an uninstall
+erases them. Then deploy, download the new archive from the application's own log
 page the same way, drop both in the gitignored `logs-review/`, and run the `📊 Logs` task in VS Code or:
 
 ```bash
@@ -621,7 +676,7 @@ page the same way, drop both in the gitignored `logs-review/`, and run the `📊
 No arguments takes the two most recent sets, ordered by the time their name carries; two paths compare
 anything else, each a `.zip`, a directory or a `.txt`. It reads every log of a set, the package scripts'
 included, and reports new and vanished event ids, count changes, warnings and errors by owning service, the
-application's startup sequence with each archive's build, and the slowest DSM calls by API. Until 0.8.6 it
+application's startup sequence with each archive's build, and the slowest DSM calls by API. Before its rebuild it
 surfaced none of the five defects found by reading logs by hand; since then every section reports on real
 archives. **It lists, it does not explain:** `open-technical-items.md` records what to read by hand.
 
@@ -724,7 +779,7 @@ throw" was reasoning in the register of measurement, and it was wrong — the ge
 download and packaging paths it implied were never exercised. If the command cannot be named in the same
 breath, write it as reasoning.
 
-**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry passed on
+**A gate's blind spot is the input it never looks at.** Five assertions over the EventId registry (since deleted) passed on
 one whose `Base` had been moved a thousand below its block: nothing was orphaned, nothing overlapped, every
 `Last` still matched the highest id in use. Before accepting a gate, **enumerate the ways the thing can be
 wrong and check the list against it** — "the bounds" is plural, and only three of the four directions were

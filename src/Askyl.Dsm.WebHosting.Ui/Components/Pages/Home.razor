@@ -1,0 +1,64 @@
+﻿@page "/"
+
+@inherits WorkingStateBase
+
+@using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
+@using Askyl.Dsm.WebHosting.Data.Domain.WebSites
+@using Askyl.Dsm.WebHosting.Globalization
+@using Askyl.Dsm.WebHosting.Constants.Application
+
+<PageTitle>@localizer[LK.Home.PageTitle]</PageTitle>
+
+<LoadingOverlay WorkingState="@this" />
+
+
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Class="toolbar full-width">
+    <FluentButton IconStart="@(new IconsRegular20.Add())" Appearance="ButtonAppearance.Default" OnClick="AddWebSite">
+        @localizer[LK.Home.AddButton]
+    </FluentButton>
+    <FluentButton IconStart="@(new IconsRegular20.Edit())" Appearance="ButtonAppearance.Default" Disabled="@(SelectedInstance is null)" OnClick="EditWebSite">
+        @localizer[LK.Home.EditButton]
+    </FluentButton>
+    <FluentButton IconStart="@(new IconsRegular20.Delete())" Appearance="ButtonAppearance.Default" Disabled="@(SelectedInstance is null)" OnClick="DeleteWebSite">
+        @localizer[LK.Common.Delete]
+    </FluentButton>
+    <FluentDivider Vertical="true" />
+    <FluentButton Appearance="ButtonAppearance.Default" Disabled="@(SelectedInstance?.IsRunning == true)" OnClick="StartSelectedInstance" IconOnly="true" aria-label="@localizer[LK.Home.StartButton]">
+        <FluentIcon Value="@(new IconsRegular20.Play())" Color="Color.Success" />
+    </FluentButton>
+    <FluentButton Appearance="ButtonAppearance.Default" Disabled="@(SelectedInstance?.IsRunning != true)" OnClick="StopSelectedInstance" IconOnly="true" aria-label="@localizer[LK.Home.StopButton]">
+        <FluentIcon Value="@(new IconsRegular20.Stop())" Color="Color.Error" />
+    </FluentButton>
+    <FluentSpacer />
+    <FluentButton OnClick="ShowDotnetVersionsDialog" Appearance="ButtonAppearance.Outline">
+        @localizer[LK.Home.DotnetVersionButton]
+    </FluentButton>
+    <FluentButton OnClick="ShowAspNetReleasesDialog" Appearance="ButtonAppearance.Outline">
+        @localizer[LK.Home.AspNetOnlineButton]
+    </FluentButton>
+    <FluentButton OnClick="ShowLicensesDialog" Appearance="ButtonAppearance.Outline">
+        @localizer[LK.Home.LicensesButton]
+    </FluentButton>
+    @* A full browser navigation, past Blazor's router: the endpoint answers with an attachment, so the page stays *@
+    <FluentAnchorButton Href="@ApplicationConstants.LogArchiveRoute" ForceLoad="true" Appearance="ButtonAppearance.Outline">
+        @localizer[LK.Home.DownloadLogsButton]
+    </FluentAnchorButton>
+    <FluentDivider Vertical="true" />
+    <FluentButton OnClick="Logout" Appearance="ButtonAppearance.Outline" IconStart="@(new IconsRegular20.SignOut())">
+        @localizer[LK.Home.LogoutButton]
+    </FluentButton>
+</FluentStack>
+
+<AutoDataGrid TItem="WebSiteInstance" Items="@GridInstances" OnReload="LoadInstancesAsync" OnRowClick="HandleInstanceSelected" OnRowDoubleClick="HandleInstanceDoubleClicked" GridTemplateColumns="1fr 2fr 1fr 1fr 1fr">
+    <ChildContent>
+        <PropertyColumn TGridItem="WebSiteInstance" TProp="string" ColumnId="@nameof(WebSiteConfiguration.Name)" Title="@localizer[LK.Home.GridColumnName]" Property="@(i => i.Configuration.Name)" Sortable="true" />
+        <PropertyColumn TGridItem="WebSiteInstance" TProp="string" ColumnId="@nameof(WebSiteConfiguration.ApplicationPath)" Title="@localizer[LK.Home.GridColumnPath]" Property="@(i => i.Configuration.ApplicationPath)" Sortable="true" />
+        <TemplateColumn TGridItem="WebSiteInstance" ColumnId="@nameof(WebSiteInstance.RequiredFramework)" Title="@localizer[LK.Home.GridColumnFramework]">
+            @(GetFrameworkDisplay(context))
+        </TemplateColumn>
+        <PropertyColumn TGridItem="WebSiteInstance" TProp="int" ColumnId="@nameof(WebSiteConfiguration.InternalPort)" Title="@localizer[LK.Home.GridColumnInternalPort]" Property="@(i => i.Configuration.InternalPort)" Sortable="true" />
+        <TemplateColumn TGridItem="WebSiteInstance" ColumnId="@nameof(WebSiteInstance.IsRunning)" Title="@localizer[LK.Home.GridColumnState]">
+            @(context.IsRunning ? localizer[LK.Home.StateRunning] : localizer[LK.Home.StateStopped])
+        </TemplateColumn>
+    </ChildContent>
+</AutoDataGrid>

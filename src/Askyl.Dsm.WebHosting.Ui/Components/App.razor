@@ -1,15 +1,8 @@
-﻿@using System.Globalization
+﻿@using Microsoft.AspNetCore.Http.Connections
 @using Askyl.Dsm.WebHosting.Constants.Application
-@using Askyl.Dsm.WebHosting.Constants.Globalization
-@using Askyl.Dsm.WebHosting.Data.Contracts
-@using Askyl.Dsm.WebHosting.Globalization.Extensions
-
-@inject IHttpContextAccessor HttpContextAccessor
-@inject IGlobalizationSettings GlobalizationSettings
-@inject IDsmSettingsService DsmSettings
 
 <!DOCTYPE html>
-<html lang="@(ResolvedCulture.Name)" dir="@(ResolvedCulture.GetTextDirection())">
+<html lang="@culture.Current.Name" dir="@(culture.Current.TextInfo.IsRightToLeft ? TextDirectionRtl : TextDirectionLtr)">
 
 <head>
     <meta charset="utf-8" />
@@ -26,87 +19,25 @@
     <link rel="icon" type="image/svg+xml" href="images/adwh-logo.svg" sizes="any">
     <link rel="icon" type="image/png" href="images/favicon.png" sizes="any" />
 
-    <HeadOutlet @rendermode="InteractiveWebAssembly" />
+    <HeadOutlet @rendermode="@ServerRenderMode" />
 </head>
 
 <body>
     @* v5 has no theme component: its JS initializer applies the stored theme and otherwise follows the system *@
     <div class="full-size">
-        <Routes @rendermode="@wasm" />
+        <Routes @rendermode="@ServerRenderMode" />
     </div>
     
+    <script src="@Assets["js/session.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
     <script>
         Blazor.start({
-            webAssembly: {
-                configureRuntime: dotnet => {
-                    dotnet.withEnvironmentVariable(
-                        '@GlobalizationConstants.SupportedCulturesEnvironmentVariable',
-                        '@((MarkupString)GlobalizationSettings.SupportedCultureNamesJson)'
-                    );
-                    dotnet.withEnvironmentVariable(
-                        '@GlobalizationConstants.SystemCultureEnvironmentVariable',
-                        '@(GlobalizationSettings.SystemCulture ?? "")'
-                    );
-                    dotnet.withEnvironmentVariable(
-                        '@ApplicationConstants.DsmHttpsPortEnvironmentVariable',
-                        '@DsmSettings.Port'
-                    );
-                }
-            },
-            loadAllGlobalizationData: true
+            circuit: {
+                // WebSockets only, as the server enforces; negotiation is kept because Blazor's reconnection tells a restarting server from an error by a failed negotiation
+                configureSignalR: builder => builder.withUrl('@ApplicationConstants.BlazorHubRelativePath', { transport: @((int)HttpTransportType.WebSockets) })
+            }
         });
     </script>
 </body>
 
 </html>
-
-@code
-{
-    IComponentRenderMode wasm = new InteractiveWebAssemblyRenderMode(false);
-
-    private static readonly CultureInfo[] NeutralCultures = CultureInfo.GetCultures(CultureTypes.NeutralCultures);
-
-    private CultureInfo? _resolvedCulture;
-
-    private CultureInfo ResolvedCulture => _resolvedCulture ??= ResolveCulture();
-
-    private CultureInfo ResolveCulture()
-    {
-        // DSM's own language first
-        if (!String.IsNullOrWhiteSpace(GlobalizationSettings.SystemCulture))
-        {
-            try
-            {
-                return new CultureInfo(GlobalizationSettings.SystemCulture);
-            }
-            catch (CultureNotFoundException)
-            {
-                // Fall through to Accept-Language parsing
-            }
-        }
-
-        // Then the browser's: IRequestCultureFeature does not match a neutral language such as "fr", so the header is read here
-        var acceptLanguage = HttpContextAccessor?.HttpContext?.Request.Headers[GlobalizationConstants.AcceptLanguageHeader].ToString();
-
-        if (!String.IsNullOrWhiteSpace(acceptLanguage))
-        {
-            // The first tag's language subtag: "fr-FR" is French, like "fr"
-            var language = acceptLanguage.Split(',')[0].Split(';')[0].Split('-')[0].Trim();
-
-            // The neutral tag of a supported culture, such as "fr"
-            if (GlobalizationSettings.SupportedCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
-            {
-                return new CultureInfo(language);
-            }
-
-            // Any other neutral tag .NET knows
-            if (language.Length >= 2 && NeutralCultures.Any(c => String.Equals(c.TwoLetterISOLanguageName, language, StringComparison.OrdinalIgnoreCase)))
-            {
-                return new CultureInfo(language);
-            }
-        }
-
-        return GlobalizationConstants.DefaultCultureInfo;
-    }
-}

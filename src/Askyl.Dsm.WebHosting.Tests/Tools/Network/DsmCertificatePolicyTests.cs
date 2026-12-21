@@ -9,9 +9,13 @@ namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;
 
 public class DsmCertificatePolicyTests
 {
+    #region Constants
+
     const int Port = 5001;
 
     const SslPolicyErrors Errors = SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch;
+
+    #endregion
 
     static DsmCertificatePolicy Policy(bool rootListens) => new(Mock.Of<IRootListenerProbe>(probe => probe.IsRootListening(It.IsAny<IPAddress>(), It.IsAny<int>()) == rootListens), TestCertificates.Pin(null));
 

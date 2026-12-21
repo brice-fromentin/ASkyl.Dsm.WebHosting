@@ -1,0 +1,14 @@
+@page "/notfound"
+
+@using Askyl.Dsm.WebHosting.Globalization
+
+<PageTitle>@localizer[LK.NotFound.PageTitle]</PageTitle>
+
+<FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center" VerticalAlignment="VerticalAlignment.Center" Class="full-height">
+    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center">
+        <FluentText As="TextTag.H1" Size="TextSize.Size800" Weight="TextWeight.Semibold">@localizer[LK.NotFound.Content]</FluentText>
+        <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new IconsRegular20.Home())" OnClick="GoHome">
+            @localizer[LK.NotFound.GoHome]
+        </FluentButton>
+    </FluentStack>
+</FluentStack>

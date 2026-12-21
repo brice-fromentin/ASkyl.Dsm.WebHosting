@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
 using System.Net.NetworkInformation;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
@@ -7,27 +8,32 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Globalization.Validators;
-using Askyl.Dsm.WebHosting.Logging;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Threading;
-using FluentValidation;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Hosts the websites: their configuration, their DSM rule and their process.
+/// Hosts the websites: their configuration, their DSM rule and their process. Holds no DSM session: an operation that
+/// reaches DSM does so only through the caller's reverse proxy service, passed in, and with no other.
 /// </summary>
-public class WebSiteHostingService(
-    ILogger<ILogWebSiteHostingService> logger,
+public partial class WebSiteHostingService(
+    ILogger<WebSiteHostingService> logger,
     ILoggerFactory loggerFactory,
     IProcessRunner processRunner,
     WebSitesConfigurationService configService,
-    IServiceScopeFactory scopeFactory,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
-    IVersionsDetectorService versionsDetector,
-    IValidator<WebSiteConfiguration> configurationValidator,
-    ILocalizer localizer) : BackgroundService, IWebSiteHostingService, ISemaphoreOwner
+    ILocalizer localizer,
+    TimeProvider timeProvider) : BackgroundService, IWebSiteHostingService
 {
+    #region Constants
+
+    /// <summary>
+    /// Sites get the first free port from here to <see cref="WebSiteConstants.ReservedPortLast"/>, assigned by the server.
+    /// </summary>
+    internal const int FirstSitePort = WebSiteConstants.ReservedPortFirst + 1;
+
+    #endregion
+
     #region Fields
 
     private readonly ConcurrentDictionary<Guid, SiteEntry> _sites = new();
@@ -35,7 +41,7 @@ public class WebSiteHostingService(
     /// <summary>
     /// Serializes adds, edits and removals: two of them at once could claim one address or lose a rule being moved.
     /// </summary>
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
+    private readonly SemaphoreSlim _lock = new(1, 1);
 
     #endregion
 
@@ -57,196 +63,223 @@ public class WebSiteHostingService(
     /// <summary>
     /// All sites, with their current runtime state.
     /// </summary>
-    public async Task<WebSiteInstancesResult> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
+    public Task<ApiResult<List<WebSiteInstance>>> GetAllWebsitesAsync(CancellationToken cancellationToken = default)
     {
         var instances = new List<WebSiteInstance>();
 
         foreach (var entry in _sites.Values)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
-            instances.Add(entry.Instance); // Serialized as base type — Process excluded
+            // The components get the live instance, not a copy: safe only while the UI never mutates it (the site dialog
+            // edits a clone of its configuration)
+            instances.Add(entry.Instance);
         }
 
-        return WebSiteInstancesResult.CreateSuccess(instances);
+        return Task.FromResult(ApiResult<List<WebSiteInstance>>.CreateSuccess(instances));
     }
 
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    public async Task<WebSiteInstanceResult> AddWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
-
-        // Before the readability check, which may have the user grant folder access for nothing
-        var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
-
-        if (unloadedResult is not null)
-        {
-            return unloadedResult;
-        }
-
-        var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
-        }
-
-        var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
-
-        if (validationResult is not null)
-        {
-            return validationResult;
-        }
-
-        var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-        if (envVarResult is not null)
-        {
-            return envVarResult;
-        }
+        // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
+        configuration = configuration.Clone();
+        await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            // Assigned here, never taken from the client: the rule created next points at it
-            configuration.InternalPort = await FreeInternalPortAsync(configuration, cancellationToken);
+            // Before the readability check, which may have the user grant folder access for nothing
+            var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
 
-            if (configuration.InternalPort == 0)
+            if (unloadedResult is not null)
             {
-                logger.NoFreeInternalPort(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+                return unloadedResult;
             }
 
-            var proxyResult = await CreateReverseProxyRuleAsync(configuration, cancellationToken);
+            var sharedNameResult = ValidateNameNotShared(configuration, Guid.Empty);
 
-            if (!proxyResult.Success)
+            if (sharedNameResult is not null)
             {
-                logger.ReverseProxyCreationFailedAdd(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                return sharedNameResult;
+            }
+
+            var sharedRuleResult = ValidateRuleNotShared(configuration, Guid.Empty);
+
+            if (sharedRuleResult is not null)
+            {
+                return sharedRuleResult;
+            }
+
+            var validationResult = ValidateConfiguration(configuration);
+
+            if (validationResult is not null)
+            {
+                return validationResult;
             }
 
             try
             {
-                await configService.AddSiteAsync(configuration, cancellationToken);
-            }
-            catch
-            {
-                // Remove the rule created above, or it stays in DSM unseen; not one found in place, which may be another
-                // site's. Token None: the cleanup must run even when the caller cancelled.
-                if (proxyResult.Value == true)
+                // Assigned here, never taken from the client: the rule created next points at it
+                configuration.InternalPort = await FreeInternalPortAsync(configuration, reverseProxy, cancellationToken);
+
+                if (configuration.InternalPort == 0)
                 {
-                    await DeleteReverseProxyRuleAsync(configuration, CancellationToken.None);
+                    LogNoFreeInternalPort(configuration.Name);
+                    return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
+                var proxyResult = await CreateReverseProxyRuleAsync(configuration, reverseProxy, cancellationToken);
+
+                if (!proxyResult.Success)
+                {
+                    LogReverseProxyCreationFailedAdd(configuration.Name);
+                    return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.FailedToCreateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                }
+
+                try
+                {
+                    await configService.AddSiteAsync(configuration, cancellationToken);
+                }
+                catch
+                {
+                    // Remove the rule created above, or it stays in DSM unseen; not one found in place, which may be another
+                    // site's. Token None: the cleanup must run even when the caller cancelled.
+                    if (proxyResult.Value == true)
+                    {
+                        await DeleteReverseProxyRuleAsync(configuration, reverseProxy, CancellationToken.None);
+                    }
+
+                    throw;
+                }
+
+                var instance = await AddInstanceAsync(configuration);
+
+                var result = AttachRuntimeInfo(instance, configuration);
+
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
                 throw;
             }
-
-            var instance = await AddInstanceAsync(configuration);
-
-            var result = AttachRuntimeInfo(instance, configuration.ApplicationRealPath);
-
-            return result;
+            catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
+            {
+                LogErrorAddingWebsite(ex, configuration.Name);
+                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
-        {
-            logger.ErrorAddingWebsite(ex, configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            _lock.Release();
         }
     }
 
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    public async Task<WebSiteInstanceResult> UpdateWebsiteAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
-
-        if (!_sites.TryGetValue(configuration.Id, out var entry))
-        {
-            logger.InstanceNotFoundUpdate(configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
-        }
-
-        var existingInstance = entry.Instance;
-
-        // What DSM's rule is found by, and restored to if saving fails
-        var previousConfiguration = existingInstance.Configuration;
-
-        // Assigned when the site was added, and kept: the client has no say in it
-        configuration.InternalPort = previousConfiguration.InternalPort;
-
-        // Before the readability check, which may have the user grant folder access for nothing
-        var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
-
-        if (sharedRuleResult is not null)
-        {
-            return sharedRuleResult;
-        }
-
-        var validationResult = await ValidateConfigurationAsync(configuration, cancellationToken);
-
-        if (validationResult is not null)
-        {
-            return validationResult;
-        }
-
-        var envVarResult = ValidateEnvironmentVariables(configuration.AdditionalEnvironmentVariables);
-
-        if (envVarResult is not null)
-        {
-            return envVarResult;
-        }
+        // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
+        configuration = configuration.Clone();
+        await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, cancellationToken);
-
-            if (!proxyResult.Success)
+            if (!_sites.TryGetValue(configuration.Id, out var entry))
             {
-                logger.ReverseProxyUpdateFailed(configuration.Name);
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                LogInstanceNotFoundUpdate(configuration.Name);
+                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.InstanceNotFound]);
+            }
+
+            var existingInstance = entry.Instance;
+
+            // What DSM's rule is found by, and restored to if saving fails
+            var previousConfiguration = existingInstance.Configuration;
+
+            // Assigned when the site was added, and kept: the client has no say in it
+            configuration.InternalPort = previousConfiguration.InternalPort;
+
+            // Before the readability check, which may have the user grant folder access for nothing
+            var sharedNameResult = ValidateNameNotShared(configuration, configuration.Id);
+
+            if (sharedNameResult is not null)
+            {
+                return sharedNameResult;
+            }
+
+            var sharedRuleResult = ValidateRuleNotShared(configuration, configuration.Id);
+
+            if (sharedRuleResult is not null)
+            {
+                return sharedRuleResult;
+            }
+
+            var validationResult = ValidateConfiguration(configuration);
+
+            if (validationResult is not null)
+            {
+                return validationResult;
             }
 
             try
             {
-                await configService.UpdateSiteAsync(configuration, cancellationToken);
-            }
-            catch
-            {
-                // DSM already follows the new configuration: point it back to the one on disk
-                await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, CancellationToken.None);
+                var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, reverseProxy, cancellationToken);
 
+                if (!proxyResult.Success)
+                {
+                    LogReverseProxyUpdateFailed(configuration.Name);
+                    return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.FailedToUpdateReverseProxy, proxyResult.Message ?? localizer[LK.Error.Unknown]]);
+                }
+
+                try
+                {
+                    await configService.UpdateSiteAsync(configuration, cancellationToken);
+                }
+                catch
+                {
+                    // DSM already follows the new configuration: point it back to the one on disk
+                    await UpdateReverseProxyRuleAsync(configuration, previousConfiguration, reverseProxy, CancellationToken.None);
+
+                    throw;
+                }
+
+                await UpdateInstanceAsync(entry, configuration);
+
+                return AttachRuntimeInfo(existingInstance, configuration);
+            }
+            catch (OperationCanceledException)
+            {
                 throw;
             }
-
-            await UpdateInstanceAsync(entry, configuration);
-
-            return AttachRuntimeInfo(existingInstance, configuration.ApplicationRealPath);
+            catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
+            {
+                LogErrorUpdatingWebsite(ex, configuration.Name);
+                return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception ex) // Service contract requires returning a result rather than rethrowing.
-        {
-            logger.ErrorUpdatingWebsite(ex, configuration.Name);
-            return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            _lock.Release();
         }
     }
 
     /// <summary>
     /// Removes a website by ID.
     /// </summary>
-    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
     {
-        using var @lock = await SemaphoreLock.AcquireAsync(this, cancellationToken: cancellationToken);
+        await _lock.WaitAsync(cancellationToken);
 
-        return await RemoveInstanceAsync(id, cancellationToken);
+        try
+        {
+            return await RemoveInstanceAsync(id, reverseProxy, cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     /// <summary>
@@ -256,15 +289,22 @@ public class WebSiteHostingService(
     {
         if (!_sites.TryGetValue(id, out var entry))
         {
-            logger.CannotStartSiteNotFound(id);
+            LogCannotStartSiteNotFound(id);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
+        }
+
+        // The dialog's rule, for the Start button too: a disabled site never starts
+        if (!entry.Instance.Configuration.IsEnabled)
+        {
+            LogCannotStartSiteDisabled(entry.Instance.Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteDisabled, entry.Instance.Configuration.Name]);
         }
 
         var result = await entry.LifecycleManager.StartAsync();
 
         if (result.Success)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
         }
 
@@ -278,15 +318,15 @@ public class WebSiteHostingService(
     {
         if (!_sites.TryGetValue(id, out var entry))
         {
-            logger.CannotStopSiteNotFound(id);
+            LogCannotStopSiteNotFound(id);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
-        var result = await entry.LifecycleManager.StopAsync();
+        var result = await entry.LifecycleManager.StopAsync(cancellationToken);
 
         if (result.Success)
         {
-            var runtimeState = await entry.LifecycleManager.GetRuntimeStateAsync();
+            var runtimeState = entry.LifecycleManager.GetRuntimeState();
             UpdateInstanceRuntimeState(entry.Instance, runtimeState);
         }
 
@@ -299,7 +339,6 @@ public class WebSiteHostingService(
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
-        await versionsDetector.RefreshCacheAsync(cancellationToken);
         await InitializeAllInstancesAsync();
         await StartEligibleSitesAsync();
 
@@ -308,7 +347,7 @@ public class WebSiteHostingService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.HostingServiceStarted();
+        LogHostingServiceStarted();
 
         try
         {
@@ -322,7 +361,7 @@ public class WebSiteHostingService(
 
     public override async Task StopAsync(CancellationToken stoppingToken)
     {
-        logger.StoppingAllWebsites();
+        LogStoppingAllWebsites();
         await StopAllSitesAsync(stoppingToken);
         await base.StopAsync(stoppingToken);
     }
@@ -343,7 +382,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.InstanceInitializationSkipped(ex);
+            LogInstanceInitializationSkipped(ex);
 
             return;
         }
@@ -354,17 +393,16 @@ public class WebSiteHostingService(
 
             if (!String.IsNullOrEmpty(site.ApplicationRealPath))
             {
-                var runtimeInfo = assemblyRuntimeDetector.Detect(site.ApplicationRealPath);
+                var runtimeInfo = assemblyRuntimeDetector.Detect(site.ApplicationRealPath, site.AdditionalEnvironmentVariables);
                 instance.RequiredFramework = runtimeInfo?.Channel;
             }
 
-            var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, site);
-            _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
+            _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(site));
 
-            logger.InstanceCreated(site.Name);
+            LogInstanceCreated(site.Name);
         }
 
-        logger.AllInstancesInitialized(_sites.Count);
+        LogAllInstancesInitialized(_sites.Count);
     }
 
     private async Task StartEligibleSitesAsync()
@@ -377,7 +415,7 @@ public class WebSiteHostingService(
 
         if (failed.Count != 0)
         {
-            logger.SitesFailedToStart(failed.Count, String.Join(", ", failed));
+            LogSitesFailedToStart(failed.Count, String.Join(", ", failed));
         }
     }
 
@@ -385,13 +423,12 @@ public class WebSiteHostingService(
 
     #region Instance Management
 
-    public async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
+    private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
     {
         var instance = new WebSiteInstance(configuration);
-        var lifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, configuration);
-        _sites[instance.Id] = new SiteEntry(instance, lifecycleManager);
+        _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(configuration));
 
-        logger.InstanceAdded(configuration.Name);
+        LogInstanceAdded(configuration.Name);
 
         if (configuration.IsEnabled && configuration.AutoStart)
         {
@@ -405,7 +442,8 @@ public class WebSiteHostingService(
     {
         var existingInstance = entry.Instance;
 
-        var wasRunning = existingInstance.IsRunning;
+        // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
+        var wasRunning = entry.LifecycleManager.GetRuntimeState().IsRunning;
         var oldConfiguration = existingInstance.Configuration;
         var requiresRestart = ConfigurationRequiresRestart(oldConfiguration, newConfiguration);
 
@@ -417,26 +455,33 @@ public class WebSiteHostingService(
 
         if (wasRunning && (!newConfiguration.IsEnabled || requiresRestart))
         {
-            logger.StoppingSiteDisabledOrRestart(newConfiguration.Name);
+            LogStoppingSiteDisabledOrRestart(newConfiguration.Name);
             await StopWebsiteAsync(existingInstance.Id);
         }
 
         existingInstance.Configuration = newConfiguration;
 
-        // Disposing the manager kills its process: recreate it only for a change its process depends on
+        // Disposing the manager kills its process: recreate it only for a change its process depends on, once the old
+        // process is gone, a stop already under way included, which IsRunning no longer shows: it would keep the port
         if (requiresRestart)
         {
-            entry.LifecycleManager.Dispose();
-            entry.LifecycleManager = new SiteLifecycleManager(loggerFactory.CreateLogger<ILogSiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, newConfiguration);
+            await entry.LifecycleManager.DisposeAsync();
+            entry.LifecycleManager = CreateLifecycleManager(newConfiguration);
         }
 
-        logger.InstanceUpdated(newConfiguration.Name);
+        LogInstanceUpdated(newConfiguration.Name);
 
-        if (newConfiguration.IsEnabled && !existingInstance.IsRunning && (wasRunning || newConfiguration.AutoStart))
+        if (newConfiguration.IsEnabled && !entry.LifecycleManager.GetRuntimeState().IsRunning && (wasRunning || newConfiguration.AutoStart))
         {
             await StartWebsiteAsync(existingInstance.Id);
         }
+
+        // Returned to the dialog, which decides from it whether to start the site
+        UpdateInstanceRuntimeState(existingInstance, entry.LifecycleManager.GetRuntimeState());
     }
+
+    private SiteLifecycleManager CreateLifecycleManager(WebSiteConfiguration configuration)
+        => new(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, timeProvider, configuration);
 
     private static bool ConfigurationRequiresRestart(WebSiteConfiguration oldConfig, WebSiteConfiguration newConfig)
     {
@@ -452,11 +497,11 @@ public class WebSiteHostingService(
 
     #region Instance Lifecycle Operations
 
-    public async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, CancellationToken cancellationToken = default)
+    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
-            logger.CannotRemoveInstanceNotFound(instanceId);
+            LogCannotRemoveInstanceNotFound(instanceId);
             return ApiResult.CreateFailure(localizer[LK.Error.InstanceNotFound]);
         }
 
@@ -465,23 +510,22 @@ public class WebSiteHostingService(
 
         try
         {
-            if (instance.IsRunning)
-            {
-                var stopResult = await entry.LifecycleManager.StopAsync();
+            // Whatever it reads as: a stopped site succeeds, and one waiting out its automatic restart loses it, or the restart
+            // could start it during the DSM call below and the disposal kill it
+            var stopResult = await entry.LifecycleManager.StopAsync();
 
-                if (!stopResult.Success && stopResult.ErrorCode != ApiErrorCode.NotFound)
-                {
-                    logger.FailedToStopBeforeDeletion(siteName);
-                    // Continue with cleanup anyway
-                }
+            if (!stopResult.Success)
+            {
+                LogFailedToStopBeforeDeletion(siteName);
+                // Continue with cleanup anyway
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
-            var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, cancellationToken);
+            var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, reverseProxy, cancellationToken);
 
             if (!proxyDeleteResult.Success)
             {
-                logger.ReverseProxyDeletionFailed(siteName);
+                LogReverseProxyDeletionFailed(siteName);
             }
 
             // Must succeed before the site leaves memory
@@ -495,7 +539,7 @@ public class WebSiteHostingService(
                 // Token None: the restore must run even when the caller cancelled.
                 if (proxyDeleteResult.Success)
                 {
-                    await CreateReverseProxyRuleAsync(instance.Configuration, CancellationToken.None);
+                    await CreateReverseProxyRuleAsync(instance.Configuration, reverseProxy, CancellationToken.None);
                 }
 
                 throw;
@@ -504,7 +548,7 @@ public class WebSiteHostingService(
             _ = _sites.TryRemove(instanceId, out var removedEntry);
             removedEntry?.LifecycleManager.Dispose();
 
-            logger.InstanceRemoved(siteName);
+            LogInstanceRemoved(siteName);
 
             return proxyDeleteResult.Success
                 ? ApiResult.CreateSuccess()
@@ -516,7 +560,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToRemoveSite(ex, siteName);
+            LogFailedToRemoveSite(ex, siteName);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -533,7 +577,6 @@ public class WebSiteHostingService(
     private static void UpdateInstanceRuntimeState(WebSiteInstance instance, WebSiteRuntimeState runtimeState)
     {
         instance.IsRunning = runtimeState.IsRunning;
-        instance.Process = runtimeState.ProcessDetails;
     }
 
     #endregion
@@ -567,15 +610,13 @@ public class WebSiteHostingService(
     /// Creates a reverse proxy rule for the specified website configuration.
     /// </summary>
     /// <returns>On success, whether the rule was created rather than found in place.</returns>
-    private async Task<ApiResultBool> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<bool>> CreateReverseProxyRuleAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            var created = await reverseProxyManager.CreateAsync(configuration, cancellationToken);
-            logger.ReverseProxyRuleCreated(configuration.Name);
-            return ApiResultBool.CreateSuccess(created);
+            var created = await reverseProxy.CreateAsync(configuration, cancellationToken);
+            LogReverseProxyRuleCreated(configuration.Name);
+            return ApiResult<bool>.CreateSuccess(created);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -583,22 +624,21 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToCreateReverseProxyRule(ex, configuration.Name);
-            return ApiResultBool.CreateFailure(localizer[LK.Error.OperationFailed]);
+            LogFailedToCreateReverseProxyRule(ex, configuration.Name);
+            return ApiResult<bool>.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
 
     /// <summary>
     /// Updates the reverse proxy rule of the previous configuration for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> UpdateReverseProxyRuleAsync(WebSiteConfiguration previous, WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult> UpdateReverseProxyRuleAsync(
+        WebSiteConfiguration previous, WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.UpdateAsync(previous, configuration, cancellationToken);
-            logger.ReverseProxyRuleUpdated(configuration.Name);
+            await reverseProxy.UpdateAsync(previous, configuration, cancellationToken);
+            LogReverseProxyRuleUpdated(configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -607,7 +647,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToUpdateReverseProxyRule(ex, configuration.Name);
+            LogFailedToUpdateReverseProxyRule(ex, configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -615,14 +655,12 @@ public class WebSiteHostingService(
     /// <summary>
     /// Deletes a reverse proxy rule for the specified website configuration.
     /// </summary>
-    private async Task<ApiResult> DeleteReverseProxyRuleAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult> DeleteReverseProxyRuleAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-            await reverseProxyManager.DeleteAsync(configuration, cancellationToken);
-            logger.ReverseProxyRuleDeleted(configuration.Name);
+            await reverseProxy.DeleteAsync(configuration, cancellationToken);
+            LogReverseProxyRuleDeleted(configuration.Name);
             return ApiResult.CreateSuccess();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -631,7 +669,7 @@ public class WebSiteHostingService(
         }
         catch (Exception ex)
         {
-            logger.FailedToDeleteReverseProxyRule(ex, configuration.Name);
+            LogFailedToDeleteReverseProxyRule(ex, configuration.Name);
             return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
         }
     }
@@ -644,9 +682,9 @@ public class WebSiteHostingService(
     /// Detects the required .NET runtime from the assembly. A success whatever it finds: the site is saved by then, and
     /// a failure would tell the dialog to save it again.
     /// </summary>
-    private WebSiteInstanceResult AttachRuntimeInfo(WebSiteInstance instance, string applicationPath)
+    private ApiResult<SavedWebSite> AttachRuntimeInfo(WebSiteInstance instance, WebSiteConfiguration configuration)
     {
-        var runtimeInfo = assemblyRuntimeDetector.Detect(applicationPath);
+        var runtimeInfo = assemblyRuntimeDetector.Detect(configuration.ApplicationRealPath, configuration.AdditionalEnvironmentVariables);
 
         // Also when undetectable: an edit's previous channel would make the dialog offer a framework nothing needs
         instance.RequiredFramework = runtimeInfo?.Channel;
@@ -658,36 +696,48 @@ public class WebSiteHostingService(
             _ => RuntimeWarning.None
         };
 
-        return WebSiteInstanceResult.CreateSuccess(instance, warning);
+        return ApiResult<SavedWebSite>.CreateSuccess(new(instance, warning));
     }
 
     /// <summary>
-    /// Runs the shared validation rules; null when the configuration is valid.
+    /// Runs the configuration's own rules, the site dialog's; null when the configuration is valid.
     /// </summary>
-    private async Task<WebSiteInstanceResult?> ValidateConfigurationAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private ApiResult<SavedWebSite>? ValidateConfiguration(WebSiteConfiguration configuration)
     {
-        var validation = await configurationValidator.ValidateAsync(configuration, cancellationToken);
+        List<ValidationResult> refusals = [];
 
-        return validation.IsValid ? ValidateApplicationReadable(configuration) : WebSiteInstanceResult.CreateFailure(validation.ToMessage());
+        return Validator.TryValidateObject(configuration, new(configuration), refusals)
+            ? ValidateApplicationReadable(configuration)
+            : ApiResult<SavedWebSite>.CreateFailure(refusals.ToMessage());
     }
+
+    /// <summary>
+    /// Refuses another site's name before any DSM write: the configuration holds one site per name, and its own refusal,
+    /// once the rule was written, read as a generic failure.
+    /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
+    /// </summary>
+    private ApiResult<SavedWebSite>? ValidateNameNotShared(WebSiteConfiguration configuration, Guid siteId)
+        => _sites.Values.Any(entry => entry.Instance.Id != siteId && entry.Instance.Configuration.Name == configuration.Name)
+            ? ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.SiteNameInUse], ApiErrorCode.NameInUse)
+            : null;
 
     /// <summary>
     /// Refuses another site's host name, protocol and public port: DSM refuses that rule (4154), and the package finds its
     /// rules by that address alone.
     /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
-    private WebSiteInstanceResult? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
+    private ApiResult<SavedWebSite>? ValidateRuleNotShared(WebSiteConfiguration configuration, Guid siteId)
     {
         var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId && HasSameAddress(entry.Instance.Configuration, configuration));
 
-        return other is null ? null : new(false, localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], null, ApiErrorCode.AddressInUse);
+        return other is null ? null : ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.ReverseProxyRuleShared, other.Instance.Configuration.Name], ApiErrorCode.AddressInUse);
     }
 
     /// <summary>
     /// Refuses an add while the configuration holds sites this process never loaded, being unreadable at startup or
     /// repaired since: their addresses and ports are unknown here, so the add could take one of their rules over.
     /// </summary>
-    private async Task<WebSiteInstanceResult?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<ApiResult<SavedWebSite>?> ValidateEverySiteLoadedAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
     {
         Exception? failure = null;
 
@@ -705,8 +755,8 @@ public class WebSiteHostingService(
             failure = ex;
         }
 
-        logger.SitesNotLoaded(failure, configuration.Name);
-        return WebSiteInstanceResult.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
+        LogSitesNotLoaded(failure, configuration.Name);
+        return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.SitesNotLoaded]);
     }
 
     private static bool HasSameAddress(WebSiteConfiguration first, WebSiteConfiguration second)
@@ -718,11 +768,9 @@ public class WebSiteHostingService(
     /// The first site port no site holds, nothing listens on and no other DSM rule forwards to, the package's or not, or 0
     /// when the package's range is full; throws when DSM does not list its rules. A stopped site keeps its port.
     /// </summary>
-    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, CancellationToken cancellationToken)
+    private async Task<int> FreeInternalPortAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var reverseProxyManager = scope.ServiceProvider.GetRequiredService<IReverseProxyManagerService>();
-        var forwarded = await reverseProxyManager.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
+        var forwarded = await reverseProxy.GetBackendPortsOfOtherRulesAsync(configuration, cancellationToken);
 
         var held = _sites.Values.Select(entry => entry.Instance.Configuration.InternalPort)
             .Concat(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(endpoint => endpoint.Port))
@@ -733,14 +781,14 @@ public class WebSiteHostingService(
     }
 
     internal static int FirstFreeSitePort(IReadOnlySet<int> held)
-        => Enumerable.Range(WebSiteConstants.FirstSitePort, WebSiteConstants.ReservedPortLast - WebSiteConstants.FirstSitePort + 1)
+        => Enumerable.Range(FirstSitePort, WebSiteConstants.ReservedPortLast - FirstSitePort + 1)
             .FirstOrDefault(port => !held.Contains(port));
 
     /// <summary>
     /// Refuses an application this process cannot open: its sites run under the same account. Opening the file measures
     /// the real access (ACL, share traversal, Linux mode) without reimplementing DSM's rules.
     /// </summary>
-    private WebSiteInstanceResult? ValidateApplicationReadable(WebSiteConfiguration configuration)
+    private ApiResult<SavedWebSite>? ValidateApplicationReadable(WebSiteConfiguration configuration)
     {
         if (String.IsNullOrEmpty(configuration.ApplicationRealPath))
         {
@@ -753,8 +801,8 @@ public class WebSiteHostingService(
         }
         catch (UnauthorizedAccessException)
         {
-            logger.ApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
-            return new(false, localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], null, ApiErrorCode.ApplicationNotReadable);
+            LogApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
+            return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], ApiErrorCode.ApplicationNotReadable);
         }
         catch (IOException)
         {
@@ -764,31 +812,195 @@ public class WebSiteHostingService(
         return null;
     }
 
+    #endregion
+
+    #region Logging
+
     /// <summary>
-    /// Bounds environment variable keys and values; null when they are valid.
+    /// Logs reverse proxy creation failure during website addition; the cause is logged where it happened.
     /// </summary>
-    private WebSiteInstanceResult? ValidateEnvironmentVariables(Dictionary<string, string> environmentVariables)
-    {
-        if (environmentVariables is null || environmentVariables.Count == 0)
-        {
-            return null;
-        }
+    [LoggerMessage(EventId = 1800002, Level = LogLevel.Error, Message = "Reverse proxy creation failed for '{SiteName}'")]
+    private partial void LogReverseProxyCreationFailedAdd(string siteName);
 
-        foreach (var kvp in environmentVariables)
-        {
-            if (String.IsNullOrWhiteSpace(kvp.Key) || kvp.Key.Length > ValidationConstants.EnvVarKeyMaxLength)
-            {
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Validation.EnvVarKeyTooLong, kvp.Key, ValidationConstants.EnvVarKeyMaxLength]);
-            }
+    /// <summary>
+    /// Logs error during website addition.
+    /// </summary>
+    [LoggerMessage(EventId = 1800003, Level = LogLevel.Error, Message = "Error adding website: {SiteName}")]
+    private partial void LogErrorAddingWebsite(Exception ex, string siteName);
 
-            if (kvp.Value?.Length > ValidationConstants.EnvVarValueMaxLength)
-            {
-                return WebSiteInstanceResult.CreateFailure(localizer[LK.Validation.EnvVarValueTooLong, kvp.Key, ValidationConstants.EnvVarValueMaxLength]);
-            }
-        }
+    /// <summary>
+    /// Logs that no instance was found for site during update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800004, Level = LogLevel.Error, Message = "Instance not found for site: {SiteName}")]
+    private partial void LogInstanceNotFoundUpdate(string siteName);
 
-        return null;
-    }
+    /// <summary>
+    /// Logs reverse proxy update failure during website update; the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800006, Level = LogLevel.Error, Message = "Reverse proxy update failed for '{SiteName}'")]
+    private partial void LogReverseProxyUpdateFailed(string siteName);
+
+    /// <summary>
+    /// Logs error during website update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800007, Level = LogLevel.Error, Message = "Error updating website: {SiteName}")]
+    private partial void LogErrorUpdatingWebsite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that site cannot be started (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800008, Level = LogLevel.Warning, Message = "Cannot start site: site with ID {InstanceId} not found")]
+    private partial void LogCannotStartSiteNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs that site cannot be stopped (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800009, Level = LogLevel.Warning, Message = "Cannot stop site: site with ID {InstanceId} not found")]
+    private partial void LogCannotStopSiteNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs that the WebSite hosting service has started.
+    /// </summary>
+    [LoggerMessage(EventId = 1800010, Level = LogLevel.Information, Message = "WebSite hosting service started")]
+    private partial void LogHostingServiceStarted();
+
+    /// <summary>
+    /// Logs stopping of all websites.
+    /// </summary>
+    [LoggerMessage(EventId = 1800011, Level = LogLevel.Information, Message = "Stopping all websites")]
+    private partial void LogStoppingAllWebsites();
+
+    /// <summary>
+    /// Logs instance creation for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800012, Level = LogLevel.Information, Message = "Instance created for site: {SiteName}")]
+    private partial void LogInstanceCreated(string siteName);
+
+    /// <summary>
+    /// Logs total instances initialized.
+    /// </summary>
+    [LoggerMessage(EventId = 1800013, Level = LogLevel.Information, Message = "All instances initialized: {Count} sites")]
+    private partial void LogAllInstancesInitialized(int count);
+
+    /// <summary>
+    /// Logs the sites autostart could not start, by name; each cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800014, Level = LogLevel.Warning, Message = "{Count} site(s) failed to start: {SiteNames}")]
+    private partial void LogSitesFailedToStart(int count, string siteNames);
+
+    /// <summary>
+    /// Logs instance addition for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800015, Level = LogLevel.Information, Message = "Instance added for site: {SiteName}")]
+    private partial void LogInstanceAdded(string siteName);
+
+    /// <summary>
+    /// Logs site stopping due to disable or restart requirement.
+    /// </summary>
+    [LoggerMessage(EventId = 1800016, Level = LogLevel.Information, Message = "Stopping site: {SiteName} (disabled or restart required)")]
+    private partial void LogStoppingSiteDisabledOrRestart(string siteName);
+
+    /// <summary>
+    /// Logs instance update for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800017, Level = LogLevel.Information, Message = "Instance updated for site: {SiteName}")]
+    private partial void LogInstanceUpdated(string siteName);
+
+    /// <summary>
+    /// Logs that instance cannot be removed (not found).
+    /// </summary>
+    [LoggerMessage(EventId = 1800018, Level = LogLevel.Warning, Message = "Cannot remove instance: instance {InstanceId} not found")]
+    private partial void LogCannotRemoveInstanceNotFound(Guid instanceId);
+
+    /// <summary>
+    /// Logs failure to stop a site before its deletion; the cause is logged by its lifecycle manager.
+    /// </summary>
+    [LoggerMessage(EventId = 1800019, Level = LogLevel.Warning, Message = "Failed to stop site '{SiteName}' before deletion")]
+    private partial void LogFailedToStopBeforeDeletion(string siteName);
+
+    /// <summary>
+    /// Logs reverse proxy deletion failure (non-blocking); the cause is logged where it happened.
+    /// </summary>
+    [LoggerMessage(EventId = 1800020, Level = LogLevel.Warning, Message = "Reverse proxy deletion failed for '{SiteName}' (site will be removed anyway)")]
+    private partial void LogReverseProxyDeletionFailed(string siteName);
+
+    /// <summary>
+    /// Logs instance removal for a site.
+    /// </summary>
+    [LoggerMessage(EventId = 1800021, Level = LogLevel.Information, Message = "Instance removed for site: {SiteName}")]
+    private partial void LogInstanceRemoved(string siteName);
+
+    /// <summary>
+    /// Logs error during site removal.
+    /// </summary>
+    [LoggerMessage(EventId = 1800022, Level = LogLevel.Error, Message = "Failed to remove site: {SiteName}")]
+    private partial void LogFailedToRemoveSite(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule creation.
+    /// </summary>
+    [LoggerMessage(EventId = 1800025, Level = LogLevel.Information, Message = "Reverse proxy rule created for site '{SiteName}'")]
+    private partial void LogReverseProxyRuleCreated(string siteName);
+
+    /// <summary>
+    /// Logs error creating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800026, Level = LogLevel.Error, Message = "Failed to create reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToCreateReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule update.
+    /// </summary>
+    [LoggerMessage(EventId = 1800027, Level = LogLevel.Information, Message = "Reverse proxy rule updated for '{SiteName}'")]
+    private partial void LogReverseProxyRuleUpdated(string siteName);
+
+    /// <summary>
+    /// Logs error updating reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800028, Level = LogLevel.Error, Message = "Failed to update reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToUpdateReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs successful reverse proxy rule deletion.
+    /// </summary>
+    [LoggerMessage(EventId = 1800029, Level = LogLevel.Information, Message = "Reverse proxy rule deleted for site '{SiteName}'")]
+    private partial void LogReverseProxyRuleDeleted(string siteName);
+
+    /// <summary>
+    /// Logs error deleting reverse proxy rule.
+    /// </summary>
+    [LoggerMessage(EventId = 1800030, Level = LogLevel.Error, Message = "Failed to delete reverse proxy rule for '{SiteName}'")]
+    private partial void LogFailedToDeleteReverseProxyRule(Exception ex, string siteName);
+
+    /// <summary>
+    /// Logs that no instance could be initialized because the configuration could not be read.
+    /// </summary>
+    [LoggerMessage(EventId = 1800031, Level = LogLevel.Error, Message = "No website was initialized: the configuration could not be read. The host starts so the interface and logs stay reachable, and no write is attempted over an unreadable file")]
+    private partial void LogInstanceInitializationSkipped(Exception ex);
+
+    /// <summary>
+    /// Logs a site refused because this process, which its process would run as, cannot read its application.
+    /// </summary>
+    [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: this process cannot read {Path}, so the site could not start from it")]
+    private partial void LogApplicationNotReadable(string siteName, string path);
+
+    /// <summary>
+    /// Logs a site refused because every port of the package's range is held by a site or a listening process.
+    /// </summary>
+    [LoggerMessage(EventId = 1800033, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: every port of the package's range is taken")]
+    private partial void LogNoFreeInternalPort(string siteName);
+
+    /// <summary>
+    /// Logs a site refused because the configuration holds sites this process did not load at startup.
+    /// </summary>
+    [LoggerMessage(EventId = 1800034, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: the configuration holds sites this process did not load at startup; restart the package once it is readable")]
+    private partial void LogSitesNotLoaded(Exception? exception, string siteName);
+
+    /// <summary>
+    /// Logs a start refused because the site is disabled.
+    /// </summary>
+    [LoggerMessage(EventId = 1800035, Level = LogLevel.Warning, Message = "Cannot start site '{SiteName}': it is disabled")]
+    private partial void LogCannotStartSiteDisabled(string siteName);
 
     #endregion
 }

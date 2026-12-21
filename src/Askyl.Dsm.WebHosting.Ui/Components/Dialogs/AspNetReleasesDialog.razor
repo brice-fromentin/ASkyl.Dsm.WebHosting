@@ -1,0 +1,54 @@
+@using Askyl.Dsm.WebHosting.Data.Domain.Runtime
+@using Askyl.Dsm.WebHosting.Globalization
+
+@inherits WorkingStateBase
+
+@using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState
+
+<LoadingOverlay WorkingState="@this" />
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@localizer[LK.AspNetReleases.DialogTitle]</FluentText>
+    </TitleTemplate>
+    <ChildContent>
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Class="toolbar full-width">
+            <FluentLabel>@localizer[LK.AspNetReleases.ChannelLabel]</FluentLabel>
+
+            @* No Width: it sizes only the field around the dropdown, which keeps its own 160px and overlapped the button *@
+            <FluentSelect TOption="AspNetCoreReleaseInfo" TValue="AspNetCoreReleaseInfo" Items="@Channels" Value="@SelectedChannel" ValueChanged="OnChannelChanged" Disabled="@IsWorking" />
+
+            <FluentButton OnClick="Refresh" Appearance="ButtonAppearance.Outline" IconOnly="true" Title="@localizer[LK.Common.Refresh]" Disabled="@IsWorking">
+                <FluentIcon Value="@(new IconsRegular16.ArrowClockwise())" />
+            </FluentButton>
+
+            <FluentButton OnClick="@(IsSelectedVersionInstalled ? UninstallSelectedFramework : InstallSelectedFramework)" Appearance="ButtonAppearance.Primary" Disabled="@(!CanProcessSelected || IsWorking)" Class="flex-full-width">
+                <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                    <FluentIcon Value="@(IsSelectedVersionInstalled ? (Icon)new IconsRegular16.Delete() : new IconsRegular16.CloudArrowDown())" />
+                    <FluentText>
+                        @GetActionButtonText()
+                    </FluentText>
+                </FluentStack>
+            </FluentButton>
+        </FluentStack>
+
+        <div class="dialog-grid-container">
+            @* Last column 150px: at 120px the French header "Publication" and its sort arrow were clipped *@
+            <AutoDataGrid TItem="AspNetRelease" Items="@Releases" GridTemplateColumns="1fr 120px 100px 150px" OnRowClick="@OnReleaseSelected" OnReload="@ReloadReleases">
+                <ChildContent>
+                    <PropertyColumn TGridItem="AspNetRelease" TProp="string" ColumnId="@nameof(AspNetRelease.Version)" Title="@localizer[LK.AspNetReleases.GridColumnVersion]" Property="@(r => r.Version)" Sortable="true" />
+                    <TemplateColumn TGridItem="AspNetRelease" ColumnId="@nameof(AspNetRelease.IsInstalled)" Title="@localizer[LK.AspNetReleases.GridColumnInstalled]" Align="DataGridCellAlignment.Center">
+                        @(context.IsInstalled ? localizer[LK.Common.CheckMark] : String.Empty)
+                    </TemplateColumn>
+                    <TemplateColumn TGridItem="AspNetRelease" ColumnId="@nameof(AspNetRelease.IsSecurity)" Title="@localizer[LK.AspNetReleases.GridColumnSecurity]" Align="DataGridCellAlignment.Center">
+                        @(context.IsSecurity ? localizer[LK.Common.WarningIcon] : String.Empty)
+                    </TemplateColumn>
+                    <PropertyColumn TGridItem="AspNetRelease" TProp="DateTimeOffset?" ColumnId="@nameof(AspNetRelease.ReleaseDate)" Title="@localizer[LK.AspNetReleases.GridColumnRelease]" Property="@(r => r.ReleaseDate)" Format="d" Align="DataGridCellAlignment.End" Sortable="true" IsDefaultSortColumn="true" InitialSortDirection="DataGridSortDirection.Descending" />
+                </ChildContent>
+            </AutoDataGrid>
+        </div>
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="CancelAsync" Appearance="ButtonAppearance.Primary" Disabled="@IsWorking" Class="flex-full-width">@localizer[LK.Common.Close]</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>

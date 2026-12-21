@@ -6,5 +6,9 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui;
 /// </summary>
 static class ClosedLoopbackPort
 {
+    #region Constants
+
     public const int Value = 1;
+
+    #endregion
 }

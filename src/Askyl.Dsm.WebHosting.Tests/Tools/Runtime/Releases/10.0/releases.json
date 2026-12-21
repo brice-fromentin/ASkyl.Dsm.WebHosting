@@ -1,0 +1,84 @@
+{
+  "channel-version": "10.0",
+  "latest-release": "10.0.1",
+  "latest-release-date": "2025-12-09",
+  "latest-runtime": "10.0.1",
+  "latest-sdk": "10.0.101",
+  "support-phase": "active",
+  "eol-date": "2028-11-14",
+  "release-type": "lts",
+  "releases": [
+    {
+      "release-date": "2025-11-11",
+      "release-version": "10.0.0",
+      "security": false,
+      "aspnetcore-runtime": {
+        "version": "10.0.0",
+        "files": [
+          {
+            "name": "aspnetcore-runtime-linux-x64.tar.gz",
+            "rid": "linux-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.0/aspnetcore-runtime-10.0.0-linux-x64.tar.gz",
+            "hash": "505fedee0413d18cb66fd9262f7bfe57ce4e3b1478cbd67ff3f3361f7b34c7f6e8e0bd75152762cca9aec121440758e5c01851b22c54dfc70246be677357b121"
+          }
+        ]
+      }
+    },
+    {
+      "release-date": "2025-10-14",
+      "release-version": "10.0.0-rc.2.25502.107",
+      "security": false,
+      "aspnetcore-runtime": {
+        "version": "10.0.0-rc.2.25502.107",
+        "files": [
+          {
+            "name": "aspnetcore-runtime-linux-x64.tar.gz",
+            "rid": "linux-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.0-rc.2.25502.107/aspnetcore-runtime-10.0.0-rc.2.25502.107-linux-x64.tar.gz",
+            "hash": "4ee8de4dd19f6adc573ec0b56f20ef3634adcb0c27e85991a74578182fc1977e782bb4ce758c0089e67e177d3c1bef80d4b90291f3c55e6be6d4528a6b2e5183"
+          }
+        ]
+      }
+    },
+    {
+      "release-date": "2025-12-09",
+      "release-version": "10.0.1",
+      "security": true,
+      "aspnetcore-runtime": {
+        "version": "10.0.1",
+        "files": [
+          {
+            "name": "aspnetcore-runtime-linux-arm64.tar.gz",
+            "rid": "linux-arm64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.1/aspnetcore-runtime-10.0.1-linux-arm64.tar.gz",
+            "hash": "fac23dbac4d9b53d2f703c914f747336521bd7b5a726336823bc47e2ceff024900552360419674e7e6624e304f8c2a69eec060520a22dfb7708db6aa3f87efe6"
+          },
+          {
+            "name": "aspnetcore-runtime-linux-musl-x64.tar.gz",
+            "rid": "linux-musl-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.1/aspnetcore-runtime-10.0.1-linux-musl-x64.tar.gz",
+            "hash": "e695a73d3144075c806fcdb4ed63a6f5c6986f65fc6032a155f9d4490bcc6912f0e390726de61904c3368bfb1f9db59a5e4fdf1615305c14f647b0f92300992a"
+          },
+          {
+            "name": "aspnetcore-runtime-linux-x64.tar.gz",
+            "rid": "linux-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.1/aspnetcore-runtime-10.0.1-linux-x64.tar.gz",
+            "hash": "e044ebdd32a3e5eb0808c043e22b0dbff856ba0e08cb10a5fbb8d84f572b64b2e2a9338d189e41be899bbf61792a8af9c617fe98607d1d785feb76169f78897e"
+          },
+          {
+            "name": "aspnetcore-runtime-osx-arm64.tar.gz",
+            "rid": "osx-arm64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.1/aspnetcore-runtime-10.0.1-osx-arm64.tar.gz",
+            "hash": "6064aa4b09a161071570b0ff0f4b692e7685f6a5b37efa92d10d16e7e22921b1246f042308cae059c59c671458952f5e38485c1f5cdfcc847c2f92459f050f4f"
+          },
+          {
+            "name": "aspnetcore-runtime-osx-x64.tar.gz",
+            "rid": "osx-x64",
+            "url": "https://builds.example.invalid/dotnet/aspnetcore/Runtime/10.0.1/aspnetcore-runtime-10.0.1-osx-x64.tar.gz",
+            "hash": "d8718c5191a46dc47389ececb853460619dd0219cd6aa5f9da85b2a477694aa986c275d1e49fc4a65c04a325779c8b45b70c3bdcf0a134f54435a0a1addeb058"
+          }
+        ]
+      }
+    }
+  ]
+}

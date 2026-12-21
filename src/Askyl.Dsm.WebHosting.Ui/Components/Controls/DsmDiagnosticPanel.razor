@@ -1,0 +1,25 @@
+@using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics
+@using Askyl.Dsm.WebHosting.Globalization
+
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@localizer[LK.Diagnostic.Title]</FluentText>
+    <FluentText>@localizer[LK.Diagnostic.Intro]</FluentText>
+
+    @foreach (var check in Report.Checks)
+    {
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+            <FluentIcon Value="@StatusIcon(check.Status)" Title="@localizer[StatusKey(check.Status)]" />
+            <FluentLabel>@localizer[CheckKey(check.Check)]</FluentLabel>
+        </FluentStack>
+
+        @if (check.Status == DsmCheckStatus.Failed)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                <FluentText>@FailureText(check)</FluentText>
+            </FluentMessageBar>
+        }
+    }
+
+    <FluentLabel>@localizer[LK.Diagnostic.CheckedAt, Report.CheckedAt.ToLocalTime()]</FluentLabel>
+    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="OnRecheck">@localizer[LK.Diagnostic.Recheck]</FluentButton>
+</FluentStack>

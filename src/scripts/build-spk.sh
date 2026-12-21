@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# On macOS, tar adds a ._ entry for every file with extended attributes (NuGet's DLLs carry one), and they shipped to
+# the NAS; macOS tar -t hides them. No effect elsewhere
+export COPYFILE_DISABLE=1
+
 # -----------------------------------------------------------------------------
 # Helper Functions
 # -----------------------------------------------------------------------------
@@ -16,7 +20,6 @@ clean_package_artifacts() {
         return
     fi
 
-    echo "🧹 Cleaning artifacts from: $target_dir"
     find "$target_dir" -name ".DS_Store" -delete 2>/dev/null || true
     find "$target_dir" -name "Thumbs.db" -delete 2>/dev/null || true
     find "$target_dir" -name "*.tmp" -delete 2>/dev/null || true
@@ -27,11 +30,9 @@ clean_package_artifacts() {
 
 # Checks for required command-line tools.
 check_dependencies() {
-    echo "🔎 Checking dependencies..."
-
     local missing_deps=0
 
-    for cmd in curl tar dotnet jq awk pigz; do
+    for cmd in curl tar dotnet jq shasum pigz; do
         if ! command -v "$cmd" &> /dev/null; then
             printf "❌ Error: Required command '%s' is not installed.\n" "$cmd" >&2
             missing_deps=1
@@ -41,24 +42,18 @@ check_dependencies() {
     if [ "$missing_deps" -eq 1 ]; then
         exit 1
     fi
-
-    echo "✅ All required commands are available."
 }
 
 # Checks for required directories.
 check_directories() {
-    echo "🔎 Checking required directories..."
     if [ ! -d "$SPK_DIR/package" ]; then
         printf "❌ Error: 'package' directory not found in %s.\n" "$SPK_DIR" >&2
         exit 1
     fi
-    echo "✅ Required directories are present."
 }
 
 # Extracts the .NET channel version from the installer's appsettings.json.
 extract_dotnet_channel_version() {
-    echo "⚙️  Extracting .NET channel version..." >&2
-
     local appsettings_path="$PROJECT_DIR/src/Askyl.Dsm.WebHosting.Ui/appsettings.json"
 
     if [ ! -f "$appsettings_path" ]; then
@@ -84,54 +79,15 @@ extract_dotnet_channel_version() {
     echo "$version"
 }
 
-# Gets the SHA512 checksum of a file in a portable way (Linux/macOS).
-#
-# @param $1 The path to the file.
-get_sha512_checksum() {
-    if command -v "sha512sum" &> /dev/null; then
-        sha512sum "$1" | awk '{print $1}'
-    elif command -v "shasum" &> /dev/null; then
-        shasum -a 512 "$1" | awk '{print $1}'
-    else
-        printf "❌ Error: Neither 'sha512sum' nor 'shasum' command found.\n" >&2
-        exit 1
-    fi
-}
-
-# Fetches the releases.json file, using a 24-hour cache.
-# The JSON content is printed to stdout.
-#
-# @return 0 on success, 1 on failure.
+# Fetches the releases.json of the channel; the JSON is printed to stdout. Never cached: it is one
+# request, and the file used to be cached inside package/, so it shipped in the SPK, unused.
 get_releases_json() {
-    local releases_json_path="$RUNTIMES_DOWNLOAD_DIR/releases-${DOTNET_CHANNEL_VERSION}.json"
-    local download_required=0
+    local releases_url="https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/${DOTNET_CHANNEL_VERSION}/releases.json"
 
-    if [ ! -f "$releases_json_path" ]; then
-        download_required=1
-    elif [ -n "$(find "$releases_json_path" -mtime +0)" ]; then
-        echo "ℹ️ Cached release information is older than 24 hours. Re-downloading." >&2
-        download_required=1
-    fi
-
-    if [ "$download_required" -eq 1 ]; then
-        echo "⬇️  Fetching release information for .NET ${DOTNET_CHANNEL_VERSION}..." >&2
-
-        local releases_url="https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/${DOTNET_CHANNEL_VERSION}/releases.json"
-        # -f so an HTTP error is a non-zero status rather than an error body that looks like content.
-        local releases_json
-
-        releases_json=$(curl -fsL "$releases_url")
-
-        if [ -z "$releases_json" ]; then
-            printf "❌ Error: Failed to download release information from %s\n" "$releases_url" >&2
-            return 1
-        fi
-
-        echo "$releases_json" > "$releases_json_path"
-        echo "$releases_json"
-    else
-        echo "✅ Using cached release information for .NET ${DOTNET_CHANNEL_VERSION}." >&2
-        cat "$releases_json_path"
+    # -f so an HTTP error is a non-zero status rather than an error body that looks like content.
+    if ! curl -fsL "$releases_url"; then
+        printf "❌ Error: Failed to download release information from %s\n" "$releases_url" >&2
+        return 1
     fi
 }
 
@@ -152,7 +108,7 @@ download_and_verify() {
 
         local existing_hash
 
-        existing_hash=$(get_sha512_checksum "$dest_path")
+        existing_hash=$(shasum -a 512 "$dest_path" | cut -d' ' -f1)
 
         if [ "$existing_hash" == "$expected_hash" ]; then
             echo "✅ Checksum matches for '$filename'. Skipping download."
@@ -169,7 +125,7 @@ download_and_verify() {
     echo "🔎 Verifying checksum for '$filename'..."
     local downloaded_hash
 
-    downloaded_hash=$(get_sha512_checksum "$dest_path")
+    downloaded_hash=$(shasum -a 512 "$dest_path" | cut -d' ' -f1)
 
     if [ "$downloaded_hash" != "$expected_hash" ]; then
         printf "❌ FATAL: Checksum mismatch for %s\n" "$filename" >&2
@@ -184,8 +140,9 @@ download_and_verify() {
 
 # Downloads the .NET runtimes for all required architectures.
 download_dotnet_runtimes() {
-    echo "🧹 Preparing runtimes download directory..."
     mkdir -p "$RUNTIMES_DOWNLOAD_DIR"
+    # An older build cached the releases file here, and package/ ships whatever it holds
+    rm -f "$RUNTIMES_DOWNLOAD_DIR"/releases-*.json
 
     local releases_json
 
@@ -259,13 +216,6 @@ download_dotnet_runtimes() {
     echo "✅ All .NET runtimes are downloaded and verified."
 }
 
-# Gets the size of a file in bytes using du.
-#
-# @param $1 The path to the file.
-get_file_size_mib() {
-    du -m "$1" | awk '{print $1}'
-}
-
 # Creates the final SPK package.
 create_spk_package() {
     echo "📦 Creating final SPK package..."
@@ -279,32 +229,32 @@ create_spk_package() {
     # Create package.tgz from package/ directory content
     echo "Creating package.tgz..."
     cd package
-    # Use pigz if available, otherwise fall back to gzip
-    if command -v pigz &> /dev/null; then
-        tar -cf - . | pigz -2 > ../package.tgz
-    else
-        tar -cf - . | gzip -n > ../package.tgz
-    fi
+    # pigz is a required dependency (check_dependencies)
+    tar -cf - . | pigz -2 > ../package.tgz
     cd ..
+
+    # The packaged INFO is the tracked one plus the version, kept out of the source tree
+    mkdir -p "$BUILD_DIR/info"
+    { echo "version=\"$VERSION\""; cat INFO; } > "$BUILD_DIR/info/INFO"
 
     # Create SPK file
     echo "Creating SPK file: $SPK_FILENAME"
     tar -cf "$BUILD_DIR/${SPK_FILENAME}" \
-    INFO \
-    package.tgz \
+    -C "$BUILD_DIR/info" INFO \
+    -C "$SPK_DIR" package.tgz \
     scripts \
     conf \
     PACKAGE_ICON.PNG \
     PACKAGE_ICON_256.PNG \
     LICENSE
 
-    # Clean up temporary archive
-    rm -f package.tgz
+    # Clean up temporary archive and generated INFO
+    rm -rf package.tgz "$BUILD_DIR/info"
 
     local spk_path="$BUILD_DIR/${SPK_FILENAME}"
     local spk_size_mib
 
-    spk_size_mib=$(get_file_size_mib "$spk_path")
+    spk_size_mib=$(du -m "$spk_path" | cut -f1)
 
     printf "✅ SPK package created successfully!\n"
     printf "   -> Path: %s\n" "$spk_path"
@@ -321,7 +271,6 @@ readonly PACKAGE_NAME="AskylDsmWebHosting"
 readonly UI_PROJECT_DIR="$PROJECT_DIR/src/Askyl.Dsm.WebHosting.Ui"
 readonly UI_PUBLISH_DIR="$SPK_DIR/package/admin-ui"
 readonly RUNTIMES_DOWNLOAD_DIR="$SPK_DIR/package/runtimes/downloads"
-readonly SRC_DIR="$PROJECT_DIR/src"
 
 # -----------------------------------------------------------------------------
 # Pre-flight Checks (Fail-Fast)
@@ -343,24 +292,29 @@ echo "🧹 Cleaning dist directory..."
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
-# Extract version from INFO file
-VERSION=$(grep '^version=' "$SPK_DIR/INFO" | cut -d'"' -f2)
-echo "📋 Package version: $VERSION"
+# <Version> in Directory.Build.props is the only version; the tracked INFO carries none and gets it here
+VERSION=$(dotnet msbuild "$UI_PROJECT_DIR" -getProperty:Version | tr -d '[:space:]')
+
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf "❌ Error: MSBuild returned no x.y.z Version for %s: '%s'\n" "$UI_PROJECT_DIR" "$VERSION" >&2
+    exit 1
+fi
+
+# The build adds the version to the packaged INFO: one come back in the tracked file, by a merge for instance, would ship
+# two. Checked before anything is built
+if grep -q '^version=' "$SPK_DIR/INFO"; then
+    printf "❌ Error: %s/INFO must carry no version= line, the build adds it\n" "$SPK_DIR" >&2
+    exit 1
+fi
 
 # Generate timestamp
 TIMESTAMP=$(date +"%Y%m%d-%H%M%S")
-echo "⏰ Build timestamp: $TIMESTAMP"
 
 # Determine SPK filename with version and timestamp
 SPK_FILENAME="${PACKAGE_NAME}-v${VERSION}-${TIMESTAMP}.spk"
-echo "📦 SPK filename: $SPK_FILENAME"
 
-# Extract .NET Channel Version
+# Extract .NET Channel Version; under set -e a failure stops the script here
 DOTNET_CHANNEL_VERSION=$(extract_dotnet_channel_version)
-if [ $? -ne 0 ]; then
-    exit 1
-fi
-echo "Found .NET Channel Version: $DOTNET_CHANNEL_VERSION"
 
 # Clean and prepare UI directory in package
 echo "🧹 Cleaning and preparing UI directory..."
@@ -375,19 +329,13 @@ fi
 # Compile and publish UI project
 echo "🏗️  Building and publishing UI project..."
 cd "$UI_PROJECT_DIR"
-dotnet publish -c Release -o "$UI_PUBLISH_DIR" --self-contained false /nr:false
-
-# Remove debug files to reduce package size
-echo "🧹 Cleaning debug files..."
-find "$UI_PUBLISH_DIR" -name "*.pdb" -delete
+# No apphost: the build machine's executable (a macOS one from a Mac); the package starts the dll with its own dotnet
+dotnet publish -c Release -o "$UI_PUBLISH_DIR" --self-contained false -p:UseAppHost=false /nr:false
 
 # Remove development-only files from publish output
 echo "🧹 Removing development artifacts..."
 # The trailing * also takes the client's precompressed .br and .gz copies
 find "$UI_PUBLISH_DIR" -name "*Development.json*" -delete 2>/dev/null || true
-
-# Clean package artifacts
-clean_package_artifacts "$SPK_DIR/package"
 
 echo "✅ UI project published to: $UI_PUBLISH_DIR"
 

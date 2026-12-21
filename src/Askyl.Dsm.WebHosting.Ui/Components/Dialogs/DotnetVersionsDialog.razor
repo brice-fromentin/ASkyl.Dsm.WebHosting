@@ -1,0 +1,52 @@
+@using Askyl.Dsm.WebHosting.Globalization
+
+<FluentDialogBody>
+    <TitleTemplate>
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@localizer[LK.DotnetVersions.DialogTitle]</FluentText>
+    </TitleTemplate>
+    <ChildContent>
+        @if (IsLoading)
+        {
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalAlignment="HorizontalAlignment.Center">
+                <FluentSpinner Size="SpinnerSize.Huge" />
+                <FluentLabel>@localizer[LK.DotnetVersions.Searching]</FluentLabel>
+            </FluentStack>
+        }
+        else if (DotnetVersions is { Count: > 0 })
+        {
+            <FluentCard>
+                <FluentStack Orientation="Orientation.Vertical">
+                    @foreach (var framework in DotnetVersions)
+                    {
+                        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                            <FluentIcon Value="@GetFrameworkIcon(framework.Type)" />
+                            <FluentText Weight="TextWeight.Bold">@framework.Type:</FluentText>
+                            <FluentText>@framework.Version</FluentText>
+                        </FluentStack>
+                    }
+                </FluentStack>
+            </FluentCard>
+        }
+        else if (ErrorMessage != null)
+        {
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                <FluentIcon Value="@(new IconsRegular24.Warning())" Color="Color.Error" />
+                <FluentText Color="Color.Error">
+                    @ErrorMessage
+                </FluentText>
+            </FluentStack>
+        }
+        else
+        {
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                <FluentIcon Value="@(new IconsRegular24.Info())" Color="Color.Warning" />
+                <FluentText>
+                    @localizer[LK.DotnetVersions.NotFound]
+                </FluentText>
+            </FluentStack>
+        }
+    </ChildContent>
+    <ActionTemplate>
+        <FluentButton OnClick="CancelAsync" Appearance="ButtonAppearance.Primary">@localizer[LK.Common.Close]</FluentButton>
+    </ActionTemplate>
+</FluentDialogBody>

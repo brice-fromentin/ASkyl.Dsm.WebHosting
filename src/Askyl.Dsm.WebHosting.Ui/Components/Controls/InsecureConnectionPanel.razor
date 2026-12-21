@@ -1,0 +1,10 @@
+@using Askyl.Dsm.WebHosting.Globalization
+
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new IconsRegular20.Warning().WithColor(Color.Warning))" Title="@localizer[LK.Login.InsecureIcon]" />
+        <FluentText As="TextTag.H2" Size="TextSize.Size600" Weight="TextWeight.Semibold">@localizer[LK.Login.InsecureTitle]</FluentText>
+    </FluentStack>
+    <FluentText>@localizer[LK.Login.InsecureBody]</FluentText>
+    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="OpenSecureVersion">@localizer[LK.Login.OpenSecureVersion]</FluentButton>
+</FluentStack>

@@ -1,5 +1,3 @@
-using System.Net.Mime;
-using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Endpoints;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
@@ -9,7 +7,11 @@ namespace Askyl.Dsm.WebHosting.Tests.Ui.Endpoints;
 
 public class ErrorEndpointsTests
 {
+    #region Constants
+
     const string MaliciousPath = "/<script>alert(1)</script>";
+
+    #endregion
 
     [Fact]
     public void HandleStatusCode_EncodesOriginalPath_InHtmlResponse()
@@ -39,22 +41,20 @@ public class ErrorEndpointsTests
     }
 
     [Theory]
-    [InlineData(StatusCodes.Status401Unauthorized, ApiErrorCode.Unauthorized, "Unauthorized")]
-    [InlineData(StatusCodes.Status403Forbidden, ApiErrorCode.Forbidden, "Forbidden")]
-    [InlineData(StatusCodes.Status404NotFound, ApiErrorCode.NotFound, "Not Found")]
-    [InlineData(StatusCodes.Status418ImATeapot, ApiErrorCode.Failure, "I'm a teapot")]
-    public void HandleStatusCode_Json_NamesTheStatusItAnswers(int status, ApiErrorCode expectedCode, string expectedReason)
+    [InlineData("200", StatusCodes.Status404NotFound)]
+    [InlineData("204", StatusCodes.Status404NotFound)]
+    [InlineData("1", StatusCodes.Status404NotFound)]
+    [InlineData("503", StatusCodes.Status503ServiceUnavailable)]
+    public void HandleStatusCode_KeepsOnlyAnErrorStatus_FromItsQuery(string status, int expected)
     {
-        var context = CreateContextWithReExecutedPath("/api/v1/somewhere");
-        context.Request.QueryString = new QueryString($"?status={status}");
-        context.Request.Headers.Accept = MediaTypeNames.Application.Json;
+        // The route also answers when called directly: a caller must not turn it into a success, nor into the 500 and
+        // stack trace an invalid status ends in
+        var context = CreateContextWithReExecutedPath("/missing");
+        context.Request.QueryString = QueryString.Create("status", status);
 
         var result = ErrorEndpoints.HandleStatusCode(context);
 
-        var json = Assert.IsType<JsonHttpResult<ApiResult>>(result);
-        Assert.Equal(status, json.StatusCode);
-        Assert.Equal(expectedCode, json.Value!.ErrorCode);
-        Assert.StartsWith(expectedReason, json.Value.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, Assert.IsType<ContentHttpResult>(result).StatusCode);
     }
 
     static DefaultHttpContext CreateContextWithReExecutedPath(string originalPath)

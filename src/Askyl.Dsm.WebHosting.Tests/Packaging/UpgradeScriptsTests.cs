@@ -9,13 +9,14 @@ using Askyl.Dsm.WebHosting.Tests.Ui;
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 
 /// <summary>
-/// Runs the package's real preupgrade and postupgrade over a fake package, replacing target in between as DSM does.
+/// Runs the package's real scripts over a fake package and var folder, replacing target in an upgrade as DSM does.
 /// </summary>
 [UnsupportedOSPlatform("windows")]
 public sealed partial class UpgradeScriptsTests : IDisposable
 {
+    #region Constants
+
     private const string UserInstalled = "9.0.22";
-    private const string StaleBackup = "8.0.1";
     private const string Marker = "marker";
 
     /// <summary>
@@ -27,6 +28,29 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     private const string OtherPackage = "other_http";
 
     private static readonly string[] FrameworkFolders = ["host/fxr", "shared/Microsoft.NETCore.App", "shared/Microsoft.AspNetCore.App"];
+
+    private static readonly string[] BundledArchiveNames = ["aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz"];
+
+    /// <summary>
+    /// A day of the application's own log.
+    /// </summary>
+    private const string ApplicationLogName = "adwh-20261218.txt";
+
+    /// <summary>
+    /// The inode /proc/net/tcp gives the socket listening on the interface's port, which its holder's fd folder links to.
+    /// </summary>
+    private const int SquatterSocketInode = 4242;
+
+    /// <summary>
+    /// The command line of a process squatting the interface's port, which the scripts name in their log.
+    /// </summary>
+    private const string SquatterName = "squatter.dll";
+
+    private const string SquatterLoop = "while true; do sleep 0.2; done";
+
+    private const string SquatterIgnoringTerm = "trap '' TERM; while true; do sleep 0.2; done";
+
+    #endregion
 
     private readonly string _work = Directory.CreateTempSubdirectory("adwh-upgrade-").FullName;
 
@@ -42,22 +66,16 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     public void Dispose() => Directory.Delete(_work, true);
 
     [Theory]
-    [InlineData("10.0.14", "10.0.15", false, false)]
-    [InlineData("10.0.14", "11.0.0", true, false)]
-    [InlineData("10.0.14", "10.0.14", true, false)]
-    [InlineData("10.0.14", "10.0.15", false, true)]
-    [InlineData("10.0.14", "11.0.0", true, true)]
-    public async Task Upgrade_KeepsRuntimesInstalledFromTheApplication(string oldBundled, string newBundled, bool oldBundledKept, bool fromAPackageThatKeptItsArchives)
+    [InlineData("10.0.14", "10.0.15", false)]
+    [InlineData("10.0.14", "11.0.0", true)]
+    [InlineData("10.0.14", "10.0.14", true)]
+    public async Task Upgrade_KeepsTheSitesTheLogsAndTheRuntimesInstalledFromTheApplication(string oldBundled, string newBundled, bool oldBundledKept)
     {
-        // The old package, its runtime extracted, plus one installed from the application
+        // The old package, its runtime extracted, plus a site list, a day of logs and a runtime installed from the
+        // application, through target/runtimes as the application installs it
         await InstallPackageAsync(oldBundled);
-
-        if (fromAPackageThatKeptItsArchives)
-        {
-            // 0.8.5 and older: no record of the bundled version, only the archives it came from
-            File.Delete(BundledVersionRecord);
-            WriteBundledArchives(oldBundled);
-        }
+        await File.WriteAllTextAsync(Path.Combine(Var, "websites.json"), Marker);
+        await File.WriteAllTextAsync(Path.Combine(Var, "logs", ApplicationLogName), Marker);
 
         foreach (var folder in FrameworkFolders)
         {
@@ -65,15 +83,16 @@ public sealed partial class UpgradeScriptsTests : IDisposable
             await File.WriteAllTextAsync(Path.Combine(Target, "runtimes", folder, UserInstalled, Marker), UserInstalled);
         }
 
-        // Left in var by an upgrade that stopped half-way, possibly before an uninstall
-        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup", "runtimes", "shared", "Microsoft.NETCore.App", StaleBackup));
-
         await RunScriptAsync("preupgrade");
+        // DSM replaces target: the link goes, not what it points to
         Directory.Delete(Target, true);
         await InstallPackageAsync(newBundled, "UPGRADE");
         await RunScriptAsync("postupgrade");
 
         var log = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log"));
+
+        Assert.Equal(Marker, await File.ReadAllTextAsync(Path.Combine(Var, "websites.json")));
+        Assert.Equal(Marker, await File.ReadAllTextAsync(Path.Combine(Var, "logs", ApplicationLogName)));
 
         foreach (var folder in FrameworkFolders)
         {
@@ -84,115 +103,76 @@ public sealed partial class UpgradeScriptsTests : IDisposable
             Assert.Equal(oldBundledKept, Directory.Exists(Path.Combine(runtimes, oldBundled)));
         }
 
-        Assert.False(Directory.Exists(Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App", StaleBackup)), log);
-        Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
         // Each version is handled once: the install log is what a deployment review reads
         Assert.Equal(oldBundledKept ? 0 : 1, log.Split($"Dropped shared/Microsoft.NETCore.App/{oldBundled},").Length - 1);
-        // Extracted twice in an upgrade, by postinst and postupgrade: the archives go once both are done
         Assert.Empty(BundledArchives());
         Assert.Equal(newBundled, (await File.ReadAllTextAsync(BundledVersionRecord)).Trim());
     }
 
     [Fact]
-    public async Task PostInst_DropsTheBundledArchives_KeepingTheVersionAndTheApplicationsDownloads()
+    public async Task PostInst_ExtractsTheBundledRuntimeIntoVar_AndLinksTargetToIt()
     {
-        // Three archives of about 48 MB each stayed for as long as the package was installed, one of them used once
-        var downloads = Directory.CreateDirectory(Path.Combine(Target, "runtimes", "downloads")).FullName;
-        var applicationDownload = Path.Combine(downloads, "aspnetcore-runtime-9.0.23-linux-x64.tar.gz");
-        await File.WriteAllTextAsync(applicationDownload, "kept");
-        await File.WriteAllTextAsync(Path.Combine(downloads, "releases-10.0.json"), "{}");
-
+        // In target, every upgrade took the runtimes with it. The link keeps runtimes/dotnet, the start script's, working,
+        // and the package's folder it replaces takes the three bundled archives, about 144 MB, with it
         await InstallPackageAsync("10.0.16", "INSTALL");
 
-        Assert.Empty(BundledArchives());
-        Assert.False(File.Exists(Path.Combine(downloads, "releases-10.0.json")));
-        Assert.True(File.Exists(applicationDownload));
+        Assert.Equal(Path.Combine(Var, "runtimes"), new DirectoryInfo(Path.Combine(Target, "runtimes")).LinkTarget);
+        Assert.True(File.Exists(Path.Combine(Var, "runtimes", "dotnet")));
+        Assert.True(Directory.Exists(Path.Combine(Var, "runtimes", "shared", "Microsoft.AspNetCore.App", "10.0.16")));
+        Assert.False(Directory.Exists(Path.Combine(Var, "runtimes", "downloads")));
         Assert.Equal("10.0.16", (await File.ReadAllTextAsync(BundledVersionRecord)).Trim());
     }
 
     [Fact]
-    public async Task PostUpgrade_LeavesOutAnAspNetCoreVersion_WhoseRuntimeDidNotComeBack()
+    public async Task PostInst_KeepsTheLogsAndTheSiteListToTheirOwner()
     {
-        // Back alone, an ASP.NET Core version roll-forward picks fails every start, the interface's own included
-        await InstallPackageAsync("10.0.14");
+        // As an older release left them on the NAS, open to every account: the logs name accounts and client addresses,
+        // the site list holds environment values
+        var logs = Directory.CreateDirectory(Path.Combine(Var, "logs")).FullName;
+        var sites = Path.Combine(Var, "websites.json");
+        File.SetUnixFileMode(logs, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        await File.WriteAllTextAsync(sites, Marker);
+        File.SetUnixFileMode(sites, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 
-        foreach (var folder in FrameworkFolders)
-        {
-            Directory.CreateDirectory(Path.Combine(Target, "runtimes", folder, UserInstalled));
-        }
+        await InstallPackageAsync("10.0.16", "UPGRADE");
 
-        await RunScriptAsync("preupgrade");
-        Directory.Delete(Target, true);
-        await InstallPackageAsync("10.0.15", "UPGRADE");
-
-        var netCore = Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App");
-        File.SetUnixFileMode(netCore, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-
-        try
-        {
-            // Root writes there anyway: the move would succeed and this test would prove nothing
-            Assert.Throws<UnauthorizedAccessException>(() => Directory.CreateDirectory(Path.Combine(netCore, "probe")));
-            await RunScriptAsync("postupgrade");
-        }
-        finally
-        {
-            File.SetUnixFileMode(netCore, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-
-        var log = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log"));
-
-        Assert.False(Directory.Exists(Path.Combine(Target, "runtimes", "shared", "Microsoft.AspNetCore.App", UserInstalled)), log);
-        Assert.True(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), log);
-    }
-
-    [Fact]
-    public async Task PreUpgrade_RefusesTheUpgrade_WhenTheCopyIsIncomplete()
-    {
-        // A partial copy would come back as a broken runtime; refused, the upgrade leaves the old package as it was
-        await InstallPackageAsync("10.0.14");
-        var unreadable = Path.Combine(Target, "runtimes", "shared", "Microsoft.NETCore.App", UserInstalled, Marker);
-        Directory.CreateDirectory(Path.GetDirectoryName(unreadable)!);
-        await File.WriteAllTextAsync(unreadable, UserInstalled);
-        File.SetUnixFileMode(unreadable, UnixFileMode.None);
-
-        // Root reads it anyway: the copy would succeed and this test would prove nothing
-        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(unreadable));
-
-        var (exitCode, output) = await RunAsync("preupgrade");
-
-        Assert.NotEqual(0, exitCode);
-        Assert.True(File.Exists(unreadable), output);
-        // cp's own reason, in the log the refusal message names
-        Assert.Contains(Path.Combine(UserInstalled, Marker), await File.ReadAllTextAsync(Path.Combine(Var, "logs", "install.log")), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")), output);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(logs));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(sites));
     }
 
     [Theory]
     [InlineData("UNINSTALL", false)]
     [InlineData("UPGRADE", true)]
-    public async Task PostUninst_ClearsTheUpgradeBackup_OnlyOnAnUninstall(string status, bool kept)
+    public async Task PostUninst_EmptiesVar_OnlyOnAnUninstall(string status, bool kept)
     {
-        // Left after an uninstall, it made the next upgrade after a reinstall restore the sites removed with it
-        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup", "runtimes"));
-        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+        // DSM keeps var on an uninstall (measured): the runtimes installed from the application, hundreds of MB, would
+        // stay. An upgrade runs the old package's postuninst too, and var then holds what the new package keeps
+        await InstallPackageAsync("10.0.16");
+        await File.WriteAllTextAsync(Path.Combine(Var, "websites.json"), Marker);
+        await File.WriteAllTextAsync(Path.Combine(Var, "logs", ApplicationLogName), Marker);
+        await File.WriteAllTextAsync(Path.Combine(Var, ".hidden"), Marker);
+        string[] state = [Path.Combine(Var, "websites.json"), Path.Combine(Var, "logs", ApplicationLogName), Path.Combine(Var, "runtimes", "dotnet"), Path.Combine(Var, ".hidden")];
 
         var (exitCode, output) = await RunAsync("postuninst", status);
 
         Assert.True(exitCode == 0, output);
-        Assert.Equal(kept, Directory.Exists(Path.Combine(Var, "upgrade-backup")));
+        Assert.All(state, path => Assert.Equal(kept, File.Exists(path)));
+        Assert.Equal(kept, Directory.EnumerateFileSystemEntries(Var).Any());
     }
 
     [Fact]
-    public async Task PostInst_KeepsTheUpgradeBackup_EvenOnAFreshInstall()
+    public async Task PostUninst_EmptiesVar_ThroughALink()
     {
-        // After an upgrade whose postinst failed, the backup holds the only websites.json, and which status DSM gives a
-        // repair or a reinstall is not known: only postuninst, on an uninstall, may clear it
-        Directory.CreateDirectory(Path.Combine(Var, "upgrade-backup"));
-        await File.WriteAllTextAsync(Path.Combine(Var, "upgrade-backup", "websites.json"), "{}");
+        // DSM's /var/packages/<package>/var is a link to the volume's @appdata: find, without -H, would list nothing there
+        await InstallPackageAsync("10.0.16");
+        await File.WriteAllTextAsync(Path.Combine(Var, ".hidden"), Marker);
+        var link = Path.Combine(_work, "var-link");
+        Directory.CreateSymbolicLink(link, Var);
 
-        await InstallPackageAsync("10.0.16", "INSTALL");
+        var (exitCode, output) = await RunAsync("postuninst", "UNINSTALL", environment: new() { ["SYNOPKG_PKGVAR"] = link });
 
-        Assert.True(File.Exists(Path.Combine(Var, "upgrade-backup", "websites.json")));
+        Assert.True(exitCode == 0, output);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Var));
     }
 
     [Theory]
@@ -209,7 +189,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var (exitCode, output) = await RunAsync("preinst", "INSTALL", environment: PortProbes(listened, declared, owner));
 
         Assert.True(installs == (exitCode == 0), output);
-        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.AdminUiPort}", StringComparison.Ordinal));
+        Assert.Equal(!installs, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.ReservedPortFirst}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -220,7 +200,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         Assert.True(exitCode != 0, output);
         Assert.True(File.Exists(PackageCenterMessage), output);
-        Assert.Contains($"Port {WebSiteConstants.AdminUiPort}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+        Assert.Contains($"Port {WebSiteConstants.ReservedPortFirst}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -248,8 +228,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var (exitCode, output) = await RunAsync("preupgrade", "UPGRADE", environment: PortProbes(listened, declared, owner));
 
         Assert.True(upgrades == (exitCode == 0), output);
-        // Refused before any copy: DSM starts the old package again, as it was
-        Assert.Equal(upgrades, Directory.Exists(Path.Combine(Var, "upgrade-backup", "runtimes")));
+        Assert.Equal(!upgrades, File.Exists(PackageCenterMessage) && (await File.ReadAllTextAsync(PackageCenterMessage)).Contains($"Port {WebSiteConstants.ReservedPortFirst}", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -260,7 +239,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var match = StopTimeoutPattern().Match(script);
 
         Assert.True(match.Success, "STOP_TIMEOUT_SECONDS not found");
-        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + WebSiteConstants.HostShutdownMarginSeconds);
+        Assert.True(Int32.Parse(match.Groups[1].Value) > WebSiteConstants.MaxProcessTimeoutSeconds + Program.HostShutdownMarginSeconds);
     }
 
     [Fact]
@@ -268,7 +247,8 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     {
         // The host stops its sites within their own timeouts: killed after 2 s, none got its graceful shutdown
         var finished = Path.Combine(_work, "finished");
-        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done" } };
+        // The dll's name in its command line, as the interface's: stop signals no other process
+        var startInfo = new ProcessStartInfo("bash") { ArgumentList = { "-c", $"trap 'sleep 3; touch \"{finished}\"; exit 0' TERM; while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } };
         using var host = Process.Start(startInfo)!;
 
         try
@@ -279,6 +259,140 @@ public sealed partial class UpgradeScriptsTests : IDisposable
             var (_, output) = await RunAsync("start-stop-status", argument: "stop");
 
             Assert.True(File.Exists(finished), output);
+        }
+        finally
+        {
+            if (!host.HasExited)
+            {
+                host.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stop_WhenNothingRuns_Succeeds(bool stalePidFile)
+    {
+        // Stopping what is stopped is done, not failed: an interface that crashed must still stop cleanly
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+
+        if (stalePidFile)
+        {
+            using var ended = Process.Start("true");
+            await ended.WaitForExitAsync();
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, ended.Id.ToString());
+        }
+
+        var (exitCode, output) = await RunAsync("start-stop-status", argument: "stop");
+
+        Assert.True(exitCode == 0, output);
+        Assert.False(File.Exists(pidFile), output);
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("stop")]
+    [InlineData("start")]
+    public async Task APidFileNamingAnotherProcess_IsNotTakenForTheInterface(string command)
+    {
+        // var keeps the PID file across a power cut, when its number may name another process: taken for the interface,
+        // it kept start from starting, had status answer running, and stop signal a stranger
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        using var stranger = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, stranger.Id.ToString());
+
+            // The fake interface exits at once: the start fails, and removes the PID file it wrote
+            var (exitCode, output) = command == "start"
+                ? await StartWithFakeDotnetAsync("exit 1")
+                : await RunAsync("start-stop-status", argument: command);
+
+            Assert.False(stranger.HasExited, output);
+            // status only answers: start and stop remove the stale file
+            Assert.Equal(command == "status", File.Exists(pidFile));
+
+            if (command == "status")
+            {
+                Assert.NotEqual(0, exitCode);
+            }
+        }
+        finally
+        {
+            if (!stranger.HasExited)
+            {
+                stranger.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Status_Answers_WithoutDeletingThePidFile(bool running)
+    {
+        // A question deletes nothing: a wrong "no" for a live interface would lose the only record of it
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        // The dll's name in its command line, as the interface's
+        using var process = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            if (!running)
+            {
+                process.Kill();
+                await process.WaitForExitAsync();
+            }
+
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, process.Id.ToString());
+
+            var (exitCode, output) = await RunAsync("start-stop-status", argument: "status");
+
+            Assert.True(running == (exitCode == 0), output);
+            Assert.True(File.Exists(pidFile), $"status deleted the PID file\n{output}");
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ThePidCheck_ReadsTheWholeCommandLine_WhenPsCutsItToColumns()
+    {
+        // DSM's procps-ng cuts ps output to COLUMNS even into a pipe, unless given -ww (measured); this ps does the same
+        // over the real one, which on macOS never cuts
+        var realPs = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Select(folder => Path.Combine(folder, "ps")).First(File.Exists);
+        var bin = Directory.CreateDirectory(Path.Combine(_work, "bin")).FullName;
+        var ps = Path.Combine(bin, "ps");
+        await File.WriteAllTextAsync(ps, $"""
+            #!/bin/bash
+            out=$("{realPs}" "$@") || exit
+            case " $* " in *" -ww "*) echo "$out" ;; *) echo "$out" | cut -c "1-$COLUMNS" ;; esac
+            """);
+        File.SetUnixFileMode(ps, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Dictionary<string, string> narrow = new() { ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"), ["COLUMNS"] = "40" };
+        // The dll's name past column 40, as in the interface's own command line
+        using var host = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(Path.Combine(Var, "admin-ui.pid"), host.Id.ToString());
+
+            var (status, statusOutput) = await RunAsync("start-stop-status", argument: "status", environment: narrow);
+            var (_, stopOutput) = await RunAsync("start-stop-status", argument: "stop", environment: narrow);
+
+            Assert.True(status == 0, $"status took the live interface for stopped\n{statusOutput}");
+            Assert.True(host.WaitForExit(TimeSpan.FromSeconds(5)), $"stop left the interface running\n{stopOutput}");
         }
         finally
         {
@@ -331,6 +445,17 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_TellsTheApplicationWhereVarIs()
+    {
+        // Where websites.json and the logs live, kept across upgrades; without it the application keeps them in target
+        var seen = Path.Combine(_work, "var-seen");
+        var (exitCode, output) = await StartWithFakeDotnetAsync($"echo \"${ApplicationConstants.VarDirectoryVariable}\" > \"{seen}\"; exit 1");
+
+        Assert.True(File.Exists(seen), output);
+        Assert.Equal(Var, (await File.ReadAllTextAsync(seen)).Trim());
+    }
+
+    [Fact]
     public async Task Start_RecordsTheProcessBeforeWaitingForIt()
     {
         // Ended during the wait, a start without its PID file left an interface neither status nor stop could find
@@ -344,6 +469,32 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_WhileTheInterfaceRuns_SucceedsWithoutStartingASecondOne()
+    {
+        // Starting what runs succeeds, as stopping what is stopped does: start answered 1, a failure, for a running interface
+        var pidFile = Path.Combine(Var, "admin-ui.pid");
+        var started = Path.Combine(_work, "started");
+        // The dll's name in its command line, as the interface's
+        using var running = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "while true; do sleep 0.2; done", "Askyl.Dsm.WebHosting.Ui.dll" } })!;
+
+        try
+        {
+            Directory.CreateDirectory(Var);
+            await File.WriteAllTextAsync(pidFile, running.Id.ToString());
+
+            var (exitCode, output) = await StartWithFakeDotnetAsync($"touch \"{started}\"");
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(File.Exists(started), output);
+            Assert.Equal(running.Id.ToString(), await File.ReadAllTextAsync(pidFile));
+        }
+        finally
+        {
+            running.Kill();
+        }
+    }
+
+    [Fact]
     public async Task Start_WhileAnotherServiceHoldsThePort_RefusesWithoutStartingAnything()
     {
         var started = Path.Combine(_work, "started");
@@ -351,7 +502,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
         Assert.NotEqual(0, exitCode);
         Assert.False(File.Exists(started), output);
-        Assert.Contains(WebSiteConstants.AdminUiPort.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+        Assert.Contains(WebSiteConstants.ReservedPortFirst.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -375,6 +526,140 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         }
     }
 
+    [Theory]
+    // A hosted site's code, which took the port while the interface was down: stopped, even when it ignores TERM
+    [InlineData(true, SquatterLoop, SquatterName, true)]
+    [InlineData(true, SquatterIgnoringTerm, SquatterName, true)]
+    // Another user's service, or the interface itself without its PID file: left alone, and the start refuses as before
+    [InlineData(false, SquatterLoop, SquatterName, false)]
+    [InlineData(true, SquatterLoop, "Askyl.Dsm.WebHosting.Ui.dll", false)]
+    public async Task Start_StopsAPortSquatter_OnlyOfThePackagesOwnUser_AndNeverTheInterface(bool ownUser, string loop, string name, bool stopped)
+    {
+        // A site runs as the package user: its code could kill the interface and listen in its place, where DSM's /adwh
+        // alias sends administrators, and the start refused while it held the port, so it stayed until someone used SSH
+        using var holder = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", loop, name } })!;
+        using var bystander = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            var (probes, listening, live) = await HoldThePortAsync(holder, bystander, ownUser);
+            var started = Path.Combine(_work, "started");
+
+            // The interface, once started, listens: its table appears
+            var (exitCode, output) = await RunWhileHoldingAsync(StartWithFakeDotnetAsync($"touch \"{started}\"; cp \"{listening}\" \"{live}\"; exec sleep 30", probes), holder, live);
+            var serviceLog = await File.ReadAllTextAsync(Path.Combine(Var, "logs", "service.log"));
+
+            Assert.True(stopped == holder.HasExited, serviceLog);
+            Assert.True(stopped == (exitCode == 0), serviceLog);
+            Assert.Equal(stopped, File.Exists(started));
+            Assert.False(bystander.HasExited, serviceLog);
+
+            if (stopped)
+            {
+                // Named, so the site whose code did it can be found
+                Assert.Contains(name, serviceLog, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains(WebSiteConstants.ReservedPortFirst.ToString(), await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            KillStartedProcess();
+
+            foreach (var process in new[] { holder, bystander }.Where(process => !process.HasExited))
+            {
+                process.Kill();
+            }
+        }
+    }
+
+    [Theory]
+    // A hosted site's code holding the port refused an upgrade, or a fresh install after an uninstall, until someone used
+    // SSH: stopped, as a start stops it, even when it ignores TERM
+    [InlineData("preupgrade", "UPGRADE", true, SquatterLoop, true)]
+    [InlineData("preinst", "INSTALL", true, SquatterIgnoringTerm, true)]
+    // Another user's service: left alone, and the script refuses as before
+    [InlineData("preupgrade", "UPGRADE", false, SquatterLoop, false)]
+    [InlineData("preinst", "INSTALL", false, SquatterLoop, false)]
+    public async Task UpgradeAndInstall_StopAPortSquatter_OnlyOfThePackagesOwnUser(string script, string status, bool ownUser, string loop, bool stopped)
+    {
+        using var holder = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", loop, SquatterName } })!;
+        using var bystander = Process.Start(new ProcessStartInfo("sleep", "30"))!;
+
+        try
+        {
+            var (probes, _, live) = await HoldThePortAsync(holder, bystander, ownUser);
+
+            var (exitCode, output) = await RunWhileHoldingAsync(RunAsync(script, status, environment: probes), holder, live);
+
+            Assert.True(stopped == holder.HasExited, output);
+            Assert.True(stopped == (exitCode == 0), output);
+            Assert.False(bystander.HasExited, output);
+
+            if (stopped)
+            {
+                // Named in the script's log, so the site whose code did it can be found
+                Assert.Contains(SquatterName, output, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains($"Port {WebSiteConstants.ReservedPortFirst}", await File.ReadAllTextAsync(PackageCenterMessage), StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            foreach (var process in new[] { holder, bystander }.Where(process => !process.HasExited))
+            {
+                process.Kill();
+            }
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="holder"/> listening on the interface's port as /proc shows it: the table names the socket's owner,
+    /// this user or another, and its inode, the holder's fd folder links to that inode; <paramref name="bystander"/> holds
+    /// another socket. Returns the probes, the listening table, and the copy the scripts read, live.
+    /// </summary>
+    private async Task<(Dictionary<string, string> Probes, string Listening, string Live)> HoldThePortAsync(Process holder, Process bystander, bool ownUser)
+    {
+        var uid = Int64.Parse(await CurrentUserIdAsync());
+        var listening = PortProbes(listened: true, declared: false, OtherPackage, uid: (ownUser ? uid : uid + 1).ToString(), inode: SquatterSocketInode)["ADWH_PROC_NET_TCP"];
+        var live = Path.Combine(_work, "proc-net-tcp-live");
+        File.Copy(listening, live);
+        var proc = Path.Combine(_work, "proc");
+        File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, holder.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode}]");
+        File.CreateSymbolicLink(Path.Combine(Directory.CreateDirectory(Path.Combine(proc, bystander.Id.ToString(), "fd")).FullName, "3"), $"socket:[{SquatterSocketInode + 1}]");
+
+        return (new() { ["ADWH_PROC_NET_TCP"] = live, ["ADWH_PROC_DIR"] = proc }, listening, live);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="run"/>, deleting the live table once <paramref name="holder"/> dies, as the kernel frees
+    /// the port.
+    /// </summary>
+    private static async Task<(int ExitCode, string Output)> RunWhileHoldingAsync(Task<(int ExitCode, string Output)> run, Process holder, string live)
+    {
+        await Task.WhenAny(holder.WaitForExitAsync(), run);
+
+        if (holder.HasExited)
+        {
+            File.Delete(live);
+        }
+
+        return await run;
+    }
+
+    private static async Task<string> CurrentUserIdAsync()
+    {
+        using var id = Process.Start(new ProcessStartInfo("id", "-u") { RedirectStandardOutput = true })!;
+        var output = await id.StandardOutput.ReadToEndAsync();
+        await id.WaitForExitAsync();
+
+        return output.Trim();
+    }
+
     /// <summary>
     /// Runs start with a dotnet that runs <paramref name="body"/> instead of the interface.
     /// </summary>
@@ -382,13 +667,14 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(Target, "admin-ui"));
         await File.WriteAllTextAsync(Path.Combine(Target, "admin-ui", "Askyl.Dsm.WebHosting.Ui.dll"), String.Empty);
-        var bin = Directory.CreateDirectory(Path.Combine(_work, "bin")).FullName;
-        var dotnet = Path.Combine(bin, "dotnet");
+        // Where the package's own runtime is, not on PATH: DSM's /usr/local/bin link did not reach it once target/runtimes
+        // became a link, and the start failed with ENOENT (vDSM, DSM 7.2.2)
+        var runtimes = Directory.CreateDirectory(Path.Combine(Target, "runtimes")).FullName;
+        var dotnet = Path.Combine(runtimes, "dotnet");
         await File.WriteAllTextAsync(dotnet, $"#!/bin/bash\n{body}\n");
         File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var environment = probes ?? [];
-        environment["PATH"] = $"{bin}:{Environment.GetEnvironmentVariable("PATH")}";
 
         return await RunAsync("start-stop-status", argument: "start", environment: environment);
     }
@@ -447,9 +733,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         await RunScriptAsync("postinst", status);
     }
 
-    private static readonly string[] BundledArchiveNames = ["aspnetcore-runtime-linux-x64.tar.gz", "aspnetcore-runtime-linux-arm64.tar.gz", "aspnetcore-runtime-linux-arm.tar.gz"];
-
-    private string BundledVersionRecord => Path.Combine(Target, "runtimes", "bundled-version");
+    private string BundledVersionRecord => Path.Combine(Var, "runtimes", "bundled-version");
 
     private void WriteBundledArchives(string bundled)
     {
@@ -498,14 +782,14 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     /// What /proc/net/tcp and servicetool would say. Not listening still lists the port, established, and another port
     /// listening: only a listener on the admin UI's port counts.
     /// </summary>
-    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0)
+    private Dictionary<string, string> PortProbes(bool listened, bool declared, string owner, int servicetoolExitCode = 0, string uid = "1026", int inode = 1)
     {
         var table = Path.Combine(_work, "proc-net-tcp");
-        var adminPort = $"{WebSiteConstants.AdminUiPort:X4}";
+        var adminPort = $"{WebSiteConstants.ReservedPortFirst:X4}";
         File.WriteAllLines(table,
         [
             "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
-            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1026        0 1 1",
+            $"   0: 0100007F:{(listened ? adminPort : "1BD0")} 00000000:0000 0A 00000000:00000000 00:00000000 00000000  {uid}        0 {inode} 1",
             $"   1: 0100007F:{adminPort} 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1026        0 2 1"
         ]);
 
@@ -521,7 +805,7 @@ public sealed partial class UpgradeScriptsTests : IDisposable
 
     private async Task<(int ExitCode, string Output)> RunAsync(string script, string? status = null, string? argument = null, Dictionary<string, string>? environment = null)
     {
-        // A copy without INFO beside it: in release mode log_debug writes into var, not /tmp/adwh-debug.log
+        // A copy of the scripts, so a run leaves nothing beside the package's own files
         var scripts = Path.Combine(_work, "package", "scripts");
 
         if (!Directory.Exists(scripts))
@@ -556,11 +840,13 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         // Nothing listens and nothing is declared, whatever the machine running the tests holds
         startInfo.Environment["ADWH_PROC_NET_TCP"] = Path.Combine(_work, "no-such-table");
         startInfo.Environment["ADWH_SERVICETOOL"] = Path.Combine(_work, "no-such-tool");
+        startInfo.Environment["ADWH_PROC_DIR"] = Path.Combine(_work, "no-such-proc");
 
         foreach (var (name, value) in environment ?? [])
         {
             startInfo.Environment[name] = value;
         }
+
         // Inherited, it would take the scripts' log out of the test's folder
         startInfo.Environment.Remove("LOG_FILE");
 
