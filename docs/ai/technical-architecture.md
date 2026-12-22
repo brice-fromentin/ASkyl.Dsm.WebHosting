@@ -1504,7 +1504,7 @@ When DSM does not list its certificates, or not the rule of an HTTPS site at its
 greyed out, says the site keeps its certificate, and nothing is assigned; the service logs why. A site going to HTTP
 loses its binding in DSM, and coming back to HTTPS proposes the default again. The same loss follows a switch to HTTP
 undone because `websites.json` could not be written, and a rule created again after a failed removal: the site is back
-on DSM's default without a message. Accepted, both needing a failed disk write.
+on DSM's default without a message. Nothing guards against it; both need a failed disk write.
 
 WebSockets go through both kinds of proxy. The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every

@@ -1774,6 +1774,12 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         SetupCertificates(boundId: null);
         var site = ValidSite(edit ? Guid.NewGuid() : null);
 
+        if (edit)
+        {
+            // Saved over HTTP: the service refuses an HTTPS site without a binding
+            site.Configuration.Protocol = Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP;
+        }
+
         var cut = await OpenWebsiteDialogAsync(site);
 
         cut.WaitForAssertion(() => Assert.Equal(DefaultCertificate.Id, CertificateSelect(cut).Instance.Value));
