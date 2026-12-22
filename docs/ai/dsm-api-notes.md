@@ -250,8 +250,9 @@ that host name (`openssl s_client -servername`).
 refused setting. Success alone proves nothing.
 
 `SYNO.Core.Certificate` `import` takes a multipart upload, not used by the application. Sent `as_default=false`, it made
-the import DSM's default; with `as_default` empty it did not. `valid_till` is OpenSSL's text, `Oct 27 14:45:29 2027 GMT`,
-a one-digit day padded with a space.
+the import DSM's default; with `as_default` empty it did not. `valid_till` is OpenSSL's text, `Oct 27 14:45:29 2027 GMT`;
+OpenSSL pads a one-digit day with a space, which no certificate on that DSM showed. What makes DSM set `is_broken`, and
+whether it assigns such a certificate, is unknown.
 
 None of this has been measured on DSM 7.4.
 

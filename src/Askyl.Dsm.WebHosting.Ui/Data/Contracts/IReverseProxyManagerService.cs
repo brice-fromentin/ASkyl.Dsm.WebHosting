@@ -18,7 +18,7 @@ public interface IReverseProxyManagerService
 
     /// <summary>
     /// DSM's certificates, and the one the site's rule is bound to (none for no site or an HTTP site); throws when DSM does
-    /// not list its certificates or its rules.
+    /// not list them, or not the rule of an HTTPS site.
     /// </summary>
     Task<SiteCertificates> GetCertificatesAsync(WebSiteConfiguration? site, CancellationToken cancellationToken = default);
 

@@ -1801,7 +1801,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     [Theory]
     [InlineData(true, false, false, 1)]  // Another certificate chosen
     [InlineData(true, true, false, 0)]   // The bound one kept: a change made in DSM meanwhile stays
-    [InlineData(false, true, false, 1)]  // No binding known: the service compares with what DSM gave the rule
+    [InlineData(false, false, false, 1)] // Another one than the default DSM gives
+    [InlineData(false, true, false, 0)]  // The default kept: a rule an uninstall left keeps the certificate it has
     [InlineData(true, false, true, 0)]   // Chosen, then saved over HTTP: no certificate to assign
     public async Task WebsiteDialog_AssignsTheCertificate_OnceTheSiteIsSaved(bool bound, bool keepChoice, bool http, int assignments)
     {

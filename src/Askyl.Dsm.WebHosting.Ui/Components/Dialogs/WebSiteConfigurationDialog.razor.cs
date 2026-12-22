@@ -94,6 +94,11 @@ public partial class WebSiteConfigurationDialog(
 
     private bool _certificatesUnreadable;
 
+    /// <summary>
+    /// The selection the dialog opened on: only another one is sent to DSM.
+    /// </summary>
+    private string? _proposedCertificateId;
+
     private string? SelectedCertificateId { get; set; }
 
     /// <summary>
@@ -142,7 +147,8 @@ public partial class WebSiteConfigurationDialog(
             _certificates = await reverseProxy.GetCertificatesAsync(IsEditMode ? Content.Configuration : null);
 
             // Without a binding, DSM gives a rule its default certificate
-            SelectedCertificateId = _certificates?.BoundId ?? _certificates?.Certificates.FirstOrDefault(certificate => certificate.IsDefault)?.Id;
+            _proposedCertificateId = _certificates?.BoundId ?? _certificates?.Certificates.FirstOrDefault(certificate => certificate.IsDefault)?.Id;
+            SelectedCertificateId = _proposedCertificateId;
         }
         catch (Exception)
         {
@@ -280,12 +286,12 @@ public partial class WebSiteConfigurationDialog(
     }
 
     /// <summary>
-    /// After the save, which creates or moves the rule the certificate is bound to. The binding shown on opening is left
-    /// alone; without one the service compares the choice with the certificate DSM just gave the rule.
+    /// After the save, which creates or moves the rule the certificate is bound to. A list left as it was sends nothing: DSM
+    /// gives a new rule its default, and one an uninstall left, or changed in DSM meanwhile, keeps its own certificate.
     /// </summary>
     private async Task AssignCertificateAsync()
     {
-        if (Configuration.Protocol != ProtocolType.HTTPS || SelectedCertificateId is not string chosen || chosen == _certificates?.BoundId)
+        if (Configuration.Protocol != ProtocolType.HTTPS || SelectedCertificateId is not string chosen || chosen == _proposedCertificateId)
         {
             return;
         }

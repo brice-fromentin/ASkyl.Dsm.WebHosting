@@ -1491,15 +1491,20 @@ and the `Host` that arrive, the HTTP/1.0 no-`Host` fallback included; it has nev
 has no nginx, and passes in CI. `Host` is the browser's (_Forwarded headers are load-bearing_).
 
 **A site's certificate** is DSM's to remember: nothing is stored in `websites.json`. The site dialog lists the
-certificates DSM holds and selects the one bound to the site's rule, or DSM's default when there is no binding (a new
-site, or one saved over HTTP), which is what DSM gives such a rule. After a successful save over HTTPS the dialog calls
-`ReverseProxyManagerService.AssignCertificateAsync`, unless the binding it opened on was kept: a certificate changed in
-DSM's own screen meanwhile is then left alone. The service compares the choice with DSM's current binding and sends
+certificates DSM holds, less those it flags broken (unless the site has one), and opens on the one bound to the site's
+rule, or on DSM's default for a new site or one saved over HTTP. After a successful save over HTTPS, and only when
+another certificate was chosen, it calls `ReverseProxyManagerService.AssignCertificateAsync`. A list left as it was
+sends nothing: DSM gives a new rule its default, and a rule an uninstall left, or one changed in DSM meanwhile, keeps
+the certificate it has, which the next opening shows. The service compares the choice with DSM's current binding, sends
 `SYNO.Core.Certificate.Service` `set` only when they differ, then checks `err_settings`, since DSM answers success for a
-setting it refused (`dsm-api-notes.md`). A site going to HTTP loses its binding in DSM, and coming back to HTTPS proposes
-the default again. A refused assignment is a warning, not a failed save: the site is saved and served with the
-certificate DSM gave it. When DSM does not list its certificates or its rules, the dropdown stays greyed out, says so,
-and nothing is assigned: refused rules read as "no binding" would replace the site's own certificate with the default.
+setting it refused (`dsm-api-notes.md`). A refused assignment is a warning, not a failed save: the site is saved and
+served with the certificate it had.
+
+When DSM does not list its certificates, or not the rule of an HTTPS site at its saved address, the dropdown stays
+greyed out, says the site keeps its certificate, and nothing is assigned; the service logs why. A site going to HTTP
+loses its binding in DSM, and coming back to HTTPS proposes the default again. The same loss follows a switch to HTTP
+undone because `websites.json` could not be written, and a rule created again after a failed removal: the site is back
+on DSM's default without a message. Accepted, both needing a failed disk write.
 
 WebSockets go through both kinds of proxy. The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
@@ -1751,5 +1756,6 @@ static assets. Kestrel accepts no request body over 4 KB.
 `SYNO.Core.User` `get` doubles as the administrator check
 **FileStation:** `SYNO.FileStation.List` `list` and `list_share`; **ACL:** `SYNO.Core.ACL` `get`, `set`, `status`, `stop`
 **ReverseProxy:** `SYNO.Core.AppPortal.ReverseProxy` `list`, `create`, `update`, `delete`
+**Certificates:** `SYNO.Core.Certificate.CRT` `list`, `SYNO.Core.Certificate.Service` `set`
 **User preferences:** `SYNO.Core.UserSettings` `get` (language, date and time format, read at login)
 **Handshake:** `SYNO.API.Info` `query`
