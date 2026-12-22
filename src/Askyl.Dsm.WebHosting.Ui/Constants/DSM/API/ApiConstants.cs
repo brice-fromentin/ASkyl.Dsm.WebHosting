@@ -20,6 +20,8 @@ public static class ApiConstants
     public const string CoreAcl = "SYNO.Core.ACL";
     public const string CoreUser = "SYNO.Core.User";
     public const string CoreUserSettings = "SYNO.Core.UserSettings";
+    public const string CoreCertificateCrt = "SYNO.Core.Certificate.CRT";
+    public const string CoreCertificateService = "SYNO.Core.Certificate.Service";
 
     #endregion
 

@@ -10,7 +10,7 @@ public record ApiInformationQuery
     /// <summary>
     /// Queried together in the SYNO.API.Info handshake.
     /// </summary>
-    private static readonly string RequiredApisJoined = $"{ApiConstants.Auth},{ApiConstants.FileStationList},{ApiConstants.CoreAcl},{ApiConstants.CoreUser},{ApiConstants.CoreUserSettings},{ApiConstants.AppPortalReverseProxy}";
+    private static readonly string RequiredApisJoined = $"{ApiConstants.Auth},{ApiConstants.FileStationList},{ApiConstants.CoreAcl},{ApiConstants.CoreUser},{ApiConstants.CoreUserSettings},{ApiConstants.AppPortalReverseProxy},{ApiConstants.CoreCertificateCrt},{ApiConstants.CoreCertificateService}";
 
     #endregion
 
