@@ -5,6 +5,7 @@ using Askyl.Dsm.WebHosting.Constants.JSON;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
@@ -625,14 +626,36 @@ public class ReverseProxyManagerServiceTests
 
         var found = await CreateService().GetCertificatesAsync(CreateSite());
 
-        // Named as DSM's own screen does; the broken one is left out
+        // The broken one is left out
         Assert.Equal(
             [
                 new DsmCertificate(DefaultCertificateId, "synology", new DateTime(2027, 10, 27, 14, 45, 29, DateTimeKind.Utc), true),
-                new DsmCertificate(ImportedCertificateId, "Example", new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), false)
+                new DsmCertificate(ImportedCertificateId, "site.example.com (Example)", new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), false)
             ],
             found.Certificates);
         Assert.Equal(DefaultCertificateId, found.BoundId);
+    }
+
+    [Theory]
+    [InlineData("Blog", "a.example", null, "a.example (Blog)")]
+    [InlineData("A.example", "a.example", null, "a.example")]      // The description repeats the name
+    [InlineData("", "", "san.example", "san.example")]             // Issued without a common name
+    [InlineData(null, null, null, DefaultCertificateId)]
+    public async Task GetCertificatesAsync_NamesACertificateByItsHostName_ThenItsDescription(string? description, string? commonName, string? alternativeName, string expected)
+    {
+        var certificate = new CertificateEntry
+        {
+            Id = DefaultCertificateId,
+            Description = description,
+            Subject = new() { CommonName = commonName, AlternativeNames = alternativeName is null ? null : [alternativeName] }
+        };
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<CertificateListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new CertificateListResponse { Success = true, Data = new CertificateList { Certificates = [certificate] } });
+
+        var found = await CreateService().GetCertificatesAsync(null);
+
+        Assert.Equal(expected, Assert.Single(found.Certificates).Name);
     }
 
     [Theory]

@@ -357,7 +357,7 @@
     <value>DSM's certificates; import one in Control Panel &gt; Security &gt; Certificate</value>
   </data>
   <data name="WebsiteConfig_CertificateDefault" xml:space="preserve">
-    <value>{0} (DSM's default)</value>
+    <value>{0}, DSM's default</value>
   </data>
   <data name="WebsiteConfig_CertificateExpires" xml:space="preserve">
     <value>{0}, expires {1:d}</value>

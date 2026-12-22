@@ -1,8 +1,8 @@
 namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 /// <summary>
-/// One of DSM's certificates as the site dialog offers it: <paramref name="Name"/> is its description in DSM, or the
-/// name it was issued to when it has none; <paramref name="ValidTill"/> in UTC, null when DSM's date could not be read.
+/// One of DSM's certificates as the site dialog offers it: <paramref name="Name"/> is the name it was issued to, then its
+/// description in DSM if it has one; <paramref name="ValidTill"/> in UTC, null when DSM's date could not be read.
 /// </summary>
 public sealed record DsmCertificate(string Id, string Name, DateTime? ValidTill, bool IsDefault);
 

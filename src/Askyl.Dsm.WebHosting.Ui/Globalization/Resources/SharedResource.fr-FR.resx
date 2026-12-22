@@ -357,7 +357,7 @@
     <value>Les certificats de DSM ; importez-en un dans Panneau de configuration &gt; Sécurité &gt; Certificat</value>
   </data>
   <data name="WebsiteConfig_CertificateDefault" xml:space="preserve">
-    <value>{0} (par défaut dans DSM)</value>
+    <value>{0}, par défaut dans DSM</value>
   </data>
   <data name="WebsiteConfig_CertificateExpires" xml:space="preserve">
     <value>{0}, expire le {1:d}</value>

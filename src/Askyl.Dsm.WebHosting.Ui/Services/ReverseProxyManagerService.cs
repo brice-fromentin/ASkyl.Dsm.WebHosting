@@ -344,11 +344,19 @@ public partial class ReverseProxyManagerService(
 
     private static DsmCertificate ToDsmCertificate(CertificateEntry certificate)
     {
-        var name = String.IsNullOrWhiteSpace(certificate.Description) ? certificate.Subject?.CommonName : certificate.Description;
+        // The host name first, as in DSM's own screen: it is what tells which certificate suits the site
+        string?[] issuedTo = [certificate.Subject?.CommonName, .. certificate.Subject?.AlternativeNames ?? []];
+        var name = issuedTo.FirstOrDefault(candidate => !String.IsNullOrWhiteSpace(candidate)) ?? certificate.Id;
+
+        if (!String.IsNullOrWhiteSpace(certificate.Description) && !String.Equals(certificate.Description, name, StringComparison.OrdinalIgnoreCase))
+        {
+            name = $"{name} ({certificate.Description})";
+        }
+
         var dated = DateTime.TryParseExact(certificate.ValidTill, CertificateDateFormat, CultureInfo.InvariantCulture,
             DateTimeStyles.AllowInnerWhite | DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var validTill);
 
-        return new(certificate.Id, name ?? certificate.Id, dated ? validTill : null, certificate.IsDefault);
+        return new(certificate.Id, name, dated ? validTill : null, certificate.IsDefault);
     }
 
     /// <summary>

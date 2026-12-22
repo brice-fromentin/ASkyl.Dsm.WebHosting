@@ -37,4 +37,7 @@ public class CertificateSubject
 {
     [JsonPropertyName("common_name")]
     public string? CommonName { get; init; }
+
+    [JsonPropertyName("sub_alt_name")]
+    public List<string>? AlternativeNames { get; init; }
 }
