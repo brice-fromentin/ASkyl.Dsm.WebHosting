@@ -72,7 +72,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ LoggerMessage migration — source-generated `[LoggerMessage]` methods across all services
 - ✅ Runtime detection — `AssemblyRuntimeDetector` parses `*.runtimeconfig.json`
 - ✅ Session validation — every circuit activity on a protected page is checked against DSM, with a 1-minute TTL cache
-- ⏳ Certificate management for reverse proxy
+- ✅ Certificate choice for a site's reverse proxy rule, among those DSM holds
+- ⏳ Automated certificate handling for reverse proxy
 - ⏳ Multi-language end-to-end testing
 
 **Status:** Beta — `src/spk-project/INFO` declares `beta="yes"`, which is the authoritative label.
@@ -284,7 +285,7 @@ domain? Add a subdirectory.
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
-| **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
+| **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync(), GetCertificatesAsync(), AssignCertificateAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
@@ -309,15 +310,17 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   WebSites (website configuration, instances, running state). New domain? Add a subdirectory.
 - **DsmApi/** — DSM API integration layer:
   - **Models/** — immutable C# records with `init` setters for the DSM API payload types, organized by API namespace
-    (Auth, Core/Acl, Core/User, Core/UserSettings, FileStation, ReverseProxy). Three exceptions are classes:
+    (Auth, Core/Acl, Core/Certificate, Core/User, Core/UserSettings, FileStation, ReverseProxy). The exceptions are classes:
     `ApiInformation` (mutable `set` properties) and `ApiInformationCollection` (contents swapped by `DsmApiClient`
-    via `Replace()`) for the `SYNO.API.Info` handshake, and `ReverseProxyUuids` (derives from `List<Guid>`)
+    via `Replace()`) for the `SYNO.API.Info` handshake, `ReverseProxyUuids` and `CertificateServiceSettings` (each derives
+    from `List<T>`), and `CertificateEntry` with its subject, whose services stay raw `JsonObject`s, sent back unchanged
   - **Parameters/** — request parameter classes mirroring Models structure; inherit from `ApiParametersBase` or implement
-    `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params);
+    `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params),
+    `Core/Certificate/` (certificate list, service assignment);
     `ToContent()` builds the request body: a form field per property, or the whole payload as one JSON field for a
-    class that names it in `JsonParameterName` (the proxy's create, update and delete)
+    class that names it in `JsonParameterName` (the proxy's create, update and delete, a certificate's assignment)
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
-    includes `Core/AppPortal/ReverseProxy/` (proxy list response) and, at the root, `ApiInformationResponse`
+    includes `Core/AppPortal/ReverseProxy/` (proxy list response), `Core/Certificate/` and, at the root, `ApiInformationResponse`
     (API info response).
 - **Results/** — success/failure types replacing exceptions for control flow: `ApiResult` (success, message, error
   code) and `ApiResult<T>`, which adds the value (a sign-in's is its session ticket). No named subclasses, and nothing
@@ -505,8 +508,9 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   uninstalling a channel's last stable release first names the sites that need it),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
   Licenses (tabbed viewer of the files `LicenseFileService` reads), WebSiteConfiguration (add/edit website form: the application
-  path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP, where the
-  server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80;
+  path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS and the
+  certificate grey out over HTTP, where neither reaches DSM (_A site's certificate_), and auto start while the site is disabled;
+  switching protocol moves a default public port between 443 and 80;
   one sentence says every field is required but the environment variables, Fluent's own `Required` mark adding a message that doubled the validator's; the environment variables are one multi-line field;
   adding a site opens on an information bar saying a hosted site runs with the interface's rights; a
   `NameInUse` refusal shows under the name and an `AddressInUse` one under the host name, each until its own field
@@ -1485,6 +1489,17 @@ whatever the indentation (emptying one `set` passed every test before). `NginxAl
 in a real nginx, where one is installed (CI's Ubuntu runner), in front of a listener on 64000, and checks the cookies
 and the `Host` that arrive, the HTTP/1.0 no-`Host` fallback included; it has never run on the maintainer's Mac, which
 has no nginx, and passes in CI. `Host` is the browser's (_Forwarded headers are load-bearing_).
+
+**A site's certificate** is DSM's to remember: nothing is stored in `websites.json`. The site dialog lists the
+certificates DSM holds and selects the one bound to the site's rule, or DSM's default when there is no binding (a new
+site, or one saved over HTTP), which is what DSM gives such a rule. After a successful save over HTTPS the dialog calls
+`ReverseProxyManagerService.AssignCertificateAsync`, unless the binding it opened on was kept: a certificate changed in
+DSM's own screen meanwhile is then left alone. The service compares the choice with DSM's current binding and sends
+`SYNO.Core.Certificate.Service` `set` only when they differ, then checks `err_settings`, since DSM answers success for a
+setting it refused (`dsm-api-notes.md`). A site going to HTTP loses its binding in DSM, and coming back to HTTPS proposes
+the default again. A refused assignment is a warning, not a failed save: the site is saved and served with the
+certificate DSM gave it. When DSM does not list its certificates or its rules, the dropdown stays greyed out, says so,
+and nothing is assigned: refused rules read as "no binding" would replace the site's own certificate with the default.
 
 WebSockets go through both kinds of proxy. The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every

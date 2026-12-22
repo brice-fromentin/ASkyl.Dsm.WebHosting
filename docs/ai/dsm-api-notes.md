@@ -39,6 +39,8 @@ the wrong one. Established by working code, per API below.
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `create` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `update` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `delete` | **Json** | |
+| `SYNO.Core.Certificate.CRT` | 1 | `list` | Form | Certificates, each with the services bound to it; see below |
+| `SYNO.Core.Certificate.Service` | 1 | `set` | **Json** | Success does not mean assigned; see below |
 | `SYNO.FileStation.List` | 2 | `list`, `list_share` | Form | |
 
 `SYNO.Core.AppPortal.ReverseProxy` mixes both encodings: `list` is Form, the three mutating methods are
@@ -224,6 +226,35 @@ $connection_upgrade` (`upgrade` by default, `close` when the request asks for no
   `proxy_set_header` is inherited from the `http` or `server` level, which a location's own would cancel
   (`/etc/nginx/proxy.conf`, which sets such headers, is included only in DSM's own locations).
 
+## A rule's certificate is a service of that certificate
+
+DSM keeps the binding on the certificate's side. `SYNO.Core.Certificate.CRT` `list` gives each certificate its
+`services`, and an HTTPS rule is one of them: `subscriber` is `ReverseProxy`, `service` the rule's UUID and
+`display_name` its host name, followed by its port when that is not 443. Measured on the Virtual DSM 7.2.2 on
+2026-12-22, with rules this package created:
+
+- A new rule gets the certificate that is DSM's default (`is_default`), even when another one is issued for exactly
+  its host name.
+- An `update` that changes the host name or the port keeps the binding, the UUID staying the same.
+- An `update` to HTTP takes the rule out of every certificate, and one back to HTTPS gives it the default: DSM does
+  not remember the earlier choice.
+- Deleting a certificate a rule uses is accepted: the rule goes to the default and the site stays served.
+- Making another certificate the default moves no service.
+
+DSM's *Certificate > Settings* screen moves a rule with `SYNO.Core.Certificate.Service` `set`, captured from the
+browser: `settings` is one JSON field, an array of `{ "service": …, "old_id": …, "id": … }` where `service` is the whole
+object `list` gave. The application sends the same, the object unchanged. nginx then served the chosen certificate for
+that host name (`openssl s_client -servername`).
+
+**`set` answers `success: true` for a certificate id it does not know**: nothing changes, and `data.err_settings` lists the
+refused setting. Success alone proves nothing.
+
+`SYNO.Core.Certificate` `import` takes a multipart upload, not used by the application. Sent `as_default=false`, it made
+the import DSM's default; with `as_default` empty it did not. `valid_till` is OpenSSL's text, `Oct 27 14:45:29 2027 GMT`,
+a one-digit day padded with a space.
+
+None of this has been measured on DSM 7.4.
+
 ## nginx waits 60 s for the admin UI
 
 DSM includes the package's `/adwh` alias (`conf.d/alias.*.conf`) in its server blocks, which set a longer
@@ -309,9 +340,10 @@ maintainer for the purpose, then removed:
 ## Unpublished APIs are a ground for rejection from Package Center
 
 Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
-that is not included in the Synology Dev Center. Four of the APIs in use are unpublished:
+that is not included in the Synology Dev Center. Six of the APIs in use are unpublished:
 `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
-`SYNO.Core.ACL` and `SYNO.Core.UserSettings`; the others are in the File Station API Guide. Read on 2026-12-16.
+`SYNO.Core.ACL`, `SYNO.Core.UserSettings`, and `SYNO.Core.Certificate.CRT` and `SYNO.Core.Certificate.Service`, a
+site's certificate; the others are in the File Station API Guide. Read on 2026-12-16.
 Asked through its developer application form whether published alternatives exist and whether such a package can be
 accepted, Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
 technical support to existing development partners only, pointing to its public developer documentation and keeping
