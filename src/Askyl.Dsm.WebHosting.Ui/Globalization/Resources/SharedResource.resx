@@ -350,6 +350,24 @@
   <data name="WebsiteConfig_EnableHSTSLabel" xml:space="preserve">
     <value>Enable HSTS</value>
   </data>
+  <data name="WebsiteConfig_CertificateLabel" xml:space="preserve">
+    <value>Certificate</value>
+  </data>
+  <data name="WebsiteConfig_CertificateHelp" xml:space="preserve">
+    <value>DSM's certificates; import one in Control Panel &gt; Security &gt; Certificate</value>
+  </data>
+  <data name="WebsiteConfig_CertificateDefault" xml:space="preserve">
+    <value>{0} (DSM's default)</value>
+  </data>
+  <data name="WebsiteConfig_CertificateExpires" xml:space="preserve">
+    <value>{0}, expires {1:d}</value>
+  </data>
+  <data name="WebsiteConfig_CertificatesUnreadable" xml:space="preserve">
+    <value>DSM's certificates could not be read: the site keeps the one DSM gives it</value>
+  </data>
+  <data name="WebsiteConfig_CertificateNotAssigned" xml:space="preserve">
+    <value>The site is saved, but DSM did not assign it the chosen certificate. Choose it in Control Panel &gt; Security &gt; Certificate &gt; Settings.</value>
+  </data>
   <data name="WebsiteConfig_UpdateButton" xml:space="preserve">
     <value>Update</value>
   </data>
@@ -739,6 +757,9 @@
   </data>
   <data name="Loading_GrantingAccess" xml:space="preserve">
     <value>Granting access...</value>
+  </data>
+  <data name="Loading_AssigningCertificate" xml:space="preserve">
+    <value>Assigning the certificate...</value>
   </data>
   <data name="Error_SiteFolderNotAcl" xml:space="preserve">
     <value>{0} is in a folder that uses Linux permissions instead of DSM's, as files copied over SSH do; this application does not convert them. Copy the application with File Station into a folder created there, then try again.</value>

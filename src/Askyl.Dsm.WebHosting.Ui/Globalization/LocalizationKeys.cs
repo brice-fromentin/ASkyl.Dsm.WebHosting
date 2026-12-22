@@ -123,6 +123,12 @@ public static class LK
         public const string PublicPortHelp = "WebsiteConfig_PublicPortHelp";
         public const string PublicAddressInfo = "WebsiteConfig_PublicAddressInfo";
         public const string EnableHSTSLabel = "WebsiteConfig_EnableHSTSLabel";
+        public const string CertificateLabel = "WebsiteConfig_CertificateLabel";
+        public const string CertificateHelp = "WebsiteConfig_CertificateHelp";
+        public const string CertificateDefault = "WebsiteConfig_CertificateDefault";
+        public const string CertificateExpires = "WebsiteConfig_CertificateExpires";
+        public const string CertificatesUnreadable = "WebsiteConfig_CertificatesUnreadable";
+        public const string CertificateNotAssigned = "WebsiteConfig_CertificateNotAssigned";
         public const string UpdateButton = "WebsiteConfig_UpdateButton";
         public const string CreateButton = "WebsiteConfig_CreateButton";
         public const string FrameworkNotInstalled = "WebsiteConfig_FrameworkNotInstalled";
@@ -187,6 +193,7 @@ public static class LK
         public const string SharedFolders = "Loading_SharedFolders";
         public const string DirectoryContents = "Loading_DirectoryContents";
         public const string GrantingAccess = "Loading_GrantingAccess";
+        public const string AssigningCertificate = "Loading_AssigningCertificate";
         public const string Installing = "Loading_Installing";
         public const string Channels = "Loading_Channels";
         public const string Releases = "Loading_Releases";

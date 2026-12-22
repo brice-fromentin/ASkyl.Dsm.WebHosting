@@ -96,6 +96,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
     const string MissingChannel = "9.0";
 
+    static readonly DsmCertificate DefaultCertificate = new("sys001", "synology", new DateTime(2027, 10, 27, 14, 45, 29, DateTimeKind.Utc), true);
+
+    static readonly DsmCertificate ImportedCertificate = new("imp001", "Example", null, false);
+
     // Order of the dialog's text fields: name, application path, environment, shutdown timeout, host name, public port
     const int NameField = 0, PathField = 1, HostField = 4, PublicPortField = 5;
 
@@ -104,6 +108,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     readonly BunitContext _ctx = new();
     readonly Mock<IAuthenticationService> _authService = new();
     readonly Mock<IWebSiteHostingService> _hostingService = new();
+    readonly Mock<IReverseProxyManagerService> _reverseProxy = new();
     readonly Mock<IFileSystemService> _fileSystemService = new();
     readonly Mock<ILicenseService> _licenseService = new();
     readonly Mock<IDsmConnectionDiagnosticService> _diagnosticService = new();
@@ -134,7 +139,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         ctx.Services.AddSingleton<ILocalizer, Localizer>();
         ctx.Services.AddSingleton(_authService.Object);
         ctx.Services.AddSingleton(_hostingService.Object);
-        ctx.Services.AddSingleton(Mock.Of<IReverseProxyManagerService>());
+        ctx.Services.AddSingleton(_reverseProxy.Object);
         ctx.Services.AddSingleton(_fileSystemService.Object);
         ctx.Services.AddSingleton(_licenseService.Object);
         ctx.Services.AddSingleton(_diagnosticService.Object);
@@ -1736,6 +1741,124 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS).ToString()));
         cut.WaitForAssertion(() => Assert.True(HstsTicked()));
     }
+
+    [Fact]
+    public async Task WebsiteDialog_OffersDsmsCertificates_OverHttpsOnly()
+    {
+        SetupCertificates(ImportedCertificate.Id);
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.WaitForAssertion(() => Assert.False(CertificateSelect(cut).Instance.Disabled));
+        Assert.Equal(ImportedCertificate.Id, CertificateSelect(cut).Instance.Value);
+        Assert.Equal(
+            [
+                _localizer[LK.WebsiteConfig.CertificateExpires, _localizer[LK.WebsiteConfig.CertificateDefault, DefaultCertificate.Name], DefaultCertificate.ValidTill!],
+                ImportedCertificate.Name
+            ],
+            CertificateSelect(cut).FindAll("fluent-option").Select(option => option.TextContent.Trim()));
+
+        // Greyed out over HTTP as HSTS is, the choice kept for a switch back
+        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP);
+        cut.WaitForAssertion(() => Assert.True(CertificateSelect(cut).Instance.Disabled));
+
+        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS);
+        cut.WaitForAssertion(() => Assert.False(CertificateSelect(cut).Instance.Disabled));
+        Assert.Equal(ImportedCertificate.Id, CertificateSelect(cut).Instance.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebsiteDialog_ProposesDsmsDefaultCertificate_WithoutABinding(bool edit)
+    {
+        SetupCertificates(boundId: null);
+        var site = ValidSite(edit ? Guid.NewGuid() : null);
+
+        var cut = await OpenWebsiteDialogAsync(site);
+
+        cut.WaitForAssertion(() => Assert.Equal(DefaultCertificate.Id, CertificateSelect(cut).Instance.Value));
+
+        // A site not added yet has no rule to look for
+        _reverseProxy.Verify(service => service.GetCertificatesAsync(edit ? site.Configuration : null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_SaysTheCertificatesCouldNotBeRead_AndStillSaves()
+    {
+        _reverseProxy.Setup(service => service.GetCertificatesAsync(It.IsAny<WebSiteConfiguration?>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+
+        cut.WaitForAssertion(() => Assert.Equal(_localizer[LK.WebsiteConfig.CertificatesUnreadable], CertificateSelect(cut).Instance.Message));
+        Assert.True(CertificateSelect(cut).Instance.Disabled);
+
+        SetupSave();
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<WebSiteConfigurationDialog>()));
+        _reverseProxy.Verify(service => service.AssignCertificateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 1)]  // Another certificate chosen
+    [InlineData(true, true, false, 0)]   // The bound one kept: a change made in DSM meanwhile stays
+    [InlineData(false, true, false, 1)]  // No binding known: the service compares with what DSM gave the rule
+    [InlineData(true, false, true, 0)]   // Chosen, then saved over HTTP: no certificate to assign
+    public async Task WebsiteDialog_AssignsTheCertificate_OnceTheSiteIsSaved(bool bound, bool keepChoice, bool http, int assignments)
+    {
+        SetupCertificates(bound ? DefaultCertificate.Id : null);
+        SetupSave();
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        cut.WaitForAssertion(() => Assert.False(CertificateSelect(cut).Instance.Disabled));
+        var chosen = keepChoice ? DefaultCertificate.Id : ImportedCertificate.Id;
+
+        await cut.InvokeAsync(() => CertificateSelect(cut).Instance.ValueChanged.InvokeAsync(chosen));
+
+        if (http)
+        {
+            await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP);
+        }
+
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<WebSiteConfigurationDialog>()));
+        VerifyAssigned(chosen, Times.Exactly(assignments));
+    }
+
+    [Fact]
+    public async Task WebsiteDialog_SaysTheSiteIsSaved_WhenDsmDoesNotAssignTheCertificate()
+    {
+        SetupCertificates(DefaultCertificate.Id);
+        SetupSave();
+        _reverseProxy.Setup(service => service.AssignCertificateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        cut.WaitForAssertion(() => Assert.False(CertificateSelect(cut).Instance.Disabled));
+
+        await cut.InvokeAsync(() => CertificateSelect(cut).Instance.ValueChanged.InvokeAsync(ImportedCertificate.Id));
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+
+        cut.WaitForAssertion(() => Assert.Equal(_localizer[LK.WebsiteConfig.CertificateNotAssigned], cut.Find(MessageBoxTextSelector).TextContent.Trim()));
+        Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
+    }
+
+    static IRenderedComponent<FluentSelect<string, string>> CertificateSelect(IRenderedComponent<FluentDialogProvider> cut)
+        => cut.FindComponents<FluentSelect<string, string>>()[1];
+
+    static Task SwitchProtocolAsync(IRenderedComponent<FluentDialogProvider> cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol)
+        => cut.InvokeAsync(() => cut.FindComponent<FluentSelect<string, string>>().Instance.ValueChanged.InvokeAsync(((int)protocol).ToString()));
+
+    void SetupCertificates(string? boundId)
+        => _reverseProxy.Setup(service => service.GetCertificatesAsync(It.IsAny<WebSiteConfiguration?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SiteCertificates([DefaultCertificate, ImportedCertificate], boundId));
+
+    void SetupSave()
+    {
+        var saved = ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None));
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
+    }
+
+    void VerifyAssigned(string certificateId, Times times)
+        => _reverseProxy.Verify(service => service.AssignCertificateAsync(It.IsAny<WebSiteConfiguration>(), certificateId, It.IsAny<CancellationToken>()), times);
 
     [Fact]
     public async Task WebsiteDialog_ValidatesAFieldWhenItIsLeft_NotWhileTyping()

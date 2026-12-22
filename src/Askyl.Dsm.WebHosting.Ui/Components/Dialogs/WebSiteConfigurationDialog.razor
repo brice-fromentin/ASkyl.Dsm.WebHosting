@@ -94,6 +94,13 @@
                     </FluentStack>
                     @* HSTS only means something over HTTPS *@
                     <FluentCheckbox @bind-Value="HstsShown" Label="@localizer[LK.WebsiteConfig.EnableHSTSLabel]" Disabled="@(Configuration.Protocol == ProtocolType.HTTP)" />
+                    @* Like HSTS; and nothing to choose from until DSM has listed its certificates *@
+                    <FluentSelect TOption="string" TValue="string" @bind-Value="SelectedCertificateId" Label="@localizer[LK.WebsiteConfig.CertificateLabel]" Class="full-size" Disabled="@(Configuration.Protocol == ProtocolType.HTTP || _certificates is null)" Message="@localizer[_certificatesUnreadable ? LK.WebsiteConfig.CertificatesUnreadable : LK.WebsiteConfig.CertificateHelp]">
+                        @foreach (var certificate in _certificates?.Certificates ?? [])
+                        {
+                            <FluentOption Value="@certificate.Id">@CertificateText(certificate)</FluentOption>
+                        }
+                    </FluentSelect>
                     @if (PublicAddress is string address)
                     {
                         <FluentText Size="TextSize.Size200">@localizer[LK.WebsiteConfig.PublicAddressInfo, address]</FluentText>
