@@ -381,10 +381,9 @@ and need no change. Recorded so that nobody proposes them again without new evid
   saves nothing: the interface's median RSS was about 1.9 MB higher under it, in each of four runs, and a minimal
   hosted site's was the same within the spread (one run per mode). Likely reason, not measured: Server GC runs with
   DATAS since .NET 9, starting with one heap.
-- **A killed interface leaves no orphaned site.** After `kill -9` of the interface its sites keep running on their
-  ports, out of the interface's reach; both `synopkg stop` then `start` and a plain `synopkg start` left none of them
-  behind (measured). Reasoned: DSM's systemd unit for the package kills
-  its process group.
+- **A killed interface leaves no orphaned site.** After `kill -9` of the interface each site's keeper sees its pipe
+  close, stops its site and waits; the package started again, the site is back without DSM or a session (measured on
+  2026-12-25).
 - **A refused circuit makes Blazor log no error.** The gate refuses by throwing, and `CircuitHost` has an
   unhandled-exception Error with a stack trace (`CircuitUnhandledException`, in the 10.0.16 assembly): the fix wave
   feared one such line per refused circuit, which anyone could repeat at will. Measured on a pre-release build of 0.9.0: a page

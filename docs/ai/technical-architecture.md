@@ -801,7 +801,7 @@ SiteAccountService ── DSM API ──►  account, permissions, task
 - **Nothing is waited for without a limit**: the site's code runs as the account that owns the keeper, and can stop it
   and fill the pipes. An order waits 1 s, after which that keeper counts as gone; the uninstall's farewell
   (`dismiss_site_keepers`), 2 s; the events are read ten times a second, 64 bytes at a time. The folder is deleted with
-  `rm`, which a folder swapped for a link meanwhile leads nowhere, where .NET's `Directory.Delete` followed it (measured)
+  `rm`, which a folder swapped for a link meanwhile leads nowhere; .NET's `Directory.Delete` followed it (both measured)
 - **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
   its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
   restart of the package therefore brings its sites back without DSM and without a session
