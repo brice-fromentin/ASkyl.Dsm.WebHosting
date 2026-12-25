@@ -34,8 +34,9 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 
 The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
 
-**Before hosting a site:** a hosted site runs with the interface's rights, so host only applications you would trust
-with a DSM administrator account.
+Each hosted site runs under a DSM account of its own, disabled for signing in, which reads and writes in the site's
+folder only. The wiki's [Known Limitations](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Known-Limitations#security)
+says what a site can still do.
 
 An upgrade from 0.8.6 or older starts from scratch: no site, only the bundled runtime. Read the wiki's
 [Installation and Upgrade](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Installation-and-Upgrade) page
@@ -55,6 +56,8 @@ first.
   DSM administrators can sign in.
 * **Light on the NAS:** the interface runs on the server over one WebSocket per open tab, with no .NET runtime for the
   browser to download, and each site runs as a native process behind DSM's own reverse proxy.
+* **Isolated sites:** each site runs under its own disabled DSM account, started by DSM's Task Scheduler, and cannot
+  touch the interface, the other sites or the NAS's other shared folders.
 * **Multi-Arch Support:** Actively tested on `x64` architectures; built and packaged to support `armv7` and `armv8` systems.
 
 ---
@@ -73,20 +76,20 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 
 * [ ] **Certificate Management:** An HTTPS site can be given any of the certificates DSM holds, from its own dialog.
   Still to do: automated SSL/TLS certificate handling for reverse proxy configurations.
-* [ ] **Advanced Logging:** Hosted application `stdout` and `stderr` are now captured into the application log, tagged with the process id. Still to do: per-site separation and real-time viewing.
+* [ ] **Advanced Logging:** Each hosted application's `stdout` and `stderr` go to a log file of its own.
+  Still to do: real-time viewing.
 * [ ] **Prepare for Uninstall:** one action in the interface that, with the administrator's session, offers a file an
-  import can rebuild everything from, then removes every site with its reverse-proxy rule. The folder access it granted
-  to `http` is kept unless the administrator picks some to revoke, since other uses may rely on it. On a real uninstall
-  (never an upgrade) the package refuses to go on while a site remains, pointing to that action, with a way out when
-  the interface cannot start.
+  import can rebuild everything from, then removes every site with its reverse-proxy rule, its DSM account, its task and
+  its folder access. On a real uninstall (never an upgrade) the package refuses to go on while a site remains, pointing
+  to that action, with a way out when the interface cannot start.
 * [ ] **Deployment Pipelines:** Support direct application deployment from compressed packages (.zip/.tar.gz).
 * [ ] **Auto-Restart on Assembly Change:** Detect overwritten assemblies and automatically restart the affected website.
 * [ ] **Submit to Synology Package Center:** Get the package reviewed and listed in the official Synology repository.
   On hold: Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
   technical support to existing development partners only. Its developer program, which leads to Package Center,
   starts with that application, so, as we read it, a new package has no way in for now. Its guideline would also
-  reject a package using an API outside its Dev Center, and publishing sites, the administrator check and folder
-  grants rely on unpublished `SYNO.Core` APIs.
+  reject a package using an API outside its Dev Center, and publishing sites, the administrator check, the
+  sites' accounts and their folder access rely on unpublished `SYNO.Core` APIs.
 
 ### 🐛 Micro & Edge Cases
 

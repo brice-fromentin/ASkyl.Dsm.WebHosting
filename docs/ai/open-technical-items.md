@@ -17,60 +17,29 @@ the Virtual DSM; the latest pass on 2026-12-20.
 
 ## Security
 
-### A hosted site holds the admin UI's identity
+### What a hosted site can still do
 
-`SiteLifecycleManager.CreateProcessStartInfo` sets no `UserName`, so every hosted site runs as the package user
-(`conf/privilege`, `run-as` `package`, `join-groupname` `http`), like the admin UI. A hosted site that gets
-compromised — the part of the package exposed to the internet by design — can therefore become the admin UI, and
-through it whoever next signs in as a DSM administrator. Three paths, one class (OCR's fresh review, H1): finding one
-of them is not fixing it.
+Each site runs as a DSM account of its own (`technical-architecture.md`, *Site Accounts and Keepers*). Measured on the
+Virtual DSM 7.2.2 from a site's account, with its shared folder open to every user: it could write in its own folder, and
+neither read nor write another site's, the shared folder's root, the package's logs, `websites.json`, another site's
+channel or the package's scripts, nor signal the interface or another site, nor read another site's environment. What
+stays:
 
-- **File replacement.** Measured on the Virtual DSM (7.2.2): the admin UI's directory and assembly belong to that
-  user, so such a site can replace the admin UI's assembly, or a framework file under `var/runtimes`, which then runs
-  at the next start and receives the administrator's DSM password at the next sign-in.
-- **Port takeover, no restart needed** (reasoned from the code and scripts, not measured). Not being dumpable stops
-  `ptrace` and `/proc/<pid>/mem`, not signals: the site's code kills the admin UI and listens on `127.0.0.1:64000`
-  itself, and DSM's `/adwh` alias serves its page at the interface's own URL, under DSM's certificate, to the next
-  administrator, who types the DSM password and OTP into it. Until 0.9.0 the alias also passed DSM's own `id`, `did`
-  and `_SSID` cookies to the port (measured on 2026-12-20, `dsm-api-notes.md`), which would have made the takeover
-  immediate for any administrator signed in to DSM, and `start-stop-status` then refused to start the real interface
-  while the squatter held the port.
-- **Exposure between sites, and beyond** (reasoned, OCR). Sites are dumpable again after `exec`, so each can read the
-  others' memory and `/proc/<pid>/environ`; `websites.json` holds every site's environment variables in clear, and
-  owner-only still means every site; `join-groupname` `http` lets every site read whatever DSM's `http`
-  group reads on the NAS, other web content included.
+- **The network**, and whatever every DSM account can read outside the shared folders (`/etc/passwd`, for instance).
+- **Outliving a stop.** The site's code can kill its own keeper, which runs as the same account: a stop then no longer
+  reaches it. Nothing else is at risk: the interface reads the site as stopped, and refuses to start it, naming the
+  processes in the log, until someone ends them over SSH or restarts the NAS (measured). Left running while the package
+  is stopped, it can take port `64000`, where DSM's `/adwh` alias sends administrators: the package then refuses to
+  start and its log names the account (reasoned).
+- **A task run by hand.** An administrator who presses *Run* in DSM's Task Scheduler on a site's task hands their DSM
+  session to DSM's shell, which runs as that account; a process of the site already alive could read it. The package's
+  own **Start** checks first that there is none. DSM does this for every task of every account.
+- **Shared folders created later** are refused to a site at its next **Start**, not before; until then DSM's defaults
+  decide.
+- **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
+  **Start** makes the account again but does not remove them.
 
-DSM 7.2.2 leaves no way to separate a site from the admin UI under one account, measured on 2026-12-16
-(`dsm-api-notes.md`): a third-party package cannot be granted root (code `319`), DSM gives every file of the package
-to the package user whatever owner its archive records, and the kernel has no user namespaces, so no sandbox can run
-a site under another identity.
-
-What is closed:
-
-- **The running admin UI's memory**: any process of the package user used to read its `/proc/<pid>/mem`,
-  administrators' DSM session ids included, the kernel having no Yama; the admin UI now marks itself not dumpable at
-  startup in production, and the same read is refused (measured before and after). `ProcessHardeningTests` checks it
-  on Linux, in CI; macOS skips it.
-- **DSM's session at the port**: the alias forwards only the package's own cookies
-  (`technical-architecture.md`, *Nginx Reverse Proxy Integration*; measured with the filter on DSM's nginx).
-- **A squatter left in place**: a start, an upgrade and a fresh install stop a process
-  of the package's own user holding `64000` that is not the interface (*A port of the package's range taken after the
-  fact*). It holds against a naive squatter only: one that hides its `/proc/<pid>/fd` (not dumpable) or carries the
-  interface's dll name in its command line is spared, and the check refuses as before; a respawning one can take the
-  port back once the interface listens.
-- **The warning where the decision is made**: the README's installation section and the add-site
-  dialog say that a hosted site runs with the interface's rights, so host only applications one would trust with a
-  DSM administrator account; the wiki's Known Limitations too.
-
-What stays: the takeover while the package runs, the file replacement and the exposure between sites. The structural
-fix is a second account: for instance a small companion package with its own user, which starts and stops the sites
-on the interface's request over a local socket (checked with `SO_PEERCRED`), the folder grants going to that user;
-the interface's files and port then stay out of the sites' reach, at the cost of one more process, to be measured
-against the least-overhead goal. A smaller step, granting site folders to the package's own user instead of the `http`
-group so `join-groupname` `http` can go, could not be measured on 2026-12-20: the replayed `SYNO.Core.ACL` `set`
-returned a task whose `status` answered `6206` with nothing applied, for an `http` control too, so the call shape was
-wrong, not DSM's answer; the `http` group stays until that call is replayed the way DSM's editor sends it. The
-maintainer decides.
+Not measured: DSM 7.4 and ARM models.
 
 ### Every sign-in through the package is one DSM client
 
@@ -89,18 +58,6 @@ day per address, spread over as many accounts as the guesser likes, where DSM's 
 caller with many addresses (an IPv6 prefix) gets one allowance each. The hourly window is not measured on the Virtual
 DSM. Possible next steps, the maintainer's call: key IPv6 clients by prefix, or keep a ban list of the package's own.
 The entry went missing in an earlier rewrite while *Still open* below kept pointing to it (found by the fresh review).
-
-### Whether a browser's device token can skip 2-step verification is not measured
-
-Each browser presents the `did` DSM gave it at its last login, as a cookie, so that Account Protection
-trusts it (`dsm-api-notes.md`). DSM documents its own trusted devices for 2-step verification through other login
-parameters, `enable_device_token` and `device_id`, which the package never sends, so a `did` it presents should not
-spare the code; nothing measured that. On the Virtual DSM, on 2026-12-16, an account given a hand-written
-authenticator secret was asked for its code (`403`) but refused every computed one (`404`), and
-`SYNO.Core.TrustDevice` `get` refused every parameter tried (`114`). What settles it: an account enrolled through
-DSM's own 2-step verification wizard, signed in to the package once with its code, then again without one from the
-same browser. Even if it spared the code, the token is HttpOnly and Strict in the browser that passed it, and the
-password is still required.
 
 ### No cap on anonymous circuits
 
@@ -126,9 +83,12 @@ handler is added.
 
 ## Reliability
 
-### Uninstalling leaves the sites' reverse-proxy rules in DSM
+### Uninstalling leaves the sites' rules, accounts and tasks in DSM
 
-`preuninst` stops the application, and nothing removes the rules created for sites. Measured on 2026-11-02:
+`preuninst` stops the application and sends the sites' keepers away, and nothing removes what DSM holds for the sites.
+Their accounts are disabled and their tasks find no package and end at once: harmless, but left with the accounts'
+entries on the folders until someone deletes them in DSM (measured on 2026-12-25: two accounts, two tasks, two rules, no
+process). For the rules, measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
 protocol reuses the rule (`LogReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
@@ -136,12 +96,12 @@ port, and deleting that site removes it. A new site never gets the port another 
 one made in DSM, and the add is refused when DSM does not list its rules: a leftover keeps answering 502 rather than
 serving the new site. A rule whose site is never recreated stays until it is removed in DSM by hand.
 
-The lifecycle scripts cannot remove the rules themselves: they run as the package user with no DSM session, DSM
+The lifecycle scripts cannot remove any of it themselves: they run as the package user with no DSM session, DSM
 refuses to install a third-party package that declares root for any script (code `319`), `synowebapi` is root-only
 and no package resource manages these rules (`dsm-api-notes.md`, all measured on 2026-12-16).
 What is left: warn the administrator in an uninstall wizard, offer to remove every site from the application while
 signed in, and offer to delete the rules no site claims after a reinstall. Planned: "Prepare for Uninstall" in the
-README roadmap, which removes every site and rule from the interface and makes a real uninstall refuse while a site
+README roadmap, which removes every site from the interface, with its rule, account and task, and makes a real uninstall refuse while a site
 remains.
 
 ### A cleanup or rollback DSM refuses is only logged
@@ -166,10 +126,7 @@ third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not 
 ### A port of the package's range taken after the fact
 
 The installation and the upgrade refuse while another service holds `64000` (`technical-architecture.md`, *Port
-Configuration*), and a start does too, unless the holder is a process of the package's own
-user other than the interface: such a holder can only be a hosted site's code, and the start stops it and names it in
-`service.log` (*A hosted site holds the admin UI's identity*); the upgrade and a fresh install also stop
-such a holder the same way, named in `install.log`. A start also fails when the interface dies before
+Configuration*), and a start does too; each names the account holding it in its log. A start also fails when the interface dies before
 listening: Package Center reports the failure rather than a package running with nothing behind it (measured on DSM
 7.2.2, code `272` both ways). The reason is in `service.log` and `application.log`, which only SSH reaches while the
 interface is down.
@@ -307,13 +264,6 @@ The migration's case rests on the first visit, measured on the Virtual DSM with 
 3,991 KiB). A repeat visit, where the WebAssembly client served its runtime from the browser cache, could not be
 compared: with the Virtual DSM's self-signed certificate, Chrome caches nothing. Measuring it needs a certificate the browser trusts, on the Virtual DSM or another test host; it does not
 change the decision, since the circuit's cost is the RSS, measured lower.
-
-### A graceful stop signals the main process only
-
-`SystemProcessHandle`: SIGTERM goes to the site's PID; only the kill that follows the site's shutdown timeout, or a
-disposal, reaches the whole process tree. A site whose main process exits on SIGTERM without
-stopping its own children leaves them running. Read from the code; signalling the whole group gracefully would need
-the site started in a process group of its own.
 
 ### The automatic restart cannot tell a crash from a deliberate exit
 
@@ -682,14 +632,11 @@ DSM with the real packages before shipping.
 
 ## Test coverage
 
-`ProcessTerminator` is tested on real processes (`ProcessTerminatorTests`): SIGTERM ends a child with the exit
-code .NET reports for it, 143; a process that already ended is left alone (without its exit check, the call itself throws
-on `ESRCH`, seen by removing it; a stop is not at stake, since its callers check the exit first and `StopSiteAsync`
-takes an `IOException` as stopped). That a refused signal reads as a stopped site is tested through a fake handle
-(`SiteLifecycleManagerTests`); the three lines that turn the refusal into an `IOException` run in no test, since only
-another user's process would make the kernel refuse, and a test that signals one was judged not worth its risk. `SystemProcessHandle` is tested only through
-`ProcessRunnerTests` (its tree kill and its `Exited` event with the exit code, on real processes); its graceful
-stop, which logs and calls `ProcessTerminator`, runs in no test. `DownloaderService` is tested for its lookup
+The keeper is tested on real processes, with the real `site.sh` (`SiteKeeperTests`): stops, kills, crashes, the package
+gone and back, a second keeper, what it inherits. It runs as the account running the tests, so three things are measured
+on the Virtual DSM only: what DSM refuses an account, `synoacltool`, and the end of every process of the account with its
+site, which the script does only for an account named `adwh-*` where `/proc` exists, since it would otherwise end every
+process of the developer's own. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),
@@ -708,7 +655,7 @@ and the forms' through `ComponentRenderingTests`. The forwarded-header trust tha
 the real pipeline (`ForwardedHeadersTests`), and the request body limit on Kestrel itself (`RequestBodyLimitTests`,
 the only tests that run the application's host on Kestrel; one reaches Blazor's internal `CircuitIdFactory` by reflection, so a
 framework update that renames it fails loudly). `ProcessHardening` is covered on Linux only (`ProcessHardeningTests`,
-passing in CI, never proven by revert). `ProcessRunner` and `ErrorEndpoints` gained tests in PRs #32 and #33. Component rendering tests exist since
+passing in CI, never proven by revert). Component rendering tests exist since
 the FluentUI 5 migration (`ComponentRenderingTests`, with bUnit): Login and its validation, Home, NotFound, every
 dialog (website, licenses, releases, file selection, and .NET versions over a runtimes folder of the package's shape),
 the environment variables field, and the message boxes.

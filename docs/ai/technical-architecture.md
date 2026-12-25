@@ -47,10 +47,10 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   all but three
 - **Named Constants:** every magic string or number is named, as a constant of its only user or, when classes share
   it, in the `Constants/` folder
-- **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, then a kill of the whole
-  process tree; a process that exits on its own is logged with its exit code and restarted after 5 s, at most 3 times
-  within 10 minutes)
-- **Process Termination:** `ProcessTerminator` sends SIGTERM (P/Invoke `libc.kill`; Linux on the NAS, Linux or macOS locally) — enables ~1-3 second graceful drain
+- **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, then a kill; a process that
+  exits on its own is logged with its exit code and restarted after 5 s, at most 3 times within 10 minutes)
+- **One DSM account per site:** each site runs as a disabled DSM account of its own, which DSM's Task Scheduler alone can
+  start; the package keeps every decision and gives its orders through named pipes (_Site Accounts and Keepers_)
 
 **Current Status:**
 
@@ -63,12 +63,11 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ `CancellationToken` on every async service contract except `RuntimeService.GetInstalledVersionsAsync()`;
   the website lifecycle path accepts one without forwarding it (see `open-technical-items.md`)
 - ✅ Side-effecting infrastructure behind injectable services for testability. Besides extension, constant and
-  logging classes, a few static classes remain — `ProcessTerminator` (reached only through `IProcessHandle`), the two
+  logging classes, a few static classes remain — `PosixCalls`, `SiteFile`, the two
   converters, `ErrorEndpoints`, `SessionEndpoints`, `LogEndpoints`, `PageAccess` and `LoginRateLimitPolicy`
 - ✅ Critical security issues resolved (all security phases complete)
-- ✅ SIGTERM process termination fix (cross-platform `ProcessTerminator`)
+- ✅ Hosted sites isolated from the interface and from each other, each under its own DSM account
 - ✅ Unit test implementation
-- ✅ IProcessRunner abstraction for SiteLifecycleManager — co-located interface + implementation
 - ✅ LoggerMessage migration — source-generated `[LoggerMessage]` methods across all services
 - ✅ Runtime detection — `AssemblyRuntimeDetector` parses `*.runtimeconfig.json`
 - ✅ Session validation — every circuit activity on a protected page is checked against DSM, with a 1-minute TTL cache
@@ -302,7 +301,7 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
 - **Contracts/** — the application's service interfaces, each implemented once, in Ui or Tools; the bUnit tests mock
   them. They define the boundary between Data (contracts) and Ui/Tools (implementations). The table above lists each interface's key methods; the interfaces
   themselves hold the full signatures. A thin seam over the operating system, which exists only so tests can fake it
-  (`IProcessRunner`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
+  (`ISiteKeepers`, `ISiteKeeper`, `IProcessHandle`, `IFileReader`, `IRootListenerProbe`), stays in Tools beside its
   implementation instead.
 - **Domain/** — model classes organized by subsystem: Authentication (login credentials), FileSystem (FsEntry),
   Licensing (license info), Runtime (.NET framework/release models),
@@ -377,8 +376,8 @@ the other sites or DSM belongs in the service, as the name and address checks do
 
 - **Converters/** — format/language converters: DSM 3-letter language code → .NET culture name, PHP date/time tokens → .NET format strings.
 - **Extensions/** — a classic `IsValid()` extension on `ApiResponseBase<T>` (success/data validation).
-- **Infrastructure/** — core utilities: process lifecycle (`IProcessRunner`/`IProcessHandle` co-located with implementations for testability),  
-  termination by SIGTERM, file system abstraction (`IFileReader`/`SystemFileReader`),  
+- **Infrastructure/** — core utilities: the sites' keepers (`ISiteKeepers`, `ISiteKeeper`, `IProcessHandle`, _Site Accounts and Keepers_),  
+  bounded reads of files a site can write (`SiteFile`), file system abstraction (`IFileReader`/`SystemFileReader`),  
   DSM settings service (DSM endpoint from `DSM.json` or `ADWH_DSM_URL`, language from `/etc/synoinfo.conf`).
 - **Network/** — `DsmApiClient`: centralized HTTP client for all DSM API calls;  
   singleton with lazy-initialized `ApiInformations`,  
@@ -399,8 +398,8 @@ the other sites or DSM belongs in the service, as the name and address checks do
 | Service | Interface | Lifetime | Key Features | Dependencies |
 |---------|-----------|----------|--------------|--------------|
 | **DownloaderService** | `IDownloaderService` | Singleton | Streamed .NET runtime downloads (60 s idle timeout, SHA-512 checked), bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider, IHttpClientFactory |
-| **SystemProcessRunner** | `IProcessRunner` | Singleton | Spawns OS processes, drains their redirected output | ILogger, ILoggerFactory |
-| **SystemProcessHandle** | `IProcessHandle` | Not registered | Wraps `Process`; created per process by `SystemProcessRunner`; raises `Exited` with the exit code (watched from the first subscription, which must come before any `HasExited` read: `Process` raises it once, to the handlers it has then); `Kill` ends the whole process tree | ILogger<SystemProcessHandle> |
+| **SiteKeepers** | `ISiteKeepers` | Singleton | The sites' folders and their access, DSM's local accounts and their processes, the task's script | ILogger, ILoggerFactory, the var folder |
+| **SiteKeeper** | `ISiteKeeper` | Not registered | The package's end of one keeper's pipes, opened by `SiteKeepers`; its runs are `IProcessHandle`s, known only by what the keeper reports | ILogger<SiteKeeper> |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
 
 **DsmApiClient Key Features:**
@@ -422,6 +421,9 @@ the other sites or DSM belongs in the service, as the name and address checks do
   literal whose port a root-owned listener holds (`IRootListenerProbe`, reading `/proc/net/tcp`, IPv4 only); a name, even
   `localhost`, never gets the exception. For local debugging only, it also accepts the one certificate whose SHA-256
   fingerprint `ADWH_DSM_CERT_SHA256` names
+- A second named client (`DsmFromNetworkHttpClientName`, `DsmCertificatePolicy.CreateHandlerFromNetwork`) makes the same
+  calls to the same loopback destination under the same policy, but from the NAS's own network address: DSM lets only a
+  session opened so create accounts (_Authentication Flow_)
 - Loopback only on the NAS: `DsmSettingsService` targets `127.0.0.1` on the `ssl.port` of DSM's web configuration
   (`/usr/syno/etc/www/DSM.json`, key `DsmSettings:WebConfigPath`), or DSM's default 5001 when the file cannot give
   one, so no hostname or trusted certificate is needed and a wrong port fails closed on the root-listener rule.
@@ -429,15 +431,13 @@ the other sites or DSM belongs in the service, as the name and address checks do
   Panel moves DSM's port with an nginx reload that restarts no package. A developer machine sets `ADWH_DSM_URL` instead (see _Direct Configuration Access Pattern_). The connection
   diagnostic uses the same policy
 
-**Process Lifecycle:** `SystemProcessRunner` requires `ILoggerFactory` to create correctly-typed child loggers for `SystemProcessHandle` instances (distinct closed generic types cannot be cast).
+**Output draining (do not remove):** `SiteKeeper` reads each site's `output` pipe for as long as it is open, one log
+line per line written, cut when endless (event 2500002, which goes to the site's own file, see _Serilog
+Configuration_). This is not a logging nicety: a pipe nobody reads fills the OS buffer (64 KB on Linux) and blocks the
+site on its next write, permanently, while it still reads as running. Since every ASP.NET Core application logs to
+console by default, this affects the primary use case.
 
-**Output draining (do not remove):** `SystemProcessRunner.Start` calls `BeginOutputReadLine`/`BeginErrorReadLine` for
-whichever streams `ProcessStartInfo` redirects, forwarding each line to the log with the child's PID (events 2500002 and
-2500003, which go to the sites' own file, see _Serilog Configuration_). This is not a
-logging nicety: a redirected pipe that nobody reads fills the OS buffer (64 KB on Linux) and blocks the child on its
-next write, permanently — while `HasExited` stays false, so the dashboard still reports the site healthy. Since every
-ASP.NET Core application logs to console by default, this affects the primary use case. `SiteLifecycleManager` enables
-both redirects, so the drain must run for every hosted site.
+---
 
 ### 5. Askyl.Dsm.WebHosting.Ui
 
@@ -636,11 +636,11 @@ All services use `[LoggerMessage]` methods — zero CA2254 warnings.
   from `Debug`. Development: `logs/log-.txt` with the same rolling, `Debug` by default, `Microsoft` from
   `Information`, and the console from `Information` as well. The log folder is made owner-only (700) before the first
   line, except on Windows
-- Hosted sites' output (events 2500002 and 2500003, `SystemProcessRunner.SiteOutputEventIds`) goes to `logs/sites-.txt`
-  beside it, in both environments: rolled daily and at 10 MiB, 5 files kept. The application's file holds everything
-  else, so a verbose site rotates only its own lines away. Two sub-loggers filtered on the event id, one file sink
-  each (`ApplicationLogFileTests`). The worst case on disk is 70 MiB for the application and 50 MiB for the
-  sites, where both shared 70 MiB before
+- Each hosted site's output (event 2500002, `SiteKeeper.SiteOutputEventId`) goes to a file of its own,
+  `logs/sites/<account>-.txt`, in both environments, opened at its first line (`SiteLogSink`): rolled daily and at 5 MiB,
+  5 files kept, so a verbose site rotates only its own lines away. The application's file holds everything else. The
+  worst case on disk is 70 MiB for the application and 25 MiB per site; a deleted site's files stay
+  (`ApplicationLogFileTests`)
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
   (`ApplicationLogFileTests` checks it, with the file's place and name, on the lines the test host writes)
 - Graceful flush: the host owns its logger (`UseSerilog(logger, dispose: true)`) and disposes it with its services,
@@ -750,18 +750,19 @@ WebSiteHostingService (BackgroundService, Singleton)
 └── Delegates per-site process management to SiteLifecycleManager
 
 SiteLifecycleManager (Per-instance, Thread-safe)
-├── Starts/stops processes via IProcessRunner abstraction (unit-testable)
+├── Starts/stops its site through the site's keeper (ISiteKeeper, unit-testable)
+├── Has DSM bring the keeper when an administrator starts the site, a second time once the account and its task are
+│   repaired; without a session (the package's start, an automatic restart) waits for it
 ├── Validates framework compatibility on start
-├── IProcessHandle? delegates to SystemProcessHandle
 ├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars), none of which may
 │   override the first two: WebSiteConfiguration refuses ASPNETCORE_URLS, URLS, DOTNET_URLS, ASPNETCORE_ENVIRONMENT,
 │   DOTNET_ENVIRONMENT and any endpoint of Kestrel's configuration (Kestrel__Endpoints__*, or with ':', with or
 │   without the ASPNETCORE_/DOTNET_ prefix), in any case (measured on ASP.NET Core 10: each overrides the package's
 │   value; the *_PORTS names and Kestrel__EndpointDefaults__* do not). A site's own appsettings.json can still fix
 │   its address (open-technical-items.md)
-├── Graceful shutdown: ProcessTerminator (SIGTERM)
+├── Graceful shutdown: SIGTERM to the site's whole process group
 ├── Async WaitForExitAsync with linked cancellation token + timeout
-├── Force kill fallback, of the whole process tree
+├── Force kill fallback, of the whole process group
 ├── Exit nobody asked for (Exited, no requested stop): logged with its code (1600023); an enabled site restarts after
 │   5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning (1600025); a
 │   requested start or stop, a disposal or a disabling edit cancels a pending restart, and a requested start that
@@ -769,6 +770,53 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Thread-safe via a SemaphoreSlim per site: one start, stop, disposal or automatic restart at a time (no TOCTOU race)
 └── Running state read without the lock, so a stop in progress never delays the home grid
 ```
+
+#### Site Accounts and Keepers
+
+A hosted site is the part of the package exposed to the internet by design. It runs as a DSM account of its own,
+disabled from its creation (nobody can sign in with it) and named `adwh-<site>-<4 hex>`, which reaches the site's
+folder and nothing else of the NAS that DSM lets one close. The package has no root and no way to start or signal another
+account's process; DSM's Task Scheduler has. So each site has a DSM task of the same name, owned by that account, whose
+script starts the site's keeper (`target/bin/site.sh`). The keeper decides nothing: the package keeps the whole
+lifecycle (`SiteLifecycleManager`) and gives orders.
+
+```text
+Administrator's session                  Package (own account)                    Site's account
+SiteAccountService ── DSM API ──►  account, permissions, task
+                                   SiteLifecycleManager
+                                     └─ SiteKeeper ── orders ──►  site.sh ──► dotnet <application>
+                                                   ◄── events ──
+                                                   ◄── output ──────────────────────┘
+```
+
+- **The channel**: `var/sites/<account>/`, made by `SiteKeepers.CreateFolderAsync`: the pipes `orders`, `events` and
+  `output`, the `command` file (the site's folder, program, argument and variables, NUL-separated, so no other account
+  reads them in a command line) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
+  that account; the account writes in `home/` and through the pipes, and can neither replace a pipe nor `command`
+- **Orders** `start <run>`, `stop`, `kill`, `end`; **events** `ready <pid>`, `exit <run> <code>`. The package numbers
+  each run, so a site writing its own "events" cannot end the next one; anything else is logged and dropped
+- **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
+  its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
+  restart of the package therefore brings its sites back without DSM and without a session
+- **The NAS starting**: DSM runs every site's task as well as the package, in no set order. A keeper found or arriving
+  for a site to start gets its order; one for a site left stopped is sent away. A stopped site costs no process, a
+  running one less than 1 MB for its keeper (PSS, measured)
+- **The account's rights** (`SiteAccountService.PrepareAsync`, in this order): the account, its channel, DSM's "No
+  access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
+  the entries on its own share (_Site Folder Permissions_), and last the task. A removal takes them back in the reverse
+  order, the account after its permissions, which would otherwise stay in DSM naming nobody. Shared folders created since
+  are refused at each start asked for
+- **Repairs**: DSM answers success for a task it no longer has, so only the keeper's arrival, within 10 s, tells. None, or
+  a refusal by DSM (an account deleted by hand), has the account and its task made again, once
+- **The administrator's session**: DSM runs a task with the environment of the web request that asked for it, its
+  session cookie included, and with a file of its own open (measured, `dsm-api-notes.md`). The task's script waits for
+  DSM's own shell to end, then starts the keeper with an empty environment; the keeper closes what it inherited; it ends
+  every process of its account with the site, those that left its process group included; and `LaunchAsync` has DSM run
+  no task while a process of that account is alive (`SiteKeepers.FindProcesses`), since that one could read the cookie
+
+A site of a local run has no account and does not start: `SiteKeepers.IsAvailable` is false outside DSM. The tests run
+the real `site.sh` against the package's end of the pipes, as the account running them (`SiteKeeperTests`): what
+separates the accounts is DSM's, and is measured on the Virtual DSM.
 
 ### 5. Request Body
 
@@ -830,7 +878,13 @@ the browser redeems over HTTP for the session cookie.
    SessionContext), once checked to be base64 text, as DSM's `did` cookie: DSM's Account Protection trusts a client
    by it, so a browser that signed in before keeps signing in while wrong passwords lock the account for unknown
    clients (measured, `dsm-api-notes.md`). The `did` DSM answers travels with the ticket and replaces the cookie at
-   step 8 (HttpOnly, Secure, Strict, 365 days, kept across sign-outs)
+   step 8 (HttpOnly, Secure, Strict, 365 days, kept across sign-outs).
+   On a NAS the login is made twice (`DsmSession.OpenFromNetworkAsync`): from loopback, without the verification code,
+   to check the password; then, only once DSM took it, from the NAS's own network address, with the code, for the
+   session that is kept. DSM refuses to create an account (`105`) to a session opened from loopback, and its Auto Block
+   counts the wrong passwords of the network address, never those of loopback; a code serves only once (all measured,
+   `dsm-api-notes.md`). Refused from that address, the administrator is signed in with the loopback session all the
+   same (2900017, 2900018): only adding a site then fails
 5. Administrator check (see Session Validation) → non-administrators are refused, and the SID DSM just
    issued them is revoked rather than abandoned
 6. SYNO.Core.UserSettings.get (best effort) → the user's language, date and time formats
@@ -968,24 +1022,30 @@ are stateless (`DsmConnectionChecks`) and connect to `IDsmSettingsService.Server
 An entry whose answer lacks its real path or modification time is logged (event 1100021) and left out, rather than
 failing the whole listing.
 
-**HTTP Group Permissions:** a hosted site runs under the package's account, a member of DSM's `http` group, and
-shared folders DSM creates are closed to that group. Validation of an added or updated site opens the application
-file from this process (`ValidateApplicationReadable`); refused, it answers `ApiErrorCode.ApplicationNotReadable`
-before any side effect. The dialog then asks the user, naming the site's folder and its shared folder, and on
-consent calls `IFileSystemService.GrantSiteAccessAsync`, then saves again,
-once. The grant is the least the site needs: passage only on the shared folder and each folder in between, Read
-on the site's folder, each written the way DSM's own editor does (`get`, every explicit entry sent back with the
-new one, `set`, `status` until finished, `stop`; `dsm-api-notes.md`). A folder that already holds an explicit
-`http` entry is left as it is, except the grant's own passage-only entry on a folder that now holds a site, which
-becomes Read. A dll at the root of its share is never offered: its folder is the share, and Read there would open
-all of it. Nor is a path whose real path does not end with its share path, a home folder (`/home` is
-`/volume1/homes/<user>`) or a USB share: the grant derives each folder's real path from the share path, so it refuses
-those, and the dialog shows the refusal instead of a question. Starting a site opens its file the same way, so an
-unreadable one is reported as such (event 1600021) rather than as missing, which `File.Exists` answered before. An
-ACL answer without an entry `level` or `is_inherited` is refused before any write: `set` would otherwise drop the
-folder's own entries or its inheritance. Every folder is read before any is written, and a folder under Linux permissions (`is_acl: false`, as a
-copy over SSH leaves it) stops the grant with nothing changed: writing an ACL there converts it with entries DSM
-derives from the mode bits, and the files inside stay unreadable. Declined, or still unreadable after it, the dialog shows the refusal and stays open.
+**Site Folder Permissions:** `GrantSiteAccessAsync` writes, with the administrator's session, what a site needs on its
+shared folder's path, each folder the way DSM's own editor does (`get`, every explicit entry sent back with the new
+ones, `set`, `status` until finished, `stop`; `dsm-api-notes.md`):
+
+- on the shared folder: a refusal to read and write, inherited by all it holds, and passage for this folder only;
+- on each folder in between: passage only;
+- on the site's folder, inherited by all it holds: everything but changing the permissions, so that the site writes its
+  own logs or its database there. The entry set there wins over the inherited refusal.
+
+The package itself gets passage, and Read on the site's folder, to detect the application's framework. Nobody is asked:
+the administrator chose the application, and nothing else is opened. `RevokeSiteAccessAsync` takes the site's entries
+back when it moves or goes. Refused with nothing changed, and said on the dialog:
+
+- an application at the root of its share, whose folder is the share itself;
+- a path whose real path does not end with its share path, a home folder (`/home` is `/volume1/homes/<user>`) or a USB
+  share: each folder's real path is derived from the share path;
+- a folder under Linux permissions (`is_acl: false`, as a copy over SSH leaves it): writing an ACL there converts it with
+  entries DSM derives from the mode bits, and the files inside stay unreadable;
+- a folder another site uses, above or below it: each site writes in its own (`ValidateFolderNotShared`).
+
+An ACL answer without an entry `level` or `is_inherited` is refused before any write: `set` would otherwise drop the
+folder's own entries or its inheritance. Every folder is read before any is written. A site writes in its folder, so the
+package reads the files there within bounds of size and time (`SiteFile`): a named pipe in place of one would block it.
+Starting a site opens its file first, so an unreadable one is reported as such (event 1600021) rather than as missing.
 
 ---
 
@@ -1240,9 +1300,10 @@ navigates through the checks.
   the calling component injects from its circuit's scope, so DSM's rule changes with that circuit's session and no
   other (`CallerSessionTests`: two circuits, two sessions). A scope nobody captured holds no session, never another's:
   DSM answers it 119 (no SID). The service used to create its own scopes, which the `HttpContext` accessor
-  silently gave the caller's session. Starting, auto-starting and stopping sites never call DSM. A site's start and
-  stop run in their caller's flow, their result localized in that caller's culture; the process's output readers
-  outlive the call, so `SiteLifecycleManager` starts the process with the flow suppressed: they keep neither the
+  silently gave the caller's session. Starting a site calls DSM with the session of the administrator who asked, through
+  the `ISiteAccountService` handed over the same way; the package's start, an automatic restart and a stop never do. A site's start and
+  stop run in their caller's flow, their result localized in that caller's culture; what watches the site's
+  exit outlives the call, so `SiteLifecycleManager` subscribes to it with the flow suppressed: it keeps neither the
   session nor the culture of the administrator who started the site
 - **Sign-out ends the session for every tab** — the entry is removed; every tab holding its identifier is refused at
   its next activity, while an operation already started completes. The signing-out circuit itself is marked signed
@@ -1254,12 +1315,14 @@ navigates through the checks.
 - **CSRF Protection** — `UseAntiforgery()` covers the Razor component endpoints. `POST session/rotate`, the only
   state-changing HTTP endpoint, opts out: its one-shot ticket, secret and seconds long, is its CSRF token. Every other
   action runs inside a circuit, whose session comes from the `SameSite=Strict` cookie of the connection that opened it
-- **Memory closed to hosted sites** — in production the admin UI marks itself not dumpable at startup
-  (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002): hosted sites run as the same user and DSM's
-  kernel has no Yama, so without it any of them could read its memory, administrators' DSM session ids included
-  (measured; `ProcessHardeningTests` checks it on Linux, skipped elsewhere). Its files stay theirs to replace, DSM
-  giving every package file to the package user, and its port theirs to take while the package runs (see
-  `open-technical-items.md`, _A hosted site holds the admin UI's identity_)
+- **Hosted sites kept apart** — each site runs as its own DSM account, so the kernel and DSM's permissions keep it out of
+  the interface's files, memory, configuration and logs, and out of the other sites' (_Site Accounts and Keepers_;
+  measured on the Virtual DSM from a site's account, with its shared folder open to every user). What it keeps: the
+  network, and what every DSM account can read outside the shared folders
+- **Memory closed to the interface's own account** — in production the admin UI marks itself not dumpable at startup
+  (`ProcessHardening`, `prctl(PR_SET_DUMPABLE, 0)`, logged as 3000002), DSM's kernel having no Yama: administrators' DSM
+  session ids stay out of a core dump and of any process that would run as the package, which hosted sites do not
+  (`ProcessHardeningTests` checks it on Linux, skipped elsewhere)
 - **No HSTS** — the package sends none. `/adwh` shares DSM's host name, and HSTS covers that name on every
   port (RFC 6797 §8.3), so one visit switched DSM over HTTP and every HTTP-only service of the NAS to HTTPS in that
   browser, for 30 days. DSM's own HSTS setting decides (`Application_NeverSendsHsts_OverHttpOrHttps`). There is
@@ -1299,8 +1362,7 @@ navigates through the checks.
 
 ### File System Security
 
-- The `http` group's access to a site's folder is granted only with the user's consent, and only the least the site
-  needs (see _HTTP Group Permissions_)
+- A site's account reaches its own folder, and no other shared folder (see _Site Folder Permissions_)
 - Path traversal rejection via `IsPathValid()` — rejects empty paths and any `..`; there is no allow-list of
   directories. A path reaches the service through the circuit, never URL-decoded, and DSM gets it form-encoded once,
   so a percent sequence such as `%2e` is part of a name and is listed (the URL-decoding checks, written for the Web
@@ -1532,16 +1594,17 @@ answered 404.
 ### Service Account and Permissions
 
 - Dedicated system user `AskylWebHosting` created during installation
-- Member of `http` group for web server compatibility
+- Member of no group but its own and DSM's `synopkgs`
 - Defined in `conf/privilege` within the SPK structure
-- Process spawning and file operations execute under this account
+- The interface and its file operations execute under this account; each hosted site under its own (_Site Accounts and
+  Keepers_)
 
 ### Data Persistence
 
 Everything the package keeps lives under `/var/packages/AskylWebHosting/var/` (`SYNOPKG_PKGVAR`), which DSM keeps
 across upgrades: the logs (`logs/`: the scripts' `install.log` and `service.log`, the application's console output
-`application.log`, its Serilog files `adwh-*.txt`, and the hosted sites' output `sites-*.txt`), the PID file,
-`websites.json`, and the .NET runtimes
+`application.log`, its Serilog files `adwh-*.txt`, and each hosted site's output in `sites/`), the PID file,
+`websites.json`, the folders shared with the sites' keepers (`sites/`), and the .NET runtimes
 (`runtimes/`, linked from `target/runtimes`, _Runtime Selection Strategy_). `target`, which every upgrade replaces,
 holds only what the package ships. `start-stop-status` gives the application the folder in `ADWH_VAR_DIR`
 (`ApplicationConstants.VarDirectoryVariable`, read through `IConfiguration` in `Program.cs`). A local run has none: it
@@ -1596,20 +1659,12 @@ and the host exits on `AddressInUseException`, written only to `application.log`
 `.sc` files declare (our own `adwh_http` once installed), not a process listening on one, and it answers the package
 user. So `preinst` refuses a fresh install, and `preupgrade` an upgrade once our interface has stopped (DSM then starts
 the old package again), while a listener holds `64000` (`/proc/net/tcp`) or another package declares it
-(`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). A listener of
-the package's own user that is not the interface is stopped first, as at start, and named in `install.log`. `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
+(`servicetool`, our own `adwh_http` left out: absent before the range, present after an install). `INFO` sets `checkport="no"`: Synology documents that key as `yes`/`no`, checking only
 `adminport`, which `INFO` does not set.
 
-A start checks too: `start-stop-status start` refuses while another user's listener holds `64000`. A holder of
-the package's own user that is not the interface can only be a hosted site's code (a site runs as that user and can
-kill the interface to listen in its place, where `/adwh` sends administrators): the start, the upgrade and a
-fresh install stop it (`admin_port_free` in `common-functions.sh`), with TERM and then KILL after 3 s
-(`SQUATTER_STOP_SECONDS`), name its command line in `service.log` (`install.log` for the upgrade and the install),
-and go on. The
-holder is found from the socket's inode in `/proc/net/tcp` and the holders' `/proc/<pid>/fd`, which the kernel shows
-to the same user only, and only while dumpable: a holder that hides them, or carries the interface's dll name in its
-command line, is not stopped, and the check refuses as before. It can also take the port back once the interface is
-up (reasoned). `UpgradeScriptsTests` runs the real script over a fake proc folder (`ADWH_PROC_DIR`). The start then
+A start checks too: `start-stop-status start` refuses while anything listens on `64000`. All three name the account
+holding it in their log (`admin_port_free` in `common-functions.sh`): a hosted site cannot stop the interface, but its
+code can take the port while the package is stopped, and the scripts cannot stop another account's process. The start then
 waits up to 60 s for the interface to listen and fails if its process dies first. DSM then reports the failed start, code `272`, rather
 than a package running with nothing behind it (measured on DSM 7.2.2: port taken, assembly unreadable); a process
 still alive at the deadline counts as started, a slow NAS's.
@@ -1618,13 +1673,13 @@ still alive at the deadline counts as started, a slow NAS's.
 
 | Script | Purpose |
 |--------|---------|
-| `preinst` | Refuses a fresh install while another service holds port 64000; a process of the package's own user squatting it is stopped first |
+| `preinst` | Refuses a fresh install while another service holds port 64000 |
 | `postinst` | On an install and an upgrade alike: makes `var/logs` owner-only (700) and an existing `websites.json` too (600), extracts the bundled .NET runtime for the architecture reported by `uname -m` into `var/runtimes/`, removes the previous bundled one when superseded by a patch of its channel, links `target/runtimes` to it, verifies it |
-| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000; a process of the package's own user squatting it is stopped first |
+| `preupgrade` | Service stop; refuses the upgrade while another service holds port 64000 |
 | `postupgrade` | Port registration refresh; does not start the service itself |
-| `preuninst` | Service stop, PID file cleanup |
+| `preuninst` | Service stop, PID file cleanup; on an uninstall only, sends the sites' keepers away, which would wait for the package's return (`dismiss_site_keepers`) |
 | `postuninst` | On an uninstall only (`SYNOPKG_PKG_STATUS`), empties `var`: runtimes, sites and logs |
-| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. The PID file counts only while `ps -ww` shows its number running the interface's dll (unlimited width: DSM's `ps` cuts its output to `COLUMNS` even into a pipe), so a number reused by another process after a power cut is never taken for it; `status` only answers and deletes nothing; stopping a stopped interface succeeds, and so does starting a running one. Start stops a hosted site's process squatting port 64000 (package user, not the interface), refuses while anything else holds it, and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
+| `start-stop-status` | Service lifecycle management with PID tracking; gives the application `var` in `ADWH_VAR_DIR`. The PID file counts only while `ps -ww` shows its number running the interface's dll (unlimited width: DSM's `ps` cuts its output to `COLUMNS` even into a pipe), so a number reused by another process after a power cut is never taken for it; `status` only answers and deletes nothing; stopping a stopped interface succeeds, and so does starting a running one. Start refuses while anything holds port 64000, and fails when the interface dies before listening. Stop waits up to 130 s for the host, which stops every site at once within its own timeout and itself gives up after 125 s (`MaxProcessTimeoutSeconds` + `HostShutdownMarginSeconds`, `ConfigureHostOptions`); start appends to `application.log`, rotated to `.1` past 1 MB |
 | `common-functions.sh` | Shared utilities: logging, runtime install/verify, its version record and the superseded runtime's removal, port registration refresh, the admin UI's port and its checks |
 
 Every script runs under `set -euo pipefail`: a failing command stops it unless it says otherwise. Logging is
@@ -1754,6 +1809,8 @@ static assets. Kestrel accepts no request body over 4 KB.
 
 ### B. DSM API Reference
 
+**Site accounts:** `SYNO.Core.User` `create`, `delete`; `SYNO.Core.Share.Permission` `list_by_user`, `set_by_user_group`;
+`SYNO.Core.EventScheduler` `get`, `create`, `set`, `run`, `delete`
 **Authentication:** `SYNO.API.Auth` `login` (with an optional `otp_code` for two-factor accounts) and `logout`;
 `SYNO.Core.User` `get` doubles as the administrator check
 **FileStation:** `SYNO.FileStation.List` `list` and `list_share`; **ACL:** `SYNO.Core.ACL` `get`, `set`, `status`, `stop`

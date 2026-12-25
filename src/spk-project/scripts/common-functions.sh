@@ -282,7 +282,8 @@ is_app_process() {
 # Usage: admin_port_free (start, preinst, preupgrade)
 admin_port_free() {
     local uid
-    uid=$(admin_port_listeners | head -n 1)
+    uid=$(admin_port_listeners)
+    uid=${uid%%$'\n'*}
     [ -n "$uid" ] || return 0
     log_warning "Port $ADMIN_UI_PORT is held by a process of account $(id -nu "$uid" 2>/dev/null || echo "$uid")"
     return 1

@@ -453,7 +453,7 @@ public partial class Program
     private static partial void LogApplicationStarting(Microsoft.Extensions.Logging.ILogger logger, string version);
 
     /// <summary>
-    /// Logs that other processes of the package user, hosted sites included, can no longer read this one's memory.
+    /// Logs that other processes of the package user can no longer read this one's memory.
     /// </summary>
     [LoggerMessage(EventId = 3000002, Level = LogLevel.Information, Message = "Process memory closed to other processes of the same user")]
     private static partial void LogProcessMemoryClosed(Microsoft.Extensions.Logging.ILogger logger);

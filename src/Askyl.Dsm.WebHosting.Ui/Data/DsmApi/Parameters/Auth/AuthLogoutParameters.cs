@@ -5,7 +5,7 @@ namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 
 /// <summary>
 /// SYNO.API.Auth.logout, which invalidates the SID on the NAS.
-/// Version 6, as in <see cref="AuthLoginParameters"/>: the version this API is already known to accept.
+/// Version 6 ends a session opened at version 7 (measured on DSM 7.2.2).
 /// </summary>
 public class AuthLogoutParameters()
     : ApiParametersBase<AuthenticateLogout>()

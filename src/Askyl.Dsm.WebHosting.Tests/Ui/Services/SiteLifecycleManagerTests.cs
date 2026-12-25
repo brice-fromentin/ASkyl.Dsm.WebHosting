@@ -219,7 +219,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [UnsupportedOSPlatform("windows")]
     public async Task StartAsync_ApplicationNotReadable_SaysSoInsteadOfNotFound()
     {
-        // A folder closed to DSM's http group is not a missing file; mode 000 closes it as the missing ACL entry does
+        // A folder closed to the package is not a missing file; mode 000 closes it as a missing ACL entry does
         var closed = Path.Combine(_tempDir, "closed");
         Directory.CreateDirectory(closed);
         _configuration.ApplicationRealPath = Path.Combine(closed, "MyApp.dll");
