@@ -37,7 +37,7 @@ stays:
   users; a subfolder where someone gave them an entry of its own stays open to it (measured). Its other shared folders
   are closed whatever their subfolders hold.
 - **Shared folders created later** are refused to a site at its next **Start** or save, not before; until then DSM's
-  defaults decide.
+  defaults decide. So are encrypted ones that were locked, which DSM lets nobody set: the log names them.
 - **A folder closed with `chmod`.** In its `home/`, the package's to delete, a folder the site's code changed the mode of
   no longer lets the package in: deleting the site leaves it in the package's var folder, with an error in the log, and so
   does an uninstall (both measured). A new installation works over it.
