@@ -488,6 +488,12 @@
   <data name="Loading_SavingRule" xml:space="preserve">
     <value>Enregistrement de la règle du proxy inversé dans DSM...</value>
   </data>
+  <data name="Loading_DeletingRule" xml:space="preserve">
+    <value>Suppression de la règle du proxy inversé dans DSM...</value>
+  </data>
+  <data name="Loading_DeletingAccount" xml:space="preserve">
+    <value>Suppression du compte DSM du site...</value>
+  </data>
   <data name="Loading_LoggingOut" xml:space="preserve">
     <value>Déconnexion...</value>
   </data>

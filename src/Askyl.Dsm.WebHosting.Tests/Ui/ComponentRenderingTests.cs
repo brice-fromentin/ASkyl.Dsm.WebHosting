@@ -1557,14 +1557,17 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Home_ARefusedDeletion_ShowsTheSiteAsItIsNow()
+    public async Task Home_ADeletion_ShowsItsStep_ThenTheSiteAsItIsNowWhenRefused()
     {
         // The deletion stops the site before DSM or the site's own processes make it fail: it went on showing as running
         var id = Guid.NewGuid();
         _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([new(new WebSiteConfiguration { Id = id, Name = SiteName })]));
-        _hostingService.Setup(service => service.RemoveWebsiteAsync(id, It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult.CreateFailure(SiteName));
+        TaskCompletionSource<ApiResult> deleting = new();
+        IProgress<string>? progress = null;
+        _hostingService.Setup(service => service.RemoveWebsiteAsync(id, It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, IReverseProxyManagerService _, ISiteAccountService _, IProgress<string>? told, CancellationToken _) => progress = told)
+            .Returns(deleting.Task);
         CaptureToasts();
         var provider = _ctx.Render<FluentDialogProvider>();
         var home = _ctx.Render<Home>();
@@ -1574,6 +1577,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Common.Delete], StringComparison.Ordinal)).Click();
         provider.WaitForAssertion(() => Assert.NotEmpty(provider.FindAll("fluent-button")));
         provider.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxYesKey)).Click();
+        home.WaitForAssertion(() => Assert.NotNull(progress));
+        progress!.Report("the rule");
+        home.WaitForAssertion(() => Assert.Equal("the rule", home.FindComponent<LoadingOverlay>().Instance.WorkingState.Message));
+        deleting.SetResult(ApiResult.CreateFailure(SiteName));
 
         home.WaitForAssertion(() => _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)));
     }

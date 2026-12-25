@@ -1773,7 +1773,7 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ASave_TellsEachStepAsItStarts()
+    public async Task ASaveOrADeletion_TellsEachStepAsItStarts()
     {
         SetupRunningProcess();
         var service = CreateService();
@@ -1797,6 +1797,13 @@ public class WebSiteHostingServiceTests : IDisposable
         // Stopped before its folder changes, so nothing is left to stop the second time
         string stopping = _localizer[LK.Loading.StoppingWebsite, site.Name];
         Assert.Equal([stopping, preparing, saving, stopping, starting], steps);
+        steps.Clear();
+        _reverseProxyManager.Setup(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).Callback(() => steps.Add("rule")).Returns(Task.CompletedTask);
+        _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).Callback(() => steps.Add("account")).ReturnsAsync(true);
+
+        Assert.True((await service.RemoveWebsiteAsync(moved.Id, _reverseProxyManager.Object, _accounts.Object, progress.Object)).Success);
+
+        Assert.Equal([stopping, _localizer[LK.Loading.DeletingRule], "rule", _localizer[LK.Loading.DeletingAccount], "account"], steps);
     }
 
     [Fact]

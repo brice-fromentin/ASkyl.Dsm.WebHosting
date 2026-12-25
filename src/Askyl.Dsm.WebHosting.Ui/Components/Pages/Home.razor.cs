@@ -128,7 +128,7 @@ public partial class Home(
             // Ends before the message box, which the overlay would cover once its counter shows
             using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
             {
-                deleteResult = await websiteHostingService.RemoveWebsiteAsync(selectedId, reverseProxy, accounts);
+                deleteResult = await websiteHostingService.RemoveWebsiteAsync(selectedId, reverseProxy, accounts, new Progress<string>(ShowStep));
             }
 
             if (!deleteResult.Success)

@@ -35,7 +35,14 @@ public interface IWebSiteHostingService
         WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
-    Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Stops a website and deletes it, with its rule and its account in DSM.
+    /// </summary>
+    /// <param name="id">The site to delete.</param>
+    /// <inheritdoc cref="AddWebsiteAsync" path="/param[@name!='configuration']"/>
+    Task<ApiResult> RemoveWebsiteAsync(
+        Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
     Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default);
 

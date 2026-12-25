@@ -348,13 +348,15 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Removes a website by ID.
     /// </summary>
-    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> RemoveWebsiteAsync(
+        Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            return await RemoveInstanceAsync(id, reverseProxy, accounts, cancellationToken);
+            return await RemoveInstanceAsync(id, reverseProxy, accounts, progress, cancellationToken);
         }
         finally
         {
@@ -627,7 +629,9 @@ public partial class WebSiteHostingService(
 
     #region Instance Lifecycle Operations
 
-    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken)
+    private async Task<ApiResult> RemoveInstanceAsync(
+        Guid instanceId, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress, CancellationToken cancellationToken)
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
@@ -642,6 +646,7 @@ public partial class WebSiteHostingService(
         {
             // Whatever it reads as: a stopped site succeeds, and one waiting out its automatic restart loses it, or the restart
             // could start it during the DSM call below and the disposal kill it
+            progress?.Report(localizer[LK.Loading.StoppingWebsite, siteName]);
             var stopResult = await entry.LifecycleManager.StopAsync();
 
             if (!stopResult.Success)
@@ -651,6 +656,7 @@ public partial class WebSiteHostingService(
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
+            progress?.Report(localizer[LK.Loading.DeletingRule]);
             var proxyDeleteResult = await DeleteReverseProxyRuleAsync(instance.Configuration, reverseProxy, cancellationToken);
 
             if (!proxyDeleteResult.Success)
@@ -684,6 +690,7 @@ public partial class WebSiteHostingService(
             }
 
             // Last, once nothing can bring the site back. Token None: what is left would belong to no site
+            progress?.Report(localizer[LK.Loading.DeletingAccount]);
             var accountRemoved = await accounts.RemoveAsync(instance.Configuration, CancellationToken.None);
 
             LogInstanceRemoved(siteName);
