@@ -121,6 +121,12 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
   (`/tmp/synoscgi_*`, deleted, all zeros). Sending the session as `_sid` in the form changes nothing: DSM sets the cookie
   itself. Any process of the task's account can read that environment while DSM's shell lives. At the NAS's start, none
   of it.
+- **Where a task runs.** `run` starts it below the web server's worker: at priority -10, in the systemd group of
+  `synoscgi.service`, whose `KillMode` is `control-group`. Restarting that service ends every process a task left behind
+  (measured); reloading it, which DSM does by itself, a package installed for instance, ends none. At the NAS's start a task
+  runs at priority 0 in the group of `esynoscheduler-bootup.service`, which stays. The other scheduler,
+  `SYNO.Core.TaskScheduler`, runs a task the same way, and refuses to create one for a disabled account (`117`,
+  `Unsupported user` in DSM's log).
 - **ACL entries for one account.** `SYNO.Core.ACL` `set` accepts `owner_type` `user`, for a site's account and for the
   package's own. A folder holds 200 entries at most (`synoacltool`: `ACL rule number exceed`), and each site adds two at
   the root of its shared folder, a refusal and its passage: about 97 sites in one shared folder.

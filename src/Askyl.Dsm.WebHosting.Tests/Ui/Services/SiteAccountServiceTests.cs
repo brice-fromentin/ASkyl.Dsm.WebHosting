@@ -60,8 +60,7 @@ public class SiteAccountServiceTests
         _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns(() => _accountExists ? AccountId : null);
         _keepers.Setup(k => k.FindProcesses(It.IsAny<string>())).Returns(() => _processes.Count == 0 ? [] : _processes.Dequeue());
         _keepers.Setup(k => k.GetTaskScript(It.IsAny<string>())).Returns((string account) => $"run {account}");
-        _keepers.Setup(k => k.CreateFolderAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .Callback((string _, bool renew, CancellationToken _) => _steps.Add(renew ? "new folder" : "folder")).Returns(Task.CompletedTask);
+        _keepers.Setup(k => k.CreateFolderAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback(() => _steps.Add("folder")).Returns(Task.CompletedTask);
         _keepers.Setup(k => k.DeleteFolderAsync(It.IsAny<string>())).Callback(() => _steps.Add("delete folder")).Returns(Task.CompletedTask);
         _fileSystem.Setup(f => f.GrantSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback(() => _steps.Add("grant")).ReturnsAsync(ApiResult.CreateSuccess());
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
@@ -106,7 +105,8 @@ public class SiteAccountServiceTests
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
-        Assert.Equal(["User create", "new folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
+        // What an account of that name deleted in DSM left goes before the new one is there: at a next try, nothing would tell
+        Assert.Equal(["delete folder", "User create", "folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
 
         var account = _sent.OfType<CoreUserCreateParameters>().Single().Parameters;
         Assert.Equal(site.Account, account.Name);
@@ -118,6 +118,16 @@ public class SiteAccountServiceTests
         Assert.Equal($"run {site.Account}", task.Operation);
         Assert.Equal("bootup", task.Event);
         Assert.True(task.Enable);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_GoesOnPastAFolderTheSiteClosed()
+    {
+        _keepers.Setup(k => k.DeleteFolderAsync(It.IsAny<string>())).ThrowsAsync(new IOException("Permission denied"));
+
+        Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
+
+        Assert.Contains("folder", _steps);
     }
 
     [Fact]

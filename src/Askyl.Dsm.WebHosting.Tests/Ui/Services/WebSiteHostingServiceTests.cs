@@ -27,6 +27,8 @@ public class WebSiteHostingServiceTests : IDisposable
 
     const string Account = "adwh-test-1a2b";
 
+    const int AccountId = 1033;
+
     #endregion
 
     readonly Mock<ILoggerFactory> _loggerFactory;
@@ -56,6 +58,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _keeper.SetupGet(k => k.IsReady).Returns(true);
         _keepers = new Mock<ISiteKeepers>();
         _keepers.Setup(k => k.Open(It.IsAny<string>())).Returns(_keeper.Object);
+        _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns(AccountId);
         _accounts = new Mock<ISiteAccountService>();
         _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
@@ -1194,6 +1197,54 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True((await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object, _accounts.Object)).Success);
         _accounts.Verify(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         _accounts.Verify(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ARunningSiteWhoseAccountIsGone_StopsWithItsKeeper_AndStartsAgain(bool save, bool prepared)
+    {
+        // Deleted in DSM, the account is made again with a new folder: the keeper left at the old one's pipes was heard by nobody
+        var handles = SetupAProcessPerStart();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns((int?)null);
+        bool? ran = null;
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback(() => ran = !handles[0].HasExited)
+            .ReturnsAsync(prepared ? ApiResult.CreateSuccess() : ApiResult.CreateFailure("DSM said no"));
+        var saved = CreateRunnableConfiguration(sameFolder: true);
+        saved.Id = id;
+        saved.AutoStart = false;
+
+        var succeeded = save
+            ? (await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object, _accounts.Object)).Success
+            : (await service.StartWebsiteAsync(id, _accounts.Object)).Success;
+
+        Assert.Equal(prepared, succeeded);
+        Assert.False(ran);
+        _keeper.Verify(k => k.Dismiss(), Times.Once);
+        Assert.Equal(2, handles.Count);
+        Assert.False(handles[1].HasExited);
+    }
+
+    [Fact]
+    public async Task ASiteWhoseFolderIsGone_CanStillBeDisabled()
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("not there"));
+        var disabled = CreateRunnableConfiguration(sameFolder: true);
+        disabled.Id = id;
+        disabled.IsEnabled = false;
+
+        Assert.True((await service.UpdateWebsiteAsync(disabled, _reverseProxyManager.Object, _accounts.Object)).Success);
+
+        var site = (await service.GetAllWebsitesAsync()).Value!.Single();
+        Assert.False(site.IsRunning);
+        Assert.False(site.Configuration.IsEnabled);
     }
 
     [Theory]

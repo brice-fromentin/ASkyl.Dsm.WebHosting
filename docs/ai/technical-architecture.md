@@ -745,8 +745,8 @@ WebSiteHostingService (BackgroundService, Singleton)
 │   address check; the persisted check stays as the backstop
 ├── Refuses to start a disabled site, the Start button included; a requested start prepares the site's account first,
 │   under the lock of the adds, edits and removals: an edit may be moving it
-├── Stops a running site before an edit moves its application, since its account then loses the previous folder; a
-│   failed edit gives that folder back and starts it again
+├── Stops a running site before an edit moves its application, since its account then loses the previous folder, and its
+│   keeper too when that account was deleted in DSM, since it gets a new folder of pipes; a failed edit starts it again
 ├── Listens for the keeper of a site added without a start: its task run by hand in DSM brings one all the same
 ├── Refuses to delete a site while a process still runs as its account (ISiteAccountService.CheckEndedAsync): the site
 │   stays, stopped, its account's name being all that leads to that code
@@ -768,7 +768,8 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Graceful shutdown: SIGTERM to the site's whole process group
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback, of the whole process group
-├── Exit nobody asked for (WaitForExitAsync ends, no requested stop): logged with its code (1600023); an enabled site
+├── Exit nobody asked for (WaitForExitAsync ends, no requested stop; the keeper says it, or is gone, which is looked at
+│   every 5 s): logged with its code (1600023); an enabled site
 │   restarts after 5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning
 │   (1600025); a requested start or stop, a disposal or a disabling edit cancels a pending restart, and a requested
 │   start that starts the process clears the count of automatic restarts
@@ -815,10 +816,14 @@ SiteAccountService ── DSM API ──►  account, permissions, task
   access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
   the entries on its own share (_Site Folder Permissions_), and last the task. A removal takes them back in the reverse
   order, the account after its permissions, which would otherwise stay in DSM naming nobody
-- **Repairs**: every start asked for and every save prepares the account again, whatever it reads as. What an
+- **Repairs**: every start asked for, and every save of an enabled site, prepares the account again. What an
   administrator can undo in DSM or File Station is therefore mended by **Start**: an account or a task deleted by hand, a
   shared folder created since, an application deployed by replacing its folder, whose permissions went with the old one.
-  DSM answers success for a task it no longer has, so only the keeper's arrival tells
+  DSM answers success for a task it no longer has, so only the keeper's arrival tells. The channel of an account deleted
+  by hand is open to that one alone: it is moved out of the way and deleted before the account is made again
+- **What a keeper inherits**: DSM's web service runs the task an administrator asks for, so the keeper starts with that
+  service's priority, -10, which it gives up (`renice`), and in its systemd group, which it cannot leave: it ends with that
+  service (`open-technical-items.md`). At the NAS's start, neither
 - **The administrator's session**: DSM runs a task with the environment of the web request that asked for it, its
   session cookie included, and with a file of its own open (measured, `dsm-api-notes.md`). The task's script waits for
   DSM's own shell to end, then starts the keeper with an empty environment; the keeper closes what it inherited; it ends
@@ -1056,7 +1061,8 @@ back when it moves or goes. Refused before anything is written there, and said o
 
 An ACL answer without an entry `level` or `is_inherited` is refused before any write: `set` would otherwise drop the
 folder's own entries or its inheritance. Every folder is read before any is written. A site writes in its folder, so the
-package reads the files there within bounds of size and time (`SiteFile`): a named pipe in place of one would block it.
+package reads the files there within bounds of size and time, and never a pipe (`SiteFile`): one in place of a file would
+block it, and a link to another site's would take what that site's keeper wrote.
 Starting a site opens its file first, so an unreadable one is reported as such (event 1600021) rather than as missing.
 
 ---

@@ -98,11 +98,9 @@ public sealed partial class SiteLifecycleManager(
     private bool _startWhenReady;
 
     /// <summary>
-    /// The way to the site's keeper, opened under the lock, and the account it was opened for.
+    /// The way to the site's keeper, opened under the lock.
     /// </summary>
     private ISiteKeeper? _keeper;
-
-    private string? _keeperAccount;
 
     /// <summary>
     /// The site's configuration, replaced here by an edit that keeps this manager.
@@ -515,21 +513,18 @@ public sealed partial class SiteLifecycleManager(
     #region Keeper
 
     /// <summary>
-    /// The way to the keeper of the account the configuration names, opened again when that account changed. Under the lock.
+    /// The way to the site's keeper, opened once. Under the lock.
     /// </summary>
     private ISiteKeeper OpenKeeper()
     {
-        if (_keeper is not null && _keeperAccount == Configuration.Account)
+        if (_keeper is null)
         {
-            return _keeper;
+            var keeper = keepers.Open(Configuration.Account);
+            keeper.Ready += (_, _) => _ = OnKeeperReadyAsync(keeper);
+            _keeper = keeper;
         }
 
-        _keeper?.Dispose();
-        var keeper = keepers.Open(Configuration.Account);
-        keeper.Ready += (_, _) => _ = OnKeeperReadyAsync(keeper);
-        _keeperAccount = Configuration.Account;
-
-        return _keeper = keeper;
+        return _keeper;
     }
 
     /// <summary>
@@ -538,7 +533,8 @@ public sealed partial class SiteLifecycleManager(
     private async Task<ApiResult> LaunchKeeperAsync(Func<Task<ApiResult>> launch)
     {
         // The site's folder may have been made again since they were opened: a keeper waits at the pipes of today's
-        _keeperAccount = null;
+        _keeper?.Dispose();
+        _keeper = null;
         var keeper = OpenKeeper();
         var launched = await launch();
         var asked = timeProvider.GetTimestamp();

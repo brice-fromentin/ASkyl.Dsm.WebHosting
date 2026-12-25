@@ -57,7 +57,7 @@ first.
 * **Light on the NAS:** the interface runs on the server over one WebSocket per open tab, with no .NET runtime for the
   browser to download, and each site runs as a native process behind DSM's own reverse proxy.
 * **Isolated sites:** each site runs under its own disabled DSM account, started by DSM's Task Scheduler, and
-  cannot touch the interface, the other sites or the NAS's other shared folders.
+  cannot open the files of the interface, of the other sites or of the NAS's other shared folders.
 * **Multi-Arch Support:** Actively tested on `x64` architectures; built and packaged to support `armv7` and `armv8` systems.
 
 ---

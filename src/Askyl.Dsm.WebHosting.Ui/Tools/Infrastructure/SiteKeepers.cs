@@ -125,17 +125,16 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
         return found;
     }
 
-    public async Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken = default)
+    public async Task CreateFolderAsync(string account, CancellationToken cancellationToken = default)
     {
         var folder = GetFolder(account);
 
-        if (Directory.Exists(folder) && !renew)
+        if (Directory.Exists(folder))
         {
             return;
         }
 
         var unfinished = folder + UnfinishedExtension;
-        await DeleteAsync(folder, cancellationToken);
         await DeleteAsync(unfinished, cancellationToken);
 
         var sites = Directory.CreateDirectory(Path.GetDirectoryName(folder)!).FullName;
@@ -162,8 +161,10 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
 
     public async Task DeleteFolderAsync(string account)
     {
-        await DeleteAsync(GetFolder(account), CancellationToken.None);
+        // Without a name, it would be every site's
+        ArgumentException.ThrowIfNullOrEmpty(account);
 
+        var folder = GetFolder(account);
         var logs = Path.Combine(varDirectory ?? String.Empty, LogsFolder);
 
         // Another account's name may start with this whole one: only the date may follow it
@@ -173,6 +174,14 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
             {
                 File.Delete(file);
             }
+        }
+
+        if (Directory.Exists(folder))
+        {
+            // Out of the way at once, whatever the site closed in it with chmod, which then stays on disk
+            var deleted = $"{folder}.{Guid.NewGuid():N}";
+            Directory.Move(folder, deleted);
+            await DeleteAsync(deleted, CancellationToken.None);
         }
     }
 

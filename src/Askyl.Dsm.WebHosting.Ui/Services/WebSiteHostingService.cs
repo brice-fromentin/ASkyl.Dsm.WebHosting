@@ -252,7 +252,7 @@ public partial class WebSiteHostingService(
             }
 
             var moves = configuration.ApplicationRealPath != previousConfiguration.ApplicationRealPath;
-            var stoppedToMove = moves && entry.LifecycleManager.GetRuntimeState().IsRunning;
+            var wasRunning = entry.LifecycleManager.GetRuntimeState().IsRunning;
             var updated = false;
 
             try
@@ -263,9 +263,12 @@ public partial class WebSiteHostingService(
                     await entry.LifecycleManager.StopAsync(keepKeeper: true, cancellationToken);
                 }
 
-                var prepared = moves
-                    ? await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken)
-                    : await accounts.PrepareAsync(configuration, cancellationToken);
+                await StopIfAccountGoneAsync(entry, cancellationToken);
+
+                // Not for a site left disabled: it could not be when its folder is gone, which nothing can be given
+                var prepared = moves ? await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken)
+                    : configuration.IsEnabled ? await accounts.PrepareAsync(configuration, cancellationToken)
+                    : ApiResult.CreateSuccess();
 
                 if (!prepared.Success)
                 {
@@ -300,7 +303,7 @@ public partial class WebSiteHostingService(
                 }
 
                 updated = true;
-                await UpdateInstanceAsync(entry, configuration, stoppedToMove, accounts);
+                await UpdateInstanceAsync(entry, configuration, wasRunning, accounts);
 
                 return AttachRuntimeInfo(existingInstance, configuration);
             }
@@ -319,11 +322,11 @@ public partial class WebSiteHostingService(
                 if (moves && !updated)
                 {
                     await accounts.MoveAsync(configuration, previousConfiguration, CancellationToken.None);
+                }
 
-                    if (stoppedToMove)
-                    {
-                        await StartInstanceAsync(entry, accounts, CancellationToken.None);
-                    }
+                if (wasRunning && !updated && !entry.LifecycleManager.GetRuntimeState().IsRunning)
+                {
+                    await StartInstanceAsync(entry, accounts, CancellationToken.None);
                 }
             }
         }
@@ -366,6 +369,7 @@ public partial class WebSiteHostingService(
                 return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
             }
 
+            await StopIfAccountGoneAsync(entry, cancellationToken);
             var prepared = await accounts.PrepareAsync(entry.Instance.Configuration, cancellationToken);
 
             return prepared.Success ? await StartInstanceAsync(entry, accounts, cancellationToken) : prepared;
@@ -516,6 +520,17 @@ public partial class WebSiteHostingService(
         return result;
     }
 
+    /// <summary>
+    /// An account deleted in DSM is made again with a new folder: what still runs would wait at the pipes of the old one.
+    /// </summary>
+    private async Task StopIfAccountGoneAsync(SiteEntry entry, CancellationToken cancellationToken)
+    {
+        if (keepers.FindAccountId(entry.Instance.Configuration.Account) is null)
+        {
+            await entry.LifecycleManager.StopAsync(cancellationToken: cancellationToken);
+        }
+    }
+
     private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)
     {
         var instance = new WebSiteInstance(configuration);
@@ -537,12 +552,16 @@ public partial class WebSiteHostingService(
         return instance;
     }
 
-    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool stoppedToMove, ISiteAccountService accounts)
+    /// <summary>
+    /// Has the site follow what was saved. <paramref name="wasRunning"/> says whether it ran before the edit, which may
+    /// have stopped it.
+    /// </summary>
+    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool wasRunning, ISiteAccountService accounts)
     {
         var existingInstance = entry.Instance;
 
         // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
-        var wasRunning = stoppedToMove || entry.LifecycleManager.GetRuntimeState().IsRunning;
+        wasRunning |= entry.LifecycleManager.GetRuntimeState().IsRunning;
         var requiresRestart = ConfigurationRequiresRestart(existingInstance.Configuration, newConfiguration);
         var starts = newConfiguration.IsEnabled && (wasRunning || newConfiguration.AutoStart);
 

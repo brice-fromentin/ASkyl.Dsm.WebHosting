@@ -864,19 +864,6 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
     }
 
-    [Fact]
-    public async Task ASiteGivenAnAccount_ListensToThatAccountsKeeper()
-    {
-        var manager = CreateManager();
-        await manager.ConnectAsync();
-        _configuration.Account = "adwh-blog-1a2b";
-
-        await manager.StartAsync();
-
-        Assert.Equal([String.Empty, "adwh-blog-1a2b"], _keeper.Opened);
-        manager.Dispose();
-    }
-
     #endregion
 
     #region Fake Implementations
@@ -918,7 +905,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         public int? FindAccountId(string account) => null;
 
-        public Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task CreateFolderAsync(string account, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteFolderAsync(string account) => Task.CompletedTask;
 

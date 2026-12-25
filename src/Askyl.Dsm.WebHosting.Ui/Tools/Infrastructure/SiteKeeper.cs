@@ -64,6 +64,11 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     private const int EventsPauseMilliseconds = 100;
 
     /// <summary>
+    /// Between two looks at a site's keeper, which may be killed along with the site: nobody then reports its end.
+    /// </summary>
+    private const int KeeperCheckSeconds = 5;
+
+    /// <summary>
     /// Given to a process whose end nobody reported, its keeper having gone first.
     /// </summary>
     internal const int UnknownExitCode = -1;
@@ -307,7 +312,14 @@ internal sealed partial class SiteKeeper : ISiteKeeper
 
         public void SendGracefulShutdownSignal() => keeper.Order(StopOrder);
 
-        public Task WaitForExitAsync(CancellationToken cancellationToken) => _exit.Task.WaitAsync(cancellationToken);
+        public async Task WaitForExitAsync(CancellationToken cancellationToken)
+        {
+            while (!HasExited)
+            {
+                await ((Task)_exit.Task).WaitAsync(TimeSpan.FromSeconds(KeeperCheckSeconds), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
 
         public void Kill() => keeper.Order(KillOrder);
 

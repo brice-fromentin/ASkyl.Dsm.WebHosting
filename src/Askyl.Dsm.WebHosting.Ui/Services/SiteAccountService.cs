@@ -75,11 +75,18 @@ public partial class SiteAccountService(
 
         try
         {
-            var existing = keepers.FindAccountId(site.Account);
-            var accountId = existing ?? await CreateAccountAsync(site, cancellationToken);
+            var accountId = keepers.FindAccountId(site.Account);
             var access = AccessOf(site);
 
-            await keepers.CreateFolderAsync(site.Account, renew: existing is null, cancellationToken);
+            if (accountId is null)
+            {
+                // What an account deleted in DSM leaves is open to that one alone. Before the new one is there, or a failure
+                // between the two would have it pass for its own at the next try
+                await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
+                accountId = await CreateAccountAsync(site, cancellationToken);
+            }
+
+            await keepers.CreateFolderAsync(site.Account, cancellationToken);
             await RefuseSharesAsync(site.Account, share => share != access.ShareName, cancellationToken);
 
             var granted = await fileSystem.GrantSiteAccessAsync(access, cancellationToken);
@@ -89,7 +96,7 @@ public partial class SiteAccountService(
                 return granted;
             }
 
-            await SaveTaskAsync(site.Account, accountId, cancellationToken);
+            await SaveTaskAsync(site.Account, accountId.Value, cancellationToken);
             LogSitePrepared(site.Name, site.Account);
 
             return ApiResult.CreateSuccess();
@@ -165,7 +172,6 @@ public partial class SiteAccountService(
 
     public async Task<bool> RemoveAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        // Without a name, what is deleted below would be every site's folder
         if (!keepers.IsAvailable || site.Account.Length == 0)
         {
             return true;
@@ -291,7 +297,7 @@ public partial class SiteAccountService(
     });
 
     /// <summary>
-    /// One step of a removal: a failure is logged, and the next ones still run.
+    /// One step the rest does not depend on: a failure is logged, and the next ones still run.
     /// </summary>
     private async Task<bool> TryAsync(string account, Func<Task<bool>> step)
     {

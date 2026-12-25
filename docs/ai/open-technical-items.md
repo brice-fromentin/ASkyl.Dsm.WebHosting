@@ -25,7 +25,11 @@ neither read nor write another site's, the shared folder's root, the package's l
 channel or the package's scripts, nor signal the interface or another site, nor read another site's environment. What
 stays:
 
-- **The network**, and whatever every DSM account can read outside the shared folders (`/etc/passwd`, for instance).
+- **The network**, and whatever every DSM account can read outside the shared folders (`/etc/passwd`, for instance). The
+  NAS's own loopback is part of it: a site reaches the other sites' ports directly.
+- **A stopped site's port.** Every site listens on a port of the same loopback, and nothing reserves one: while a site is
+  stopped or restarting, another's code can listen there, and DSM's rule then sends it that address's visitors, with their
+  cookies. The site it belongs to no longer starts, and its log says that the address is in use (reasoned).
 - **Folders of its own shared folder with an entry of their own.** A site is refused what its shared folder gives the
   users; a subfolder where someone gave them an entry of its own stays open to it (measured). Its other shared folders
   are closed whatever their subfolders hold.
@@ -90,6 +94,17 @@ exposes no `JSInvokable` method. It predates the fresh review. Re-check it whene
 handler is added.
 
 ## Reliability
+
+### A site started from the interface ends with DSM's web service
+
+DSM's web service runs the task an administrator asks for, and systemd counts what it started as part of it
+(`dsm-api-notes.md`, *A site's account, its shared folders and its task*). When that service restarts, the sites started
+from the interface since the NAS's own start end with it, keepers included, while those started with the NAS go on (measured
+on 2026-12-25). The interface logs the exit, then that DSM did not run the task, and shows the site stopped: only DSM can
+bring a keeper, with an administrator's session or when the NAS starts, so **Start** or a restart of the NAS brings it back.
+DSM reloads that service by itself, which ends nothing; no restart but a crash, a configuration restored or an
+administrator's command over SSH is known. DSM offers the package no other way in: leaving the group takes root, and
+DSM's other scheduler runs its tasks there too and refuses disabled accounts (measured on DSM 7.2.2).
 
 ### Uninstalling leaves the sites' rules, accounts and tasks in DSM
 
@@ -277,7 +292,7 @@ change the decision, since the circuit's cost is the RSS, measured lower.
 
 ### The automatic restart cannot tell a crash from a deliberate exit
 
-`SiteLifecycleManager.OnProcessExitedAsync` restarts an enabled site whose process exits without a
+`SiteLifecycleManager.RestartAfterExitAsync` restarts an enabled site whose process exits without a
 requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there, the maintainer's to revisit:
 
 - Any exit counts, code 0 included: an application that ends on purpose is started again.
@@ -286,7 +301,8 @@ requested stop, after 5 s, at most 3 times within 10 minutes. Choices made there
   restarts and a refused start (the site already running) keep it. Both are the maintainer's decision
   (2026-12-20).
 - An edit that restarts the process during the 5 s wait, with **Auto start** off, cancels the pending restart and
-  leaves the site stopped, since its live state says it is not running.
+  leaves the site stopped, since its live state says it is not running. So does an edit that moves the application and is
+  then refused.
 - A requested start that arrives between an unexpected exit and the handler taking the site's lock takes the dead
   process over, and that exit is then not logged as unexpected; the window is tiny.
 

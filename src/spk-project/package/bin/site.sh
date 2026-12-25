@@ -82,6 +82,9 @@ main() {
         [ "$descriptor" -gt 2 ] && [ "$descriptor" != 255 ] && eval "exec $descriptor<&-"
     done
 
+    # DSM's web service brings a keeper with its own priority, above the rest of the NAS
+    renice -n 0 -p $$ > /dev/null 2>&1
+
     set -m
     # An earlier keeper and its site, left when someone killed one or ran the task twice
     clear_site

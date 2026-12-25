@@ -53,13 +53,13 @@ public interface ISiteKeepers
     IReadOnlyList<int> FindProcesses(string account);
 
     /// <summary>
-    /// Creates the folder only this package and the account can enter; one already there is kept, unless
-    /// <paramref name="renew"/> asks for a new one, as an account created again needs.
+    /// Creates the folder only this package and the account can enter; one already there is kept.
     /// </summary>
-    Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken = default);
+    Task CreateFolderAsync(string account, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Deletes the folder and the site's own log files.
+    /// Deletes the site's own log files and the folder; once it fails on what the site closed in there, a new one can be
+    /// created all the same.
     /// </summary>
     Task DeleteFolderAsync(string account);
 

@@ -300,6 +300,9 @@ public sealed class SiteKeeperTests : IDisposable
 
         await UntilAsync(() => !keeper.IsReady && site.HasExited);
         Assert.Throws<IOException>(site.SendGracefulShutdownSignal);
+        // Nobody reports it: whoever waits for the end, to restart the site, once waited for ever
+        await WaitAsync(site);
+        Assert.Equal(SiteKeeper.UnknownExitCode, site.ExitCode);
     }
 
     [Fact]
@@ -313,6 +316,27 @@ public sealed class SiteKeeperTests : IDisposable
 
         Assert.False(site.HasExited);
         site.Kill();
+    }
+
+    [Theory]
+    [InlineData(SiteKeeper.EventsPipe)]
+    [InlineData(SiteKeeper.OrdersPipe)]
+    public async Task ASitesFile_LinkedToAnothersPipe_TakesNothingFromIt(string pipe)
+    {
+        // The package reads each site's runtimeconfig.json, and may open what the site itself may not: its reader, given up
+        // but still there, took the other site's orders and ends
+        using var keeper = await OpenWithAKeeperAsync();
+        var link = Path.Combine(_root.FullName, "App.runtimeconfig.json");
+        File.CreateSymbolicLink(link, Path.Combine(Folder, pipe));
+
+        Assert.Throws<IOException>(() => SiteFile.ReadAllText(link, 1000));
+
+        for (var run = 1; run <= 5; run++)
+        {
+            var site = keeper.Start(Script("exit 7"));
+            await WaitAsync(site);
+            Assert.Equal(7, site.ExitCode);
+        }
     }
 
     [Fact]
@@ -363,6 +387,48 @@ public sealed class SiteKeeperTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_root.FullName, SiteKeepers.SitesFolder)));
         Assert.True(File.Exists(kept));
         Assert.Equal(["adwh-blog-1a2b-3c4d-20261225.txt"], Directory.GetFiles(logs).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task AFolderTheSiteClosed_MakesRoomForANewOne()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // Deleted halfway, it stayed in place without its pipes, and passed for the folder of the account made again
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
+        var sites = Path.Combine(_root.FullName, SiteKeepers.SitesFolder);
+        var closed = Directory.CreateDirectory(Path.Combine(sites, "adwh-blog-1a2b", SiteKeeper.HomeFolder, "closed"));
+        File.WriteAllText(Path.Combine(closed.FullName, "key"), String.Empty);
+        File.SetUnixFileMode(closed.FullName, UnixFileMode.None);
+
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() => keepers.DeleteFolderAsync("adwh-blog-1a2b"));
+
+            Assert.False(Directory.Exists(Path.Combine(sites, "adwh-blog-1a2b")));
+        }
+        finally
+        {
+            foreach (var left in Directory.GetDirectories(sites))
+            {
+                File.SetUnixFileMode(Path.Combine(left, SiteKeeper.HomeFolder, "closed"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task WithoutAName_NoFolderIsDeleted()
+    {
+        // A site added before the accounts has none: its folder would be the one holding every site's
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
+        var other = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => keepers.DeleteFolderAsync(String.Empty));
+
+        Assert.True(Directory.Exists(other.FullName));
     }
 
     [Fact]
