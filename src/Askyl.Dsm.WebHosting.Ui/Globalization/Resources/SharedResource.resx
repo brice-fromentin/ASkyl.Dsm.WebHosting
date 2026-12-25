@@ -798,7 +798,7 @@
     <value>Runs the website '{0}' (ASkyl Web Hosting)</value>
   </data>
   <data name="Home_SiteAccountLeft" xml:space="preserve">
-    <value>The site has been deleted, but DSM kept part of its account {0}. Delete that account in Control Panel &gt; User &amp; Group, and the task of the same name in Control Panel &gt; Task Scheduler, if they are still there.</value>
+    <value>The site has been deleted, but DSM kept part of its account {0}. Delete that account in Control Panel &gt; User &amp; Group, if it is still there.</value>
   </data>
   <data name="Error_SiteFolderUnsuitable" xml:space="preserve">
     <value>{0} needs a folder of its own inside a shared folder, since the site gets that whole folder. The root of a shared folder, a home folder or a USB drive cannot be used.</value>
@@ -810,6 +810,6 @@
     <value>DSM did not set up or start the site's account. The logs say why.</value>
   </data>
   <data name="Error_SitesTaskMissing" xml:space="preserve">
-    <value>DSM no longer has the scheduled task “{0}”, which starts the sites. Install this package again from Package Center to have it created.</value>
+    <value>DSM no longer has the scheduled task “{0}”, which starts the sites. To have it created, install this package again over this one from Package Center, without uninstalling it: uninstalling deletes your sites.</value>
   </data>
 </root>

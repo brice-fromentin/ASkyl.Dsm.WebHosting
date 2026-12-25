@@ -5,7 +5,15 @@
     step.call = function (api, method, version, params, done) {
         owner.sendWebAPI({ api: api, method: method, version: version, params: params, encryption: ["password"], scope: step, callback: done });
     };
+    // Taken once, whatever happens next: DSM hands what the fields hold to the package's own scripts
+    step.takePassword = function () {
+        var field = step.getForm().findField("adwh_password"), password = field.getValue();
+
+        field.setValue("");
+        return password;
+    };
     step.goOn = function () {
+        step.takePassword();
         step.taskReady = true;
         owner.goNext(step.nextId);
     };

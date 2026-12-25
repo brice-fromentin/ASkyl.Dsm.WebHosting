@@ -136,8 +136,9 @@ Tests mirror source structure: Data/Domain (model classes and their validation r
 management, localization, validation messages),
 Tools (converters, diagnostics, extensions, infrastructure services, network client, certificate policy and root-listener
 probe, runtime detection, threading; `ProcessHardeningTests` runs on Linux only and is skipped elsewhere),
-Packaging (the SPK scripts run over a fake package, the alias, `adwh.sc` and the linker as text, and the alias in a
-real nginx where one is installed, `NginxAliasTests`, skipped elsewhere),
+Packaging (the SPK scripts run over a fake package, the alias, `adwh.sc` and the linker as text, the alias in a
+real nginx where one is installed, `NginxAliasTests`, and the wizard's steps in Node.js where it is, `WizardStepTests`, both
+skipped elsewhere),
 Ui (startup, the HTTP redirect, the hub's transport, the forwarded headers, the request body limit, the DSM client's
 TLS wiring, component rendering, the UI source audit), Ui/Components/Controls (the environment variables field),
 Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error, session rotation and log archive endpoints),
@@ -802,18 +803,23 @@ SiteAccountService ── DSM API ──►  account, permissions
   administrator's session. For each folder `var/sites/adwh-*` whose name is a DSM account, it writes a unit in
   `/run/systemd/system` and starts it; a unit already running is left alone. The package can write in that folder, so the
   task takes nothing from it but names, and runs no file of the package's as root. The start of one site also brings the
-  keepers of the stopped ones, which are sent away at once
+  keepers of the stopped ones, which are sent away at once. A unit whose folder is gone is killed and its file deleted:
+  a removal runs the task for that, since the site's code can freeze its keeper (`SIGSTOP`), which no order then reaches
 - **Why root's**: a task owned by the site's account needs no password, but DSM opens the task's script and output as its
   owner. With the Task Scheduler's option that saves the results in a shared folder, which the account is refused, the
   task ended before its first line, at each start (`dsm-api-notes.md`)
 - **The wizard** (`spk-project/wizard/`, built into `WIZARD_UIFILES` by `build-spk.sh`): its step runs in the
   administrator's Package Center. It asks DSM for the task and passes by itself when it is there as this version writes
   it; otherwise it has DSM confirm the password, and creates or replaces the task with the token DSM answers. The field is
-  emptied before the wizard goes on, since DSM hands every field to the package's scripts. The uninstall's step deletes
-  the task. An installation by `synopkg` shows no wizard: without the task, **Start** says how to get it
+  emptied as soon as a button of the step is pressed, and when the step passes by itself, since DSM hands every field to
+  the package's scripts (`WizardStepTests`). The uninstall's step deletes the task. `INFO` allows no silent installation,
+  upgrade or uninstall, which would skip these steps. An installation by `synopkg` shows no wizard: without the task,
+  **Start** says how to get it
 - **What systemd adds**: a group of its own for each site, so whatever the site started ends with its keeper, and
   nothing of DSM's web service comes along, neither its priority nor the administrator's session (measured). A keeper
-  killed by hand or by a full memory comes back by itself (`Restart=on-failure`), and its site with it
+  killed by a full memory or by `kill -9` comes back by itself (`Restart=on-failure`), and its site with it; after a plain
+  `kill`, which systemd takes for a normal end, **Start** brings it back. When the NAS shuts down, a site gets up to
+  120 s to stop, the most its settings allow (`TimeoutStopSec`)
 - **The channel**: `var/sites/<account>/`, made by `SiteKeepers.CreateFolderAsync`: the pipes `orders`, `events` and
   `output`, the `command` file (the site's folder, program, argument and variables, NUL-separated, so no other account
   reads them in a command line) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
@@ -833,7 +839,7 @@ SiteAccountService ── DSM API ──►  account, permissions
 - **The account's rights** (`SiteAccountService.PrepareAsync`, in this order): the account, its channel, DSM's "No
   access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
   the entries on its own share (_Site Folder Permissions_). A removal deletes the channel first, or the start of another
-  site would bring a keeper back, and the account after its permissions, which would otherwise stay in DSM naming nobody
+  site would bring a keeper back, then runs the task, and deletes the account after its permissions, which would otherwise stay in DSM naming nobody
 - **Repairs**: every start asked for, and every save of an enabled site, prepares the account again. What an
   administrator can undo in DSM or File Station is therefore mended by **Start**: an account deleted by hand, a
   shared folder created since, an application deployed by replacing its folder, whose permissions went with the old one.

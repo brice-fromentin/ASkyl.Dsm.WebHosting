@@ -7,7 +7,7 @@ public record CoreUserCreateEntry
     #region Constants
 
     /// <summary>
-    /// Disabled from its creation: nobody signs in to DSM with it, while DSM still runs its tasks (measured).
+    /// Disabled from its creation: nobody signs in to DSM with it, while systemd still runs a site as it (measured).
     /// </summary>
     private const string ExpiredNow = "now";
 

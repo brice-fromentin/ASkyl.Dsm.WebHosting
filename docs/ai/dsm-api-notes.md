@@ -35,6 +35,9 @@ the wrong one. Established by working code, per API below.
 | `SYNO.Core.User` | 1 | `create`, `delete` | Form | A site's account; see below |
 | `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form | DSM's "No access"; see below |
 | `SYNO.Core.EventScheduler` | 1 | `get`, `run` | Form, values JSON-quoted | The task that starts the sites; see below |
+| `SYNO.Core.EventScheduler` | 1 | `get`, `delete` | Package Center's page | The same, from the package's wizard |
+| `SYNO.Core.EventScheduler.Root` | 1 | `create`, `set` | Package Center's page | A root task, with the password's token; see below |
+| `SYNO.Core.User.PasswordConfirm` | 2 | `auth` | Package Center's page | Answers that token; the password sent encrypted |
 | `SYNO.Core.UserSettings` | 1 | `get` | Form | Refuses an account that never opened DSM; see below |
 | `SYNO.Core.ACL` | 1 | `set` | Form | `dirPaths` is a share path; replaces explicit entries; see below |
 | `SYNO.Core.ACL` | 1 | `get`, `status`, `stop` | Form | Read before `set`; poll and release its task; see below |
@@ -150,6 +153,22 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
 - **What a refusal covers.** An account's refusal at a share's root reaches what inherits from it: a subfolder with an
   entry of its own allowing `users` stays open to that account. DSM's "No access" closes the whole share. A folder
   deleted and made again has only what it inherits: the refusal, for the site it belonged to.
+
+## A package's step in Package Center's wizards
+
+Synology's online guide says nothing of the functions a step can hold. Measured on the Virtual DSM 7.2.2 on 2026-12-25;
+[SynoCommunity](https://github.com/SynoCommunity/spksrc/pull/7899) reports the same keys working on DSM 6, 7.1 and 7.4.
+
+- **The functions.** `activate_v2` and `deactivate_v2` hold a function's text, braces included, which DSM calls with the step,
+  the wizard and, for the second, the button pressed (`next` for the last one too). A `deactivate_v2` that returns `false`
+  keeps the step; `goNext(step.nextId)` leaves it from a callback.
+- **What they reach.** The wizard's `sendWebAPI` calls DSM with the administrator's session; parameters named in
+  `encryption` are sent encrypted.
+- **The fields.** DSM hands what they hold to the package's scripts, as environment variables named after their keys: a
+  password has to be emptied before the step lets go.
+- **The uninstall** of a package with such a step is that one page, whose button is **Uninstall**: nothing can be cancelled
+  after it.
+- **The same version** installs over itself with **Manual Install**, and shows the upgrade's steps.
 
 ## `SYNO.API.Auth.logout` works at version 6
 

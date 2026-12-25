@@ -244,8 +244,9 @@ public class SiteAccountServiceTests
 
         Assert.True(await CreateService().RemoveAsync(Site(Account)));
 
-        // The start of another site would bring a keeper to a folder still there; permissions left behind would name nobody
-        Assert.Equal(["delete folder", "revoke /web/blog/Blog.dll", "Permission set_by_user_group", "User delete"], _steps);
+        // The start of another site would bring a keeper to a folder still there; the task ends a keeper the site's code froze,
+        // once its folder is gone; permissions left behind would name nobody
+        Assert.Equal(["delete folder", "EventScheduler run", "revoke /web/blog/Blog.dll", "Permission set_by_user_group", "User delete"], _steps);
         Assert.Equal([new SharePermission { Name = "music" }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions);
         Assert.Equal([Account], _sent.OfType<CoreUserDeleteParameters>().Single().Parameters.Names);
     }

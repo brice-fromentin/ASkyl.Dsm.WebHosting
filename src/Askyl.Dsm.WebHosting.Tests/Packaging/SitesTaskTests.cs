@@ -48,6 +48,8 @@ public sealed class SitesTaskTests : IDisposable
         var unit = File.ReadAllText(Path.Combine(Units, $"{Account}.service"));
         Assert.Contains($"\nUser={Account}\n", unit, StringComparison.Ordinal);
         Assert.Contains($" /bin/bash {_root.FullName}/target/bin/site.sh {_root.FullName}/var/sites/{Account}\n", unit, StringComparison.Ordinal);
+        // A NAS that shuts down leaves a site the longest time its administrator may give it to stop
+        Assert.Contains($"\nTimeoutStopSec={WebSiteConstants.MaxProcessTimeoutSeconds}\n", unit, StringComparison.Ordinal);
         // The administrator's session is in the environment DSM runs the task with
         Assert.Contains("\nExecStart=/usr/bin/env -i PATH=", unit, StringComparison.Ordinal);
         Assert.Equal(["daemon-reload", $"start --no-block {Account}.service adwh-shop-3c4d.service"], File.ReadLines(Asked));
@@ -67,6 +69,19 @@ public sealed class SitesTaskTests : IDisposable
 
         Assert.Empty(Directory.GetFileSystemEntries(Units));
         Assert.False(File.Exists(Asked));
+    }
+
+    [Fact]
+    public async Task ADeletedSite_IsEnded_WhateverItsCodeDidToItsKeeper()
+    {
+        CreateFolder(Account);
+        File.WriteAllText(Path.Combine(Units, "adwh-gone-5e6f.service"), String.Empty);
+        File.WriteAllText(Path.Combine(Units, "nginx.service"), String.Empty);
+
+        Assert.Equal(0, await RunAsync());
+
+        Assert.Equal(["daemon-reload", $"start --no-block {Account}.service", "stop --no-block adwh-gone-5e6f.service", "kill --signal=KILL adwh-gone-5e6f.service"], File.ReadLines(Asked));
+        Assert.Equal([$"{Account}.service", "nginx.service"], Directory.GetFiles(Units).Select(Path.GetFileName).Order());
     }
 
     [Fact]

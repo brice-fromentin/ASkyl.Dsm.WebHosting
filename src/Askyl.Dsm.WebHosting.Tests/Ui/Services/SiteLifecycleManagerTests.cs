@@ -749,7 +749,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [InlineData(false)]
     public async Task WithoutASession_TheSiteStartsOnceItsKeeperArrives(bool enabled)
     {
-        // The NAS starts the package and the sites' tasks in no known order; an edit may disable the site meanwhile
+        // The NAS starts the package and the sites' task in no known order; an edit may disable the site meanwhile
         _keeper.IsReady = false;
         var manager = CreateManager();
 
@@ -781,7 +781,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task AKeeperNobodyAskedFor_IsSentAway()
     {
-        // DSM runs the task of every site when the NAS starts, those left stopped included
+        // DSM's task brings the keeper of every site when the NAS starts, those left stopped included
         _keeper.IsReady = false;
         var manager = CreateManager();
         await manager.ConnectAsync();
@@ -818,8 +818,7 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task ASecondKeeper_BringsTheSiteBack()
     {
-        // An administrator runs the site's task by hand: the keeper that arrives ended the first one and its site, and was
-        // sent away as if nobody wanted it
+        // The first one was killed, with its site: the one systemd starts instead was sent away as if nobody wanted it
         var manager = CreateManager();
         await manager.StartAsync();
 
@@ -835,14 +834,14 @@ public class SiteLifecycleManagerTests : IDisposable
     [Fact]
     public async Task AKeeperThatArrives_IsEnough_WhateverDsmAnswered()
     {
-        // One left waiting for the package reports at once, and DSM's task then finds its process
+        // One left waiting for the package reports at once, whatever comes of DSM's task
         _keeper.IsReady = false;
         var manager = CreateManager();
 
         var result = await manager.StartAsync(() =>
         {
             _keeper.IsReady = true;
-            return Task.FromResult(ApiResult.CreateFailure("a process is left"));
+            return Task.FromResult(ApiResult.CreateFailure("DSM refused"));
         });
 
         Assert.True(result.Success);

@@ -229,14 +229,17 @@ create_wizards() {
         return 1
     fi
 
-    local wizard language suffix kind
+    local wizard language languages suffix kind
+
+    # On its own: "set -e" sees no failure inside the list of a "for"
+    languages=$(jq -er 'keys[]' "$wizard_dir/texts.json")
 
     mkdir -p "$target_dir"
 
     for wizard in install upgrade uninstall; do
         kind=$([ "$wizard" = "uninstall" ] && echo "delete" || echo "save")
 
-        for language in $(jq -r 'keys[]' "$wizard_dir/texts.json"); do
+        for language in $languages; do
             suffix=$([ "$language" = "enu" ] || echo "_$language")
 
             jq -n -f "$wizard_dir/steps.jq" --arg wizard "$kind" --arg name "$SITES_TASK_NAME" \

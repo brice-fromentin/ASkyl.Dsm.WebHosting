@@ -25,6 +25,9 @@ neither read nor write another site's, the shared folder's root, the package's l
 channel or the package's scripts, nor signal the interface or another site, nor read another site's environment. What
 stays:
 
+- **A stop.** The site's code runs as the same account as its keeper and can freeze it (`SIGSTOP`): the site then
+  outlives **Stop**, which reads it as stopped, and **Start** fails after half a minute. Deleting the site ends it, and so
+  does a restart of the NAS; an uninstall does not. A keeper killed takes its site along (measured).
 - **The network**, and whatever every DSM account can read outside the shared folders (`/etc/passwd`, for instance). The
   NAS's own loopback is part of it: a site reaches the other sites' ports directly.
 - **A stopped site's port.** Every site listens on a port of the same loopback, and nothing reserves one: while a site is
@@ -645,7 +648,8 @@ The keeper is tested on real processes, with the real `site.sh` (`SiteKeeperTest
 gone and back. It runs as the account running the tests, so three things are measured
 on the Virtual DSM only: what DSM refuses an account, `synoacltool`, and the end of every process of the account with its
 site, which the script does only for an account named `adwh-*` where `/proc` exists, since it would otherwise end every
-process of the developer's own. The wizard's steps run in DSM's page alone, and are tried there. `DownloaderService` is tested for its lookup
+process of the developer's own. The installation wizard's step runs in Node.js against a
+stand-in for Package Center (`WizardStepTests`): what Package Center itself does with it is seen on the Virtual DSM only. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),

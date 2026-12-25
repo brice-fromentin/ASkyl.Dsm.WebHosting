@@ -157,6 +157,8 @@ public partial class SiteAccountService(
         // First, or a start of another site would bring this one's keeper back. Nothing the administrator could delete in
         // DSM: a folder the site closed with chmod stays on disk
         await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
+        // The site's code can freeze its keeper, and outlive every order of the package's: the task ends what has no folder
+        await TryAsync(site.Account, () => CallAsync<ApiResponseBase<object>>(new EventTaskParameters(ApiConstants.MethodRun, SitesTask), cancellationToken));
         var removed = true;
 
         // The account goes last: its permissions would stay behind it, naming nobody
@@ -317,7 +319,7 @@ public partial class SiteAccountService(
     /// <summary>
     /// Logs that DSM lacks the task the package's installation has it create.
     /// </summary>
-    [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} cannot start: DSM has no task '{Task}'. Installing the package again from Package Center creates it")]
+    [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} cannot start: DSM has no task '{Task}'. Installing the package again over this one, from Package Center, creates it")]
     private partial void LogSitesTaskMissing(string siteName, string task);
 
     #endregion

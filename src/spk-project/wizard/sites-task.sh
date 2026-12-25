@@ -16,7 +16,7 @@ User=$account
 ExecStart=/usr/bin/env -i PATH=$PATH /bin/bash $package/target/bin/site.sh $package/var/sites/$account
 StandardOutput=null
 Restart=on-failure
-TimeoutStopSec=10
+TimeoutStopSec=120
 UNIT
         units="$units $account.service"
     fi
@@ -26,3 +26,15 @@ if [ -n "$units" ]; then
     systemctl daemon-reload
     systemctl start --no-block $units
 fi
+
+# The keeper of a site deleted since has left, unless the site's code froze it. Killed, not asked: the package gave the
+# site its time to stop
+for unit in /run/systemd/system/adwh-*.service; do
+    account="$(basename "$unit" .service)"
+
+    if [ -f "$unit" ] && [ ! -d "$package/var/sites/$account" ]; then
+        systemctl stop --no-block "$account.service"
+        systemctl kill --signal=KILL "$account.service" 2> /dev/null
+        rm -f "$unit"
+    fi
+done

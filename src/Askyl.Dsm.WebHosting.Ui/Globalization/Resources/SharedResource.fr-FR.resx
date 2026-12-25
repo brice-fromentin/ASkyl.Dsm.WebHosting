@@ -798,7 +798,7 @@
     <value>Fait tourner le site web '{0}' (ASkyl Web Hosting)</value>
   </data>
   <data name="Home_SiteAccountLeft" xml:space="preserve">
-    <value>Le site a été supprimé, mais DSM a gardé une partie de son compte {0}. Supprimez ce compte dans Panneau de configuration &gt; Utilisateur et groupe, et la tâche du même nom dans Panneau de configuration &gt; Planificateur de tâches, s'ils y sont encore.</value>
+    <value>Le site a été supprimé, mais DSM a gardé une partie de son compte {0}. Supprimez ce compte dans Panneau de configuration &gt; Utilisateur et groupe, s'il y est encore.</value>
   </data>
   <data name="Error_SiteFolderUnsuitable" xml:space="preserve">
     <value>{0} a besoin d'un dossier à lui dans un dossier partagé, puisque le site reçoit tout ce dossier. La racine d'un dossier partagé, un dossier personnel ou un disque USB ne conviennent pas.</value>
@@ -810,6 +810,6 @@
     <value>DSM n'a pas créé ou démarré le compte du site. Les journaux disent pourquoi.</value>
   </data>
   <data name="Error_SitesTaskMissing" xml:space="preserve">
-    <value>DSM n'a plus la tâche planifiée « {0} », qui démarre les sites. Réinstallez ce paquet depuis le Centre de paquets pour la recréer.</value>
+    <value>DSM n'a plus la tâche planifiée « {0} », qui démarre les sites. Pour la recréer, installez de nouveau ce paquet par-dessus depuis le Centre de paquets, sans le désinstaller : la désinstallation efface vos sites.</value>
   </data>
 </root>
