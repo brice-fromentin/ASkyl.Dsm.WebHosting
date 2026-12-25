@@ -104,11 +104,10 @@ public class SiteAccountServiceTests
     [Fact]
     public async Task PrepareAsync_MakesADisabledAccount_ThenAllItNeeds_AndItsTaskLast()
     {
-        var site = Site();
+        var site = Site(Account);
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
-        Assert.StartsWith("adwh-blog-", site.Account, StringComparison.Ordinal);
         Assert.Equal(["User create", "new folder", "Permission set_by_user_group", "grant", "EventScheduler create"], _steps);
 
         var account = _sent.OfType<CoreUserCreateParameters>().Single().Parameters;
@@ -127,7 +126,7 @@ public class SiteAccountServiceTests
     public async Task PrepareAsync_RefusesEverySharedFolder_ButTheSitesOwn()
     {
         // Every DSM account is in the "users" group, to which shared folders are often open; "music" is refused already
-        await CreateService().PrepareAsync(Site());
+        await CreateService().PrepareAsync(Site(Account));
 
         var changes = _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!;
         Assert.Equal([new SharePermission { Name = "photo", IsDenied = true }], changes);
@@ -139,7 +138,7 @@ public class SiteAccountServiceTests
         // A site moved into a share it was refused: DSM's "No access" forbids passage too, and wins
         _shares = [new() { Name = "web", IsDenied = true }];
 
-        await CreateService().PrepareAsync(Site());
+        await CreateService().PrepareAsync(Site(Account));
 
         var changes = _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!;
         Assert.Equal([new SharePermission { Name = "web" }], changes);
@@ -164,7 +163,7 @@ public class SiteAccountServiceTests
     {
         _fileSystem.Setup(f => f.GrantSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("not there"));
 
-        var result = await CreateService().PrepareAsync(Site());
+        var result = await CreateService().PrepareAsync(Site(Account));
 
         Assert.Equal("not there", result.Message);
         Assert.DoesNotContain("EventScheduler create", _steps);
@@ -178,7 +177,7 @@ public class SiteAccountServiceTests
     {
         _refusedMethod = method;
 
-        var result = await CreateService().PrepareAsync(Site());
+        var result = await CreateService().PrepareAsync(Site(Account));
 
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.SiteAccountFailed], result.Message);

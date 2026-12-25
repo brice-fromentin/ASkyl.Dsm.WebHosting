@@ -10,8 +10,7 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface ISiteAccountService
 {
     /// <summary>
-    /// Gives the site an account, written to its configuration, with all it needs to run: the folder it shares with the
-    /// package, its application's folder and no other, and the DSM task that starts it. Creates only what is missing.
+    /// Makes the account the site's configuration names, with all it needs to run: the folder it shares with the package, its application's folder and no other, and the DSM task that starts it. Creates only what is missing.
     /// </summary>
     Task<ApiResult> PrepareAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 

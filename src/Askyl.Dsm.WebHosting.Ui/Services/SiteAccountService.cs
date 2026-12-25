@@ -74,11 +74,6 @@ public partial class SiteAccountService(
             return ApiResult.CreateSuccess();
         }
 
-        if (site.Account.Length == 0)
-        {
-            site.Account = CreateAccountName(site.Name);
-        }
-
         try
         {
             var existing = keepers.FindAccountId(site.Account);
@@ -141,7 +136,7 @@ public partial class SiteAccountService(
 
     public async Task<ApiResult> MoveAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (keepers.IsAvailable && previous.Account.Length > 0 && previous.ApplicationRealPath != site.ApplicationRealPath)
+        if (keepers.IsAvailable && previous.ApplicationRealPath != site.ApplicationRealPath)
         {
             await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
         }
@@ -151,6 +146,7 @@ public partial class SiteAccountService(
 
     public async Task<bool> RemoveAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
+        // Without a name, what is deleted below would be every site's folder
         if (!keepers.IsAvailable || site.Account.Length == 0)
         {
             return true;

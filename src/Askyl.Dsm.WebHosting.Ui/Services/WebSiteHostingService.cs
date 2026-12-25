@@ -119,7 +119,7 @@ public partial class WebSiteHostingService(
             }
 
             // Assigned here, never taken from the client, as the port is
-            configuration.Account = String.Empty;
+            configuration.Account = SiteAccountService.CreateAccountName(configuration.Name);
             var added = false;
 
             try
@@ -249,7 +249,7 @@ public partial class WebSiteHostingService(
                 return validationResult;
             }
 
-            var moves = configuration.Account.Length == 0 || configuration.ApplicationRealPath != previousConfiguration.ApplicationRealPath;
+            var moves = configuration.ApplicationRealPath != previousConfiguration.ApplicationRealPath;
             var updated = false;
 
             try
@@ -307,12 +307,8 @@ public partial class WebSiteHostingService(
             }
             finally
             {
-                // The site stays as it was: its account gets the previous folder back, or goes if it was made just now
-                if (moves && !updated && previousConfiguration.Account.Length == 0)
-                {
-                    await accounts.RemoveAsync(configuration, CancellationToken.None);
-                }
-                else if (moves && !updated)
+                // The site stays as it was: its account gets the previous folder back
+                if (moves && !updated)
                 {
                     await accounts.MoveAsync(configuration, previousConfiguration, CancellationToken.None);
                 }
@@ -352,9 +348,7 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
-        var given = await GiveAccountAsync(entry, accounts, cancellationToken);
-
-        return given.Success ? await StartInstanceAsync(entry, accounts, cancellationToken) : given;
+        return await StartInstanceAsync(entry, accounts, cancellationToken);
     }
 
     /// <summary>
@@ -500,68 +494,6 @@ public partial class WebSiteHostingService(
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// Gives an account to a site saved before sites had one.
-    /// </summary>
-    private async Task<ApiResult> GiveAccountAsync(SiteEntry entry, ISiteAccountService accounts, CancellationToken cancellationToken)
-    {
-        if (entry.Instance.Configuration.Account.Length > 0)
-        {
-            return ApiResult.CreateSuccess();
-        }
-
-        await _lock.WaitAsync(cancellationToken);
-
-        try
-        {
-            var configuration = entry.Instance.Configuration.Clone();
-
-            if (configuration.Account.Length > 0)
-            {
-                // Given while this call waited
-                return ApiResult.CreateSuccess();
-            }
-
-            if (ValidateFolderNotShared(configuration, configuration.Id) is { } shared)
-            {
-                return ApiResult.CreateFailure(shared.Message ?? localizer[LK.Error.OperationFailed]);
-            }
-
-            var saved = false;
-
-            try
-            {
-                var prepared = await accounts.PrepareAsync(configuration, cancellationToken);
-
-                if (prepared.Success && configuration.Account.Length > 0)
-                {
-                    await configService.UpdateSiteAsync(configuration, cancellationToken);
-                    saved = true;
-                    entry.Instance.Configuration = configuration;
-                    entry.LifecycleManager.Configuration = configuration;
-                }
-
-                return prepared;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogErrorUpdatingWebsite(ex, configuration.Name);
-                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
-            }
-            finally
-            {
-                if (!saved)
-                {
-                    await accounts.RemoveAsync(configuration, CancellationToken.None);
-                }
-            }
-        }
-        finally
-        {
-            _lock.Release();
-        }
     }
 
     private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)

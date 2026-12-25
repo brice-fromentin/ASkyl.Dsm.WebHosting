@@ -82,8 +82,7 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
     #region Application
 
     /// <summary>
-    /// The DSM account the site runs as, and its DSM task's name: assigned by the server, kept on every edit. Empty for a
-    /// site saved before sites had one, until it is next started or edited.
+    /// The DSM account the site runs as, and its DSM task's name: assigned by the server, kept on every edit.
     /// </summary>
     public string Account { get; set; } = "";
 

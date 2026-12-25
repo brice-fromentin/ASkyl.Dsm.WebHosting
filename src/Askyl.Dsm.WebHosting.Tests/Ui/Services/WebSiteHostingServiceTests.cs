@@ -51,9 +51,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _keepers = new Mock<ISiteKeepers>();
         _keepers.Setup(k => k.Open(It.IsAny<string>())).Returns(_keeper.Object);
         _accounts = new Mock<ISiteAccountService>();
-        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Callback((WebSiteConfiguration site, CancellationToken _) => site.Account = site.Account.Length == 0 ? Account : site.Account)
-            .ReturnsAsync(ApiResult.CreateSuccess());
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.LaunchAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -1143,11 +1141,13 @@ public class WebSiteHostingServiceTests : IDisposable
         site.Account = "admin";
 
         var added = await service.AddWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object);
+        var assigned = added.Value!.Instance.Configuration.Account;
         site.Id = added.Value!.Instance.Id;
         var updated = await service.UpdateWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object);
 
         Assert.True(updated.Success);
-        Assert.Equal(Account, updated.Value!.Instance.Configuration.Account);
+        Assert.StartsWith(SiteAccountService.AccountPrefix, assigned, StringComparison.Ordinal);
+        Assert.Equal(assigned, updated.Value!.Instance.Configuration.Account);
         _accounts.Verify(a => a.PrepareAsync(It.Is<WebSiteConfiguration>(c => c.Account == "admin"), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -1191,44 +1191,13 @@ public class WebSiteHostingServiceTests : IDisposable
         _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StartWebsiteAsync_ASiteSavedWithoutAnAccount_GetsOneAndKeepsIt_UnlessItCannotBeSaved(bool saveFails)
-    {
-        // Saved by a version that ran every site as the package: its first start gives it an account
-        SetupRunningProcess();
-        var site = CreateRunnableConfiguration();
-        site.AutoStart = false;
-        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(site);
-        var service = CreateService();
-        await service.StartAsync(CancellationToken.None);
-
-        if (saveFails)
-        {
-            BlockTheConfigurationSave();
-        }
-
-        var result = await service.StartWebsiteAsync(site.Id, _accounts.Object);
-
-        Assert.Equal(!saveFails, result.Success);
-        Assert.Equal(saveFails ? String.Empty : Account, (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.Account);
-        _keeper.Verify(k => k.Start(It.IsAny<SiteCommand>()), saveFails ? Times.Never : Times.Once);
-        _accounts.Verify(a => a.RemoveAsync(It.Is<WebSiteConfiguration>(c => c.Account == Account), CancellationToken.None), saveFails ? Times.Once : Times.Never);
-
-        if (!saveFails)
-        {
-            var saved = await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).GetAllSitesAsync();
-            Assert.Equal(Account, saved.Single().Account);
-        }
-    }
-
     [Fact]
     public async Task RemoveWebsiteAsync_RemovesTheAccountLast_AndNamesOneDsmKept()
     {
         SetupRunningProcess();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
+        var account = (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.Account;
         var known = -1;
         _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Callback(() => known = service.GetAllWebsitesAsync().Result.Value!.Count)
@@ -1238,7 +1207,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(result.Success);
         Assert.Equal(0, known);
-        Assert.Contains(_localizer[LK.Home.SiteAccountLeft, Account], result.Message, StringComparison.Ordinal);
+        Assert.Contains(_localizer[LK.Home.SiteAccountLeft, account], result.Message, StringComparison.Ordinal);
     }
 
     #endregion
@@ -1528,7 +1497,7 @@ public class WebSiteHostingServiceTests : IDisposable
             // Assert — refused before the reverse-proxy rule, and the account just made for it goes: nothing is left behind
             Assert.False(result.Success);
             Assert.Equal(_localizer[LK.Error.ApplicationNotReadable, config.ApplicationPath], result.Message);
-            _accounts.Verify(a => a.RemoveAsync(It.Is<WebSiteConfiguration>(site => site.Account == Account), CancellationToken.None), Times.Once);
+            _accounts.Verify(a => a.RemoveAsync(It.Is<WebSiteConfiguration>(site => site.Account.StartsWith(SiteAccountService.AccountPrefix)), CancellationToken.None), Times.Once);
             _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
         }
         finally
