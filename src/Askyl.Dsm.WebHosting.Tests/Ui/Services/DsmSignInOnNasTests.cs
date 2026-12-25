@@ -27,6 +27,8 @@ public sealed class DsmSignInOnNasTests : IDisposable
 
     const string CodeMissing = """{"success":false,"error":{"code":403,"errors":{"token":"t","types":[{"type":"otp"}]}}}""";
 
+    const string CodeRefused = """{"success":false,"error":{"code":404}}""";
+
     const string AddressBlocked = """{"success":false,"error":{"code":407}}""";
 
     #endregion
@@ -130,6 +132,18 @@ public sealed class DsmSignInOnNasTests : IDisposable
         _hasSecondFactor = true;
 
         Assert.NotNull(await SignInAsync(Right, Code));
+
+        Assert.Equal(["local login", "network login with code"], _calls);
+    }
+
+    [Fact]
+    public async Task AWrongCode_IsSentOnce()
+    {
+        // DSM locks the account at the fifth: sent again from 127.0.0.1, each mistake counted twice
+        _hasSecondFactor = true;
+        _networkAnswer = CodeRefused;
+
+        Assert.Null(await SignInAsync(Right, Code));
 
         Assert.Equal(["local login", "network login with code"], _calls);
     }

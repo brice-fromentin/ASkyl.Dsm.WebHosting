@@ -3,10 +3,8 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// <summary>
 /// A site's running process, behind an interface so tests need no real one.
 /// </summary>
-public interface IProcessHandle : IDisposable
+public interface IProcessHandle
 {
-    int Id { get; }
-
     bool HasExited { get; }
 
     /// <summary>
@@ -15,15 +13,13 @@ public interface IProcessHandle : IDisposable
     int ExitCode { get; }
 
     /// <summary>
-    /// Raised once the process has exited, whoever ended it, at once for a handler that comes later.
-    /// </summary>
-    event EventHandler? Exited;
-
-    /// <summary>
     /// Asks the process, and every process it started, to stop (SIGTERM).
     /// </summary>
     void SendGracefulShutdownSignal();
 
+    /// <summary>
+    /// Ends once the process has exited, whoever ended it.
+    /// </summary>
     Task WaitForExitAsync(CancellationToken cancellationToken);
 
     /// <summary>

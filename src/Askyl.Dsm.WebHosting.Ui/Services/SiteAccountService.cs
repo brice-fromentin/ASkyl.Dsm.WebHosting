@@ -13,7 +13,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -118,10 +117,16 @@ public partial class SiteAccountService(
             // A shared folder created since is as open to DSM's users as its creator made it
             var shareName = AccessOf(site).ShareName;
             await RefuseSharesAsync(site.Account, share => share != shareName, cancellationToken);
-            await RefuseLeftoversAsync(site.Account, cancellationToken);
-            await CallAsync<ApiResponseBase<object>>(new EventTaskParameters(ApiConstants.MethodRun, new() { Name = site.Account }), cancellationToken);
 
-            return ApiResult.CreateSuccess();
+            // DSM hands the task it runs the administrator's session, in an environment any process of the account can read
+            var ended = await CheckEndedAsync(site, cancellationToken);
+
+            if (ended.Success)
+            {
+                await CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTaskName>(ApiConstants.MethodRun, new() { Name = site.Account }), cancellationToken);
+            }
+
+            return ended;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,9 +139,27 @@ public partial class SiteAccountService(
         }
     }
 
+    public async Task<ApiResult> CheckEndedAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+
+        while (keepers.IsAvailable && keepers.FindProcesses(site.Account) is { Count: > 0 } left)
+        {
+            if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(LeftoverSeconds))
+            {
+                LogProcessesLeft(site.Name, site.Account, String.Join(", ", left));
+                return ApiResult.CreateFailure(localizer[LK.Error.SiteProcessesLeft, site.Name]);
+            }
+
+            await Task.Delay(LeftoverPollMilliseconds, cancellationToken);
+        }
+
+        return ApiResult.CreateSuccess();
+    }
+
     public async Task<ApiResult> MoveAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (keepers.IsAvailable && previous.ApplicationRealPath != site.ApplicationRealPath)
+        if (keepers.IsAvailable)
         {
             await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
         }
@@ -155,7 +178,7 @@ public partial class SiteAccountService(
         // The account goes last: its permissions would stay behind it, naming nobody
         var removed = await TryAsync(site.Account, async () =>
         {
-            await CallAsync<ApiResponseBase<object>>(new EventTaskParameters(ApiConstants.MethodDelete, new() { Name = site.Account }), cancellationToken);
+            await DeleteTaskAsync(site.Account, cancellationToken);
             return true;
         });
 
@@ -174,10 +197,10 @@ public partial class SiteAccountService(
             });
         }
 
-        removed &= await TryAsync(site.Account, () =>
+        removed &= await TryAsync(site.Account, async () =>
         {
-            keepers.DeleteFolder(site.Account);
-            return Task.FromResult(true);
+            await keepers.DeleteFolderAsync(site.Account);
+            return true;
         });
 
         if (removed)
@@ -253,29 +276,13 @@ public partial class SiteAccountService(
     }
 
     /// <summary>
-    /// Refuses to go on while a process still runs as the account: DSM hands the task it runs the administrator's session,
-    /// in an environment any process of the same account can read. The keeper ends them all; code that killed its keeper
-    /// first is what this waits for in vain.
+    /// DSM answers success for a task it does not have.
     /// </summary>
-    private async Task RefuseLeftoversAsync(string account, CancellationToken cancellationToken)
-    {
-        var started = Stopwatch.GetTimestamp();
-
-        while (keepers.FindProcesses(account) is { Count: > 0 } left)
-        {
-            if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(LeftoverSeconds))
-            {
-                throw new InvalidOperationException($"{account} still runs processes {String.Join(", ", left)}, which could read the administrator's session DSM hands its task: end them, or restart the NAS");
-            }
-
-            await Task.Delay(LeftoverPollMilliseconds, cancellationToken);
-        }
-    }
+    private Task<ApiResponseBase<object>> DeleteTaskAsync(string account, CancellationToken cancellationToken)
+        => CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTaskName>(ApiConstants.MethodDelete, new() { Name = account }), cancellationToken);
 
     private async Task SaveTaskAsync(string account, int accountId, CancellationToken cancellationToken)
     {
-        var known = await CallAsync<EventTaskResponse>(new EventTaskParameters(ApiConstants.MethodGet, new() { Name = account }), cancellationToken);
-
         var task = new EventTask
         {
             Name = account,
@@ -283,7 +290,8 @@ public partial class SiteAccountService(
             Operation = keepers.GetTaskScript(account)
         };
 
-        await CallAsync<ApiResponseBase<object>>(new EventTaskSaveParameters(known.Data is null ? ApiConstants.MethodCreate : ApiConstants.MethodSet, task), cancellationToken);
+        await DeleteTaskAsync(account, cancellationToken);
+        await CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTask>(ApiConstants.MethodCreate, task), cancellationToken);
     }
 
     private async Task<R> CallAsync<R>(IApiParameters parameters, CancellationToken cancellationToken) where R : class, IApiResponse
@@ -356,6 +364,12 @@ public partial class SiteAccountService(
     /// </summary>
     [LoggerMessage(EventId = 7800007, Level = LogLevel.Error, Message = "Part of what {Account} had stays in DSM")]
     private partial void LogRemovalStepFailed(Exception ex, string account);
+
+    /// <summary>
+    /// Logs a site whose code outlived it, having killed its keeper: nothing of the package's can end it.
+    /// </summary>
+    [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} still runs processes as {Account}: {Processes}. End them over SSH, or restart the NAS")]
+    private partial void LogProcessesLeft(string siteName, string account, string processes);
 
     #endregion
 }

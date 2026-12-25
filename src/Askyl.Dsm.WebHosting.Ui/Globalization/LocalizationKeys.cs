@@ -239,6 +239,7 @@ public static class LK
         public const string SiteFolderUnsuitable = "Error_SiteFolderUnsuitable";
         public const string SiteFolderShared = "Error_SiteFolderShared";
         public const string SiteAccountFailed = "Error_SiteAccountFailed";
+        public const string SiteProcessesLeft = "Error_SiteProcessesLeft";
         public const string RuntimeNotInstalled = "Error_RuntimeNotInstalled";
         public const string RuntimeKeptOnPurpose = "Error_RuntimeKeptOnPurpose";
         public const string InstanceNotFound = "Error_InstanceNotFound";

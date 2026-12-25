@@ -31,29 +31,27 @@ clear_site() {
     fi
 }
 
-# "command" holds NUL-ended words: the working directory, the program, its argument, then NAME=value pairs
-run_site() {
-    local words=() word odd=()
-    while IFS= read -r -d '' word; do
-        words+=("$word")
+# "command" holds NUL-ended words: the working directory, the program, its argument, then NAME=value pairs. In a subshell,
+# which the program replaces: a variable of the site's may have the name of one of this script's
+run_site() (
+    adwh_words=() adwh_odd=()
+    while IFS= read -r -d '' adwh_word; do
+        adwh_words+=("$adwh_word")
     done < "$folder/command"
 
-    cd "${words[0]}" || return
-    for word in "${words[@]:3}"; do
-        # Exported, so no other account reads it in a command line; a name the shell cannot hold has to go through env
-        if [[ "${word%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-            export "$word"
-        else
-            odd+=("$word")
-        fi
+    cd "${adwh_words[0]}" || exit
+    for adwh_word in "${adwh_words[@]:3}"; do
+        # Exported, so no other account reads it in a command line; a name the shell cannot hold, or keeps to itself, has
+        # to go through env
+        [[ "${adwh_word%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && export "$adwh_word" 2>/dev/null || adwh_odd+=("$adwh_word")
     done
 
-    if [ ${#odd[@]} -gt 0 ]; then
-        env "${odd[@]}" "${words[@]:1:2}"
-    else
-        "${words[@]:1:2}"
+    if [ ${#adwh_odd[@]} -gt 0 ]; then
+        exec /usr/bin/env "${adwh_odd[@]}" "${adwh_words[@]:1:2}"
     fi
-}
+
+    exec "${adwh_words[@]:1:2}"
+)
 
 # The package starts a run once the previous one has ended: what is left of that one goes first
 start_site() {

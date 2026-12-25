@@ -225,13 +225,14 @@ verify_dotnet_runtime() {
 KEEPER_FAREWELL_SECONDS=2
 
 # Sends every site's keeper away: each runs as its site's account, which this script cannot signal, and would wait for a
-# package that never comes back. Each pipe is held open meanwhile, or the order would go with it.
+# package that never comes back. Each pipe is held open meanwhile, or the order would go with it; a site can fill its own,
+# and the order then waits no longer than that.
 # Usage: dismiss_site_keepers (preuninst, the interface stopped)
 dismiss_site_keepers() {
     local pipe
     for pipe in "$VAR_DIR"/sites/*/orders; do
         [ -p "$pipe" ] || continue
-        ( exec 9<> "$pipe"; echo end >&9; sleep "$KEEPER_FAREWELL_SECONDS" ) &
+        ( exec 9<> "$pipe"; echo end >&9 & sleep "$KEEPER_FAREWELL_SECONDS"; kill $! 2>/dev/null ) &
     done
     wait
 }

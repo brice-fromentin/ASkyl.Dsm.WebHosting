@@ -18,7 +18,7 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
     /// <summary>
     /// Far above a real one, a few hundred bytes.
     /// </summary>
-    private const int RuntimeConfigMaxBytes = 256 * 1024;
+    private const int RuntimeConfigMaxBytes = 64 * 1024;
 
     private const string RuntimeOptionsProperty = "runtimeOptions";
 

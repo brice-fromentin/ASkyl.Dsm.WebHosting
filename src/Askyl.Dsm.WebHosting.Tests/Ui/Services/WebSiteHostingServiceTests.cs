@@ -54,6 +54,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.LaunchAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
+        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
         _reverseProxyManager = new Mock<IReverseProxyManagerService>();
@@ -113,19 +114,11 @@ public class WebSiteHostingServiceTests : IDisposable
     /// Makes the runner hand back a live handle and stubs the update side effects. The handle reports itself exited once
     /// signalled, as a real process does: one stuck running would hide restart bugs.
     /// </summary>
-    Mock<IProcessHandle> SetupRunningProcess()
+    FakeProcessHandle SetupRunningProcess(FakeProcessHandle? process = null)
     {
         _applicationsExist = true;
-
-        var exited = false;
-        var handle = new Mock<IProcessHandle>();
-
-        handle.SetupGet(h => h.Id).Returns(4242);
-        handle.SetupGet(h => h.HasExited).Returns(() => exited);
-        handle.Setup(h => h.SendGracefulShutdownSignal()).Callback(() => exited = true);
-        handle.Setup(h => h.Kill()).Callback(() => exited = true);
-
-        _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns(handle.Object);
+        process ??= new();
+        _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns(process);
 
         _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -133,63 +126,43 @@ public class WebSiteHostingServiceTests : IDisposable
             .Returns(Task.CompletedTask);
         _assemblyRuntimeDetector.Setup(d => d.Detect(It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>())).Returns((AssemblyRuntimeInfo?)null);
 
-        return handle;
+        return process;
     }
 
     /// <summary>
     /// As <see cref="SetupRunningProcess"/>, with a new handle at each start, as each start is a new process; the handles
     /// in their start order.
     /// </summary>
-    List<Mock<IProcessHandle>> SetupAProcessPerStart()
+    List<FakeProcessHandle> SetupAProcessPerStart()
     {
         SetupRunningProcess();
-        List<Mock<IProcessHandle>> handles = [];
+        List<FakeProcessHandle> handles = [];
 
         _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns(() =>
         {
-            var exited = false;
-            var handle = new Mock<IProcessHandle>();
-            handle.SetupGet(h => h.HasExited).Returns(() => exited);
-            handle.Setup(h => h.SendGracefulShutdownSignal()).Callback(() => exited = true);
-            handle.Setup(h => h.Kill()).Callback(() => exited = true);
-            handles.Add(handle);
+            handles.Add(new());
 
-            return handle.Object;
+            return handles[^1];
         });
 
         return handles;
     }
 
     /// <summary>
-    /// Says the process exited: after the operation that ended it, which is when a real handler, waiting for the site's
-    /// lock behind that operation, gets to decide.
-    /// </summary>
-    static void RaiseExited(Mock<IProcessHandle> handle) => handle.Raise(h => h.Exited += null, EventArgs.Empty);
-
-    /// <summary>
-    /// The process dies on its own: it reads as exited, then says so.
-    /// </summary>
-    static void Crash(Mock<IProcessHandle> handle)
-    {
-        handle.Object.Kill();
-        RaiseExited(handle);
-    }
-
-    /// <summary>
     /// Adds a running site whose process then dies and is restarted, read as stopped in between: its cached running flag
     /// stays false while it runs again.
     /// </summary>
-    async Task<Guid> AddSiteRestartedBehindItsFlagAsync(WebSiteHostingService service, List<Mock<IProcessHandle>> handles)
+    async Task<Guid> AddSiteRestartedBehindItsFlagAsync(WebSiteHostingService service, List<FakeProcessHandle> handles)
     {
         var id = await AddRunningSiteAsync(service);
-        Crash(handles[0]);
+        handles[0].End(1);
         Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
 
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         // The restart opens the application's file first, off this thread
         Assert.True(SpinWait.SpinUntil(() => handles.Count == 2, TimeSpan.FromSeconds(5)));
-        Assert.False(handles[1].Object.HasExited);
+        Assert.False(handles[1].HasExited);
         return id;
     }
 
@@ -346,8 +319,8 @@ public class WebSiteHostingServiceTests : IDisposable
         // Assert
         Assert.True(result.Success);
         _keeper.Verify(r => r.Start(It.IsAny<SiteCommand>()), Times.Once);
-        handle.Verify(h => h.Kill(), Times.Never);
-        handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
+        Assert.Equal(0, handle.Kills);
+        Assert.Equal(0, handle.GracefulShutdowns);
     }
 
     [Fact]
@@ -394,9 +367,7 @@ public class WebSiteHostingServiceTests : IDisposable
     {
         // The token reached nothing: a caller that cancelled still waited out the site's whole stop timeout. And the kill
         // it falls back on must not report a failure when only its cleanup delay is cut short
-        var handle = SetupRunningProcess();
-        handle.Setup(h => h.SendGracefulShutdownSignal());
-        handle.Setup(h => h.WaitForExitAsync(It.IsAny<CancellationToken>())).Returns((CancellationToken token) => Task.Delay(Timeout.Infinite, token));
+        var handle = SetupRunningProcess(new() { IgnoresShutdown = true });
         var recorder = new CapturingLogger<SiteLifecycleManager>();
         _loggerFactory.Setup(f => f.CreateLogger(It.Is<string>(name => name.EndsWith(nameof(SiteLifecycleManager), StringComparison.Ordinal)))).Returns(recorder);
         var service = CreateService();
@@ -407,7 +378,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var result = await service.StopWebsiteAsync(added.Value!.Instance.Id, new CancellationToken(canceled: true)).WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(result.Success);
-        handle.Verify(h => h.Kill(), Times.Once);
+        Assert.Equal(1, handle.Kills);
         Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
         Assert.DoesNotContain(recorder.Messages, message => message.StartsWith("Failed to force kill", StringComparison.Ordinal));
     }
@@ -418,22 +389,18 @@ public class WebSiteHostingServiceTests : IDisposable
         // A stop under way already reads as stopped: the restart must still wait for it, or the new process meets the old
         // one on the internal port
         SetupRunningProcess();
-        var oldExited = false;
-        var oldExit = new TaskCompletionSource();
-        var old = new Mock<IProcessHandle>();
-        old.SetupGet(h => h.HasExited).Returns(() => oldExited);
-        old.Setup(h => h.WaitForExitAsync(It.IsAny<CancellationToken>())).Returns(() => oldExit.Task);
+        var old = new FakeProcessHandle { IgnoresShutdown = true };
         var starts = 0;
         bool? oldExitedAtNewStart = null;
         _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns(() =>
         {
             if (++starts == 1)
             {
-                return old.Object;
+                return old;
             }
 
-            oldExitedAtNewStart = oldExited;
-            return new Mock<IProcessHandle>().Object;
+            oldExitedAtNewStart = old.HasExited;
+            return new FakeProcessHandle();
         });
 
         var service = CreateService();
@@ -446,8 +413,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var updating = service.UpdateWebsiteAsync(restarted, _reverseProxyManager.Object, _accounts.Object);
         // Time for an edit that does not wait to finish, then the old process exits
         await Task.WhenAny(updating, Task.Delay(TimeSpan.FromSeconds(1)));
-        oldExited = true;
-        oldExit.SetResult();
+        old.End(0);
         await stopping;
         var result = await updating;
 
@@ -474,7 +440,7 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.True(result.Success);
         Assert.Equal(assigned, result.Value!.Instance.Configuration.InternalPort);
         _keeper.Verify(r => r.Start(It.IsAny<SiteCommand>()), Times.Once);
-        handle.Verify(h => h.SendGracefulShutdownSignal(), Times.Never);
+        Assert.Equal(0, handle.GracefulShutdowns);
     }
 
     [Theory]
@@ -542,7 +508,6 @@ public class WebSiteHostingServiceTests : IDisposable
         var id = await AddRunningSiteAsync(service);
 
         await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
-        RaiseExited(handles[0]);
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         Assert.Single(handles);
@@ -562,7 +527,7 @@ public class WebSiteHostingServiceTests : IDisposable
             });
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
-        Crash(handles[0]);
+        handles[0].End(1);
 
         await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
 
@@ -577,7 +542,6 @@ public class WebSiteHostingServiceTests : IDisposable
         await AddRunningSiteAsync(service);
 
         await service.StopAsync(CancellationToken.None);
-        RaiseExited(handles[0]);
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         Assert.Single(handles);
@@ -594,7 +558,6 @@ public class WebSiteHostingServiceTests : IDisposable
         edited.Environment = "Staging";
 
         await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object, _accounts.Object);
-        RaiseExited(handles[0]);
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         Assert.Equal(2, handles.Count);
@@ -610,7 +573,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
 
-        handles[1].Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+        Assert.Equal(1, handles[1].GracefulShutdowns);
     }
 
     [Fact]
@@ -627,7 +590,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object, _accounts.Object);
 
-        handles[1].Verify(h => h.SendGracefulShutdownSignal(), Times.Once);
+        Assert.Equal(1, handles[1].GracefulShutdowns);
         Assert.Equal(3, handles.Count);
         Assert.True(result.Value!.Instance.IsRunning);
     }
@@ -639,7 +602,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var handles = SetupAProcessPerStart();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
-        Crash(handles[0]);
+        handles[0].End(1);
         var edited = CreateRunnableConfiguration(sameFolder: true);
         edited.Id = id;
         edited.Environment = "Staging";
@@ -1189,6 +1152,53 @@ public class WebSiteHostingServiceTests : IDisposable
         _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.IsAny<CancellationToken>()), Times.Once);
         _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), CancellationToken.None), Times.Once);
         _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_WhileTheSitesCodeRuns_KeepsTheSite()
+    {
+        // Its account deleted, what is left of it would keep running, on the site's port, with nothing to name it
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("still running"));
+
+        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.False(result.Success);
+        Assert.Equal("still running", result.Message);
+        Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
+        _reverseProxyManager.Verify(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+        _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // Ended since, or with the NAS
+        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
+        Assert.True((await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object)).Success);
+    }
+
+    [Fact]
+    public async Task StartWebsiteAsync_WaitsForAnEditInProgress()
+    {
+        // A start may repair the account, and would write over the permissions the edit is moving
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        await service.StopWebsiteAsync(id);
+        var moving = new TaskCompletionSource<ApiResult>();
+        _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).Returns(moving.Task);
+        var moved = CreateRunnableConfiguration();
+        moved.Id = id;
+        moved.AutoStart = false;
+
+        var edit = service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object, _accounts.Object);
+        var start = service.StartWebsiteAsync(id, _accounts.Object);
+
+        await Task.Delay(200);
+        Assert.False(start.IsCompleted);
+
+        moving.SetResult(ApiResult.CreateSuccess());
+        Assert.True((await edit).Success);
+        await start;
     }
 
     [Fact]

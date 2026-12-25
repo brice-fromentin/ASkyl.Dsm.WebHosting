@@ -285,7 +285,7 @@
     <value>All fields are required, except the environment variables.</value>
   </data>
   <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
-    <value>The site gets a DSM account of its own, disabled for signing in: it reads and writes in the application's folder, and nowhere else.</value>
+    <value>The site gets a DSM account of its own, disabled for signing in. It reads and writes in the application's folder, and has no access to the other shared folders.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
@@ -799,5 +799,8 @@
   </data>
   <data name="Error_SiteAccountFailed" xml:space="preserve">
     <value>DSM did not set up or start the site's account. The logs say why.</value>
+  </data>
+  <data name="Error_SiteProcessesLeft" xml:space="preserve">
+    <value>The site '{0}' still runs processes that did not end when it stopped. Restart the NAS, then try again.</value>
   </data>
 </root>

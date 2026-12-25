@@ -553,6 +553,27 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         Assert.Equal(order, (await keeper.StandardOutput.ReadToEndAsync()).Trim());
     }
 
+    [Fact]
+    public async Task PreUninst_IsNotHeldUp_ByASiteThatFilledItsPipe()
+    {
+        // Its account can write there: with the pipe full and nobody reading, the package could never be uninstalled
+        var orders = Path.Combine(Directory.CreateDirectory(Path.Combine(Var, "sites", "adwh-blog-1a2b")).FullName, "orders");
+        await OutputOfAsync("mkfifo", orders);
+        using var filler = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", "exec yes 1<> \"$1\"", "filler", orders } })!;
+
+        try
+        {
+            // Until it is full
+            await Task.Delay(500);
+
+            await RunScriptAsync("preuninst", "UNINSTALL").WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        finally
+        {
+            filler.Kill();
+        }
+    }
+
     private static async Task<string> OutputOfAsync(string command, string argument)
     {
         using var process = Process.Start(new ProcessStartInfo(command, argument) { RedirectStandardOutput = true })!;

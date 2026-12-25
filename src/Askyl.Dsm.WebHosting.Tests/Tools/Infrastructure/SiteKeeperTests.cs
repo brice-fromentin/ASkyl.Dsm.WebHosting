@@ -20,13 +20,25 @@ public sealed class SiteKeeperTests : IDisposable
 
     const string Shell = "/bin/sh";
 
+    const int SiteOutputEventId = 2500002;
+
     #endregion
 
     /// <summary>
-    /// The pipes are read on their own threads.
+    /// The site's own log; the pipes are read on their own threads.
     /// </summary>
-    sealed class QueueLogger : ILogger<SiteKeeper>
+    sealed class QueueLogger : ILogger, ILoggerFactory
     {
+        public bool IsClosed { get; private set; }
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public void Dispose() => IsClosed = true;
+
         public ConcurrentQueue<(LogLevel Level, int EventId, string Message)> Entries { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -67,11 +79,16 @@ public sealed class SiteKeeperTests : IDisposable
 
     SiteKeeper Open() => new(_log, "adwh-test", Folder);
 
-    Process LaunchKeeper()
+    Process LaunchKeeper() => Launch("/bin/bash", KeeperScript(), Folder);
+
+    /// <summary>
+    /// Runs a program until the end of the test at most.
+    /// </summary>
+    Process Launch(string program, params string[] arguments)
     {
-        var keeper = Process.Start(new ProcessStartInfo("/bin/bash", [KeeperScript(), Folder]))!;
-        _keepers.Add(keeper);
-        return keeper;
+        var process = Process.Start(new ProcessStartInfo(program, arguments))!;
+        _keepers.Add(process);
+        return process;
     }
 
     async Task<SiteKeeper> OpenWithAKeeperAsync()
@@ -101,7 +118,7 @@ public sealed class SiteKeeperTests : IDisposable
 
     static Task WaitAsync(IProcessHandle site) => site.WaitForExitAsync(new CancellationTokenSource(TimeSpan.FromSeconds(PatienceSeconds)).Token);
 
-    IEnumerable<string> Output => _log.Entries.Where(entry => entry.EventId == SiteKeeper.SiteOutputEventId).Select(entry => entry.Message);
+    IEnumerable<string> Output => _log.Entries.Where(entry => entry.EventId == SiteOutputEventId).Select(entry => entry.Message);
 
     [Fact]
     public async Task ASite_GetsItsFolderItsHomeAndItsVariables_WhateverTheyHold()
@@ -128,20 +145,31 @@ public sealed class SiteKeeperTests : IDisposable
     public async Task ASiteThatEnds_SaysSoWithItsCode_AndCanStartAgain()
     {
         using var keeper = await OpenWithAKeeperAsync();
-        var exited = 0;
 
         for (var run = 1; run <= 3; run++)
         {
             var site = keeper.Start(Script("exit 7"));
-            site.Exited += (_, _) => Interlocked.Increment(ref exited);
             await WaitAsync(site);
 
             Assert.Equal(7, site.ExitCode);
             Assert.True(site.HasExited);
-            await UntilAsync(() => exited == run);
         }
 
         Assert.True(keeper.IsReady);
+    }
+
+    [Fact]
+    public async Task AVariableNamedAsOneOfTheScripts_HidesNoExit()
+    {
+        // "run" once replaced the script's own: the crash was reported for another run, and the site shown running
+        using var keeper = await OpenWithAKeeperAsync();
+        var names = (string[])["run", "folder", "site", "state", "UID"];
+        var site = keeper.Start(Script("echo \"$run $folder\"; exit 7", names.ToDictionary(name => name, _ => "9")));
+
+        await WaitAsync(site);
+
+        Assert.Equal(7, site.ExitCode);
+        await UntilAsync(() => Output.Contains("adwh-test: 9 9"));
     }
 
     [Fact]
@@ -187,6 +215,7 @@ public sealed class SiteKeeperTests : IDisposable
 
         // As the package's own end closes them
         before.Dispose();
+        Assert.True(_log.IsClosed);
         await UntilAsync(() => !PosixCalls.ProcessExists(orphan));
 
         using var after = Open();
@@ -209,6 +238,23 @@ public sealed class SiteKeeperTests : IDisposable
         Assert.Equal(0, process.ExitCode);
         Assert.False(keeper.IsReady);
         Assert.Throws<IOException>(() => keeper.Start(Script("exit 0")));
+    }
+
+    [Fact]
+    public async Task AKeeperThatTakesNoOrder_IsGone_AndHoldsNobodyUp()
+    {
+        // The site's account can stop its keeper and fill the pipe: the package's stop once waited there for ever
+        using var keeper = Open();
+        Launch(Shell, "-c", "echo \"ready $$\" 1<> \"$1\"; exec sleep 60", "deaf", Path.Combine(Folder, SiteKeeper.EventsPipe));
+        await UntilAsync(() => keeper.IsReady);
+        var site = keeper.Start(Script("exit 0"));
+        Launch(Shell, "-c", "exec yes 1<> \"$1\"", "filler", Path.Combine(Folder, SiteKeeper.OrdersPipe));
+
+        // Until the pipe is full, they are taken
+        await Task.Run(() => UntilAsync(() => Record.Exception(site.SendGracefulShutdownSignal) is IOException)).WaitAsync(TimeSpan.FromSeconds(PatienceSeconds));
+
+        Assert.False(keeper.IsReady);
+        await Task.Run(keeper.Dismiss).WaitAsync(TimeSpan.FromSeconds(PatienceSeconds));
     }
 
     [Fact]
@@ -258,6 +304,20 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
+    public async Task EventsWithoutEnd_CostThePackageLittle()
+    {
+        // Read as fast as a site writes them, they took a whole core and every line of the log
+        using var keeper = await OpenWithAKeeperAsync();
+        Launch(Shell, "-c", "yes 1<> \"$1\"", "flood", Path.Combine(Folder, SiteKeeper.EventsPipe));
+        await UntilAsync(() => _log.Entries.Any(entry => entry.Level == LogLevel.Warning));
+
+        await Task.Delay(1000);
+
+        // Ten reads of at most 64 bytes, two a line
+        Assert.InRange(_log.Entries.Count(entry => entry.Level == LogLevel.Warning), 1, 1000);
+    }
+
+    [Fact]
     public async Task AnEndlessLine_IsCut()
     {
         using var keeper = await OpenWithAKeeperAsync();
@@ -268,6 +328,29 @@ public sealed class SiteKeeperTests : IDisposable
 
         Assert.All(Output, line => Assert.True(line.Length < 10_000));
         Assert.Equal(200_000, Output.Sum(line => line.Count(character => character == 'x')));
+    }
+
+    [Fact]
+    public async Task ADeletedFolder_TakesTheSitesLogsAlong_AndNothingElse()
+    {
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
+        var kept = Path.Combine(Directory.CreateDirectory(Path.Combine(_root.FullName, "kept")).FullName, "websites.json");
+        File.WriteAllText(kept, "{}");
+        var home = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
+        Directory.CreateSymbolicLink(Path.Combine(home, "link"), Path.GetDirectoryName(kept)!);
+        var logs = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.LogsFolder)).FullName;
+
+        // The last one is the log of a site named "blog 1a2b"
+        foreach (var name in (string[])["adwh-blog-1a2b-20261225.txt", "adwh-blog-1a2b-20261225_001.txt", "adwh-blog-1a2b-3c4d-20261225.txt"])
+        {
+            File.WriteAllText(Path.Combine(logs, name), String.Empty);
+        }
+
+        await keepers.DeleteFolderAsync("adwh-blog-1a2b");
+
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_root.FullName, SiteKeepers.SitesFolder)));
+        Assert.True(File.Exists(kept));
+        Assert.Equal(["adwh-blog-1a2b-3c4d-20261225.txt"], Directory.GetFiles(logs).Select(Path.GetFileName));
     }
 
     [Fact]
@@ -299,7 +382,7 @@ public sealed class SiteKeeperTests : IDisposable
         var task = Path.Combine(_root.FullName, "task.sh");
         var early = Path.Combine(_root.FullName, "early");
         var state = Path.Combine(Folder, SiteKeeper.HomeFolder, ".keeper");
-        File.WriteAllText(task, new SiteKeepers(NullLogger<SiteKeepers>.Instance, NullLoggerFactory.Instance, _root.FullName).GetTaskScript("adwh-test")
+        File.WriteAllText(task, new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName).GetTaskScript("adwh-test")
             .Replace("/var/packages/AskylWebHosting/target/bin/site.sh", $"'{KeeperScript()}'", StringComparison.Ordinal)
             .Replace("/var/packages/AskylWebHosting/var/sites/adwh-test", $"'{Folder}'", StringComparison.Ordinal)
             // macOS has no setsid
@@ -358,7 +441,7 @@ public sealed class SiteKeeperTests : IDisposable
     {
         // DSM hands the package its var folder by its path on the volume: a task built on it looked for the keeper beside
         // that folder, found nothing, and said nothing
-        var script = new SiteKeepers(NullLogger<SiteKeepers>.Instance, NullLoggerFactory.Instance, "/volume1/@appdata/AskylWebHosting").GetTaskScript("adwh-blog-1a2b");
+        var script = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, "/volume1/@appdata/AskylWebHosting").GetTaskScript("adwh-blog-1a2b");
 
         Assert.Equal(
             "( [ -f /var/packages/AskylWebHosting/target/bin/site.sh ] || exit; while kill -0 $PPID; do sleep 0.05; done; exec env -i PATH=\"$PATH\" setsid nohup /bin/bash /var/packages/AskylWebHosting/target/bin/site.sh /var/packages/AskylWebHosting/var/sites/adwh-blog-1a2b ) < /dev/null > /dev/null 2>&1 &",

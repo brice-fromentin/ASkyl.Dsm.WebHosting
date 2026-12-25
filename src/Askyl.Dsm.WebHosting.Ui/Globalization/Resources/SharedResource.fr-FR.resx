@@ -285,7 +285,7 @@
     <value>Tous les champs sont obligatoires, sauf les variables d'environnement.</value>
   </data>
   <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
-    <value>Le site reçoit son propre compte DSM, désactivé pour la connexion : il lit et écrit dans le dossier de l'application, et nulle part ailleurs.</value>
+    <value>Le site reçoit son propre compte DSM, désactivé pour la connexion. Il lit et écrit dans le dossier de l'application, et n'a pas accès aux autres dossiers partagés.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Nom</value>
@@ -799,5 +799,8 @@
   </data>
   <data name="Error_SiteAccountFailed" xml:space="preserve">
     <value>DSM n'a pas créé ou démarré le compte du site. Les journaux disent pourquoi.</value>
+  </data>
+  <data name="Error_SiteProcessesLeft" xml:space="preserve">
+    <value>Le site '{0}' fait encore tourner des processus qui ne se sont pas terminés à son arrêt. Redémarrez le NAS, puis réessayez.</value>
   </data>
 </root>

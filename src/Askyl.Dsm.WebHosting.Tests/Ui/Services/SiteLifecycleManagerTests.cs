@@ -310,22 +310,8 @@ public class SiteLifecycleManagerTests : IDisposable
 
         // Assert
         Assert.True(result.Success);
-        Assert.True(_processHandle.GracefulShutdownCalled);
-        Assert.True(_processHandle.WaitForExitCalled);
+        Assert.Equal(1, _processHandle.GracefulShutdowns);
 
-        manager.Dispose();
-    }
-
-    [Fact]
-    public async Task StopAsync_WhenRunning_DisposesTheStoppedProcessHandle()
-    {
-        // Left to the garbage collector, the handle held the process's pipes after each stop
-        var manager = CreateManager();
-        await manager.StartAsync();
-
-        await manager.StopAsync();
-
-        Assert.True(_processHandle.Disposed);
         manager.Dispose();
     }
 
@@ -333,7 +319,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StopAsync_ProcessDoesNotExit_ForceKills()
     {
         // Arrange
-        var stubbornHandle = new FakeStubbornProcessHandle();
+        var stubbornHandle = new FakeProcessHandle { IgnoresShutdown = true };
         _keeper.HandleToReturn = stubbornHandle;
         var manager = CreateManager();
 
@@ -344,8 +330,8 @@ public class SiteLifecycleManagerTests : IDisposable
 
         // Assert
         Assert.True(result.Success);
-        Assert.True(stubbornHandle.GracefulShutdownCalled);
-        Assert.True(stubbornHandle.KillCalled);
+        Assert.Equal(1, stubbornHandle.GracefulShutdowns);
+        Assert.Equal(1, stubbornHandle.Kills);
 
         manager.Dispose();
     }
@@ -354,16 +340,16 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StopAsync_NoKeeperIsLeftToPassTheOrder_ReportsTheSiteStopped()
     {
         // The keeper is gone, and its site with it: there is nobody to pass the order on
-        _processHandle.GracefulShutdownFailure = new IOException("The keeper is not there");
+        var orphan = new FakeProcessHandle { GracefulShutdownFailure = new IOException("The keeper is not there") };
+        _keeper.HandleToReturn = orphan;
         var manager = CreateManager();
         await manager.StartAsync();
 
         var result = await manager.StopAsync();
 
-        Assert.True(_processHandle.GracefulShutdownCalled);
+        Assert.Equal(1, orphan.GracefulShutdowns);
         Assert.True(result.Success);
         Assert.False(manager.GetRuntimeState().IsRunning);
-        Assert.True(_processHandle.Disposed);
         manager.Dispose();
     }
 
@@ -403,21 +389,6 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
     }
 
-    [Fact]
-    public async Task GetRuntimeState_HandleDisposedMeanwhile_ReturnsStopped()
-    {
-        // Read without the lock, the handle may be disposed between the read and the call, and Process.HasExited then throws
-        var disposed = new Mock<IProcessHandle>();
-        disposed.Setup(h => h.HasExited).Throws<InvalidOperationException>();
-        _keeper.HandleToReturn = disposed.Object;
-        var manager = CreateManager();
-        await manager.StartAsync();
-
-        Assert.False(manager.GetRuntimeState().IsRunning);
-
-        manager.Dispose();
-    }
-
     #endregion
 
     #region Dispose
@@ -434,11 +405,11 @@ public class SiteLifecycleManagerTests : IDisposable
         manager.Dispose();
 
         // Wait for the background disposal
-        await _processHandle.KillCompleted.WaitAsync(TimeSpan.FromSeconds(5));
+        await _processHandle.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert
-        Assert.True(_processHandle.KillCalled);
-        Assert.False(_processHandle.GracefulShutdownCalled);
+        Assert.Equal(1, _processHandle.Kills);
+        Assert.Equal(0, _processHandle.GracefulShutdowns);
     }
 
     [Fact]
@@ -495,9 +466,9 @@ public class SiteLifecycleManagerTests : IDisposable
         await manager.StartAsync();
         _keeper.HandleToReturn = new FakeProcessHandle();
 
-        _processHandle.Crash(137);
+        _processHandle.End(137);
 
-        Assert.Contains("Site 'TestSite' process 9999 exited unexpectedly with code 137", recorder.Messages);
+        Assert.Contains("Site 'TestSite' exited unexpectedly with code 137", recorder.Messages);
         Assert.False(manager.GetRuntimeState().IsRunning);
         _time.AdvanceInline(RestartDelay - TimeSpan.FromTicks(1));
         Assert.Single(_startedProcesses);
@@ -522,13 +493,15 @@ public class SiteLifecycleManagerTests : IDisposable
             running = CrashAndRestart(manager, running);
         }
 
-        running.Crash(1);
+        running.End(1);
         _time.AdvanceInline(RestartDelay);
 
         var leftStopped = Assert.Single(recorder.Entries, entry => entry.Message.Contains("is left stopped", StringComparison.Ordinal));
         Assert.Equal(LogLevel.Warning, leftStopped.Level);
         Assert.Equal(SiteLifecycleManager.MaxAutomaticRestarts + 1, _startedProcesses.Count);
         Assert.False(manager.GetRuntimeState().IsRunning);
+        // Its keeper would wait for a site nothing starts again
+        Assert.Equal(1, _keeper.Dismissals);
         manager.Dispose();
     }
 
@@ -565,7 +538,7 @@ public class SiteLifecycleManagerTests : IDisposable
             running = CrashAndRestart(manager, running);
         }
 
-        running.Crash(1);
+        running.End(1);
         _time.AdvanceInline(RestartDelay);
         Assert.False(manager.GetRuntimeState().IsRunning);
         var startedByHand = new FakeProcessHandle();
@@ -602,7 +575,6 @@ public class SiteLifecycleManagerTests : IDisposable
         await manager.StartAsync();
 
         await manager.StopAsync();
-        _processHandle.RaiseExited();
         _time.AdvanceInline(RestartDelay);
 
         Assert.Single(_startedProcesses);
@@ -618,7 +590,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // A delete and the host's shutdown end with a disposal
         var manager = CreateManager();
         await manager.StartAsync();
-        _processHandle.Crash(1);
+        _processHandle.End(1);
 
         if (disposal)
         {
@@ -646,7 +618,7 @@ public class SiteLifecycleManagerTests : IDisposable
         _configuration.IsEnabled = !disabledBeforeItsExit;
         var manager = CreateManager(logger: recorder);
         await manager.StartAsync();
-        _processHandle.Crash(1);
+        _processHandle.End(1);
 
         if (!disabledBeforeItsExit)
         {
@@ -661,6 +633,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // Disabled before its exit, no restart is even announced
         Assert.Equal(!disabledBeforeItsExit, recorder.Messages.Any(message => message.Contains("restarts in", StringComparison.Ordinal)));
         Assert.Single(_startedProcesses);
+        Assert.Equal(1, _keeper.Dismissals);
         manager.Dispose();
     }
 
@@ -672,7 +645,7 @@ public class SiteLifecycleManagerTests : IDisposable
         var restarted = new FakeProcessHandle();
         _keeper.HandleToReturn = restarted;
 
-        running.Crash(1);
+        running.End(1);
         WaitOutTheRestart(manager);
         return restarted;
     }
@@ -849,6 +822,65 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFailedStart_LeavesNoKeeperWaiting(bool keeperIsThere)
+    {
+        // With the NAS, a site whose application is gone: its keeper once waited for ever, there already or arriving after
+        File.Delete(_tempDll);
+        _keeper.IsReady = keeperIsThere;
+        var manager = CreateManager();
+
+        Assert.False((await manager.StartAsync()).Success);
+
+        if (!keeperIsThere)
+        {
+            _keeper.Arrive();
+        }
+
+        Assert.True(SpinWait.SpinUntil(() => _keeper.Dismissals == 1, TimeSpan.FromSeconds(5)));
+        Assert.Empty(_startedProcesses);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ASecondKeeper_BringsTheSiteBack()
+    {
+        // An administrator runs the site's task by hand: the keeper that arrives ended the first one and its site, and was
+        // sent away as if nobody wanted it
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        _processHandle.IsLost = true;
+        _keeper.Arrive();
+        CrashAndRestart(manager, _processHandle);
+
+        Assert.Equal(2, _startedProcesses.Count);
+        Assert.Equal(0, _keeper.Dismissals);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task AKeeperThatArrives_IsEnough_WhateverDsmAnswered()
+    {
+        // One left waiting for the package reports at once, and DSM's task then finds its process
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+        List<bool> launches = [];
+
+        var result = await manager.StartAsync(repair =>
+        {
+            launches.Add(repair);
+            _keeper.IsReady = true;
+            return Task.FromResult(ApiResult.CreateFailure("a process is left"));
+        });
+
+        Assert.True(result.Success);
+        Assert.Equal([false], launches);
+        manager.Dispose();
+    }
+
+    [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
     public async Task AStop_SendsTheKeeperAway_UnlessTheSiteIsToStartAgain(bool keepKeeper, int dismissals)
@@ -858,7 +890,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         Assert.True((await manager.StopAsync(keepKeeper)).Success);
 
-        Assert.True(_processHandle.GracefulShutdownCalled);
+        Assert.Equal(1, _processHandle.GracefulShutdowns);
         Assert.Equal(dismissals, _keeper.Dismissals);
         manager.Dispose();
     }
@@ -919,13 +951,15 @@ public class SiteLifecycleManagerTests : IDisposable
 
         public Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public void DeleteFolder(string account)
-        {
-        }
+        public Task DeleteFolderAsync(string account) => Task.CompletedTask;
 
         public string GetTaskScript(string account) => String.Empty;
 
-        public IProcessHandle? HandleToReturn;
+        /// <summary>
+        /// The next process started; each one after it is new.
+        /// </summary>
+        public FakeProcessHandle? HandleToReturn;
+
         public bool ShouldThrow;
 
         public Action? OnStart;
@@ -940,162 +974,12 @@ public class SiteLifecycleManagerTests : IDisposable
                 throw new InvalidOperationException("Permission denied");
             }
 
-            var handle = HandleToReturn ?? throw new InvalidOperationException("HandleToReturn not set");
-            (handle as FakeProcessHandle)?.SetRunning(true);
-            return handle;
+            var next = HandleToReturn ?? new FakeProcessHandle();
+            HandleToReturn = null;
+            return next;
         }
 
-        public IReadOnlyList<int> FindProcesses(string account)
-        {
-            throw new NotImplementedException();
-        }
-    }
-
-    private sealed class FakeProcessHandle : IProcessHandle
-    {
-        public int FakeId = 9999;
-        private bool _isRunning;
-
-        public bool GracefulShutdownCalled { get; private set; }
-        public bool WaitForExitCalled { get; private set; }
-        public bool KillCalled { get; private set; }
-        public bool Disposed { get; private set; }
-
-        /// <summary>
-        /// Thrown by the graceful signal when set, as a keeper that is gone does.
-        /// </summary>
-        public Exception? GracefulShutdownFailure { get; set; }
-
-        public Task KillCompleted => _killTcs.Task;
-        private readonly TaskCompletionSource<bool> _killTcs = new();
-
-        public int Id => FakeId;
-        public bool HasExited => !_isRunning;
-        public int ExitCode { get; private set; }
-
-        private EventHandler? _exited;
-
-        private volatile bool _hasRaised;
-
-        public Action? OnWatched;
-
-        public event EventHandler? Exited
-        {
-            add
-            {
-                _exited += value;
-                OnWatched?.Invoke();
-
-                // As the real one does for a handler that comes after the exit
-                if (_hasRaised)
-                {
-                    value?.Invoke(this, EventArgs.Empty);
-                }
-            }
-            remove => _exited -= value;
-        }
-
-        internal void SetRunning(bool running)
-        {
-            _isRunning = running;
-        }
-
-        /// <summary>
-        /// Ends the process on its own, as a crash or the kernel's OOM killer does, and says so.
-        /// </summary>
-        public void Crash(int exitCode)
-        {
-            ExitCode = exitCode;
-            _isRunning = false;
-            RaiseExited();
-        }
-
-        /// <summary>
-        /// Raised only when a test says so: after the operation that ended the process, which is when a real handler,
-        /// waiting for the site's lock behind that operation, gets to decide.
-        /// </summary>
-        public void RaiseExited()
-        {
-            _hasRaised = true;
-            _exited?.Invoke(this, EventArgs.Empty);
-        }
-
-        public void SendGracefulShutdownSignal()
-        {
-            GracefulShutdownCalled = true;
-
-            if (GracefulShutdownFailure is not null)
-            {
-                throw GracefulShutdownFailure;
-            }
-        }
-
-        /// <summary>
-        /// Completes when the process exits after its graceful signal; at once unless a test holds it.
-        /// </summary>
-        public Task Exit { get; set; } = Task.CompletedTask;
-
-        public async Task WaitForExitAsync(CancellationToken cancellationToken)
-        {
-            WaitForExitCalled = true;
-            await Exit.WaitAsync(cancellationToken);
-            _isRunning = false;
-        }
-
-        public void Kill()
-        {
-            KillCalled = true;
-            _isRunning = false;
-            _killTcs.TrySetResult(true);
-        }
-
-        public void Dispose() => Disposed = true;
-    }
-
-    /// <summary>
-    /// Process handle whose WaitForExitAsync always times out, to test the force-kill fallback.
-    /// </summary>
-    private sealed class FakeStubbornProcessHandle : IProcessHandle
-    {
-        private bool _hasExited;
-        public int FakeId = 9998;
-
-        public bool GracefulShutdownCalled { get; private set; }
-        public bool WaitForExitCalled { get; private set; }
-        public bool KillCalled { get; private set; }
-
-        public int Id => FakeId;
-        public bool HasExited => _hasExited;
-        public int ExitCode => 0;
-
-        public event EventHandler? Exited
-        {
-            add { }
-            remove { }
-        }
-
-        public void SendGracefulShutdownSignal()
-        {
-            GracefulShutdownCalled = true;
-        }
-
-        public Task WaitForExitAsync(CancellationToken cancellationToken)
-        {
-            WaitForExitCalled = true;
-
-            // Simulate timeout - process never exits gracefully
-            throw new OperationCanceledException();
-        }
-
-        public void Kill()
-        {
-            KillCalled = true;
-            _hasExited = true;
-        }
-
-        public void Dispose()
-        {
-        }
+        public IReadOnlyList<int> FindProcesses(string account) => [];
     }
 
     #endregion
@@ -1251,7 +1135,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         Assert.True((await start).Success);
         Assert.True((await stop).Success);
-        Assert.True(_processHandle.GracefulShutdownCalled);
+        Assert.Equal(1, _processHandle.GracefulShutdowns);
 
         manager.Dispose();
     }
@@ -1260,10 +1144,10 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StartAsync_WaitsForAStopInProgress_InsteadOfStartingASecondProcess()
     {
         // A restart from two browsers: the stopping process still holds its port until it exits
+        var stopping = new FakeProcessHandle { IgnoresShutdown = true };
+        _keeper.HandleToReturn = stopping;
         var manager = CreateManager();
         await manager.StartAsync();
-        var exit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _processHandle.Exit = exit.Task;
 
         var stop = manager.StopAsync();
         var start = manager.StartAsync();
@@ -1274,7 +1158,7 @@ public class SiteLifecycleManagerTests : IDisposable
         }
         finally
         {
-            exit.SetResult();
+            stopping.End(0);
         }
 
         Assert.True((await stop).Success);
@@ -1312,8 +1196,8 @@ public class SiteLifecycleManagerTests : IDisposable
         }
 
         Assert.True((await start).Success);
-        await _processHandle.KillCompleted.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(_processHandle.GracefulShutdownCalled);
+        await _processHandle.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, _processHandle.GracefulShutdowns);
     }
 
     #endregion

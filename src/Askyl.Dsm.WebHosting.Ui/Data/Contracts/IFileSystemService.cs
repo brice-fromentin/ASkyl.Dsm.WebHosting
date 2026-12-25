@@ -20,7 +20,8 @@ public interface IFileSystemService
 
     /// <summary>
     /// Lets the site's account read and write in the application's folder and nowhere else in its shared folder, whatever
-    /// the account's groups may do there, and this package read that folder. Everyone else's entries are kept.
+    /// the account's groups may do there, and this package read that folder. Everyone else's entries are kept: a folder
+    /// beside it with an entry of its own for those groups stays open to the account.
     /// Refused for a dll at the root of its share.
     /// </summary>
     Task<ApiResult> GrantSiteAccessAsync(SiteAccessRequest request, CancellationToken cancellationToken = default);

@@ -6,9 +6,13 @@ using Microsoft.Win32.SafeHandles;
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
 /// <summary>
-/// The package's end of the three named pipes it shares with a site's keeper (<c>site.sh</c>). What comes back is
-/// written under the site's account, so nothing in it is trusted: it can only misreport that one site.
+/// The package's end of the three named pipes it shares with a site's keeper (<c>site.sh</c>). The site's account can
+/// write, read and fill them all, so nothing here is trusted or waited for long: it can only misreport that one site.
 /// </summary>
+/// <remarks>
+/// All it logs goes to the site's own file, which <paramref name="log"/> writes and which closes with it: what that
+/// account can cause without end must not push the interface's own events out.
+/// </remarks>
 internal sealed partial class SiteKeeper : ISiteKeeper
 {
     #region Constants
@@ -50,9 +54,14 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     private const char WordEnd = '\0';
 
     /// <summary>
-    /// The id of the output event below: the application's logging writes it to the site's own file.
+    /// An order fits in the pipe at once, unless the site's account filled it.
     /// </summary>
-    internal const int SiteOutputEventId = 2500002;
+    private const int OrderTimeoutSeconds = 1;
+
+    /// <summary>
+    /// Between two reads of the events: a keeper writes a few in its life, its site could write millions.
+    /// </summary>
+    private const int EventsPauseMilliseconds = 100;
 
     /// <summary>
     /// Given to a process whose end nobody reported, its keeper having gone first.
@@ -61,6 +70,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
 
     #endregion
 
+    private readonly ILoggerFactory _log;
     private readonly ILogger<SiteKeeper> _logger;
     private readonly string _account;
     private readonly string _folder;
@@ -72,9 +82,10 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     private volatile int _keeperId;
     private int _lastRun;
 
-    internal SiteKeeper(ILogger<SiteKeeper> logger, string account, string folder)
+    internal SiteKeeper(ILoggerFactory log, string account, string folder)
     {
-        _logger = logger;
+        _log = log;
+        _logger = log.CreateLogger<SiteKeeper>();
         _account = account;
         _folder = folder;
 
@@ -91,8 +102,8 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         // They read as long as the site exists: not with the session and culture of whoever opened it
         using (ExecutionContext.SuppressFlow())
         {
-            _ = ReadLinesAsync(_events, EventMaxLength, OnEvent);
-            _ = ReadLinesAsync(_output, OutputLineMaxLength, LogOutput);
+            _ = ReadLinesAsync(_events, EventMaxLength, EventsPauseMilliseconds, OnEvent);
+            _ = ReadLinesAsync(_output, OutputLineMaxLength, 0, LogOutput);
         }
     }
 
@@ -117,7 +128,15 @@ internal sealed partial class SiteKeeper : ISiteKeeper
 
     public void Dismiss()
     {
-        Order(EndOrder);
+        try
+        {
+            Order(EndOrder);
+        }
+        catch (IOException ex)
+        {
+            LogKeeperLost(ex, _account);
+        }
+
         _keeperId = 0;
     }
 
@@ -130,6 +149,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         _orders?.Dispose();
         _events?.Dispose();
         _output?.Dispose();
+        _log.Dispose();
     }
 
     /// <summary>
@@ -169,11 +189,25 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         File.Move(written, path, overwrite: true);
     }
 
+    /// <summary>
+    /// Bounded: the site's account can stop its keeper and fill the pipe, and a write would then hold the site's lock, and
+    /// the package's stop, for ever. That keeper is one that is gone.
+    /// </summary>
     private void Order(string order)
     {
         ThrowIfGone();
         LogOrderSent(order, _account);
-        _orders!.Write(Encoding.ASCII.GetBytes($"{order}\n"));
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(OrderTimeoutSeconds));
+
+        try
+        {
+            _orders!.WriteAsync(Encoding.ASCII.GetBytes($"{order}\n"), patience.Token).AsTask().GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException ex)
+        {
+            _keeperId = 0;
+            throw new IOException($"The keeper of {_account} takes no order", ex);
+        }
     }
 
     private void ThrowIfGone()
@@ -212,7 +246,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     /// <summary>
     /// Hands over each line, cut past its longest allowed length, until the pipe is closed.
     /// </summary>
-    private async Task ReadLinesAsync(PipeStream pipe, int maxLength, Action<string> onLine)
+    private async Task ReadLinesAsync(PipeStream pipe, int maxLength, int pauseMilliseconds, Action<string> onLine)
     {
         var buffer = new byte[maxLength];
         var used = 0;
@@ -245,6 +279,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
 
                 used -= start;
                 Buffer.BlockCopy(buffer, start, buffer, 0, used);
+                await Task.Delay(pauseMilliseconds, _closed.Token).ConfigureAwait(false);
             }
         }
         catch (Exception) when (_closed.IsCancellationRequested)
@@ -264,18 +299,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     {
         private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public event EventHandler? Exited
-        {
-            add => _ = RaiseAsync(value);
-            remove { }
-        }
-
         internal int Run => run;
-
-        /// <summary>
-        /// The keeper's: the site's own is not known here.
-        /// </summary>
-        public int Id => keeperId;
 
         public bool HasExited => _exit.Task.IsCompleted || !PosixCalls.ProcessExists(keeperId);
 
@@ -287,17 +311,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
 
         public void Kill() => keeper.Order(KillOrder);
 
-        public void Dispose()
-        {
-        }
-
         internal void EndWith(int exitCode) => _exit.TrySetResult(exitCode);
-
-        private async Task RaiseAsync(EventHandler? handler)
-        {
-            await _exit.Task.ConfigureAwait(false);
-            handler?.Invoke(this, EventArgs.Empty);
-        }
     }
 
     #region Logging
@@ -333,6 +347,12 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     /// </summary>
     [LoggerMessage(EventId = 2500007, Level = LogLevel.Error, Message = "The pipes of {Account} can no longer be read")]
     private partial void LogPipeFailed(Exception ex, string account);
+
+    /// <summary>
+    /// Logs a keeper that went away, or stopped listening, before it was sent away.
+    /// </summary>
+    [LoggerMessage(EventId = 2500008, Level = LogLevel.Debug, Message = "The keeper of {Account} was already gone")]
+    private partial void LogKeeperLost(Exception ex, string account);
 
     #endregion
 }

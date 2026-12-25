@@ -39,7 +39,8 @@ public partial class WebSiteHostingService(
     private readonly ConcurrentDictionary<Guid, SiteEntry> _sites = new();
 
     /// <summary>
-    /// Serializes adds, edits and removals: two of them at once could claim one address or lose a rule being moved.
+    /// Serializes adds, edits, removals and requested starts, which may repair an account: two of them at once could claim
+    /// one address, lose a rule being moved, or write over each other's permissions on a shared folder.
     /// </summary>
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -120,7 +121,7 @@ public partial class WebSiteHostingService(
 
             // Assigned here, never taken from the client, as the port is
             configuration.Account = SiteAccountService.CreateAccountName(configuration.Name);
-            var added = false;
+            var undoesAccount = false;
 
             try
             {
@@ -133,6 +134,7 @@ public partial class WebSiteHostingService(
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
                 }
 
+                undoesAccount = true;
                 var prepared = await accounts.PrepareAsync(configuration, cancellationToken);
 
                 if (!prepared.Success)
@@ -171,7 +173,7 @@ public partial class WebSiteHostingService(
                     throw;
                 }
 
-                added = true;
+                undoesAccount = false;
                 var instance = await AddInstanceAsync(configuration, accounts);
 
                 var result = AttachRuntimeInfo(instance, configuration);
@@ -190,7 +192,7 @@ public partial class WebSiteHostingService(
             finally
             {
                 // Token None: an account left behind belongs to no site, whatever ended the add
-                if (!added)
+                if (undoesAccount)
                 {
                     await accounts.RemoveAsync(configuration, CancellationToken.None);
                 }
@@ -342,13 +344,22 @@ public partial class WebSiteHostingService(
     /// </summary>
     public async Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
-        if (!_sites.TryGetValue(id, out var entry))
-        {
-            LogCannotStartSiteNotFound(id);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
-        }
+        await _lock.WaitAsync(cancellationToken);
 
-        return await StartInstanceAsync(entry, accounts, cancellationToken);
+        try
+        {
+            if (!_sites.TryGetValue(id, out var entry))
+            {
+                LogCannotStartSiteNotFound(id);
+                return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
+            }
+
+            return await StartInstanceAsync(entry, accounts, cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
     }
 
     /// <summary>
@@ -587,6 +598,14 @@ public partial class WebSiteHostingService(
             {
                 LogFailedToStopBeforeDeletion(siteName);
                 // Continue with cleanup anyway
+            }
+
+            // Not with cleanup: code that outlived its site would keep running, on its port, as an account DSM no longer names
+            var ended = await accounts.CheckEndedAsync(instance.Configuration, cancellationToken);
+
+            if (!ended.Success)
+            {
+                return ended;
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM
@@ -1088,9 +1107,9 @@ public partial class WebSiteHostingService(
     private partial void LogInstanceInitializationSkipped(Exception ex);
 
     /// <summary>
-    /// Logs a site refused because this process, which its process would run as, cannot read its application.
+    /// Logs a site refused because the package's account cannot read its application.
     /// </summary>
-    [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: this process cannot read {Path}, so the site could not start from it")]
+    [LoggerMessage(EventId = 1800032, Level = LogLevel.Warning, Message = "Site '{SiteName}' refused: the package's account cannot read {Path}")]
     private partial void LogApplicationNotReadable(string siteName, string path);
 
     /// <summary>

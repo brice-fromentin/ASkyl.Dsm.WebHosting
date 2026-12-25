@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
@@ -151,9 +152,9 @@ public class DsmRequestWireFormatTests : IDisposable
             case "CoreUserDelete":
                 return new CoreUserDeleteParameters(new() { Names = ["adwh-blog-1a2b"] });
             case "EventTaskSave":
-                return new EventTaskSaveParameters("create", new() { Name = "adwh-blog-1a2b", Owner = new() { ["1033"] = "adwh-blog-1a2b" }, Operation = "[ ! -f x ] || y &" });
+                return new EventTaskParameters<EventTask>("create", new() { Name = "adwh-blog-1a2b", Owner = new() { ["1033"] = "adwh-blog-1a2b" }, Operation = "[ ! -f x ] || y &" });
             case "EventTaskRun":
-                return new EventTaskParameters("run", new() { Name = "adwh-blog-1a2b" });
+                return new EventTaskParameters<EventTaskName>("run", new() { Name = "adwh-blog-1a2b" });
             case "SharePermissionList":
                 return new SharePermissionParameters(new() { Account = "adwh-blog-1a2b" });
             case "SharePermissionSet":

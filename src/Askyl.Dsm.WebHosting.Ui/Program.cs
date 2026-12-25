@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -21,6 +20,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using Serilog.Configuration;
 using Serilog.Events;
+using Serilog.Extensions.Logging;
 using SharedRateLimiter = System.Threading.RateLimiting.PartitionedRateLimiter<(Askyl.Dsm.WebHosting.Ui.Infrastructure.LoginRateLimitPolicy.Window Window, string ClientAddress)>;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -46,17 +46,17 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
     .MinimumLevel.Override(SystemLogCategory, LogEventLevel.Warning)
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
-    .Enrich.FromLogContext()
-    // Each hosted site's output gets files and a size cap of its own: in the interface's, a verbose site rotated the
-    // interface's own events away, and in a shared one the other sites'
-    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByExcluding(IsSiteOutput).WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount))
-    .WriteTo.Logger(sink => sink.Filter.ByIncludingOnly(IsSiteOutput).WriteTo.Sink(new SiteLogSink(OpenSiteLog)));
+    .Enrich.FromLogContext();
 
-Serilog.Core.Logger OpenSiteLog(string account)
+WriteToLogFile(logging.WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount);
+
+// Each hosted site's output gets files and a size cap of its own: in the interface's, a verbose site rotated the
+// interface's own events away, and in a shared one the other sites'
+ILoggerFactory OpenSiteLog(string account)
 {
-    var site = new LoggerConfiguration();
-    WriteToLogFile(site.WriteTo, String.Format(CultureInfo.InvariantCulture, SiteLogFilePathFormat, account), SiteLogFileSizeLimitBytes, RetainedSiteLogFileCount);
-    return site.CreateLogger();
+    var site = new LoggerConfiguration().MinimumLevel.Debug();
+    WriteToLogFile(site.WriteTo, $"{SiteKeepers.LogsFolder}/{account}-.txt", SiteLogFileSizeLimitBytes, RetainedSiteLogFileCount);
+    return new SerilogLoggerFactory(site.CreateLogger(), dispose: true);
 }
 
 void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimitBytes, int retainedFileCount)
@@ -71,12 +71,6 @@ void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimi
         // Test hosts share the day's file within one process, a class's host beside a test's own: there they write one
         // whole line at a time, or their lines interleave. On the NAS one host writes alone
         shared: builder.Environment.IsEnvironment(TestingEnvironmentName));
-
-// A line a hosted site wrote, as its keeper logs it: Microsoft's logging hands Serilog the event id as a structure
-static bool IsSiteOutput(LogEvent logEvent)
-    => logEvent.Properties.TryGetValue(EventIdPropertyName, out var eventId)
-        && eventId is StructureValue structure
-        && structure.Properties.Any(property => property.Name == EventIdIdPropertyName && property.Value is ScalarValue { Value: int id } && id == SiteKeeper.SiteOutputEventId);
 
 if (isDevelopment)
 {
@@ -157,7 +151,7 @@ builder.Services.AddSingleton<RuntimeService>();
 
 builder.Services.AddSingleton<IAssemblyRuntimeDetector, AssemblyRuntimeDetector>();
 
-builder.Services.AddSingleton<ISiteKeepers>(provider => new SiteKeepers(provider.GetRequiredService<ILogger<SiteKeepers>>(), provider.GetRequiredService<ILoggerFactory>(), varDirectory));
+builder.Services.AddSingleton<ISiteKeepers>(provider => new SiteKeepers(provider.GetRequiredService<ILogger<SiteKeepers>>(), OpenSiteLog, varDirectory));
 
 builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 
@@ -378,21 +372,12 @@ public partial class Program
     private const int RetainedLogFileCount = 7;
 
     /// <summary>
-    /// A hosted site's output, in a folder beside the application's log, by its account: rolled and capped on its own, so
-    /// a verbose site rotates only its own lines away.
+    /// A hosted site's output, rolled and capped on its own: a verbose site rotates only its own lines away. 99 sites that
+    /// fill theirs take 1 GB of the NAS's disk.
     /// </summary>
-    private const string SiteLogFilePathFormat = LogConstants.LogsDirectoryName + "/sites/{0}-.txt";
-
-    private const long SiteLogFileSizeLimitBytes = 5 * 1024 * 1024;
+    private const long SiteLogFileSizeLimitBytes = 2 * 1024 * 1024;
 
     private const int RetainedSiteLogFileCount = 5;
-
-    /// <summary>
-    /// The property Serilog's Microsoft logging bridge stores the event id in, and the id's own field inside it.
-    /// </summary>
-    private const string EventIdPropertyName = "EventId";
-
-    private const string EventIdIdPropertyName = "Id";
 
     private const int LogFlushIntervalSeconds = 1;
 

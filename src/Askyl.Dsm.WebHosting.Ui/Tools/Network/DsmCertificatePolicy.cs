@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -24,13 +25,6 @@ public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguratio
     /// Local debugging only: SHA-256 (64 hex digits, no colons) of a DSM certificate the machine does not trust.
     /// </summary>
     internal const string DsmCertificateSha256EnvironmentVariable = "ADWH_DSM_CERT_SHA256";
-
-    /// <summary>
-    /// Reserved for documentation (RFC 5737): no machine has it, and nothing is ever sent to it.
-    /// </summary>
-    private const string DocumentationAddress = "192.0.2.1";
-
-    private const int DiscardPort = 9;
 
     #endregion
 
@@ -93,15 +87,11 @@ public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguratio
     };
 
     /// <summary>
-    /// The address this machine would use to reach the network: connecting a UDP socket picks it and sends nothing.
+    /// Any address of this machine but loopback will do, with a way out to the Internet or without.
     /// </summary>
     private static IPAddress FindNetworkAddress()
-    {
-        using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        probe.Connect(IPAddress.Parse(DocumentationAddress), DiscardPort);
-
-        return ((IPEndPoint)probe.LocalEndPoint!).Address;
-    }
+        => IPGlobalProperties.GetIPGlobalProperties().GetUnicastAddresses().Select(unicast => unicast.Address).FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address))
+            ?? throw new InvalidOperationException("This machine has no network address");
 
     // The certificate itself is checked, so no name, issuer or date can stand in for it; no pin matches nothing
     bool IsPinned(X509Certificate? certificate)

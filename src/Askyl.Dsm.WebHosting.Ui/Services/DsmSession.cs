@@ -54,6 +54,11 @@ public sealed partial class DsmSession(
     internal const int OtpCodeMissing = 403;
 
     /// <summary>
+    /// The password is right, and the 2-step verification code wrong or already used.
+    /// </summary>
+    internal const int OtpCodeRefused = 404;
+
+    /// <summary>
     /// Each DSM call of a sign-in gets a whole budget: one for all of them timed out a correct password on a busy NAS,
     /// while a DSM that hangs still ends the sign-in after one.
     /// </summary>
@@ -263,13 +268,14 @@ public sealed partial class DsmSession(
             LogNetworkSignInFailed(ex);
         }
 
-        if (opened is { Success: true })
+        if (opened is { Success: true } && check.Data?.Sid is { } spare)
         {
-            if (check.Data?.Sid is { } spare)
-            {
-                await WithinBudgetAsync(token => store.RevokeAsync(spare, token), cancellationToken);
-            }
+            await WithinBudgetAsync(token => store.RevokeAsync(spare, token), cancellationToken);
+        }
 
+        // A wrong code is the answer: sent again, it would count twice towards DSM's lock of the account, at 5 (measured)
+        if (opened is { Success: true } or { Error.Code: OtpCodeRefused })
+        {
             return opened;
         }
 

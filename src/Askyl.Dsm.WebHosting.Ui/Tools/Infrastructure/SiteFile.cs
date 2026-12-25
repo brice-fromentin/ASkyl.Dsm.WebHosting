@@ -15,12 +15,17 @@ internal static class SiteFile
     /// </summary>
     private const int ReadTimeoutSeconds = 5;
 
+    /// <summary>
+    /// Longer: every site opens its application at the same time while the NAS starts, its disks busy.
+    /// </summary>
+    private const int OpenTimeoutSeconds = 30;
+
     #endregion
 
     /// <summary>
     /// Opens the file and closes it again: throws what an open throws when it is missing or closed to this account.
     /// </summary>
-    internal static Task CheckReadableAsync(string path) => InTimeAsync(path, () =>
+    internal static Task CheckReadableAsync(string path) => InTimeAsync(path, OpenTimeoutSeconds, () =>
     {
         Open(path).Dispose();
         return true;
@@ -29,7 +34,7 @@ internal static class SiteFile
     /// <summary>
     /// The whole text of a file, which must hold less than <paramref name="maxBytes"/>.
     /// </summary>
-    internal static string ReadAllText(string path, int maxBytes) => InTimeAsync(path, () =>
+    internal static string ReadAllText(string path, int maxBytes) => InTimeAsync(path, ReadTimeoutSeconds, () =>
     {
         using var file = Open(path);
         var content = new byte[maxBytes];
@@ -44,15 +49,15 @@ internal static class SiteFile
     /// Off the caller's thread and never back on it: a circuit's page waits for the result there. A read that never ends
     /// keeps its thread, and only that.
     /// </summary>
-    private static async Task<T> InTimeAsync<T>(string path, Func<T> read)
+    private static async Task<T> InTimeAsync<T>(string path, int timeoutSeconds, Func<T> read)
     {
         try
         {
-            return await Task.Run(read).WaitAsync(TimeSpan.FromSeconds(ReadTimeoutSeconds)).ConfigureAwait(false);
+            return await Task.Run(read).WaitAsync(TimeSpan.FromSeconds(timeoutSeconds)).ConfigureAwait(false);
         }
         catch (TimeoutException ex)
         {
-            throw new IOException($"{path} cannot be read", ex);
+            throw new IOException($"{path} could not be read within {timeoutSeconds}s", ex);
         }
     }
 }

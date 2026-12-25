@@ -1,13 +1,13 @@
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 using Askyl.Dsm.WebHosting.Data.Results;
@@ -52,7 +52,6 @@ public class SiteAccountServiceTests
     readonly Queue<int[]> _processes = [];
 
     bool _accountExists;
-    bool _taskExists;
     string? _refusedMethod;
 
     public SiteAccountServiceTests()
@@ -63,13 +62,12 @@ public class SiteAccountServiceTests
         _keepers.Setup(k => k.GetTaskScript(It.IsAny<string>())).Returns((string account) => $"run {account}");
         _keepers.Setup(k => k.CreateFolderAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .Callback((string _, bool renew, CancellationToken _) => _steps.Add(renew ? "new folder" : "folder")).Returns(Task.CompletedTask);
-        _keepers.Setup(k => k.DeleteFolder(It.IsAny<string>())).Callback(() => _steps.Add("delete folder"));
+        _keepers.Setup(k => k.DeleteFolderAsync(It.IsAny<string>())).Callback(() => _steps.Add("delete folder")).Returns(Task.CompletedTask);
         _fileSystem.Setup(f => f.GrantSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback(() => _steps.Add("grant")).ReturnsAsync(ApiResult.CreateSuccess());
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
 
         Answer(() => new CoreUserCreateResponse { Success = true, Data = new() { Uid = AccountId } });
         Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = _shares } });
-        Answer(() => new EventTaskResponse { Success = true, Data = _taskExists ? new() { Name = Account } : null });
         Answer(() => new ApiResponseBase<object> { Success = true });
     }
 
@@ -83,7 +81,7 @@ public class SiteAccountServiceTests
                 return new T();
             }
 
-            if (parameters.Method is not ("get" or "list_by_user"))
+            if (parameters.Method is not "list_by_user")
             {
                 _steps.Add($"{parameters.Name.Split('.')[^1]} {parameters.Method}");
             }
@@ -108,14 +106,14 @@ public class SiteAccountServiceTests
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
-        Assert.Equal(["User create", "new folder", "Permission set_by_user_group", "grant", "EventScheduler create"], _steps);
+        Assert.Equal(["User create", "new folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
 
         var account = _sent.OfType<CoreUserCreateParameters>().Single().Parameters;
         Assert.Equal(site.Account, account.Name);
         Assert.Equal("now", account.Expired);
         Assert.True(account.Password.Length > 30);
 
-        var task = _sent.OfType<EventTaskSaveParameters>().Single().Parameters;
+        var task = _sent.OfType<EventTaskParameters<EventTask>>().Single().Parameters;
         Assert.Equal(new() { [$"{AccountId}"] = site.Account }, task.Owner);
         Assert.Equal($"run {site.Account}", task.Operation);
         Assert.Equal("bootup", task.Event);
@@ -148,14 +146,14 @@ public class SiteAccountServiceTests
     [Fact]
     public async Task PrepareAsync_KeepsWhatIsThere()
     {
-        _accountExists = _taskExists = true;
+        _accountExists = true;
         var site = Site(Account);
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
         // The task is written again: the package may have moved to another volume
         Assert.Equal(Account, site.Account);
-        Assert.Equal(["folder", "Permission set_by_user_group", "grant", "EventScheduler set"], _steps);
+        Assert.Equal(["folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
     }
 
     [Fact]
@@ -208,7 +206,7 @@ public class SiteAccountServiceTests
 
         Assert.Equal([new SharePermission { Name = "new", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions);
         Assert.Equal(["Permission set_by_user_group", "EventScheduler run"], _steps);
-        Assert.Equal(Account, _sent.OfType<EventTaskParameters>().Single().Parameters.Name);
+        Assert.Equal(Account, _sent.OfType<EventTaskParameters<EventTaskName>>().Single().Parameters.Name);
     }
 
     [Theory]
@@ -224,13 +222,13 @@ public class SiteAccountServiceTests
 
         Assert.Equal(runs, (await CreateService().LaunchAsync(Site(Account))).Success);
 
-        Assert.Equal(runs, _sent.OfType<EventTaskParameters>().Any());
+        Assert.Equal(runs, _sent.OfType<EventTaskParameters<EventTaskName>>().Any());
     }
 
     [Fact]
     public async Task MoveAsync_TakesTheOldFolderBack_ThenGivesTheNewOne()
     {
-        _accountExists = _taskExists = true;
+        _accountExists = true;
 
         Assert.True((await CreateService().MoveAsync(Site(Account), Site(Account, "blog2"))).Success);
 

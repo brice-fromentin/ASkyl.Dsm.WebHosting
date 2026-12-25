@@ -20,12 +20,17 @@ public interface ISiteAccountService
     Task<ApiResult> LaunchAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Fails while a process still runs as the site's account, once its keeper has had time to end them all.
+    /// </summary>
+    Task<ApiResult> CheckEndedAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Takes the previous application's folder from the site's account and gives it the new one's.
     /// </summary>
     Task<ApiResult> MoveAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Removes the account and all that was made for it, going on past what DSM refuses; false when something is left.
+    /// Removes the account and all that was made for it, its site ended, going on past what DSM refuses; false when something is left.
     /// </summary>
     Task<bool> RemoveAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 }

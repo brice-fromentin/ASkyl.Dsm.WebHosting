@@ -8,11 +8,21 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 /// The sites' folders, under the package's var: <c>sites/&lt;account&gt;</c>, which only the package and that account can
 /// enter, DSM's own access control saying so.
 /// </summary>
-public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFactory loggerFactory, string? varDirectory) : ISiteKeepers
+/// <param name="logger">The interface's own.</param>
+/// <param name="openLog">Opens the log of the account it is given, in <see cref="LogsFolder"/>.</param>
+/// <param name="varDirectory">The package's var folder on the NAS, null elsewhere.</param>
+public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string, ILoggerFactory> openLog, string? varDirectory) : ISiteKeepers
 {
     #region Constants
 
     internal const string SitesFolder = "sites";
+
+    /// <summary>
+    /// One log per site, <c>&lt;account&gt;-&lt;date&gt;.txt</c>.
+    /// </summary>
+    internal const string LogsFolder = $"{LogConstants.LogsDirectoryName}/{SitesFolder}";
+
+    private const char LogDateSeparator = '-';
 
     /// <summary>
     /// A folder still being made: renamed once whole, so an interrupted creation is never taken for a folder.
@@ -22,6 +32,8 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
     private const string KeeperScript = ApplicationConstants.PackageDirectory + "/target/bin/site.sh";
 
     private const string AclTool = "/usr/syno/bin/synoacltool";
+
+    private const string DeleteTool = "/bin/rm";
 
     private const string AccountsFile = "/etc/passwd";
 
@@ -123,8 +135,8 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
         }
 
         var unfinished = folder + UnfinishedExtension;
-        Delete(folder);
-        Delete(unfinished);
+        await DeleteAsync(folder, cancellationToken);
+        await DeleteAsync(unfinished, cancellationToken);
 
         var sites = Directory.CreateDirectory(Path.GetDirectoryName(folder)!).FullName;
 
@@ -148,7 +160,21 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
         LogFolderCreated(account);
     }
 
-    public void DeleteFolder(string account) => Delete(GetFolder(account));
+    public async Task DeleteFolderAsync(string account)
+    {
+        await DeleteAsync(GetFolder(account), CancellationToken.None);
+
+        var logs = Path.Combine(varDirectory ?? String.Empty, LogsFolder);
+
+        // Another account's name may start with this whole one: only the date may follow it
+        foreach (var file in Directory.Exists(logs) ? Directory.GetFiles(logs, $"{account}{LogDateSeparator}*") : [])
+        {
+            if (Path.GetFileName(file).LastIndexOf(LogDateSeparator) == account.Length)
+            {
+                File.Delete(file);
+            }
+        }
+    }
 
     /// <summary>
     /// By the package's link rather than its path on the volume, which moving the package changes. Silent once the package
@@ -163,7 +189,7 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
         => $"( [ -f {KeeperScript} ] || exit; while kill -0 $PPID; do sleep 0.05; done; exec env -i PATH=\"$PATH\" setsid nohup /bin/bash {KeeperScript} {ApplicationConstants.PackageDirectory}/var/{SitesFolder}/{account} ) < /dev/null > /dev/null 2>&1 &";
 
     public ISiteKeeper Open(string account)
-        => new SiteKeeper(loggerFactory.CreateLogger<SiteKeeper>(), account, account.Length == 0 ? String.Empty : GetFolder(account));
+        => new SiteKeeper(openLog(account), account, account.Length == 0 ? String.Empty : GetFolder(account));
 
     internal static void CreatePipes(string folder)
     {
@@ -174,25 +200,25 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
 
     private string GetFolder(string account) => Path.Combine(varDirectory ?? String.Empty, SitesFolder, account);
 
-    private static void Delete(string folder)
-    {
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    /// <summary>
+    /// With rm, never Directory.Delete: a process of the site's account can swap a folder of its home for a link while it
+    /// is being deleted, and .NET would follow it into the package's own files.
+    /// </summary>
+    private static Task DeleteAsync(string folder, CancellationToken cancellationToken) => RunAsync(DeleteTool, ["-rf", "--", folder], cancellationToken);
 
-    private static async Task AllowAsync(string path, string account, string access, CancellationToken cancellationToken)
-    {
-        var start = new ProcessStartInfo(AclTool, ["-add", path, $"user:{account}:{access}"]) { RedirectStandardOutput = true, RedirectStandardError = true };
-        using var tool = Process.Start(start) ?? throw new InvalidOperationException($"{AclTool} did not start");
-        var output = tool.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = tool.StandardError.ReadToEndAsync(cancellationToken);
-        await tool.WaitForExitAsync(cancellationToken);
+    private static Task AllowAsync(string path, string account, string access, CancellationToken cancellationToken)
+        => RunAsync(AclTool, ["-add", path, $"user:{account}:{access}"], cancellationToken);
 
-        if (tool.ExitCode != 0)
+    private static async Task RunAsync(string tool, string[] arguments, CancellationToken cancellationToken)
+    {
+        using var process = Process.Start(new ProcessStartInfo(tool, arguments) { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException($"{tool} did not start");
+        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+
+        if (process.ExitCode != 0)
         {
-            throw new IOException($"{AclTool} refused {account} on {path} (exit code {tool.ExitCode}): {await output}{await error}");
+            throw new IOException($"{tool} {String.Join(' ', arguments)} failed (exit code {process.ExitCode}): {await output}{await error}");
         }
     }
 

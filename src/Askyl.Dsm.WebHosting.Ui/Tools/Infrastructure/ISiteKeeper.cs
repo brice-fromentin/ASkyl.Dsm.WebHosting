@@ -27,7 +27,7 @@ public interface ISiteKeeper : IDisposable
     IProcessHandle Start(SiteCommand command);
 
     /// <summary>
-    /// Ends the keeper, and the site with it: only DSM's task brings another.
+    /// Ends the keeper, and the site with it, if it is still there: only DSM's task brings another.
     /// </summary>
     void Dismiss();
 }
@@ -58,7 +58,10 @@ public interface ISiteKeepers
     /// </summary>
     Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken = default);
 
-    void DeleteFolder(string account);
+    /// <summary>
+    /// Deletes the folder and the site's own log files.
+    /// </summary>
+    Task DeleteFolderAsync(string account);
 
     /// <summary>
     /// What the account's DSM task runs: its keeper, detached so the task ends at once.

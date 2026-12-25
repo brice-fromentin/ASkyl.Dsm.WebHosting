@@ -1,3 +1,5 @@
+using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
+
 namespace Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
 
 /// <summary>
@@ -12,5 +14,5 @@ public record SiteAccessRequest(string ApplicationPath, string ApplicationRealPa
     /// <summary>
     /// The shared folder holding the application.
     /// </summary>
-    public string ShareName => ApplicationPath.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
+    public string ShareName => ApplicationPath.Split(FileStationDefaults.PathSeparator, StringSplitOptions.RemoveEmptyEntries)[0];
 }
