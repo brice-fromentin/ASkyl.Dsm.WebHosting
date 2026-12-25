@@ -31,7 +31,8 @@ stays:
   are closed whatever their subfolders hold.
 - **Outliving a stop.** The site's code can kill its own keeper, which runs as the same account: a stop then no longer
   reaches it. The interface reads the site as stopped, and refuses to start or delete it, naming the processes in the
-  log, until someone ends them over SSH or restarts the NAS (measured). An uninstall leaves them running too. Left
+  log, until someone ends them over SSH or restarts the NAS. An uninstall leaves them running too, still answering
+  at the site's address through its rule (both measured). Left
   running while the package is stopped, it can take port `64000`, where DSM's `/adwh` alias sends administrators: the
   package then refuses to start and its log names the account (reasoned).
 - **A task run by hand.** An administrator who presses *Run* in DSM's Task Scheduler on a site's task hands their DSM
@@ -40,8 +41,8 @@ stays:
 - **Shared folders created later** are refused to a site at its next **Start** or save, not before; until then DSM's
   defaults decide.
 - **A folder closed with `chmod`.** In its `home/`, the package's to delete, a folder the site's code changed the mode of
-  no longer lets the package in (measured): deleting the site leaves it on disk, with an error in the log, until the
-  package is uninstalled.
+  no longer lets the package in: deleting the site leaves it in the package's var folder, with an error in the log, and so
+  does an uninstall (both measured). A new installation works over it.
 - **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
   **Start** makes the account again but does not remove them.
 

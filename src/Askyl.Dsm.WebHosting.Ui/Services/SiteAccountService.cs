@@ -181,7 +181,7 @@ public partial class SiteAccountService(
             removed &= await TryAsync(site.Account, () => CallAsync<ApiResponseBase<object>>(new CoreUserDeleteParameters(new() { Names = [site.Account] }), cancellationToken));
         }
 
-        // Not for the administrator to delete in DSM: a folder the site closed with chmod stays until the package goes
+        // Nothing the administrator could delete in DSM: a folder the site closed with chmod stays on disk
         await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
 
         if (removed)
