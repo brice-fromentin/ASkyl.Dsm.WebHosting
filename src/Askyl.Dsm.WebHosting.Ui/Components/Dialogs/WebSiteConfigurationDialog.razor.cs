@@ -31,6 +31,11 @@ public partial class WebSiteConfigurationDialog(
     private const string LabelGap = "var(--spacingVerticalXXS)";
 
     /// <summary>
+    /// Between the two columns: wider than between two fields of a row, which would read as four columns.
+    /// </summary>
+    private const string ColumnGap = "var(--spacingHorizontalXXXL)";
+
+    /// <summary>
     /// The public port proposed for HTTP, as <see cref="WebSiteConstants.DefaultPublicPort"/> is for HTTPS.
     /// </summary>
     internal const int DefaultHttpPublicPort = 80;

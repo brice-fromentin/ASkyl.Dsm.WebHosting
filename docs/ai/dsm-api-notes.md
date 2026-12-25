@@ -254,7 +254,8 @@ the import DSM's default; with `as_default` empty it did not. `valid_till` is Op
 OpenSSL pads a one-digit day with a space, which no certificate on that DSM showed. What makes DSM set `is_broken`, and
 whether it assigns such a certificate, is unknown.
 
-None of this has been measured on DSM 7.4.
+On DSM 7.4 the maintainer used the site dialog on 2026-12-25: it listed the certificates, and the one chosen was
+assigned. The rest of this section, the refused setting included, has not been measured there.
 
 ## nginx waits 60 s for the admin UI
 

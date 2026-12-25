@@ -25,10 +25,10 @@ public partial class Home(
     #region Constants
 
     /// <summary>
-    /// The site form: FluentUI 5's dialog is 600px at most, widened just enough for two columns of fields with their help.
-    /// A share of the window stretched short values such as a port across the whole screen.
+    /// The site form: FluentUI 5's dialog is 600px at most, widened for its two sections side by side, which in one column
+    /// pushed the buttons off the screen. A share of the window stretched short values such as a port across it.
     /// </summary>
-    private const string WidthWebsite = "640px";
+    private const string WidthWebsite = "1000px";
 
     /// <summary>
     /// Fits the preformatted license texts (82 columns at most) beside the tab list; measured with no horizontal scroll.

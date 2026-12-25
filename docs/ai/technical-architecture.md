@@ -515,8 +515,10 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   adding a site opens on an information bar saying a hosted site runs with the interface's rights; a
   `NameInUse` refusal shows under the name and an `AddressInUse` one under the host name, each until its own field
   changes; editing
-  shows the assigned internal port, and both modes the public address. A fixed 640px, `Home`'s `WidthWebsite`:
-  a share of the window stretched a port or a timeout across the screen. Short fields share a row, and spacing comes
+  shows the assigned internal port, and both modes the public address. A fixed 1000px, `Home`'s `WidthWebsite`:
+  a share of the window stretched a port or a timeout across the screen. The application and the reverse proxy sit side
+  by side (`form-columns` in `app.css`), one column having pushed the buttons off a laptop's screen, and go one under
+  the other when the window leaves either less than 400px. Short fields share a row, and spacing comes
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, the
   global providers (Toast, Dialog, Tooltip), and `ReconnectModal`, the .NET 10 template's reconnection dialog with
