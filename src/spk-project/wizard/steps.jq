@@ -1,8 +1,9 @@
 # The step a wizard of Package Center adds, in one language: "save" for an installation or an upgrade, "delete" for an uninstall.
-# Inputs: $wizard, $name (the task's), $script (what it runs), $texts, and the three scripts of the steps.
+# Inputs: $wizard, $name (the task's), $texts, and the three scripts of the steps.
 {
     task_name: $name, owner: { "0": "root" }, event: "bootup", enable: true, depend_on_task: "", pre_task: "",
-    notify_enable: false, notify_mail: "", notify_if_error: false, operation_type: "script", operation: $script
+    notify_enable: false, notify_mail: "", notify_if_error: false, operation_type: "script",
+    operation: "/bin/sh /var/packages/AskylWebHosting/scripts/start-sites.sh"
 } as $task
 | def fill: split("@TASK@") | join($task | tojson) | split("@TEXTS@") | join($texts | tojson);
 if $wizard == "save" then

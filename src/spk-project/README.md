@@ -28,18 +28,22 @@ spk-project/
 │   ├── preupgrade                  # Pre-upgrade script: stop, port check
 │   ├── postupgrade                 # Post-upgrade script: port registration refresh
 │   ├── start-stop-status           # Service control script
+│   ├── start-sites.sh              # What DSM's scheduled task runs as root: starts each site as its own account
+│   ├── adwh-site@.service          # The systemd unit it starts, one instance per site
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
 │   ├── privilege                   # User privilege configuration
 │   └── resource                    # Resource allocation (ports, nginx)
 ├── wizard/                         # The step added to Package Center's wizards (built into WIZARD_UIFILES)
-│   ├── sites-task.sh               # What DSM's scheduled task runs as root: starts each site as its own account
 │   ├── task-check.js               # Installation, upgrade: passes by itself when DSM has the task already
 │   ├── task-save.js                # Installation, upgrade: creates the task with the administrator's password
 │   ├── task-delete.js              # Uninstall: deletes the task
 │   ├── steps.jq                    # Puts the step together
 │   └── texts.json                  # Its texts, in English and French
 ├── package/                        # Application content (packaged to package.tgz)
+│   ├── bin/                        # Run on the NAS by its path under target/bin
+│   │   ├── dotnet                  # Keeps `dotnet` on PATH over SSH, through /usr/local/bin
+│   │   └── site.sh                 # A site's keeper: runs it as its own account, on the interface's orders
 │   ├── etc/                        # Configuration files
 │   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:64000
 │   │   └── adwh.sc                 # Port configuration file

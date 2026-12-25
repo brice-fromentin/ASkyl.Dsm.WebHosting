@@ -94,8 +94,8 @@ handler is added.
 `preuninst` stops the application and sends the sites' keepers away, and nothing removes what DSM holds for the sites.
 Their accounts are disabled: harmless, but left with their
 entries on the folders until someone deletes them in DSM (measured on 2026-12-25: two accounts, two rules, no
-process). The uninstall wizard says so and deletes the sites' task, which an uninstall by `synopkg` leaves: it finds no
-package and ends at once. For the rules, measured on 2026-11-02:
+process). The uninstall wizard says so and deletes the sites' task, which an uninstall by `synopkg` leaves: the
+script it names is gone, and it ends at once. For the rules, measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
 protocol reuses the rule (`LogReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned

@@ -7,17 +7,25 @@ using Askyl.Dsm.WebHosting.Ui.Services;
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 
 /// <summary>
-/// What DSM runs as root: the script of the task the package's wizard creates, against folders of its own and a systemctl
-/// and an id that only write down what they are asked.
+/// What DSM runs as root: the script the task of the package's wizard names, against folders of its own, an id that knows
+/// two accounts and a systemctl that only writes down what it is asked.
 /// </summary>
 [UnsupportedOSPlatform("windows")]
 public sealed class SitesTaskTests : IDisposable
 {
     #region Constants
 
-    private static readonly string Script = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project", "wizard", "sites-task.sh"));
+    private const string ScriptName = "start-sites.sh";
+
+    private const string Template = "adwh-site@.service";
 
     private const string Account = "adwh-blog-1a2b";
+
+    private static readonly string Project = Path.Combine(UiSourceAuditTests.SourceRoot(), "spk-project");
+
+    private static readonly string Script = File.ReadAllText(Path.Combine(Project, "scripts", ScriptName));
+
+    private static readonly string Unit = File.ReadAllText(Path.Combine(Project, "scripts", Template));
 
     #endregion
 
@@ -27,11 +35,15 @@ public sealed class SitesTaskTests : IDisposable
 
     private string Asked => Path.Combine(_root.FullName, "asked");
 
+    private string Running => Path.Combine(_root.FullName, "running");
+
     public SitesTaskTests()
     {
         Directory.CreateDirectory(Units);
         Directory.CreateDirectory(Path.Combine(_root.FullName, "var", "sites"));
-        WriteTool("systemctl", $"echo \"$*\" >> '{Asked}'");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_root.FullName, "scripts")).FullName, Template), Unit);
+        File.WriteAllText(Running, String.Empty);
+        WriteTool("systemctl", $"if [ \"$1\" = list-units ]; then cat '{Running}'; else echo \"$*\" >> '{Asked}'; fi");
         WriteTool("id", $"[ \"$1\" = {Account} ] || [ \"$1\" = adwh-shop-3c4d ]");
     }
 
@@ -45,14 +57,17 @@ public sealed class SitesTaskTests : IDisposable
 
         Assert.Equal(0, await RunAsync());
 
-        var unit = File.ReadAllText(Path.Combine(Units, $"{Account}.service"));
-        Assert.Contains($"\nUser={Account}\n", unit, StringComparison.Ordinal);
-        Assert.Contains($" /bin/bash {_root.FullName}/target/bin/site.sh {_root.FullName}/var/sites/{Account}\n", unit, StringComparison.Ordinal);
+        Assert.Equal(Unit, File.ReadAllText(Path.Combine(Units, Template)));
+        Assert.Equal(["daemon-reload", $"start --no-block adwh-site@{Account}.service", "start --no-block adwh-site@adwh-shop-3c4d.service"], File.ReadLines(Asked));
+    }
+
+    [Fact]
+    public void TheKeeper_RunsAsTheSitesAccount_AndOutlivesThePackage()
+    {
+        Assert.Contains("\nUser=%i\n", Unit, StringComparison.Ordinal);
+        Assert.Matches($"\nExecStart=/usr/bin/env -i PATH=\\S+ /bin/bash {ApplicationConstants.PackageDirectory}/target/bin/site.sh {ApplicationConstants.PackageDirectory}/var/sites/%i\n", Unit);
         // A NAS that shuts down stops the package first, whose unit DSM names so: systemd kills a site at once (measured)
-        Assert.Contains($"\nBefore=pkgctl-{_root.Name}.service\n", unit, StringComparison.Ordinal);
-        // The administrator's session is in the environment DSM runs the task with
-        Assert.Contains("\nExecStart=/usr/bin/env -i PATH=", unit, StringComparison.Ordinal);
-        Assert.Equal(["daemon-reload", $"start --no-block {Account}.service adwh-shop-3c4d.service"], File.ReadLines(Asked));
+        Assert.Contains($"\nBefore=pkgctl-{Path.GetFileName(ApplicationConstants.PackageDirectory)}.service\n", Unit, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,44 +82,30 @@ public sealed class SitesTaskTests : IDisposable
 
         Assert.Equal(0, await RunAsync());
 
-        Assert.Empty(Directory.GetFileSystemEntries(Units));
-        Assert.False(File.Exists(Asked));
+        Assert.Equal(["daemon-reload"], File.ReadLines(Asked));
     }
 
     [Fact]
     public async Task ADeletedSite_IsEnded_WhateverItsCodeDidToItsKeeper()
     {
         CreateFolder(Account);
-        File.WriteAllText(Path.Combine(Units, "adwh-gone-5e6f.service"), String.Empty);
-        File.WriteAllText(Path.Combine(Units, "nginx.service"), String.Empty);
+        // As systemctl prints them
+        File.WriteAllLines(Running, new[] { Account, "adwh-gone-5e6f" }.Select(account => $"adwh-site@{account}.service loaded active running ASkyl DSM Web Hosting, {account}"));
 
         Assert.Equal(0, await RunAsync());
 
-        Assert.Equal(["daemon-reload", $"start --no-block {Account}.service", "stop --no-block adwh-gone-5e6f.service", "kill --signal=KILL adwh-gone-5e6f.service"], File.ReadLines(Asked));
-        Assert.Equal([$"{Account}.service", "nginx.service"], Directory.GetFiles(Units).Select(Path.GetFileName).Order());
+        Assert.Equal(["daemon-reload", $"start --no-block adwh-site@{Account}.service", "stop --no-block adwh-site@adwh-gone-5e6f.service", "kill --signal=KILL adwh-site@adwh-gone-5e6f.service"], File.ReadLines(Asked));
     }
 
     [Fact]
-    public async Task WithoutThePackage_NothingFails()
-    {
-        // Uninstalled without its wizard, the package leaves the task in DSM
-        Directory.Delete(Path.Combine(_root.FullName, "var"), recursive: true);
-
-        Assert.Equal(0, await RunAsync());
-
-        Assert.False(File.Exists(Asked));
-    }
-
-    [Fact]
-    public void TheTask_IsTheOneTheApplicationAsksFor_AndDsmTakesIt()
+    public void TheTask_IsTheOneTheApplicationAsksFor_AndRunsThePackagesScript()
     {
         var build = File.ReadAllText(Path.Combine(UiSourceAuditTests.SourceRoot(), "scripts", "build-spk.sh"));
 
         Assert.Contains($"\nreadonly SITES_TASK_NAME=\"{ApplicationConstants.SitesTaskName}\"\n", build, StringComparison.Ordinal);
         Assert.Contains($"\npackage={ApplicationConstants.PackageDirectory}\n", Script, StringComparison.Ordinal);
         Assert.Contains($"/var/sites/{SiteAccountService.AccountPrefix}*;", Script.Replace("\"", String.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
-        // DSM refuses it (117)
-        Assert.DoesNotContain('%', Script);
+        Assert.Contains($"\n    operation: \"/bin/sh {ApplicationConstants.PackageDirectory}/scripts/{ScriptName}\"\n", File.ReadAllText(Path.Combine(Project, "wizard", "steps.jq")), StringComparison.Ordinal);
     }
 
     #region Helpers
@@ -120,10 +121,11 @@ public sealed class SitesTaskTests : IDisposable
 
     private async Task<int> RunAsync()
     {
-        var script = Script
+        var script = Path.Combine(_root.FullName, "scripts", ScriptName);
+        await File.WriteAllTextAsync(script, Script
             .Replace(ApplicationConstants.PackageDirectory, _root.FullName, StringComparison.Ordinal)
-            .Replace("/run/systemd/system", Units, StringComparison.Ordinal);
-        var start = new ProcessStartInfo("/bin/sh", ["-c", script]) { WorkingDirectory = _root.FullName };
+            .Replace("/run/systemd/system", Units, StringComparison.Ordinal));
+        var start = new ProcessStartInfo("/bin/sh", [script]) { WorkingDirectory = _root.FullName };
         start.Environment["PATH"] = $"{Path.Combine(_root.FullName, "tools")}:{Environment.GetEnvironmentVariable("PATH")}";
 
         using var process = Process.Start(start)!;

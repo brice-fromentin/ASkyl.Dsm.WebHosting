@@ -217,17 +217,12 @@ download_dotnet_runtimes() {
 }
 
 # Writes the steps this package adds to Package Center's wizards, one file per wizard and language: DSM falls back on the
-# one without a language. The task they create runs wizard/sites-task.sh as root, and DSM refuses a script holding a "%".
+# one without a language. The task they create runs scripts/start-sites.sh as root.
 #
 # @param $1 The folder to write them in.
 create_wizards() {
     local target_dir="$1"
     local wizard_dir="$SPK_DIR/wizard"
-
-    if grep -q '%' "$wizard_dir/sites-task.sh"; then
-        printf "❌ Error: DSM refuses a task whose script holds a %%: %s\n" "$wizard_dir/sites-task.sh" >&2
-        return 1
-    fi
 
     local wizard language languages suffix kind
 
@@ -243,7 +238,6 @@ create_wizards() {
             suffix=$([ "$language" = "enu" ] || echo "_$language")
 
             jq -n -f "$wizard_dir/steps.jq" --arg wizard "$kind" --arg name "$SITES_TASK_NAME" \
-                --rawfile script "$wizard_dir/sites-task.sh" \
                 --argjson texts "$(jq --arg language "$language" '.[$language]' "$wizard_dir/texts.json")" \
                 --rawfile check "$wizard_dir/task-check.js" \
                 --rawfile save "$wizard_dir/task-save.js" \

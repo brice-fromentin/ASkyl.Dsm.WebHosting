@@ -802,12 +802,16 @@ SiteAccountService ── DSM API ──►  account, permissions
                                                    ◄── events, output ────────────┘
 ```
 
-- **The task** (`spk-project/wizard/sites-task.sh`): DSM runs it when the NAS starts, and when `LaunchAsync` asks with an
-  administrator's session. For each folder `var/sites/adwh-*` whose name is a DSM account, it writes a unit in
-  `/run/systemd/system` and starts it; a unit already running is left alone. The package can write in that folder, so the
-  task takes nothing from it but names, and runs no file of the package's as root. The start of one site also brings the
-  keepers of the stopped ones, which are sent away at once. A unit whose folder is gone is killed and its file deleted:
-  a removal runs the task for that, since the site's code can freeze its keeper (`SIGSTOP`), which no order then reaches
+- **The task**: one line, which runs `scripts/start-sites.sh`. DSM runs it when the NAS starts, and when `LaunchAsync` asks
+  with an administrator's session. The script gives systemd the template `scripts/adwh-site@.service`, whose instance
+  name is the account, and starts one instance for each folder `var/sites/adwh-*` named after a DSM account; one already
+  running is left alone. The start of one site also brings the keepers of the stopped ones, which are sent away at once.
+  An instance whose folder is gone is killed: a removal runs the task for that, since the site's code can freeze its
+  keeper (`SIGSTOP`), which no order then reaches
+- **What root trusts**: `/var/packages/<package>/scripts/`, which DSM keeps root's, folder and files, and where the
+  package's own account is refused (measured on DSM 7.2.2). `target/` and `var/` are that account's: root runs nothing
+  from them, and takes only names from `var/sites`. An installation or an upgrade replaces the script without asking for
+  the password again: installing a package this way is an administrator's act, in Package Center
 - **Why root's**: a task owned by the site's account needs no password, but DSM opens the task's script and output as its
   owner. With the Task Scheduler's option that saves the results in a shared folder, which the account is refused, the
   task ended before its first line, at each start (`dsm-api-notes.md`)
@@ -826,14 +830,16 @@ SiteAccountService ── DSM API ──►  account, permissions
   timeout. Without that order systemd killed a site at once, whatever `TimeoutStopSec` said (both measured)
 - **The channel**: `var/sites/<account>/`, made by `SiteKeepers.CreateFolderAsync`: the pipes `orders`, `events` and
   `output`, the `command` file (the site's folder, program, argument and variables, NUL-separated, so no other account
-  reads them in a command line) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
+  reads them in a command line; `:` in a variable's name becomes `__`, but one whose name no shell can export, with a
+  `.` for instance, does show there for an instant at each start) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
   that account; the account writes in `home/` and through the pipes, and can neither replace a pipe nor `command`
 - **Orders** `start <run>`, `stop`, `kill`, `end`; **events** `ready <pid>`, `exit <run> <code>`. The package numbers
   each run, so a site writing its own "events" cannot end the next one; anything else is logged and dropped
 - **Nothing is waited for without a limit**: the site's code runs as the account that owns the keeper, and can stop it
   and fill the pipes. An order waits 1 s, after which that keeper counts as gone; the uninstall's farewell
-  (`dismiss_site_keepers`), 2 s; the events are read ten times a second, 64 bytes at a time. The folder is deleted with
-  `rm`, which a folder swapped for a link meanwhile leads nowhere; .NET's `Directory.Delete` followed it (both measured)
+  (`dismiss_site_keepers`), 2 s; the deletion of a site's folder, 30 s; the events are read ten times a second, 64 bytes
+  at a time, and each pipe away from the thread that opens it. The folder is deleted with `rm`, which a folder swapped
+  for a link meanwhile leads nowhere; .NET's `Directory.Delete` followed it (both measured)
 - **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
   its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
   restart of the package therefore brings its sites back without DSM and without a session
