@@ -44,8 +44,8 @@ stays:
 - **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
   **Start** makes the account again but does not remove them.
 
-On DSM 7.4, on the maintainer's NAS, a site runs under its account and the root task's script is root's; the rest was
-not measured there, nor ARM models.
+On DSM 7.4, on the maintainer's NAS, a site runs under its account, comes back by itself when the NAS restarts, and the
+root task's script is root's; the rest was not measured there, nor ARM models.
 
 ### Every sign-in through the package is one DSM client
 
