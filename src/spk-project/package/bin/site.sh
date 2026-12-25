@@ -21,6 +21,16 @@ signal_site() {
     [ -n "$site" ] && kill "-$1" -- "-$site" 2>/dev/null
 }
 
+# Ends what is left of the site, and whatever it started that left its process group: DSM hands the task that brings a
+# keeper the session of the administrator who asked for it, which any process of this account could read
+clear_site() {
+    signal_site KILL
+    # Every process this account may signal but this one: only for an account the package made, and where /proc is
+    if [[ "${folder##*/}" == adwh-* ]] && [ -d /proc/1 ]; then
+        kill -KILL -1 2>/dev/null
+    fi
+}
+
 # "command" holds NUL-ended words: the working directory, the program, its argument, then NAME=value pairs
 run_site() {
     local words=() word odd=()
@@ -48,7 +58,7 @@ run_site() {
 # The package starts a run once the previous one has ended: what is left of that one goes first
 start_site() {
     if [ -n "$site" ]; then
-        signal_site KILL
+        clear_site
         wait "$site" 2>/dev/null
     fi
 
@@ -61,12 +71,19 @@ start_site() {
 
 # Read whole before it runs: an upgrade replaces this file under a keeper waiting for the package
 main() {
-    local folder="$1" site="" run="" state="$1/home/.keeper" order number previous waited=0
+    local folder="$1" site="" run="" state="$1/home/.keeper" order number previous descriptor waited=0
 
     # Never as another account than the folder's: it would be the wrong site's rights
     if [ "$(id -un)" != "${folder##*/}" ]; then
         exit 1
     fi
+
+    # What DSM's own processes had open comes along, some of it writable: no business of the site's
+    for descriptor in /dev/fd/*; do
+        descriptor="${descriptor##*/}"
+        # 255 is this script, as bash reads it
+        [ "$descriptor" -gt 2 ] && [ "$descriptor" != 255 ] && eval "exec $descriptor<&-"
+    done
 
     set -m
     # An earlier keeper and its site, left when someone killed one or ran the task twice
@@ -85,7 +102,7 @@ main() {
             stop) signal_site TERM ;;
             kill) signal_site KILL && tell "exit $run 137" ;;
             end)
-                signal_site KILL
+                clear_site
                 rm -f "$state"
                 exit 0
                 ;;
@@ -97,7 +114,7 @@ main() {
         sleep 1
         waited=$((waited + 1))
     done
-    signal_site KILL
+    clear_site
 
     # Until the package is back, perhaps upgraded: its own keeper then takes over
     exec 3<&-

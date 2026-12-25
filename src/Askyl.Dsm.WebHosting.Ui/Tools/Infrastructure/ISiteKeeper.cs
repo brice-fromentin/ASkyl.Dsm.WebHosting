@@ -48,6 +48,11 @@ public interface ISiteKeepers
     int? FindAccountId(string account);
 
     /// <summary>
+    /// The processes running as an account, its keeper's included.
+    /// </summary>
+    IReadOnlyList<int> FindProcesses(string account);
+
+    /// <summary>
     /// Creates the folder only this package and the account can enter; one already there is kept, unless
     /// <paramref name="renew"/> asks for a new one, as an account created again needs.
     /// </summary>

@@ -944,6 +944,11 @@ public class SiteLifecycleManagerTests : IDisposable
             (handle as FakeProcessHandle)?.SetRunning(true);
             return handle;
         }
+
+        public IReadOnlyList<int> FindProcesses(string account)
+        {
+            throw new NotImplementedException();
+        }
     }
 
     private sealed class FakeProcessHandle : IProcessHandle

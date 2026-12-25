@@ -522,6 +522,20 @@ public sealed partial class SiteLifecycleManager(
         {
             var launched = await launch(repair);
 
+            if (repair)
+            {
+                // The folder may be a new one: a keeper waits at its pipes, not at those opened before
+                _keeperAccount = null;
+            }
+
+            var keeper = OpenKeeper();
+
+            // One that was waiting for the package can report now, whatever DSM answered
+            if (keeper.IsReady)
+            {
+                return ApiResult.CreateSuccess();
+            }
+
             if (!launched.Success && repair)
             {
                 return launched;
@@ -533,13 +547,6 @@ public sealed partial class SiteLifecycleManager(
                 continue;
             }
 
-            if (repair)
-            {
-                // The folder may be a new one: a keeper waits at its pipes, not at those opened before
-                _keeperAccount = null;
-            }
-
-            var keeper = OpenKeeper();
             var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnReady(object? sender, EventArgs e) => arrival.TrySetResult();
             keeper.Ready += OnReady;

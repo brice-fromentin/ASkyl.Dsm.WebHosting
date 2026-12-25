@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -55,6 +56,13 @@ public partial class SiteAccountService(
     /// One of each kind of character DSM's password rules can ask for.
     /// </summary>
     private const string PasswordKinds = "aA1!";
+
+    /// <summary>
+    /// How long a keeper sent away gets to end with all it had started.
+    /// </summary>
+    private const int LeftoverSeconds = 5;
+
+    private const int LeftoverPollMilliseconds = 100;
 
     #endregion
 
@@ -115,6 +123,7 @@ public partial class SiteAccountService(
             // A shared folder created since is as open to DSM's users as its creator made it
             var shareName = AccessOf(site).ShareName;
             await RefuseSharesAsync(site.Account, share => share != shareName, cancellationToken);
+            await RefuseLeftoversAsync(site.Account, cancellationToken);
             await CallAsync<ApiResponseBase<object>>(new EventTaskParameters(ApiConstants.MethodRun, new() { Name = site.Account }), cancellationToken);
 
             return ApiResult.CreateSuccess();
@@ -244,6 +253,26 @@ public partial class SiteAccountService(
         if (changes.Count != 0)
         {
             await CallAsync<ApiResponseBase<object>>(new SharePermissionParameters(new() { Account = account, Permissions = changes }), cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Refuses to go on while a process still runs as the account: DSM hands the task it runs the administrator's session,
+    /// in an environment any process of the same account can read. The keeper ends them all; code that killed its keeper
+    /// first is what this waits for in vain.
+    /// </summary>
+    private async Task RefuseLeftoversAsync(string account, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+
+        while (keepers.FindProcesses(account) is { Count: > 0 } left)
+        {
+            if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(LeftoverSeconds))
+            {
+                throw new InvalidOperationException($"{account} still runs processes {String.Join(", ", left)}, which could read the administrator's session DSM hands its task: end them, or restart the NAS");
+            }
+
+            await Task.Delay(LeftoverPollMilliseconds, cancellationToken);
         }
     }
 

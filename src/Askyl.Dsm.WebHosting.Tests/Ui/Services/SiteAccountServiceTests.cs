@@ -46,6 +46,11 @@ public class SiteAccountServiceTests
 
     List<SharePermission> _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "music", IsDenied = true }];
 
+    /// <summary>
+    /// What still runs as the account, one answer per question; nothing once they are used up.
+    /// </summary>
+    readonly Queue<int[]> _processes = [];
+
     bool _accountExists;
     bool _taskExists;
     string? _refusedMethod;
@@ -54,6 +59,7 @@ public class SiteAccountServiceTests
     {
         _keepers.SetupGet(k => k.IsAvailable).Returns(true);
         _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns(() => _accountExists ? AccountId : null);
+        _keepers.Setup(k => k.FindProcesses(It.IsAny<string>())).Returns(() => _processes.Count == 0 ? [] : _processes.Dequeue());
         _keepers.Setup(k => k.GetTaskScript(It.IsAny<string>())).Returns((string account) => $"run {account}");
         _keepers.Setup(k => k.CreateFolderAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .Callback((string _, bool renew, CancellationToken _) => _steps.Add(renew ? "new folder" : "folder")).Returns(Task.CompletedTask);
@@ -204,6 +210,22 @@ public class SiteAccountServiceTests
         Assert.Equal([new SharePermission { Name = "new", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions);
         Assert.Equal(["Permission set_by_user_group", "EventScheduler run"], _steps);
         Assert.Equal(Account, _sent.OfType<EventTaskParameters>().Single().Parameters.Name);
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(1000, false)]
+    public async Task LaunchAsync_RunsNoTask_WhileAProcessCouldReadTheSessionDsmHandsIt(int questions, bool runs)
+    {
+        // The keeper sent away a moment ago is still ending; or the site's code killed its keeper and waits for the next
+        for (var question = 0; question < questions; question++)
+        {
+            _processes.Enqueue([4242]);
+        }
+
+        Assert.Equal(runs, (await CreateService().LaunchAsync(Site(Account))).Success);
+
+        Assert.Equal(runs, _sent.OfType<EventTaskParameters>().Any());
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Askyl.Dsm.WebHosting.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -27,6 +28,20 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
     private const char AccountFieldSeparator = ':';
 
     private const int AccountIdField = 2;
+
+    private const string ProcessesFolder = "/proc";
+
+    private const string ProcessStatusFile = "status";
+
+    /// <summary>
+    /// The first process, which is always there and never this account's.
+    /// </summary>
+    private const string FirstProcess = "1";
+
+    /// <summary>
+    /// The line of a process's status naming its accounts: real, effective, saved, and for files.
+    /// </summary>
+    private const string ProcessAccountsField = "Uid:";
 
     /// <summary>
     /// Everything but changing the permissions, on the folder and all it holds.
@@ -57,6 +72,45 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
         }
 
         return null;
+    }
+
+    public IReadOnlyList<int> FindProcesses(string account)
+        => FindAccountId(account) is { } accountId ? FindProcesses(ProcessesFolder, accountId) : [];
+
+    internal static List<int> FindProcesses(string processesFolder, int accountId)
+    {
+        // Linux can be set to show an account its own processes only: finding none would then prove nothing
+        if (!File.Exists(Path.Combine(processesFolder, FirstProcess, ProcessStatusFile)))
+        {
+            throw new IOException($"{processesFolder} does not show the processes of other accounts");
+        }
+
+        List<int> found = [];
+        var id = accountId.ToString(CultureInfo.InvariantCulture);
+
+        foreach (var folder in Directory.EnumerateDirectories(processesFolder))
+        {
+            if (!Int32.TryParse(Path.GetFileName(folder), out var processId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var accounts = File.ReadLines(Path.Combine(folder, ProcessStatusFile)).FirstOrDefault(line => line.StartsWith(ProcessAccountsField, StringComparison.Ordinal));
+
+                if (accounts?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(id) == true)
+                {
+                    found.Add(processId);
+                }
+            }
+            catch (IOException)
+            {
+                // Ended since it was listed
+            }
+        }
+
+        return found;
     }
 
     public async Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken = default)
@@ -98,10 +152,15 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
 
     /// <summary>
     /// By the package's link rather than its path on the volume, which moving the package changes. Silent once the package
-    /// is gone: its uninstall cannot remove DSM's task. Replaced by the keeper, no shell of DSM's stays behind it.
+    /// is gone: its uninstall cannot remove DSM's task.
     /// </summary>
+    /// <remarks>
+    /// DSM runs it with the environment of the web request that asked for it, the administrator's session cookie included
+    /// (measured on DSM 7.2.2). The keeper gets none of it, and comes once DSM's own shell, which holds it too and runs as
+    /// the same account, is gone.
+    /// </remarks>
     public string GetTaskScript(string account)
-        => $"( [ ! -f {KeeperScript} ] || exec setsid nohup /bin/bash {KeeperScript} {ApplicationConstants.PackageDirectory}/var/{SitesFolder}/{account} ) < /dev/null > /dev/null 2>&1 &";
+        => $"( [ -f {KeeperScript} ] || exit; while kill -0 $PPID; do sleep 0.05; done; exec env -i PATH=\"$PATH\" setsid nohup /bin/bash {KeeperScript} {ApplicationConstants.PackageDirectory}/var/{SitesFolder}/{account} ) < /dev/null > /dev/null 2>&1 &";
 
     public ISiteKeeper Open(string account)
         => new SiteKeeper(loggerFactory.CreateLogger<SiteKeeper>(), account, account.Length == 0 ? String.Empty : GetFolder(account));
