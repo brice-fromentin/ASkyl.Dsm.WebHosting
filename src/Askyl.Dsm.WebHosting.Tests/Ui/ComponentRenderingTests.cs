@@ -1170,7 +1170,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_EndsItsWait_BeforeAskingToInstallTheMissingFramework()
     {
         // Kept up, the dialog's overlay covered this question once its counter showed, and nothing could be clicked
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance { RequiredFramework = MissingChannel }, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1241,9 +1241,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         var id = Guid.NewGuid();
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = id, Name = SiteName, AutoStart = autoStart }) { RequiredFramework = MissingChannel };
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
-        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.FrameworkMissing)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1482,7 +1482,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // Saved, but not running, or with nothing to check its runtime before a start: said once, instead of closing without a word
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.DetectionFailed, startFailure)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
@@ -1582,10 +1582,32 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         => Localizer.SharedResource.GetString(FluentUILocalizer.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture)!;
 
     [Fact]
+    public async Task WebsiteDialog_ShowsTheStepUnderWay_WhileItSaves()
+    {
+        // DSM can take a quarter of a minute over one: the same words all along read as frozen
+        TaskCompletionSource<ApiResult<SavedWebSite>> saving = new();
+        IProgress<string>? progress = null;
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
+            .Callback((WebSiteConfiguration _, IReverseProxyManagerService _, ISiteAccountService _, IProgress<string>? told, CancellationToken _) => progress = told)
+            .Returns(saving.Task);
+        var cut = await OpenWebsiteDialogAsync(ValidSite());
+        cut.WaitForAssertion(() => cut.Find("form").Submit());
+        var overlay = cut.FindComponent<WebSiteConfigurationDialog>().FindComponent<LoadingOverlay>();
+        cut.WaitForAssertion(() => Assert.Equal(_localizer[LK.Loading.CreatingWebsite, SiteName], overlay.Instance.WorkingState.Message));
+
+        progress!.Report("the rule");
+
+        cut.WaitForAssertion(() => Assert.Equal("the rule", overlay.Instance.WorkingState.Message));
+        Assert.True(overlay.Instance.WorkingState.IsWorking);
+        saving.SetResult(ApiResult<SavedWebSite>.CreateFailure("over"));
+        cut.WaitForAssertion(() => Assert.False(overlay.Instance.WorkingState.IsWorking));
+    }
+
+    [Fact]
     public async Task WebsiteDialog_ShowsWhyTheSitesAccountCouldNotBeMade()
     {
         var refusal = _localizer[LK.Error.SiteFolderUnsuitable, "/web/App.dll"];
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(refusal));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1823,8 +1845,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     void SetupSave()
     {
         var saved = ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None));
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
-        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
+        _hostingService.Setup(service => service.UpdateWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>())).ReturnsAsync(saved);
     }
 
     void VerifyAssigned(string certificateId, Times times)
@@ -1878,7 +1900,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_IsSaidUnderTheHostName_UntilItChanges()
     {
         const string taken = "Site 'beta' has the same address";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1896,7 +1918,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesName_IsSaidUnderTheName_UntilItChanges()
     {
         var taken = _localizer[LK.Error.SiteNameInUse];
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.NameInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
         var editContext = cut.FindComponent<EditForm>().Instance.EditContext!;
@@ -1921,7 +1943,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_GoesOnceAChangedPortIsLeft()
     {
         const string taken = "Site 'beta' has the same address";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(taken, ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1937,7 +1959,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     public async Task WebsiteDialog_AnotherSitesAddress_DoesNotBlockTheNextSubmit()
     {
         // The other site may be gone since: the server judges the address again, the refusal coming back if it still holds
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure("taken", ApiErrorCode.AddressInUse));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1946,7 +1968,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        cut.WaitForAssertion(() => _hostingService.Verify(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2)));
     }
 
     [Fact]
@@ -1954,7 +1976,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     {
         // "Operation failed, see the logs" before the reason only delayed it
         const string reason = "Every port from 64001 to 64099 is taken";
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateFailure(reason));
         var cut = await OpenWebsiteDialogAsync(ValidSite());
 
@@ -1969,8 +1991,8 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var site = ValidSite();
         site.Configuration.AdditionalEnvironmentVariables = new() { ["ZETA"] = "1", ["ALPHA"] = "a=b" };
         WebSiteConfiguration? saved = null;
-        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
-            .Callback<WebSiteConfiguration, IReverseProxyManagerService, ISiteAccountService, CancellationToken>((configuration, _, _, _) => saved = configuration.Clone())
+        _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<IProgress<string>>(), It.IsAny<CancellationToken>()))
+            .Callback((WebSiteConfiguration configuration, IReverseProxyManagerService _, ISiteAccountService _, IProgress<string>? _, CancellationToken _) => saved = configuration.Clone())
             .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(new WebSiteInstance(), RuntimeWarning.None)));
         var cut = await OpenWebsiteDialogAsync(site);
 

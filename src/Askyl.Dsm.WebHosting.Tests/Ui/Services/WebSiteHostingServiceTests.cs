@@ -776,7 +776,7 @@ public class WebSiteHostingServiceTests : IDisposable
 
         // Act & Assert
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => service.AddWebsiteAsync(configuration, _reverseProxyManager.Object, _accounts.Object, cancellation.Token));
+            () => service.AddWebsiteAsync(configuration, _reverseProxyManager.Object, _accounts.Object, cancellationToken: cancellation.Token));
 
         _reverseProxyManager.Verify(r => r.DeleteAsync(It.Is<WebSiteConfiguration>(c => c.Name == configuration.Name), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -1793,6 +1793,33 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.Equal(detection?.Channel, result.Value.Instance.RequiredFramework);
         Assert.Equal(warning, result.Value.RuntimeWarning);
         Assert.Null(result.Message);
+    }
+
+    [Fact]
+    public async Task ASave_TellsEachStepAsItStarts()
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        List<string> steps = [];
+        var progress = new Mock<IProgress<string>>();
+        progress.Setup(p => p.Report(It.IsAny<string>())).Callback(steps.Add);
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).Callback(() => steps.Add("account")).ReturnsAsync(ApiResult.CreateSuccess());
+        _reverseProxyManager.Setup(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).Callback(() => steps.Add("rule")).ReturnsAsync(true);
+        var site = CreateRunnableConfiguration();
+
+        var added = await service.AddWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object, progress.Object);
+
+        string preparing = _localizer[LK.Loading.PreparingAccount], saving = _localizer[LK.Loading.SavingRule], starting = _localizer[LK.Loading.StartingWebsite, site.Name];
+        Assert.Equal([preparing, "account", saving, "rule", starting], steps);
+        steps.Clear();
+        var moved = CreateRunnableConfiguration();
+        moved.Id = added.Value!.Instance.Id;
+
+        Assert.True((await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object, _accounts.Object, progress.Object)).Success);
+
+        // Stopped before its folder changes, so nothing is left to stop the second time
+        string stopping = _localizer[LK.Loading.StoppingWebsite, site.Name];
+        Assert.Equal([stopping, preparing, saving, stopping, starting], steps);
     }
 
     [Fact]

@@ -18,12 +18,22 @@ public interface IWebSiteHostingService
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default);
+    /// <param name="configuration">The site to add.</param>
+    /// <param name="reverseProxy">With the caller's session.</param>
+    /// <param name="accounts">With the caller's session.</param>
+    /// <param name="progress">Told what is under way, in the caller's language: DSM can take long over each step.</param>
+    /// <param name="cancellationToken">Ends the wait for DSM.</param>
+    Task<ApiResult<SavedWebSite>> AddWebsiteAsync(
+        WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default);
+    /// <inheritdoc cref="AddWebsiteAsync" path="/param"/>
+    Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(
+        WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
     Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default);
 

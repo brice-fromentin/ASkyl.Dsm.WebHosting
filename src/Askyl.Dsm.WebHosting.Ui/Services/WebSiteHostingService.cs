@@ -83,7 +83,9 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(
+        WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
         configuration = configuration.Clone();
@@ -135,6 +137,7 @@ public partial class WebSiteHostingService(
                 }
 
                 undoesAccount = true;
+                progress?.Report(localizer[LK.Loading.PreparingAccount]);
                 var prepared = await accounts.PrepareAsync(configuration, cancellationToken);
 
                 if (!prepared.Success)
@@ -149,6 +152,7 @@ public partial class WebSiteHostingService(
                     return unreadableResult;
                 }
 
+                progress?.Report(localizer[LK.Loading.SavingRule]);
                 var proxyResult = await CreateReverseProxyRuleAsync(configuration, reverseProxy, cancellationToken);
 
                 if (!proxyResult.Success)
@@ -174,7 +178,7 @@ public partial class WebSiteHostingService(
                 }
 
                 undoesAccount = false;
-                var (instance, started) = await AddInstanceAsync(configuration, accounts);
+                var (instance, started) = await AddInstanceAsync(configuration, accounts, progress);
 
                 return DescribeSave(instance, configuration, started);
             }
@@ -205,7 +209,9 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(
+        WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
         configuration = configuration.Clone();
@@ -258,10 +264,13 @@ public partial class WebSiteHostingService(
                 if (moves)
                 {
                     // Before its account loses the folder it writes in
+                    progress?.Report(localizer[LK.Loading.StoppingWebsite, configuration.Name]);
                     await entry.LifecycleManager.StopAsync(keepKeeper: true, cancellationToken);
                 }
 
                 await StopIfAccountGoneAsync(entry, cancellationToken);
+
+                progress?.Report(localizer[LK.Loading.PreparingAccount]);
 
                 // Neither step for a site left disabled: a folder that is gone, or closed to the package, would forbid it
                 var prepared = moves ? await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken)
@@ -280,6 +289,7 @@ public partial class WebSiteHostingService(
                     return unreadableResult;
                 }
 
+                progress?.Report(localizer[LK.Loading.SavingRule]);
                 var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, reverseProxy, cancellationToken);
 
                 if (!proxyResult.Success)
@@ -301,7 +311,7 @@ public partial class WebSiteHostingService(
                 }
 
                 updated = true;
-                var started = await UpdateInstanceAsync(entry, configuration, wasRunning, accounts);
+                var started = await UpdateInstanceAsync(entry, configuration, wasRunning, accounts, progress);
 
                 return DescribeSave(existingInstance, configuration, started);
             }
@@ -324,6 +334,7 @@ public partial class WebSiteHostingService(
 
                 if (wasRunning && !updated && !entry.LifecycleManager.GetRuntimeState().IsRunning)
                 {
+                    progress?.Report(localizer[LK.Loading.StartingWebsite, previousConfiguration.Name]);
                     await StartInstanceAsync(entry, accounts, CancellationToken.None);
                 }
             }
@@ -529,7 +540,7 @@ public partial class WebSiteHostingService(
         }
     }
 
-    private async Task<(WebSiteInstance Instance, ApiResult Started)> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)
+    private async Task<(WebSiteInstance Instance, ApiResult Started)> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts, IProgress<string>? progress)
     {
         var started = ApiResult.CreateSuccess();
         var instance = new WebSiteInstance(configuration);
@@ -540,6 +551,7 @@ public partial class WebSiteHostingService(
 
         if (configuration.IsEnabled && configuration.AutoStart)
         {
+            progress?.Report(localizer[LK.Loading.StartingWebsite, configuration.Name]);
             started = await StartInstanceAsync(entry, accounts);
         }
         else
@@ -555,7 +567,8 @@ public partial class WebSiteHostingService(
     /// Has the site follow what was saved. <paramref name="wasRunning"/> says whether it ran before the edit, which may
     /// have stopped it.
     /// </summary>
-    private async Task<ApiResult> UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool wasRunning, ISiteAccountService accounts)
+    private async Task<ApiResult> UpdateInstanceAsync(
+        SiteEntry entry, WebSiteConfiguration newConfiguration, bool wasRunning, ISiteAccountService accounts, IProgress<string>? progress)
     {
         var existingInstance = entry.Instance;
         var started = ApiResult.CreateSuccess();
@@ -576,6 +589,7 @@ public partial class WebSiteHostingService(
         if (requiresRestart || (wasRunning && !newConfiguration.IsEnabled))
         {
             LogStoppingSiteDisabledOrRestart(newConfiguration.Name);
+            progress?.Report(localizer[LK.Loading.StoppingWebsite, newConfiguration.Name]);
             await entry.LifecycleManager.StopAsync(keepKeeper: starts);
         }
 
@@ -586,6 +600,7 @@ public partial class WebSiteHostingService(
 
         if (starts && !entry.LifecycleManager.GetRuntimeState().IsRunning)
         {
+            progress?.Report(localizer[LK.Loading.StartingWebsite, newConfiguration.Name]);
             started = await StartInstanceAsync(entry, accounts);
         }
 

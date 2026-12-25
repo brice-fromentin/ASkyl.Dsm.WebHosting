@@ -267,12 +267,15 @@ public partial class WebSiteConfigurationDialog(
 
     private async Task<ApiResult<SavedWebSite>> SaveAsync()
     {
+        // Each step of the save in turn, DSM taking seconds over some: its counter alone would not say what is slow
+        var progress = new Progress<string>(ShowStep);
+
         // Ends before any message box, which the overlay would cover once its counter shows
         using (this.CreateWorkingState(localizer[IsEditMode ? LK.Loading.UpdatingWebsite : LK.Loading.CreatingWebsite, Configuration.Name]))
         {
             return IsEditMode
-                ? await hostingService.UpdateWebsiteAsync(Configuration, reverseProxy, accounts)
-                : await hostingService.AddWebsiteAsync(Configuration, reverseProxy, accounts);
+                ? await hostingService.UpdateWebsiteAsync(Configuration, reverseProxy, accounts, progress)
+                : await hostingService.AddWebsiteAsync(Configuration, reverseProxy, accounts, progress);
         }
     }
 

@@ -482,6 +482,12 @@
   <data name="Loading_CreatingWebsite" xml:space="preserve">
     <value>Creating '{0}'...</value>
   </data>
+  <data name="Loading_PreparingAccount" xml:space="preserve">
+    <value>Preparing the site's DSM account...</value>
+  </data>
+  <data name="Loading_SavingRule" xml:space="preserve">
+    <value>Saving the reverse proxy rule in DSM...</value>
+  </data>
   <data name="Loading_LoggingOut" xml:space="preserve">
     <value>Signing out...</value>
   </data>

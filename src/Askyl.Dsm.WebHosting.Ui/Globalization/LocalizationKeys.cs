@@ -204,6 +204,8 @@ public static class LK
         public const string StoppingWebsite = "Loading_StoppingWebsite";
         public const string UpdatingWebsite = "Loading_UpdatingWebsite";
         public const string CreatingWebsite = "Loading_CreatingWebsite";
+        public const string PreparingAccount = "Loading_PreparingAccount";
+        public const string SavingRule = "Loading_SavingRule";
         public const string LoggingOut = "Loading_LoggingOut";
         public const string Page = "Loading_Page";
         public const string StillWorking = "Loading_StillWorking";
