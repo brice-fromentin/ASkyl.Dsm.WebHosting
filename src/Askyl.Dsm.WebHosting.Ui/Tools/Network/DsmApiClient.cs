@@ -41,12 +41,19 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
 
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient(ApplicationConstants.DsmHttpClientName);
 
+    private readonly HttpClient _fromNetworkClient = httpClientFactory.CreateClient(ApplicationConstants.DsmFromNetworkHttpClientName);
+
     /// <summary>
     /// Serializes the handshakes that fill <see cref="ApiInformations"/>.
     /// </summary>
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     public ApiInformationCollection ApiInformations { get; } = new();
+
+    /// <summary>
+    /// Whether DSM sees this process's calls come from its own loopback address: on the NAS, not in a local run.
+    /// </summary>
+    public bool CallsDsmLocally => IPAddress.TryParse(settingsService.Server, out var address) && IPAddress.IsLoopback(address);
 
     public ValueTask DisposeAsync()
     {
@@ -60,7 +67,8 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
     /// Calls a DSM API with the caller's session, if any, sent as DSM's id cookie.
     /// </summary>
     /// <param name="deviceToken">DSM's device token, sent as its did cookie: on a login, it presents a client DSM trusts.</param>
-    public async Task<R?> ExecuteAsync<R>(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default, string? deviceToken = null)
+    /// <param name="fromNetwork">Calls from the NAS's network address, which decides what a session opened so may do.</param>
+    public async Task<R?> ExecuteAsync<R>(string? sid, IApiParameters parameters, CancellationToken cancellationToken = default, string? deviceToken = null, bool fromNetwork = false)
         where R : IApiResponse
     {
         await EnsureInitializedAsync(cancellationToken);
@@ -72,7 +80,7 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
 
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, path);
 
-        var (result, _) = await ExecutePostAsync<R>(sid, deviceToken, url, parameters.ToContent(), cancellationToken);
+        var (result, _) = await ExecutePostAsync<R>(fromNetwork ? _fromNetworkClient : _httpClient, sid, deviceToken, url, parameters.ToContent(), cancellationToken);
 
         LogApiErrorIfFailed(result, parameters.Name, logger);
 
@@ -162,7 +170,7 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
         var parameters = new InformationsQueryParameters();
         var url = parameters.BuildUrl(settingsService.Server, settingsService.Port, Handshake);
 
-        return ExecutePostAsync<ApiInformationResponse>(null, null, url, parameters.ToContent(), cancellationToken);
+        return ExecutePostAsync<ApiInformationResponse>(_httpClient, null, null, url, parameters.ToContent(), cancellationToken);
     }
 
     #endregion
@@ -179,7 +187,7 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
     }
 
     private async Task<(R? Result, int StatusCode)> ExecutePostAsync<R>(
-        string? sid, string? deviceToken, string url, HttpContent content, CancellationToken cancellationToken)
+        HttpClient client, string? sid, string? deviceToken, string url, HttpContent content, CancellationToken cancellationToken)
         where R : IApiResponse
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
@@ -208,7 +216,7 @@ public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSett
 
         try
         {
-            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            using var response = await client.SendAsync(request, cancellationToken);
 
             statusCode = (int)response.StatusCode;
 

@@ -673,11 +673,27 @@ public class SiteLifecycleManagerTests : IDisposable
         _keeper.HandleToReturn = restarted;
 
         running.Crash(1);
-        _time.AdvanceInline(RestartDelay);
-
-        // The restart opens the application's file first, off this thread
-        Assert.True(SpinWait.SpinUntil(() => manager.GetRuntimeState().IsRunning, TimeSpan.FromSeconds(5)), "the site was not restarted");
+        WaitOutTheRestart(manager);
         return restarted;
+    }
+
+    /// <summary>
+    /// The restart registers its delay, then opens the application's file, off this thread: the clock moves again when the
+    /// first move came too early.
+    /// </summary>
+    private void WaitOutTheRestart(SiteLifecycleManager manager)
+    {
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            _time.AdvanceInline(RestartDelay);
+
+            if (SpinWait.SpinUntil(() => manager.GetRuntimeState().IsRunning, TimeSpan.FromMilliseconds(200)))
+            {
+                return;
+            }
+        }
+
+        Assert.Fail("the site was not restarted");
     }
 
     private static string LastRestartMessage(CapturingLogger<SiteLifecycleManager> recorder)
@@ -930,6 +946,8 @@ public class SiteLifecycleManagerTests : IDisposable
 
         private EventHandler? _exited;
 
+        private volatile bool _hasRaised;
+
         public Action? OnWatched;
 
         public event EventHandler? Exited
@@ -938,6 +956,12 @@ public class SiteLifecycleManagerTests : IDisposable
             {
                 _exited += value;
                 OnWatched?.Invoke();
+
+                // As the real one does for a handler that comes after the exit
+                if (_hasRaised)
+                {
+                    value?.Invoke(this, EventArgs.Empty);
+                }
             }
             remove => _exited -= value;
         }
@@ -961,7 +985,11 @@ public class SiteLifecycleManagerTests : IDisposable
         /// Raised only when a test says so: after the operation that ended the process, which is when a real handler,
         /// waiting for the site's lock behind that operation, gets to decide.
         /// </summary>
-        public void RaiseExited() => _exited?.Invoke(this, EventArgs.Empty);
+        public void RaiseExited()
+        {
+            _hasRaised = true;
+            _exited?.Invoke(this, EventArgs.Empty);
+        }
 
         public void SendGracefulShutdownSignal()
         {

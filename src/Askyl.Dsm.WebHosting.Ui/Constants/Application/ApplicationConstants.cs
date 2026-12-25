@@ -26,6 +26,11 @@ public static class ApplicationConstants
     public const string DsmHttpClientName = "Dsm";
 
     /// <summary>
+    /// The same DSM on the same loopback address, called from the NAS's own network address: for a sign-in only.
+    /// </summary>
+    public const string DsmFromNetworkHttpClientName = "DsmFromNetwork";
+
+    /// <summary>
     /// The budget of each DSM call a sign-in makes (handshake, login, administrator check, preferences) and of a session
     /// check. Measured on a Virtual DSM: a login takes under a second, refusing a wrong password 4.5 to 6.6 s.
     /// </summary>

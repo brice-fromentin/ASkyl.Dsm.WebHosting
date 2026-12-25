@@ -115,6 +115,7 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRo
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
 builder.Services.AddSingleton<DsmCertificatePolicy>();
 builder.Services.AddHttpClient(ApplicationConstants.DsmHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandler());
+builder.Services.AddHttpClient(ApplicationConstants.DsmFromNetworkHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandlerFromNetwork());
 builder.Services.AddFluentUIComponentsWithDefaults();
 
 builder.Services.AddSingleton<ILocalizer, Localizer>();

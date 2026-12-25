@@ -112,7 +112,14 @@ public sealed partial class SiteLifecycleManager(
     public Task<ApiResult> ConnectAsync()
         => RunExclusiveAsync(nameof(ConnectAsync), LogCannotStartSiteDisposing, () =>
         {
-            OpenKeeper();
+            var keeper = OpenKeeper();
+
+            // It may have been waiting, and have reported before anyone listened
+            if (keeper.IsReady)
+            {
+                _ = OnKeeperReadyAsync(keeper);
+            }
+
             return Task.FromResult(ApiResult.CreateSuccess());
         });
 
@@ -502,15 +509,8 @@ public sealed partial class SiteLifecycleManager(
         var keeper = keepers.Open(Configuration.Account);
         keeper.Ready += (_, _) => _ = OnKeeperReadyAsync(keeper);
         _keeperAccount = Configuration.Account;
-        _keeper = keeper;
 
-        // It may have been waiting, and have reported before anyone listened
-        if (keeper.IsReady)
-        {
-            _ = OnKeeperReadyAsync(keeper);
-        }
-
-        return keeper;
+        return _keeper = keeper;
     }
 
     /// <summary>
