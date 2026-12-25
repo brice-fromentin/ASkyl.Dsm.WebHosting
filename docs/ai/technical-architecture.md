@@ -818,8 +818,9 @@ SiteAccountService ── DSM API ──►  account, permissions
 - **What systemd adds**: a group of its own for each site, so whatever the site started ends with its keeper, and
   nothing of DSM's web service comes along, neither its priority nor the administrator's session (measured). A keeper
   killed by a full memory or by `kill -9` comes back by itself (`Restart=on-failure`), and its site with it; after a plain
-  `kill`, which systemd takes for a normal end, **Start** brings it back. When the NAS shuts down, a site gets up to
-  120 s to stop, the most its settings allow (`TimeoutStopSec`)
+  `kill`, which systemd takes for a normal end, **Start** brings it back. When the NAS shuts down, systemd stops
+  the package first, whose own unit each site's is ordered before (`Before=`), and the package gives each site its stop
+  timeout. Without that order systemd killed a site at once, whatever `TimeoutStopSec` said (both measured)
 - **The channel**: `var/sites/<account>/`, made by `SiteKeepers.CreateFolderAsync`: the pipes `orders`, `events` and
   `output`, the `command` file (the site's folder, program, argument and variables, NUL-separated, so no other account
   reads them in a command line) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and

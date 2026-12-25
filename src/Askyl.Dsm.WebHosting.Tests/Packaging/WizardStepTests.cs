@@ -65,6 +65,8 @@ public sealed class WizardStepTests : IDisposable
     [InlineData("show(); answer(true, {}); type(); press('next'); answer(false, {});", 0, 1, Get, Confirm)]
     // Filled, by hand or by the browser, before DSM says that the task is there
     [InlineData("show(); type(); answer(true, task);", 1, 0, Get)]
+    // "Next" pressed before DSM says so: the password's own answer comes once the step is over
+    [InlineData("show(); type(); press('next'); answer(true, task); answer(true, token);", 1, 0, Get, Confirm)]
     // Typed again after DSM refused the task, then on the way back
     [InlineData("show(); answer(true, {}); type(); press('next'); answer(true, token); answer(false, { code: 117 }); type(); press('next');", 1, 1, Get, Confirm, Create)]
     [InlineData("show(); answer(true, task); show(); type(); press('next');", 2, 0, Get)]

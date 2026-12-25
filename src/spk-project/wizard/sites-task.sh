@@ -1,5 +1,7 @@
 # ASkyl DSM Web Hosting. When the NAS starts, and when an administrator starts a site: hands each site's keeper to
 # systemd, as the DSM account of that site. One already running is left alone. Root itself runs no file of the package's.
+# systemd stops units in the reverse order: "Before" has a NAS that shuts down stop the package first, which gives each site
+# its time to stop, where systemd would kill it at once.
 package=/var/packages/AskylWebHosting
 units=
 
@@ -11,12 +13,12 @@ for folder in "$package"/var/sites/adwh-*; do
         cat > "/run/systemd/system/$account.service" << UNIT
 [Unit]
 Description=ASkyl DSM Web Hosting, $account
+Before=pkgctl-${package##*/}.service
 [Service]
 User=$account
 ExecStart=/usr/bin/env -i PATH=$PATH /bin/bash $package/target/bin/site.sh $package/var/sites/$account
 StandardOutput=null
 Restart=on-failure
-TimeoutStopSec=120
 UNIT
         units="$units $account.service"
     fi

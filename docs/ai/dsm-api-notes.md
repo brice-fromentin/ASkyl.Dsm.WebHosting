@@ -135,6 +135,9 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
   signal or not.
 - **systemd from a root task.** DSM 7.2.2 has systemd 219 and no `systemd-run`; a unit written in `/run/systemd/system`,
   then `daemon-reload` and `start`, runs as a disabled account.
+- **systemd 219 stops a unit without waiting** for the processes its main one leaves: once that one has ended, the others
+  are killed at once, whatever `TimeoutStopSec`. DSM runs a package as `pkgctl-<package>.service`, whose stop calls the
+  package's own script and may take an hour.
 - **What a task inherits.** Run by an administrator (`run`, and presumably the button of DSM's Task Scheduler), the script
   gets the environment of the web request: `HTTP_COOKIE` with the administrator's session, `USERNAME`, `LD_PRELOAD` and
   the rest, and an open descriptor, readable and writable, on a memory file the web server's workers share

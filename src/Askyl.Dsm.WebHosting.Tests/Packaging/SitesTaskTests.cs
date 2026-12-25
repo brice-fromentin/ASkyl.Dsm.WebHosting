@@ -48,8 +48,8 @@ public sealed class SitesTaskTests : IDisposable
         var unit = File.ReadAllText(Path.Combine(Units, $"{Account}.service"));
         Assert.Contains($"\nUser={Account}\n", unit, StringComparison.Ordinal);
         Assert.Contains($" /bin/bash {_root.FullName}/target/bin/site.sh {_root.FullName}/var/sites/{Account}\n", unit, StringComparison.Ordinal);
-        // A NAS that shuts down leaves a site the longest time its administrator may give it to stop
-        Assert.Contains($"\nTimeoutStopSec={WebSiteConstants.MaxProcessTimeoutSeconds}\n", unit, StringComparison.Ordinal);
+        // A NAS that shuts down stops the package first, whose unit DSM names so: systemd kills a site at once (measured)
+        Assert.Contains($"\nBefore=pkgctl-{_root.Name}.service\n", unit, StringComparison.Ordinal);
         // The administrator's session is in the environment DSM runs the task with
         Assert.Contains("\nExecStart=/usr/bin/env -i PATH=", unit, StringComparison.Ordinal);
         Assert.Equal(["daemon-reload", $"start --no-block {Account}.service adwh-shop-3c4d.service"], File.ReadLines(Asked));

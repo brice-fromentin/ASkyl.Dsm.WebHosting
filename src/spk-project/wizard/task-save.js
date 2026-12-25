@@ -29,7 +29,6 @@
 
         step.call("SYNO.Core.EventScheduler.Root", step.taskExists ? "set" : "create", 1, saved, function (success, refusal) {
             if (success) {
-                owner.clearStatusBusy();
                 step.goOn();
                 return;
             }

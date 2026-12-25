@@ -3,7 +3,15 @@
     var step = arguments[0], owner = step.owner || arguments[1], task = @TASK@;
 
     step.call = function (api, method, version, params, done) {
-        owner.sendWebAPI({ api: api, method: method, version: version, params: params, encryption: ["password"], scope: step, callback: done });
+        owner.sendWebAPI({
+            api: api, method: method, version: version, params: params, encryption: ["password"], scope: step,
+            // An answer that comes once the step is over is nobody's: "Next" may be pressed before DSM's first one
+            callback: function (success, data) {
+                if (!step.taskReady) {
+                    done(success, data);
+                }
+            }
+        });
     };
     // Taken once, whatever happens next: DSM hands what the fields hold to the package's own scripts
     step.takePassword = function () {
@@ -15,6 +23,7 @@
     step.goOn = function () {
         step.takePassword();
         step.taskReady = true;
+        owner.clearStatusBusy();
         owner.goNext(step.nextId);
     };
 
