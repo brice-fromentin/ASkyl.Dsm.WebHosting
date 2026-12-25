@@ -48,6 +48,11 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     /// </summary>
     private const int AclTaskTimeoutSeconds = 10;
 
+    /// <summary>
+    /// DSM's answer to <c>get</c> for a path that is not there.
+    /// </summary>
+    private const int AclPathMissing = 6200;
+
     private const string AdditionalPathSizeTimeFields = "[\"real_path\", \"size\", \"time\"]";
 
     private const string PatternAll = "*";
@@ -226,6 +231,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
             if (current?.Data is not { IsAcl: true, IsInherited: not null } acl || acl.Acl.Any(rule => rule.Level is null))
             {
                 LogSiteAccessNotRevoked(sharePath, current?.Error?.Code);
+                revoked &= current is { Data.IsAcl: false } or { Error.Code: AclPathMissing };
                 continue;
             }
 

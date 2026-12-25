@@ -484,6 +484,21 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task AKeeperBroughtBackWhileTheRestartWaits_IsKeptForIt()
+    {
+        // systemd brings a killed keeper back at once, before the site's own delay is over
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        _processHandle.End(137);
+        _keeper.Arrive();
+
+        WaitOutTheRestart(manager);
+        Assert.Equal(0, _keeper.Dismissals);
+        manager.Dispose();
+    }
+
+    [Fact]
     public async Task PastItsRestartsWithinTheWindow_TheSiteIsLeftStopped_WithAWarning()
     {
         var recorder = new CapturingLogger<SiteLifecycleManager>();
@@ -496,7 +511,7 @@ public class SiteLifecycleManagerTests : IDisposable
             running = CrashAndRestart(manager, running);
         }
 
-        running.End(1);
+        EndPastItsRestarts(running);
         _time.AdvanceInline(RestartDelay);
 
         var leftStopped = Assert.Single(recorder.Entries, entry => entry.Message.Contains("is left stopped", StringComparison.Ordinal));
@@ -541,7 +556,7 @@ public class SiteLifecycleManagerTests : IDisposable
             running = CrashAndRestart(manager, running);
         }
 
-        running.End(1);
+        EndPastItsRestarts(running);
         _time.AdvanceInline(RestartDelay);
         Assert.False(manager.GetRuntimeState().IsRunning);
         var startedByHand = new FakeProcessHandle();
@@ -651,6 +666,15 @@ public class SiteLifecycleManagerTests : IDisposable
         running.End(1);
         WaitOutTheRestart(manager);
         return restarted;
+    }
+
+    /// <summary>
+    /// Waits until the site is left stopped: the restart before may still hold the site's lock.
+    /// </summary>
+    private void EndPastItsRestarts(FakeProcessHandle running)
+    {
+        running.End(1);
+        Assert.True(SpinWait.SpinUntil(() => _keeper.Dismissals == 1, TimeSpan.FromSeconds(5)), "the site was not left stopped");
     }
 
     /// <summary>

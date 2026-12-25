@@ -1380,7 +1380,12 @@ public class WebSiteHostingServiceTests : IDisposable
         var account = (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.Account;
         var known = -1;
         _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
-            .Callback(() => known = service.GetAllWebsitesAsync().Result.Value!.Count)
+            .Callback(() =>
+            {
+                known = service.GetAllWebsitesAsync().Result.Value!.Count;
+                // Its pipes are in the folder about to go
+                _keeper.Verify(keeper => keeper.Dispose(), Times.Once);
+            })
             .ReturnsAsync(false);
 
         var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);

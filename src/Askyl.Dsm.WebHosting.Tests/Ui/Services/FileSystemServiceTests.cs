@@ -387,6 +387,18 @@ public class FileSystemServiceTests
     }
 
     [Fact]
+    public async Task RevokeSiteAccessAsync_SaysWhatDsmRefused()
+    {
+        // Taken for a folder deleted since, whose entries then stayed on it, naming nobody, without a word to anyone
+        var service = CreateService();
+        SetupAcls(new() { Success = false, Error = new() { Code = 105 } }, Acl(isInherited: true, Own(Account, Passage, below: true) with { Level = 0 }));
+
+        Assert.False(await service.RevokeSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account)));
+
+        Assert.Equal(["/data/blog"], SetCalls().Select(s => s.DirPaths));
+    }
+
+    [Fact]
     public async Task GrantSiteAccessAsync_SendsEveryPermissionKey_AndOwnerIdButNotLevel()
     {
         // DSM refused a rule whose permission object lacked keys (403), and its own editor sends owner_id back

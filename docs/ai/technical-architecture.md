@@ -518,7 +518,8 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   certificate grey out over HTTP, where neither reaches DSM (_A site's certificate_), and auto start while the site is disabled;
   switching protocol moves a default public port between 443 and 80;
   one sentence says every field is required but the environment variables, Fluent's own `Required` mark adding a message that doubled the validator's; the environment variables are one multi-line field;
-  adding a site opens on an information bar saying a hosted site runs with the interface's rights; a
+  adding a site opens on an information bar saying that the site gets a DSM account of its own, which reaches its own
+  folder only; a
   `NameInUse` refusal shows under the name and an `AddressInUse` one under the host name, each until its own field
   changes; editing
   shows the assigned internal port, and both modes the public address. A fixed 1000px, `Home`'s `WidthWebsite`:
@@ -852,7 +853,7 @@ SiteAccountService ── DSM API ──►  account, permissions
   site would bring a keeper back, then runs the task, and deletes the account after its permissions, which would otherwise stay in DSM naming nobody
 - **Repairs**: every start asked for, and every save of an enabled site, prepares the account again. What an
   administrator can undo in DSM or File Station is therefore mended by **Start**: an account deleted by hand, a
-  shared folder created since, an application deployed by replacing its folder, whose permissions went with the old one.
+  shared folder created since, or an encrypted one locked at the time, an application deployed by replacing its folder, whose permissions went with the old one.
   The task itself takes a password, so a new installation. The channel of an account deleted
   by hand is open to that one alone: it is moved out of the way and deleted before the account is made again
 

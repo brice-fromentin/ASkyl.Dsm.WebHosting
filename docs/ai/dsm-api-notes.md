@@ -115,7 +115,8 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
 - **"No access"** (`set_by_user_group` with `is_deny` `true`) puts a refusal at the share's root that wins over the groups'
   rights, `users` included, and forbids passage too: never on the share holding the site. An account's permissions have
   to go before it: afterwards they stay on the folders as entries naming nobody (`user::`). `list_by_user` of a missing
-  account answers `3300`.
+  account answers `3300`. An encrypted shared folder that is locked cannot be set, and one in the list has the whole call
+  refused (`3302`): `list_by_user` names it unless `share_type` leaves `enc` out, as DSM's own account editor does.
 - **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
   the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
@@ -234,7 +235,7 @@ Measured details:
   `Everyone`, whose `owner_id` is `4294967295`, past a signed 32-bit integer. Writing that list
   back with `set` converted the folder to an ACL that gave the `admin` account root's rights, and the files inside
   kept their Linux modes, so the dll stayed unreadable (measured 2026-11-05). The grant therefore reads every
-  folder first and changes none when one of them is not under ACL.
+  folder first and changes none when one of them is not under ACL. A path that is not there answers `6200`.
 
 ## `synowebapi` is root-only
 
