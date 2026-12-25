@@ -106,7 +106,9 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-24 and 2026-12-25. Every value of `
 strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
 
 - **Accounts.** `create` with `expired` `now` makes a disabled account and answers its `uid`; a name taken answers `3107`.
-  `delete` takes a list of names. DSM's Task Scheduler runs a disabled account's tasks all the same.
+  `delete` takes a list of names. DSM's Task Scheduler runs a disabled account's tasks all the same. A description of 150
+  characters is kept; in `/etc/passwd`, whose fields a colon separates, DSM writes one as `;,`. It replaces that file in
+  one step: over 5 million reads during three creations and three deletions, none missed an account.
 - **"No access"** (`set_by_user_group` with `is_deny` `true`) puts a refusal at the share's root that wins over the groups'
   rights, `users` included, and forbids passage too: never on the share holding the site. An account's permissions have
   to go before it: afterwards they stay on the folders as entries naming nobody (`user::`). `list_by_user` of a missing

@@ -268,14 +268,14 @@ public sealed partial class DsmSession(
             LogNetworkSignInFailed(ex);
         }
 
-        if (opened is { Success: true } && check.Data?.Sid is { } spare)
-        {
-            await WithinBudgetAsync(token => store.RevokeAsync(spare, token), cancellationToken);
-        }
-
         // A wrong code is the answer: sent again, it would count twice towards DSM's lock of the account, at 5 (measured)
         if (opened is { Success: true } or { Error.Code: OtpCodeRefused })
         {
+            if (check.Data?.Sid is { } spare)
+            {
+                await WithinBudgetAsync(token => store.RevokeAsync(spare, token), cancellationToken);
+            }
+
             return opened;
         }
 

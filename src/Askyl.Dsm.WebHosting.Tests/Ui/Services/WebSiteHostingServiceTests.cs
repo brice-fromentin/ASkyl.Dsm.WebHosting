@@ -1247,6 +1247,37 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.False(site.Configuration.IsEnabled);
     }
 
+    [Fact]
+    public async Task ASiteWhoseFolderWasReplaced_CanStillBeDisabled()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // The new folder has none of the permissions DSM gave the old one: closed to the package until the next start
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var disabled = CreateRunnableConfiguration(sameFolder: true);
+        disabled.Id = id;
+        disabled.IsEnabled = false;
+        var folder = Path.GetDirectoryName(disabled.ApplicationRealPath)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+
+        try
+        {
+            Assert.True((await service.UpdateWebsiteAsync(disabled, _reverseProxyManager.Object, _accounts.Object)).Success);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().Configuration.IsEnabled);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

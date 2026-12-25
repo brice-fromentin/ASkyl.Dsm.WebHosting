@@ -229,9 +229,10 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         {
             case [ReadyEvent, var id] when Int32.TryParse(id, out var keeperId):
                 LogKeeperReady(_account, keeperId);
-                _keeperId = keeperId;
-                // A keeper that arrives has no site yet: the one before it, gone, took its own along
+                // A keeper that arrives has no site yet: the one before it, gone, took its own along. Ended before this one
+                // counts as there, or a site it was just given would end instead
                 _process?.EndWith(UnknownExitCode);
+                _keeperId = keeperId;
                 Ready?.Invoke(this, EventArgs.Empty);
                 break;
             case [ExitEvent, var run, var code] when Int32.TryParse(code, out var exitCode):

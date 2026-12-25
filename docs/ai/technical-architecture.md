@@ -282,9 +282,10 @@ domain? Add a subdirectory.
 | Interface | Key Methods | Implemented By |
 |-----------|-------------|----------------|
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
-| **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
+| **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync(), RevokeSiteAccessAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync(), GetCertificatesAsync(), AssignCertificateAsync() | Ui.Services |
+| **ISiteAccountService** | PrepareAsync(), LaunchAsync(), CheckEndedAsync(), MoveAsync(), RemoveAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
@@ -687,8 +688,8 @@ attaches it as DSM's `id` cookie to each `HttpRequestMessage`, with, on a login,
 
 Note: `DsmApiClient` is consumed by the Scoped `IDsmSession`, which finds its SID in the `SessionStore` through the
 identifier its scope captured. Components use neither directly: each calls `Data/Contracts` service interfaces, and
-the implementations that reach DSM (`AuthenticationService`, `FileSystemService`, `ReverseProxyManagerService`)
-inject `IDsmSession`.
+the implementations that reach DSM (`AuthenticationService`, `FileSystemService`, `ReverseProxyManagerService`,
+`SiteAccountService`) inject `IDsmSession`.
 
 **Service Lifetime Hierarchy:**
 
@@ -1475,10 +1476,13 @@ supported culture → the browser language's neutral culture → `en-US`
 
 ### Connection Pool Sizing
 
-- Single named `HttpClient` instance for DSM API calls via `DsmApiClient` (Singleton)
+- Two named `HttpClient` instances for DSM API calls, held by `DsmApiClient` (Singleton): one for every call, one for the
+  sign-in from the NAS's network address
 - Default connection pool sizing from .NET runtime defaults (`MaxConnectionsPerServer` is unlimited — `int.MaxValue`)
-- No custom `SocketsHttpHandler`: the DSM client's primary handler is the `HttpClientHandler` from
-  `DsmCertificatePolicy.CreateHandler()` (no proxy, no redirect, the certificate policy); pool sizing stays at the defaults
+- The first one's primary handler is the `HttpClientHandler` from `DsmCertificatePolicy.CreateHandler()` (no proxy, no
+  redirect, the certificate policy); pool sizing stays at the defaults. The other's is a `SocketsHttpHandler`
+  (`CreateHandlerFromNetwork()`), the only one that can choose the address it calls from; it keeps no connection, as that
+  address can change
 
 ### Caching Strategy
 

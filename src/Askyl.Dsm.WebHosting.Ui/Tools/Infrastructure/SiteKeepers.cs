@@ -183,6 +183,9 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
             Directory.Move(folder, deleted);
             await DeleteAsync(deleted, CancellationToken.None);
         }
+
+        // Left by a creation that failed: nothing else would come back to it, as no account's name is given twice
+        await DeleteAsync(folder + UnfinishedExtension, CancellationToken.None);
     }
 
     /// <summary>

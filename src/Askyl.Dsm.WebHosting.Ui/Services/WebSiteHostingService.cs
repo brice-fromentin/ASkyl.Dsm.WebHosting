@@ -265,7 +265,7 @@ public partial class WebSiteHostingService(
 
                 await StopIfAccountGoneAsync(entry, cancellationToken);
 
-                // Not for a site left disabled: it could not be when its folder is gone, which nothing can be given
+                // Neither step for a site left disabled: a folder that is gone, or closed to the package, would forbid it
                 var prepared = moves ? await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken)
                     : configuration.IsEnabled ? await accounts.PrepareAsync(configuration, cancellationToken)
                     : ApiResult.CreateSuccess();
@@ -275,7 +275,7 @@ public partial class WebSiteHostingService(
                     return ApiResult<SavedWebSite>.CreateFailure(prepared.Message ?? localizer[LK.Error.OperationFailed]);
                 }
 
-                var unreadableResult = await ValidateApplicationReadableAsync(configuration);
+                var unreadableResult = moves || configuration.IsEnabled ? await ValidateApplicationReadableAsync(configuration) : null;
 
                 if (unreadableResult is not null)
                 {

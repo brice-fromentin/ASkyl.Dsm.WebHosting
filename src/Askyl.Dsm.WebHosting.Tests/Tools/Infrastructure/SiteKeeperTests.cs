@@ -374,6 +374,7 @@ public sealed class SiteKeeperTests : IDisposable
         File.WriteAllText(kept, "{}");
         var home = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
         Directory.CreateSymbolicLink(Path.Combine(home, "link"), Path.GetDirectoryName(kept)!);
+        Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b.new", SiteKeeper.HomeFolder));
         var logs = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.LogsFolder)).FullName;
 
         // The last one is the log of a site named "blog 1a2b"

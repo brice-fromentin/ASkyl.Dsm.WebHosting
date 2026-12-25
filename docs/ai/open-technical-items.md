@@ -129,14 +129,18 @@ remains.
 
 ### A cleanup or rollback DSM refuses is only logged
 
-Five paths undo a change made in DSM after a failure and discard the undo's own result, so a refusal by DSM leaves it
-out of step with the sites, reported in the log alone (`LogFailedToCreateReverseProxyRule`,
-`LogFailedToUpdateReverseProxyRule`, `LogFailedToDeleteReverseProxyRule`, `LogPreparationFailed`):
+Each path below undoes a change made in DSM after a failure and discards the undo's own result, so a refusal by DSM
+leaves it out of step with the sites, reported in the log alone (`LogFailedToCreateReverseProxyRule`,
+`LogFailedToUpdateReverseProxyRule`, `LogFailedToDeleteReverseProxyRule`, `LogPreparationFailed`,
+`LogRemovalStepFailed`):
 
 - **Adding a site whose save fails** deletes the rule just created (`AddWebsiteAsync`): refused, the rule stays,
   pointing at a port no site uses.
 - **Adding a site whose new rule DSM accepted** but whose read-back list it refuses or misses fails as not verified,
   before any cleanup (`CreateAsync`): the rule stays after a single refusal.
+- **Adding a site that fails once its account exists** removes the account and all that was made for it
+  (`AddWebsiteAsync`): refused, the account, its task or its entries on the folders stay, for no site. Each can be deleted
+  in DSM by hand.
 - **Editing a site whose save fails** points the rule back at the previous address (`UpdateWebsiteAsync`): refused, the
   rule keeps the new address while the site keeps the old one, and removing the site then finds no rule to delete and
   says nothing.

@@ -12,7 +12,7 @@ public interface ISiteAccountService
     /// <summary>
     /// Makes the account the site's configuration names, with all it needs to run: the folder it shares with the package,
     /// its application's folder and no other, and the DSM task that starts it. Creates only what is missing, so each start
-    /// and each save asks for it again: a folder replaced since is closed to its site.
+    /// and each save of an enabled site ask for it again: a folder replaced since is closed to its site.
     /// </summary>
     Task<ApiResult> PrepareAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 

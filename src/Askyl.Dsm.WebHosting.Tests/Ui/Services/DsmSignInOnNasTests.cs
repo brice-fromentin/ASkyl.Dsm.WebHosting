@@ -136,16 +136,18 @@ public sealed class DsmSignInOnNasTests : IDisposable
         Assert.Equal(["local login", "network login with code"], _calls);
     }
 
-    [Fact]
-    public async Task AWrongCode_IsSentOnce()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWrongCode_IsSentOnce_AndLeavesNoSessionOpen(bool askedFromEverywhere)
     {
         // DSM locks the account at the fifth: sent again from 127.0.0.1, each mistake counted twice
-        _hasSecondFactor = true;
+        _hasSecondFactor = askedFromEverywhere;
         _networkAnswer = CodeRefused;
 
         Assert.Null(await SignInAsync(Right, Code));
 
-        Assert.Equal(["local login", "network login with code"], _calls);
+        Assert.Equal(["local login", "network login with code", .. askedFromEverywhere ? (string[])[] : ["local logout id=local-sid"]], _calls);
     }
 
     [Fact]
