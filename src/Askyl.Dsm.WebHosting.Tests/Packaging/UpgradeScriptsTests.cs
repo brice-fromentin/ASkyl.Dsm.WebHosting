@@ -438,11 +438,24 @@ public sealed partial class UpgradeScriptsTests : IDisposable
         var kept = Directory.CreateDirectory(Path.Combine(sites, "adwh-blog-1a2b", "home")).FullName;
         Directory.CreateDirectory(Path.Combine(sites, "adwh-gone-5e6f.0123456789abcdef", "home"));
         Directory.CreateDirectory(Path.Combine(sites, "adwh-shop-3c4d.new"));
+        // One its site closed to the package for good, which must not keep the interface from starting
+        var closed = Directory.CreateDirectory(Path.Combine(sites, "adwh-evil-7a8b.0123456789abcdef", "home")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(closed, "key"), String.Empty);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        var started = Path.Combine(_work, "started");
 
-        await StartWithFakeDotnetAsync("exit 1");
+        try
+        {
+            await StartWithFakeDotnetAsync($"touch '{started}'; exit 1");
 
-        Assert.True(SpinWait.SpinUntil(() => Directory.GetDirectories(sites).Length == 1, TimeSpan.FromSeconds(10)));
-        Assert.True(Directory.Exists(kept));
+            Assert.True(File.Exists(started));
+            Assert.True(SpinWait.SpinUntil(() => Directory.GetDirectories(sites).Length == 2, TimeSpan.FromSeconds(10)));
+            Assert.True(Directory.Exists(kept));
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     [Fact]

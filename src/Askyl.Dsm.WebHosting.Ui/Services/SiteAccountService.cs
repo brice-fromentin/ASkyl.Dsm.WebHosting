@@ -36,6 +36,11 @@ public partial class SiteAccountService(
     private const string ShareNameSeparator = ", ";
 
     /// <summary>
+    /// DSM's answer to a change that holds a shared folder it cannot set, an encrypted one that is locked for instance.
+    /// </summary>
+    private const int ShareCannotBeSet = 3302;
+
+    /// <summary>
     /// Tells the package's accounts in DSM's own lists, and to the task that starts their keepers.
     /// </summary>
     internal const string AccountPrefix = "adwh-";
@@ -141,17 +146,12 @@ public partial class SiteAccountService(
 
     public async Task<ApiResult> MoveAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (keepers.IsAvailable)
-        {
-            var closed = await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
-            // Whatever came of it: undoing a move comes here too, and the site needs its folder back
-            var prepared = await PrepareAsync(site, cancellationToken);
+        var closed = !keepers.IsAvailable || await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
+        // Whatever came of it: undoing a move comes here too, and the site needs its folder back
+        var prepared = await PrepareAsync(site, cancellationToken);
 
-            // Left open, a folder another site may be given would still be this one's to write in
-            return closed ? prepared : ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
-        }
-
-        return await PrepareAsync(site, cancellationToken);
+        // Left open, a folder another site may be given would still be this one's to write in
+        return closed ? prepared : ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
     }
 
     public async Task<bool> RemoveAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
@@ -246,7 +246,21 @@ public partial class SiteAccountService(
             return true;
         }
 
-        // One locked shared folder in the change, and DSM refuses all of it (3302): no site could start on that NAS
+        var change = new SharePermissionParameters(new() { Account = account, Permissions = changes });
+        var changed = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(change, cancellationToken);
+
+        if (changed is { Success: true })
+        {
+            return true;
+        }
+
+        if (changed?.Error?.Code != ShareCannotBeSet)
+        {
+            throw Refusal(change, changed);
+        }
+
+        // One locked shared folder in the change, and DSM refuses all of it: no site could start on that NAS. Left out after
+        // that refusal only: one of a kind the package does not name would stay open to the site for nothing
         var settable = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account, ShareTypes = SharePermissionQuery.Settable }), cancellationToken);
         var kept = changes.Select(change => change.Name).Except((settable.Data?.Shares ?? []).Select(share => share.Name)).ToHashSet();
         _ = changes.RemoveAll(change => kept.Contains(change.Name));
@@ -271,8 +285,11 @@ public partial class SiteAccountService(
 
         return response is { Success: true }
             ? response
-            : throw new InvalidOperationException($"DSM refused {parameters.Name} {parameters.Method}. API error code: {response?.Error?.Code}");
+            : throw Refusal(parameters, response);
     }
+
+    private static InvalidOperationException Refusal(IApiParameters parameters, IApiResponse? response)
+        => new($"DSM refused {parameters.Name} {parameters.Method}. API error code: {response?.Error?.Code}");
 
     private Task<bool> TryAsync(string account, Func<Task> step) => TryAsync(account, async () =>
     {

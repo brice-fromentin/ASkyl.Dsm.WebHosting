@@ -35,8 +35,6 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
 
     private const string AclTool = "/usr/syno/bin/synoacltool";
 
-    private const string DeleteTool = "/bin/rm";
-
     private const int DeleteTimeoutSeconds = 30;
 
     private const string AccountsFile = "/etc/passwd";
@@ -62,6 +60,8 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
     /// in it. The folder is out of the way by then, and what is left of it goes at the package's next start (start-stop-status).
     /// </summary>
     internal TimeSpan DeleteTimeout { get; init; } = TimeSpan.FromSeconds(DeleteTimeoutSeconds);
+
+    internal string DeleteTool { get; init; } = "/bin/rm";
 
     public bool IsAvailable => varDirectory is not null && File.Exists(AclTool);
 
@@ -119,18 +119,14 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
             }
         }
 
-        using var patience = new CancellationTokenSource(DeleteTimeout);
-
         if (Directory.Exists(folder))
         {
             // Out of the way at once, whatever the site closed in it with chmod, which then stays on disk
             var deleted = $"{folder}.{Guid.NewGuid():N}";
             Directory.Move(folder, deleted);
+            using var patience = new CancellationTokenSource(DeleteTimeout);
             await DeleteAsync(deleted, patience.Token);
         }
-
-        // Left by a creation that failed: nothing else would come back to it, as no account's name is given twice
-        await DeleteAsync(folder + UnfinishedExtension, patience.Token);
     }
 
     public ISiteKeeper Open(string account)
@@ -149,14 +145,13 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
     /// With rm, never Directory.Delete: a process of the site's account can swap a folder of its home for a link while it
     /// is being deleted, and .NET would follow it into the package's own files.
     /// </summary>
-    private static Task DeleteAsync(string folder, CancellationToken cancellationToken) => RunAsync(DeleteTool, ["-rf", "--", folder], cancellationToken);
+    private Task DeleteAsync(string folder, CancellationToken cancellationToken) => RunAsync(DeleteTool, ["-rf", "--", folder], cancellationToken);
 
     private static Task AllowAsync(string path, string account, string access, CancellationToken cancellationToken)
         => RunAsync(AclTool, ["-add", path, $"user:{account}:{access}"], cancellationToken);
 
     private static async Task RunAsync(string tool, string[] arguments, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(new ProcessStartInfo(tool, arguments) { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException($"{tool} did not start");
         var output = ReadStartAsync(process.StandardOutput, cancellationToken);
         var error = ReadStartAsync(process.StandardError, cancellationToken);

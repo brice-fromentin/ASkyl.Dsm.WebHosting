@@ -453,10 +453,14 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task ADeletedFolder_IsNotWaitedForWithoutEnd()
     {
         // The other sites are locked meanwhile, and the site can go on writing in it
-        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName) { DeleteTimeout = TimeSpan.Zero };
+        var endless = Path.Combine(_root.FullName, "rm");
+        File.WriteAllText(endless, "#!/bin/sh\nexec sleep 5\n");
+        File.SetUnixFileMode(endless, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName) { DeleteTimeout = TimeSpan.FromMilliseconds(200), DeleteTool = endless };
         var folder = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b")).FullName;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keepers.DeleteFolderAsync("adwh-blog-1a2b"));
@@ -500,7 +504,6 @@ public sealed class SiteKeeperTests : IDisposable
         File.WriteAllText(kept, "{}");
         var home = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
         Directory.CreateSymbolicLink(Path.Combine(home, "link"), Path.GetDirectoryName(kept)!);
-        Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b.new", SiteKeeper.HomeFolder));
         var other = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-shop-3c4d")).FullName;
         var logs = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.LogsFolder)).FullName;
 
