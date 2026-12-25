@@ -44,7 +44,7 @@ stays:
 - **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
   **Start** makes the account again but does not remove them.
 
-Not measured: DSM 7.4 and ARM models.
+On DSM 7.4 a site runs under its account (the maintainer's NAS); the rest was not measured there, nor ARM models.
 
 ### Every sign-in through the package is one DSM client
 

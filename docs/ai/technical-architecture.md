@@ -810,9 +810,10 @@ SiteAccountService ── DSM API ──►  account, permissions
   An instance whose folder is gone is killed: a removal runs the task for that, since the site's code can freeze its
   keeper (`SIGSTOP`), which no order then reaches
 - **What root trusts**: `/var/packages/<package>/scripts/`, which DSM keeps root's, folder and files, and where the
-  package's own account is refused (measured on DSM 7.2.2). `target/` and `var/` are that account's: root runs nothing
-  from them, and takes only names from `var/sites`. An installation or an upgrade replaces the script without asking for
-  the password again: installing a package this way is an administrator's act, in Package Center
+  package's own account is refused (measured on DSM 7.2.2; the same owner and modes on 7.4). `target/` and `var/` are
+  that account's: root runs nothing from them, and takes only names from `var/sites`. An installation or an upgrade
+  replaces the script without asking for the password again, which the maintainer accepted: installing a package this way
+  is an administrator's act, in Package Center
 - **Why root's**: a task owned by the site's account needs no password, but DSM opens the task's script and output as its
   owner. With the Task Scheduler's option that saves the results in a shared folder, which the account is refused, the
   task ended before its first line, at each start (`dsm-api-notes.md`)
