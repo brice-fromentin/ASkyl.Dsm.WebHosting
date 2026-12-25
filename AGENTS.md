@@ -45,11 +45,14 @@ Key structural facts that span several folders:
   only administrator check — do not relax it) → `DsmApiClient` (Singleton in `Tools/Network/`; stateless — SID passed per call as
   DSM's `id` cookie, and its HTTP client keeps no cookie: one client serves every browser, and a kept cookie once sent the last
   login's session with everyone's calls; lazy `SYNO.API.Info` handshake guarded by a private `SemaphoreSlim`, re-run before every login so a listener that took DSM's port never
-  receives a password). URL building and the request body (`ToContent()`: a form field per property, or the whole
+  receives a password). On a NAS a sign-in takes two steps: DSM checks the password from `127.0.0.1`, which it never blocks, then opens the
+  session from the NAS's network address, as it lets no session opened from `127.0.0.1` create an account. URL building and the request body (`ToContent()`: a form field per property, or the whole
   payload as one JSON field) are driven by the `IApiParameters` implementation. Facts established about the undocumented DSM APIs are recorded in `docs/ai/dsm-api-notes.md`.
 - **Website hosting subsystem**: `WebSiteHostingService` (Singleton + BackgroundService) owns a `ConcurrentDictionary` of sites; each site's
   `SiteLifecycleManager` runs start, stop, disposal and the automatic restart of a process that died one at a time under a
-  per-site `SemaphoreSlim` (avoids TOCTOU races) and reads the running state without it. Processes are abstracted behind `IProcessRunner`/`IProcessHandle`;
+  per-site `SemaphoreSlim` (avoids TOCTOU races) and reads the running state without it. Each site runs as a DSM account of its own, disabled: DSM's Task Scheduler
+  starts a keeper (`site.sh`) as that account, which obeys the package through named pipes (`ISiteKeeper`, `ISiteKeepers`) and decides
+  nothing; `SiteAccountService` makes the account, its permissions and its task with the session of the administrator who asks;
   config persisted atomically to `websites.json`. The package's state (`websites.json`, logs, runtimes) lives in DSM's
   var folder, which upgrades keep and uninstall empties; `target/runtimes` is a link to it, and the interface starts
   with the package's own `dotnet` by its path; `bin/dotnet`, a real file DSM's `usr-local-linker` will
