@@ -704,6 +704,28 @@ public class SiteLifecycleManagerTests : IDisposable
     #region Keeper
 
     [Fact]
+    public async Task KeepersGoneAsSoonAsTheyArrive_AreWaitedForNoMoreThanASiteThatCrashes()
+    {
+        // The site's code can announce a process of its own, then end it: each one ran the start again, without end, in the
+        // interface's own log
+        _keeper.IsReady = false;
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+
+        for (var arrival = 0; arrival < 10; arrival++)
+        {
+            _keeper.Pass();
+        }
+
+        // Behind them all, each having the site's lock in turn
+        await manager.StopAsync();
+        Assert.Equal(SiteLifecycleManager.MaxAutomaticRestarts + 2, recorder.Messages.Count(message => message.Contains("starts as soon as", StringComparison.Ordinal)));
+        Assert.Single(recorder.Messages, message => message.Contains("is left stopped", StringComparison.Ordinal));
+        manager.Dispose();
+    }
+
+    [Fact]
     public async Task AStartWithoutAKeeper_HasDsmBringOne_ThenStartsTheSite()
     {
         _keeper.IsReady = false;
@@ -914,6 +936,11 @@ public class SiteLifecycleManagerTests : IDisposable
             IsReady = true;
             Ready?.Invoke(this, EventArgs.Empty);
         }
+
+        /// <summary>
+        /// There when it says so, gone when it is looked for.
+        /// </summary>
+        public void Pass() => Ready?.Invoke(this, EventArgs.Empty);
 
         public void Dismiss() => Dismissals++;
 

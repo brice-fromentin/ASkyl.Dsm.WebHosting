@@ -835,12 +835,14 @@ SiteAccountService ── DSM API ──►  account, permissions
   `.` for instance, does show there for an instant at each start) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
   that account; the account writes in `home/` and through the pipes, and can neither replace a pipe nor `command`
 - **Orders** `start <run>`, `stop`, `kill`, `end`; **events** `ready <pid>`, `exit <run> <code>`. The package numbers
-  each run, so a site writing its own "events" cannot end the next one; anything else is logged and dropped
+  each run, so a site writing its own "events" cannot end the next one; anything else is logged and dropped. A "ready" of
+  a process that is not there is one of those, and of one gone by the time its site starts counts as an automatic restart
 - **Nothing is waited for without a limit**: the site's code runs as the account that owns the keeper, and can stop it
   and fill the pipes. An order waits 1 s, after which that keeper counts as gone; the uninstall's farewell
-  (`dismiss_site_keepers`), 2 s; the deletion of a site's folder, 30 s; the events are read ten times a second, 64 bytes
-  at a time, and each pipe away from the thread that opens it. The folder is deleted with `rm`, which a folder swapped
-  for a link meanwhile leads nowhere; .NET's `Directory.Delete` followed it (both measured)
+  (`dismiss_site_keepers`), 2 s; the deletion of a site's folder, 30 s, what is left of it going with the next one. The
+  events are read ten times a second, 64 bytes at a time, the output with a pause of 1 ms, and each pipe away from the
+  thread that opens it. The folder is deleted with `rm`, which a folder swapped for a link meanwhile leads nowhere;
+  .NET's `Directory.Delete` followed it (both measured)
 - **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
   its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
   restart of the package therefore brings its sites back without DSM and without a session
@@ -853,7 +855,7 @@ SiteAccountService ── DSM API ──►  account, permissions
   site would bring a keeper back, then runs the task, and deletes the account after its permissions, which would otherwise stay in DSM naming nobody
 - **Repairs**: every start asked for, and every save of an enabled site, prepares the account again. What an
   administrator can undo in DSM or File Station is therefore mended by **Start**: an account deleted by hand, a
-  shared folder created since, or an encrypted one locked at the time, an application deployed by replacing its folder, whose permissions went with the old one.
+  shared folder created since, or an encrypted one locked at the time (a warning in the log names it), an application deployed by replacing its folder, whose permissions went with the old one.
   The task itself takes a password, so a new installation. The channel of an account deleted
   by hand is open to that one alone: it is moved out of the way and deleted before the account is made again
 

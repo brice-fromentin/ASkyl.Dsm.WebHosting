@@ -417,6 +417,19 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
+    public async Task ADeletedFolder_IsNotWaitedForWithoutEnd()
+    {
+        // The other sites are locked meanwhile, and the site can go on writing in it
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName) { DeleteTimeout = TimeSpan.Zero };
+        var folder = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b")).FullName;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => keepers.DeleteFolderAsync("adwh-blog-1a2b"));
+
+        // Out of the way all the same: no keeper comes back to it
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public async Task ADeletedFolder_TakesTheSitesLogsAlong_AndNothingElse()
     {
         var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
@@ -425,6 +438,9 @@ public sealed class SiteKeeperTests : IDisposable
         var home = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
         Directory.CreateSymbolicLink(Path.Combine(home, "link"), Path.GetDirectoryName(kept)!);
         Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b.new", SiteKeeper.HomeFolder));
+        // What an earlier deletion could not finish, its site still writing
+        Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-gone-5e6f.0123456789abcdef", SiteKeeper.HomeFolder));
+        var other = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-shop-3c4d")).FullName;
         var logs = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.LogsFolder)).FullName;
 
         // The last one is the log of a site named "blog 1a2b"
@@ -435,7 +451,7 @@ public sealed class SiteKeeperTests : IDisposable
 
         await keepers.DeleteFolderAsync("adwh-blog-1a2b");
 
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_root.FullName, SiteKeepers.SitesFolder)));
+        Assert.Equal([other], Directory.GetFileSystemEntries(Path.Combine(_root.FullName, SiteKeepers.SitesFolder)));
         Assert.True(File.Exists(kept));
         Assert.Equal(["adwh-blog-1a2b-3c4d-20261225.txt"], Directory.GetFiles(logs).Select(Path.GetFileName));
     }

@@ -31,10 +31,9 @@ public record SharePermissionQuery
     private const string LocalUser = "local_user";
 
     /// <summary>
-    /// The shared folders DSM's own account editor lists. Not "enc", an encrypted one while it is locked: DSM then refuses
-    /// the whole change (3302), so one of them kept every site from starting.
+    /// The encrypted shared folders that are locked. DSM tells what an account may do there, and lets nobody change it.
     /// </summary>
-    private static readonly string[] EditableShareTypes = ["dec", "local", "usb", "sata", "cluster", "c2", "cold_storage", "worm"];
+    internal static readonly string[] Locked = ["enc"];
 
     #endregion
 
@@ -44,8 +43,11 @@ public record SharePermissionQuery
     [JsonPropertyName("user_group_type")]
     public string AccountType { get; init; } = LocalUser;
 
+    /// <summary>
+    /// The kinds of shared folders to list; null for all of them.
+    /// </summary>
     [JsonPropertyName("share_type")]
-    public string[]? ShareTypes => Permissions is null ? EditableShareTypes : null;
+    public string[]? ShareTypes { get; init; }
 
     /// <summary>
     /// The permissions to set, shares left out keeping theirs; null in a listing.

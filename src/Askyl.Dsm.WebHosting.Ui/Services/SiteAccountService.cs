@@ -33,6 +33,8 @@ public partial class SiteAccountService(
 {
     #region Constants
 
+    private const string ShareNameSeparator = ", ";
+
     /// <summary>
     /// Tells the package's accounts in DSM's own lists, and to the task that starts their keepers.
     /// </summary>
@@ -80,7 +82,7 @@ public partial class SiteAccountService(
             }
 
             await keepers.CreateFolderAsync(site.Account, cancellationToken);
-            await RefuseSharesAsync(site.Account, share => share != access.ShareName, cancellationToken);
+            _ = await RefuseSharesAsync(site.Account, share => share != access.ShareName, cancellationToken);
 
             var granted = await fileSystem.GrantSiteAccessAsync(access, cancellationToken);
 
@@ -141,7 +143,11 @@ public partial class SiteAccountService(
     {
         if (keepers.IsAvailable)
         {
-            await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
+            // The site would go on writing in a folder another one may be given
+            if (!await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken)))
+            {
+                return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
+            }
         }
 
         return await PrepareAsync(site, cancellationToken);
@@ -222,9 +228,10 @@ public partial class SiteAccountService(
 
     /// <summary>
     /// Sets DSM's "No access" on the shared folders told by <paramref name="isRefused"/> and lifts it from the others:
-    /// every DSM account is in the "users" group, to which shared folders are often open.
+    /// every DSM account is in the "users" group, to which shared folders are often open. False when a locked one keeps what
+    /// it had.
     /// </summary>
-    private async Task RefuseSharesAsync(string account, Func<string, bool> isRefused, CancellationToken cancellationToken)
+    private async Task<bool> RefuseSharesAsync(string account, Func<string, bool> isRefused, CancellationToken cancellationToken)
     {
         var listed = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account }), cancellationToken);
 
@@ -233,10 +240,28 @@ public partial class SiteAccountService(
             .Where(share => share.IsDenied != isRefused(share.Name) && !(share.IsCustom && !isRefused(share.Name)))
             .Select(share => new SharePermission { Name = share.Name, IsDenied = isRefused(share.Name) })];
 
+        if (changes.Count == 0)
+        {
+            return true;
+        }
+
+        // One locked shared folder in the change, and DSM refuses all of it (3302): no site could start on that NAS
+        var locked = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account, ShareTypes = SharePermissionQuery.Locked }), cancellationToken);
+        var kept = changes.Select(change => change.Name).Intersect((locked.Data?.Shares ?? []).Select(share => share.Name)).ToHashSet();
+        _ = changes.RemoveAll(change => kept.Contains(change.Name));
+
         if (changes.Count != 0)
         {
             await CallAsync<ApiResponseBase<object>>(new SharePermissionParameters(new() { Account = account, Permissions = changes }), cancellationToken);
         }
+
+        if (kept.Count == 0)
+        {
+            return true;
+        }
+
+        LogSharesLocked(account, String.Join(ShareNameSeparator, kept));
+        return false;
     }
 
     private async Task<R> CallAsync<R>(IApiParameters parameters, CancellationToken cancellationToken) where R : class, IApiResponse
@@ -321,6 +346,12 @@ public partial class SiteAccountService(
     /// </summary>
     [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} cannot start: DSM has no task '{Task}'. Installing the package again over this one, from Package Center, creates it")]
     private partial void LogSitesTaskMissing(string siteName, string task);
+
+    /// <summary>
+    /// Logs the encrypted shared folders left as they were for an account: closed or open to it, once unlocked.
+    /// </summary>
+    [LoggerMessage(EventId = 7800009, Level = LogLevel.Warning, Message = "DSM cannot set what {Account} may do in the shared folders that are locked: {Shares}")]
+    private partial void LogSharesLocked(string account, string shares);
 
     #endregion
 }

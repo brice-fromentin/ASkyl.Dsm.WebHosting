@@ -490,6 +490,21 @@ public sealed partial class SiteLifecycleManager(
             return null;
         }
 
+        if (!TryCountRestart())
+        {
+            return null;
+        }
+
+        LogSiteRestarting(Configuration.Name, AutomaticRestartDelaySeconds, _automaticRestarts.Count, MaxAutomaticRestarts);
+
+        return _pendingRestart = new();
+    }
+
+    /// <summary>
+    /// Counts one more automatic restart; false when the window allows none, and the site is left stopped. Under the lock.
+    /// </summary>
+    private bool TryCountRestart()
+    {
         while (_automaticRestarts.TryPeek(out var decidedAt) && timeProvider.GetElapsedTime(decidedAt) >= TimeSpan.FromMinutes(AutomaticRestartWindowMinutes))
         {
             _ = _automaticRestarts.Dequeue();
@@ -499,13 +514,11 @@ public sealed partial class SiteLifecycleManager(
         {
             LogSiteLeftStopped(Configuration.Name, MaxAutomaticRestarts, AutomaticRestartWindowMinutes);
             DismissKeeper();
-            return null;
+            return false;
         }
 
         _automaticRestarts.Enqueue(timeProvider.GetTimestamp());
-        LogSiteRestarting(Configuration.Name, AutomaticRestartDelaySeconds, _automaticRestarts.Count, MaxAutomaticRestarts);
-
-        return _pendingRestart = new();
+        return true;
     }
 
     #endregion
@@ -575,7 +588,15 @@ public sealed partial class SiteLifecycleManager(
 
             if (_startWhenReady && Configuration.IsEnabled)
             {
-                return await StartSiteAsync(launch: null);
+                var started = await StartSiteAsync(launch: null);
+
+                // Still waiting: the keeper was gone again. The site's code can announce such ones without end
+                if (_startWhenReady)
+                {
+                    _startWhenReady = TryCountRestart();
+                }
+
+                return started;
             }
 
             DismissKeeper();

@@ -387,6 +387,18 @@ public class FileSystemServiceTests
     }
 
     [Fact]
+    public async Task RevokeSiteAccessAsync_HasNothingToTakeBack_UnderLinuxPermissions()
+    {
+        var linux = Acl(isInherited: false);
+        linux.Data!.IsAcl = false;
+        SetupAcls(linux, linux);
+
+        Assert.True(await CreateService().RevokeSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account)));
+
+        Assert.Empty(SetCalls());
+    }
+
+    [Fact]
     public async Task RevokeSiteAccessAsync_SaysWhatDsmRefused()
     {
         // Taken for a folder deleted since, whose entries then stayed on it, naming nobody, without a word to anyone

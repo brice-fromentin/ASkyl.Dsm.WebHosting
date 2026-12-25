@@ -154,6 +154,8 @@ public class DsmRequestWireFormatTests : IDisposable
                 return new EventTaskParameters("run", new() { Name = "adwh-blog-1a2b" });
             case "SharePermissionList":
                 return new SharePermissionParameters(new() { Account = "adwh-blog-1a2b" });
+            case "SharePermissionListLocked":
+                return new SharePermissionParameters(new() { Account = "adwh-blog-1a2b", ShareTypes = ["enc"] });
             case "SharePermissionSet":
                 return new SharePermissionParameters(new() { Account = "adwh-blog-1a2b", Permissions = [new() { Name = "photo", IsDenied = true }] });
             case "CertificateList":
@@ -204,7 +206,8 @@ public class DsmRequestWireFormatTests : IDisposable
     [InlineData("CoreUserCreate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=create&name=adwh-blog-1a2b&password=a%2Bb%2Fc%3D1%21&description=Runs%20%27Blog%27&expired=now")]
     [InlineData("CoreUserDelete", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=delete&name=%5B%22adwh-blog-1a2b%22%5D")]
     [InlineData("EventTaskRun", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.EventScheduler", "api=SYNO.Core.EventScheduler&version=1&method=run&task_name=%22adwh-blog-1a2b%22")]
-    [InlineData("SharePermissionList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=list_by_user&name=adwh-blog-1a2b&user_group_type=local_user&share_type=%5B%22dec%22%2C%22local%22%2C%22usb%22%2C%22sata%22%2C%22cluster%22%2C%22c2%22%2C%22cold_storage%22%2C%22worm%22%5D")]
+    [InlineData("SharePermissionList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=list_by_user&name=adwh-blog-1a2b&user_group_type=local_user")]
+    [InlineData("SharePermissionListLocked", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=list_by_user&name=adwh-blog-1a2b&user_group_type=local_user&share_type=%5B%22enc%22%5D")]
     [InlineData("SharePermissionSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=set_by_user_group&name=adwh-blog-1a2b&user_group_type=local_user&permissions=%5B%7B%22name%22%3A%22photo%22%2C%22is_readonly%22%3Afalse%2C%22is_writable%22%3Afalse%2C%22is_deny%22%3Atrue%2C%22is_custom%22%3Afalse%7D%5D")]
     [InlineData("CertificateList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.CRT", "api=SYNO.Core.Certificate.CRT&version=1&method=list")]
     [InlineData("CertificateServiceSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.Service", "api=SYNO.Core.Certificate.Service&version=1&method=set&settings=%5B%7B%22service%22%3A%7B%22isPkg%22%3Afalse%2C%22service%22%3A%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22subscriber%22%3A%22ReverseProxy%22%7D%2C%22old_id%22%3A%22sys001%22%2C%22id%22%3A%22imp001%22%7D%5D")]

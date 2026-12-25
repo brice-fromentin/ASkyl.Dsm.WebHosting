@@ -14,7 +14,7 @@ using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
@@ -34,6 +34,7 @@ public class SiteAccountServiceTests
     readonly Mock<IFileSystemService> _fileSystem = new();
     readonly Mock<ISiteKeepers> _keepers = new();
     readonly Localizer _localizer = new();
+    readonly CapturingLogger<SiteAccountService> _log = new();
 
     /// <summary>
     /// Every call that changes something, whoever it goes to, in order.
@@ -43,6 +44,11 @@ public class SiteAccountServiceTests
     readonly List<IApiParameters> _sent = [];
 
     List<SharePermission> _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "music", IsDenied = true }];
+
+    /// <summary>
+    /// The encrypted ones, which DSM lets nobody set until they are unlocked.
+    /// </summary>
+    string[] _locked = [];
 
     bool _accountExists;
     bool _taskExists = true;
@@ -58,7 +64,7 @@ public class SiteAccountServiceTests
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
 
         Answer(() => new ApiResponseBase<EventTaskName> { Success = true, Data = _taskExists ? new() { Name = ApplicationConstants.SitesTaskName } : null });
-        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = _shares } });
+        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = ((SharePermissionParameters)_sent[^1]).Parameters.ShareTypes is null ? _shares : [.. _shares.Where(share => _locked.Contains(share.Name))] } });
         Answer(() => new ApiResponseBase<object> { Success = true });
     }
 
@@ -80,7 +86,7 @@ public class SiteAccountServiceTests
             return answer();
         });
 
-    SiteAccountService CreateService() => new(NullLogger<SiteAccountService>.Instance, _dsmSession.Object, _fileSystem.Object, _keepers.Object, _localizer);
+    SiteAccountService CreateService() => new(_log, _dsmSession.Object, _fileSystem.Object, _keepers.Object, _localizer);
 
     static WebSiteConfiguration Site(string account = "", string folder = "blog") => new()
     {
@@ -124,6 +130,32 @@ public class SiteAccountServiceTests
 
         var changes = _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!;
         Assert.Equal([new SharePermission { Name = "photo", IsDenied = true }], changes);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_LeavesALockedFolderOut_AndSaysSo()
+    {
+        // DSM refuses the whole change when one is in it: no site could start on that NAS
+        _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "vault" }];
+        _locked = ["vault"];
+
+        Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
+
+        Assert.Equal([new SharePermission { Name = "photo", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!);
+        Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("vault", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RemoveAsync_SaysThatALockedFolderKeepsItsRefusal()
+    {
+        _accountExists = true;
+        _shares = [new() { Name = "web" }, new() { Name = "vault", IsDenied = true }];
+        _locked = ["vault"];
+
+        Assert.False(await CreateService().RemoveAsync(Site(Account)));
+
+        Assert.DoesNotContain("Permission set_by_user_group", _steps);
+        Assert.Contains("User delete", _steps);
     }
 
     [Fact]
@@ -235,6 +267,18 @@ public class SiteAccountServiceTests
 
         Assert.Equal("revoke /web/blog/Blog.dll", _steps[0]);
         Assert.Contains("grant", _steps);
+    }
+
+    [Fact]
+    public async Task MoveAsync_Fails_WhenDsmKeepsTheOldFolderOpenToTheSite()
+    {
+        // Saved all the same, the site went on writing in a folder another one could be given
+        _accountExists = true;
+        _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        Assert.False((await CreateService().MoveAsync(Site(Account), Site(Account, "blog2"))).Success);
+
+        Assert.DoesNotContain("grant", _steps);
     }
 
     [Fact]

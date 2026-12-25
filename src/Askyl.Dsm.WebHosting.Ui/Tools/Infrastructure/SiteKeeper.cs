@@ -64,6 +64,12 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     private const int EventsPauseMilliseconds = 100;
 
     /// <summary>
+    /// Between two reads of the output: never empty, the pipe of a site that writes without end would hold a thread of the
+    /// pool, and two such sites the whole interface of a NAS with two cores.
+    /// </summary>
+    private const int OutputPauseMilliseconds = 1;
+
+    /// <summary>
     /// Between two looks at a site's keeper, which may be killed along with the site: nobody then reports its end.
     /// </summary>
     private const int KeeperCheckSeconds = 5;
@@ -109,7 +115,7 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         using (ExecutionContext.SuppressFlow())
         {
             _ = Task.Run(() => ReadLinesAsync(_events, EventMaxLength, EventsPauseMilliseconds, OnEvent));
-            _ = Task.Run(() => ReadLinesAsync(_output, OutputLineMaxLength, 0, LogOutput));
+            _ = Task.Run(() => ReadLinesAsync(_output, OutputLineMaxLength, OutputPauseMilliseconds, LogOutput));
         }
     }
 
