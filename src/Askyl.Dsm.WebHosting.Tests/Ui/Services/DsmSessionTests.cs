@@ -459,7 +459,7 @@ public class DsmSessionTests : IDisposable
     {
         // Arrange
         SetupHttpResponses(
-            "{\"success\":true,\"data\":{\"sid\":\"test-sid\",\"did\":\"device-token-from-dsm\"}}",
+            "{\"success\":true,\"data\":{\"sid\":\"test-sid\",\"device_id\":\"device-token-from-dsm\"}}",
             "{\"success\":true,\"data\":{\"users\":[{\"name\":\"admin\",\"uid\":1024}]}}",
             "{\"success\":true,\"data\":{\"personal\":{}}}");
 

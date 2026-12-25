@@ -25,11 +25,6 @@ public enum ApiErrorCode
     DsmUnreachable = 1002,
 
     /// <summary>
-    /// The application's file exists but this process may not read it: DSM's http group lacks access to its folder.
-    /// </summary>
-    ApplicationNotReadable = 1003,
-
-    /// <summary>
     /// Another site has the same host name, protocol and public port: DSM holds one rule per address.
     /// </summary>
     AddressInUse = 1004,

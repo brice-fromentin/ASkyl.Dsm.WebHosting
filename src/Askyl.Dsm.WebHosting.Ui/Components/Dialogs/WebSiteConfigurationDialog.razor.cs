@@ -1,5 +1,4 @@
 using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Constants.UI;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -18,7 +17,7 @@ public partial class WebSiteConfigurationDialog(
     IDialogService dialogService,
     IWebSiteHostingService hostingService,
     IReverseProxyManagerService reverseProxy,
-    IFileSystemService fileSystemService,
+    ISiteAccountService accounts,
     ILocalizer localizer)
 {
     #region Constants
@@ -211,23 +210,6 @@ public partial class WebSiteConfigurationDialog(
 
             var result = await SaveAsync();
 
-            // Unreadable: offer once the least access the site needs, then retry; otherwise the refusal below shows
-            if (result.ErrorCode == ApiErrorCode.ApplicationNotReadable)
-            {
-                var granted = await OfferSiteAccessAsync();
-
-                if (granted is { Success: false })
-                {
-                    await dialogService.ShowErrorTextAsync(granted.Message ?? localizer[LK.Error.OperationFailed]);
-                    return;
-                }
-
-                if (granted is not null)
-                {
-                    result = await SaveAsync();
-                }
-            }
-
             // Another site has this name or this address: said under it, where it is changed
             var refusedField = result.ErrorCode switch
             {
@@ -285,8 +267,8 @@ public partial class WebSiteConfigurationDialog(
         using (this.CreateWorkingState(localizer[IsEditMode ? LK.Loading.UpdatingWebsite : LK.Loading.CreatingWebsite, Configuration.Name]))
         {
             return IsEditMode
-                ? await hostingService.UpdateWebsiteAsync(Configuration, reverseProxy)
-                : await hostingService.AddWebsiteAsync(Configuration, reverseProxy);
+                ? await hostingService.UpdateWebsiteAsync(Configuration, reverseProxy, accounts)
+                : await hostingService.AddWebsiteAsync(Configuration, reverseProxy, accounts);
         }
     }
 
@@ -317,35 +299,6 @@ public partial class WebSiteConfigurationDialog(
     }
 
     /// <summary>
-    /// Asks before touching a shared folder's permissions. Null when the user declines, otherwise DSM's outcome.
-    /// </summary>
-    private async Task<ApiResult?> OfferSiteAccessAsync()
-    {
-        var folders = Configuration.ApplicationPath.Split(FileStationDefaults.PathSeparator, StringSplitOptions.RemoveEmptyEntries)[..^1];
-
-        // Nothing narrow to offer for a dll at its share's root; and the grant needs the real path to end with the share
-        // path, which a home folder (/volume1/homes/<user>) or a USB share does not: the refusal says what to do by hand
-        if (folders.Length < 2 || !Configuration.ApplicationRealPath.EndsWith(Configuration.ApplicationPath, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var siteFolder = FileStationDefaults.PathSeparator + String.Join(FileStationDefaults.PathSeparator, folders);
-        var question = localizer[LK.WebsiteConfig.GrantAccessQuestion, Configuration.ApplicationPath, siteFolder, folders[0]];
-        var answer = await dialogService.ShowConfirmationTextAsync(question);
-
-        if (answer.Cancelled)
-        {
-            return null;
-        }
-
-        using (this.CreateWorkingState(localizer[LK.Loading.GrantingAccess]))
-        {
-            return await fileSystemService.GrantSiteAccessAsync(new(Configuration.ApplicationPath, Configuration.ApplicationRealPath));
-        }
-    }
-
-    /// <summary>
     /// The save tried to start the site and could not without its framework: once the framework dialog closes, the same
     /// start runs again. A refusal says why the site stays stopped, the framework still missing included.
     /// </summary>
@@ -364,7 +317,7 @@ public partial class WebSiteConfigurationDialog(
         {
             try
             {
-                started = await hostingService.StartWebsiteAsync(site.Id);
+                started = await hostingService.StartWebsiteAsync(site.Id, accounts);
             }
             catch (Exception)
             {

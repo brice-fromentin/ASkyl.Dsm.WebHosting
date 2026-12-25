@@ -23,6 +23,14 @@ public class FileSystemServiceTests
     // The only APIs FileSystemService may call: its setups answer no other
     static readonly string[] AllowedApis = ["SYNO.FileStation.List", "SYNO.Core.ACL"];
 
+    const string Account = "adwh-blog-1a2b";
+
+    const string Group = "group";
+
+    static readonly CoreAclPermission Passage = new() { ExeFile = true };
+
+    static readonly CoreAclPermission Reading = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true };
+
     #endregion
 
     readonly Mock<IDsmSession> _dsmSession;
@@ -275,7 +283,7 @@ public class FileSystemServiceTests
 
     static CoreAclRule Entry(string owner, int level, bool readData = true) => new()
     {
-        OwnerType = FileSystemService.AclOwnerTypeGroup,
+        OwnerType = Group,
         OwnerName = owner,
         OwnerId = 101,
         PermissionType = FileSystemService.AclPermissionTypeAllow,
@@ -296,8 +304,17 @@ public class FileSystemServiceTests
 
     List<CoreAclSet> SetCalls() => [.. Sent().OfType<CoreAclSetParameters>().Select(p => p.Parameters)];
 
+    static CoreAclRule Own(string owner, CoreAclPermission permission, bool below, string type = FileSystemService.AclPermissionTypeAllow) => new()
+    {
+        OwnerType = FileSystemService.AclOwnerTypeUser,
+        OwnerName = owner,
+        PermissionType = type,
+        Permission = permission,
+        Inherit = below ? new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true } : new() { ThisFolder = true }
+    };
+
     [Fact]
-    public async Task GrantSiteAccessAsync_PassesThroughEachFolderAbove_ReadsTheSiteFolder_AndKeepsTheirEntries()
+    public async Task GrantSiteAccessAsync_OpensTheSitesFolderToItsAccount_AndClosesTheRestOfTheShare()
     {
         // Arrange — the shared folder, a folder in between, the site's folder: as measured on the Virtual DSM
         var service = CreateService();
@@ -309,7 +326,7 @@ public class FileSystemServiceTests
             Acl(isInherited: true, administrators with { Level = 2 }, someone));
 
         // Act
-        var result = await service.GrantSiteAccessAsync(new("/data/websites/blog/Blog.dll", "/volume1/data/websites/blog/Blog.dll"));
+        var result = await service.GrantSiteAccessAsync(new("/data/websites/blog/Blog.dll", "/volume1/data/websites/blog/Blog.dll", Account));
 
         // Assert — set replaces the explicit entries, so each one goes back; inherited ones are DSM's to keep
         Assert.True(result.Success);
@@ -317,19 +334,55 @@ public class FileSystemServiceTests
         Assert.Equal(["/data", "/data/websites", "/data/websites/blog"], sets.Select(s => s.DirPaths));
         Assert.Equal(["/volume1/data", "/volume1/data/websites", "/volume1/data/websites/blog"], sets.Select(s => s.FilePath));
         Assert.Equal([false, true, true], sets.Select(s => s.Inherited));
-        Assert.Equal(["administrators", "http"], sets[0].Rules.Select(r => r.OwnerName));
-        Assert.Equal(["http"], sets[1].Rules.Select(r => r.OwnerName));
-        Assert.Equal(["someone", "http"], sets[2].Rules.Select(r => r.OwnerName));
-        Assert.All(sets.SelectMany(s => s.Rules), r => Assert.Null(r.Level));
 
-        // Folders above: passage only, on that folder only. The site's folder: Read, inherited by everything in it
-        var traverse = sets[0].Rules[^1];
-        Assert.Equal(new CoreAclPermission { ExeFile = true }, traverse.Permission);
-        Assert.Equal(new CoreAclInherit { ThisFolder = true }, traverse.Inherit);
-        Assert.Equal(traverse, sets[1].Rules[^1]);
-        var read = sets[2].Rules[^1];
-        Assert.Equal(new CoreAclPermission { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true }, read.Permission);
-        Assert.Equal(new CoreAclInherit { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }, read.Inherit);
+        var closed = new CoreAclPermission { ReadData = true, WriteData = true, AppendData = true, Delete = true, DeleteSub = true, ReadAttr = true, WriteAttr = true, ReadExtAttr = true, WriteExtAttr = true };
+
+        // The refusal first, and never of passage: it would close the way to the site's own folder
+        Assert.Equal(
+            [
+                Own(Account, closed, below: true, FileSystemService.AclPermissionTypeDeny),
+                Own(Account, Passage, below: false),
+                Own(Environment.UserName, Passage, below: false),
+                administrators with { Level = null }
+            ],
+            sets[0].Rules);
+        Assert.Equal([Own(Account, Passage, below: false), Own(Environment.UserName, Passage, below: false)], sets[1].Rules);
+        Assert.Equal(
+            [
+                Own(Account, closed with { ExeFile = true, ReadPerm = true }, below: true),
+                Own(Environment.UserName, Reading, below: true),
+                someone with { Level = null }
+            ],
+            sets[2].Rules);
+    }
+
+    [Fact]
+    public async Task RevokeSiteAccessAsync_TakesBackWhatTheGrantGave_AndNothingElse()
+    {
+        // Another site of the same shared folder still passes through it, and so does the package for it
+        var service = CreateService();
+        var other = Own("adwh-other-9f9f", Passage, below: false) with { Level = 0 };
+        var package = Own(Environment.UserName, Passage, below: false) with { Level = 0 };
+        SetupAcls(
+            Acl(isInherited: false, Entry("administrators", 0), Own(Account, Reading, below: true, FileSystemService.AclPermissionTypeDeny) with { Level = 0 }, Own(Account, Passage, below: false) with { Level = 0 }, package, other),
+            Acl(isInherited: true, Own(Account, Reading, below: true) with { Level = 0 }, Own(Environment.UserName, Reading, below: true) with { Level = 0 }, Entry("someone", 0)));
+
+        Assert.True(await service.RevokeSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account)));
+
+        var sets = SetCalls();
+        Assert.Equal(["administrators", Environment.UserName, "adwh-other-9f9f"], sets[0].Rules.Select(rule => rule.OwnerName));
+        Assert.Equal(["someone"], sets[1].Rules.Select(rule => rule.OwnerName));
+    }
+
+    [Fact]
+    public async Task RevokeSiteAccessAsync_GoesOn_PastAFolderDeletedSince()
+    {
+        var service = CreateService();
+        SetupAcls(Acl(isInherited: false, Own(Account, Passage, below: false) with { Level = 0 }), new() { Success = false, Error = new() { Code = 6200 } });
+
+        Assert.True(await service.RevokeSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account)));
+
+        Assert.Equal(["/data"], SetCalls().Select(s => s.DirPaths));
     }
 
     [Fact]
@@ -339,7 +392,7 @@ public class FileSystemServiceTests
         var service = CreateService();
         SetupAcls(Acl(isInherited: false, Entry("administrators", 0)), Acl(isInherited: true));
 
-        await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
+        await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account));
 
         var form = Uri.UnescapeDataString(await Sent().OfType<CoreAclSetParameters>().First().ToContent().ReadAsStringAsync());
         Assert.Contains("\"owner_id\":101", form, StringComparison.Ordinal);
@@ -348,44 +401,33 @@ public class FileSystemServiceTests
     }
 
     [Fact]
-    public async Task GrantSiteAccessAsync_LeavesAFolderWithItsOwnHttpEntryAlone()
+    public async Task GrantSiteAccessAsync_ChangesNothing_WhenTheSiteAlreadyHasItsAccess()
     {
-        // An http entry someone set is theirs: replacing it could lift a deny or take away what they gave
+        // A repair gives again what is mostly there
         var service = CreateService();
-        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), Entry(FileSystemService.AclOwnerNameHttp, 0)), Acl(isInherited: true));
+        SetupAcls(Acl(isInherited: false, Entry("administrators", 0)), Acl(isInherited: true));
+        await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account));
+        var given = SetCalls();
+        Assert.Equal(2, given.Count);
+        _dsmSession.Invocations.Clear();
 
-        var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
+        // As DSM lists them back: with an owner id and a level
+        SetupAcls([.. given.Select((set, depth) => Acl(isInherited: depth > 0, [.. set.Rules.Select(rule => rule with { Level = 0, OwnerId = 1033 })]))]);
 
-        Assert.True(result.Success);
-        Assert.Equal(["/data/blog"], SetCalls().Select(s => s.DirPaths));
+        Assert.True((await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account))).Success);
+        Assert.Empty(SetCalls());
     }
 
     [Fact]
-    public async Task GrantSiteAccessAsync_TurnsItsOwnPassageIntoRead_WhenThatFolderNowHoldsASite()
+    public async Task GrantSiteAccessAsync_KeepsThePackagesReadOnAFolderAbove()
     {
-        // /data/websites holds a deeper site's passage-only entry, and now a site's dll: left alone, the dll stays unreadable
+        // /data/websites is another site's folder too, from before sites had folders of their own
         var service = CreateService();
-        CoreAclRule passage = new()
-        {
-            OwnerType = FileSystemService.AclOwnerTypeGroup,
-            OwnerName = FileSystemService.AclOwnerNameHttp,
-            OwnerId = 1023,
-            PermissionType = FileSystemService.AclPermissionTypeAllow,
-            Permission = new() { ExeFile = true },
-            Inherit = new() { ThisFolder = true },
-            Level = 0
-        };
-        SetupAcls(Acl(isInherited: false, Entry("administrators", 0), passage), Acl(isInherited: true, Entry("administrators", 1), passage));
+        SetupAcls(Acl(isInherited: false), Acl(isInherited: true, Own(Environment.UserName, Reading, below: true) with { Level = 0 }), Acl(isInherited: true));
 
-        var result = await service.GrantSiteAccessAsync(new("/data/websites/App.dll", "/volume1/data/websites/App.dll"));
+        await service.GrantSiteAccessAsync(new("/data/websites/blog/Blog.dll", "/volume1/data/websites/blog/Blog.dll", Account));
 
-        // The shared folder keeps its passage; the site's folder trades it for Read, nothing else changes
-        Assert.True(result.Success);
-        var set = Assert.Single(SetCalls());
-        Assert.Equal("/data/websites", set.DirPaths);
-        var http = Assert.Single(set.Rules);
-        Assert.True(http.Permission.ReadData);
-        Assert.True(http.Inherit.AllDescendants);
+        Assert.Equal(Reading, Assert.Single(SetCalls()[1].Rules, rule => rule.OwnerName == Environment.UserName).Permission);
     }
 
     [Fact]
@@ -397,7 +439,7 @@ public class FileSystemServiceTests
         linux.Data!.IsAcl = false;
         SetupAcls(Acl(isInherited: false, Entry("administrators", 0)), linux, Acl(isInherited: true));
 
-        var result = await service.GrantSiteAccessAsync(new("/data/copied/site/App.dll", "/volume1/data/copied/site/App.dll"));
+        var result = await service.GrantSiteAccessAsync(new("/data/copied/site/App.dll", "/volume1/data/copied/site/App.dll", Account));
 
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.SiteFolderNotAcl, "/data/copied/site/App.dll"], result.Message);
@@ -425,7 +467,7 @@ public class FileSystemServiceTests
 
         SetupAcls(Acl(isInherited: false, Entry("administrators", 0)), incomplete);
 
-        var result = await service.GrantSiteAccessAsync(new("/data/site/App.dll", "/volume1/data/site/App.dll"));
+        var result = await service.GrantSiteAccessAsync(new("/data/site/App.dll", "/volume1/data/site/App.dll", Account));
 
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/site/App.dll"], result.Message);
@@ -439,7 +481,7 @@ public class FileSystemServiceTests
         SetupAcls(Acl(isInherited: false), Acl(isInherited: true));
         Answer(new CoreAclSetResponse { Success = false });
 
-        var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll"));
+        var result = await service.GrantSiteAccessAsync(new("/data/blog/Blog.dll", "/volume1/data/blog/Blog.dll", Account));
 
         Assert.False(result.Success);
         Assert.Equal(_localizer[LK.Error.SiteAccessGrantFailed, "/data/blog/Blog.dll"], result.Message);
@@ -455,10 +497,10 @@ public class FileSystemServiceTests
     public async Task GrantSiteAccessAsync_RefusesPathsItCannotTrust_WithoutCallingDsm(string applicationPath, string realPath)
     {
         // Both paths come from the browser: the share path must be the real path's tail, inside a shared folder. At the
-        // root of its share, the last row, the site's folder is the share itself: Read there would open every file in it
+        // root of its share, the last row, the site's folder is the share itself: the site would get all of it
         var service = CreateService();
 
-        var result = await service.GrantSiteAccessAsync(new(applicationPath, realPath));
+        var result = await service.GrantSiteAccessAsync(new(applicationPath, realPath, Account));
 
         Assert.False(result.Success);
         Assert.Empty(_dsmSession.Invocations);

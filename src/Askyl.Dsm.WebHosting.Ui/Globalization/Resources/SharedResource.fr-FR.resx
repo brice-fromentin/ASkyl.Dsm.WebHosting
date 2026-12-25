@@ -285,7 +285,7 @@
     <value>Tous les champs sont obligatoires, sauf les variables d'environnement.</value>
   </data>
   <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
-    <value>Un site hébergé s'exécute avec les droits de cette interface : n'hébergez que des applications auxquelles vous confieriez un compte administrateur DSM.</value>
+    <value>Le site reçoit son propre compte DSM, désactivé pour la connexion : il lit et écrit dans le dossier de l'application, et nulle part ailleurs.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Nom</value>
@@ -560,7 +560,7 @@
     <value>Binaire de l'application introuvable : {0}</value>
   </data>
   <data name="Error_ApplicationNotReadable" xml:space="preserve">
-    <value>Le paquet ne peut pas lire {0} : le groupe http de DSM n'y a pas accès. Dans File Station, donnez au groupe http « Lire » sur le dossier de l'application, et seulement « Traverser les dossiers/Exécuter les fichiers » sur chaque dossier au-dessus, jusqu'à son dossier partagé. Une application à la racine d'un dossier partagé exigerait que tout ce dossier soit lisible : placez-la d'abord dans un dossier à elle.</value>
+    <value>Le paquet ne peut pas lire {0}, alors que DSM lui a donné accès au dossier de l'application. Vérifiez les permissions de ce dossier dans File Station.</value>
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requiert .NET {0}, mais ce runtime n'est pas installé</value>
@@ -750,13 +750,7 @@
   </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">
-    <value>DSM n'a pas accordé l'accès à {0} au groupe http. Accordez-le dans File Station : « Lire » sur le dossier de l'application, et seulement « Traverser les dossiers/Exécuter les fichiers » sur chaque dossier au-dessus, jusqu'à son dossier partagé.</value>
-  </data>
-  <data name="WebsiteConfig_GrantAccessQuestion" xml:space="preserve">
-    <value>Le paquet ne peut pas lire {0}. Autoriser le groupe http de DSM à lire le dossier {1} et à traverser les dossiers au-dessus de lui dans le dossier partagé « {2} » ? Rien d'autre dans « {2} » ne devient lisible.</value>
-  </data>
-  <data name="Loading_GrantingAccess" xml:space="preserve">
-    <value>Attribution de l'accès...</value>
+    <value>DSM n'a pas donné au compte du site l'accès au dossier de {0}. Les journaux disent pourquoi.</value>
   </data>
   <data name="Loading_AssigningCertificate" xml:space="preserve">
     <value>Attribution du certificat...</value>
@@ -790,5 +784,20 @@
   </data>
   <data name="Reconnect_Resume" xml:space="preserve">
     <value>Reprendre</value>
+  </data>
+  <data name="WebsiteConfig_AccountDescription" xml:space="preserve">
+    <value>Fait tourner le site web '{0}' (ASkyl Web Hosting)</value>
+  </data>
+  <data name="Home_SiteAccountLeft" xml:space="preserve">
+    <value>Le site a été supprimé, mais DSM a gardé une partie de son compte {0}. Supprimez ce compte dans Panneau de configuration &gt; Utilisateur et groupe, et la tâche du même nom dans Panneau de configuration &gt; Planificateur de tâches, s'ils y sont encore.</value>
+  </data>
+  <data name="Error_SiteFolderUnsuitable" xml:space="preserve">
+    <value>{0} a besoin d'un dossier à lui dans un dossier partagé, puisque le site reçoit tout ce dossier. La racine d'un dossier partagé, un dossier personnel ou un disque USB ne conviennent pas.</value>
+  </data>
+  <data name="Error_SiteFolderShared" xml:space="preserve">
+    <value>Le site '{0}' utilise déjà ce dossier, un dossier au-dessus ou un dossier à l'intérieur : chaque site a besoin d'un dossier à lui, où lui seul peut écrire.</value>
+  </data>
+  <data name="Error_SiteAccountFailed" xml:space="preserve">
+    <value>DSM n'a pas créé ou démarré le compte du site. Les journaux disent pourquoi.</value>
   </data>
 </root>

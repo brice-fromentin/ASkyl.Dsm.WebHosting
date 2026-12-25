@@ -80,8 +80,8 @@ public class CallerSessionTests(ApplicationHostFactory factory) : IClassFixture<
         await using var second = OpenSignedInCircuit(host.Services, "second-sid");
 
         // The later circuit first: a session kept from an earlier call would show
-        var secondResult = await hosting.AddWebsiteAsync(Site("second"), second.ServiceProvider.GetRequiredService<IReverseProxyManagerService>());
-        var firstResult = await hosting.AddWebsiteAsync(Site("first"), first.ServiceProvider.GetRequiredService<IReverseProxyManagerService>());
+        var secondResult = await hosting.AddWebsiteAsync(Site("second"), second.ServiceProvider.GetRequiredService<IReverseProxyManagerService>(), second.ServiceProvider.GetRequiredService<ISiteAccountService>());
+        var firstResult = await hosting.AddWebsiteAsync(Site("first"), first.ServiceProvider.GetRequiredService<IReverseProxyManagerService>(), first.ServiceProvider.GetRequiredService<ISiteAccountService>());
 
         Assert.False(secondResult.Success);
         Assert.False(firstResult.Success);

@@ -219,6 +219,25 @@ verify_dotnet_runtime() {
 
 #endregion
 
+#region Hosted Sites
+
+# How long a keeper waiting for the package gets to find its pipe open again and read its last order
+KEEPER_FAREWELL_SECONDS=2
+
+# Sends every site's keeper away: each runs as its site's account, which this script cannot signal, and would wait for a
+# package that never comes back. Each pipe is held open meanwhile, or the order would go with it.
+# Usage: dismiss_site_keepers (preuninst, the interface stopped)
+dismiss_site_keepers() {
+    local pipe
+    for pipe in "$VAR_DIR"/sites/*/orders; do
+        [ -p "$pipe" ] || continue
+        ( exec 9<> "$pipe"; echo end >&9; sleep "$KEEPER_FAREWELL_SECONDS" ) &
+    done
+    wait
+}
+
+#endregion
+
 #region Port Configuration
 
 # The admin UI's port, first of the range adwh.sc declares to DSM: WebSiteConstants.ReservedPortFirst, held together by

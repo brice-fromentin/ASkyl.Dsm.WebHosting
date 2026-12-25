@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -15,27 +15,27 @@ using Moq;
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 
 /// <summary>
-/// Tests for SiteLifecycleManager, through fake IProcessRunner/IProcessHandle.
+/// Tests for SiteLifecycleManager, through a fake keeper and its processes.
 /// </summary>
 [Trait("Category", "FileSystem")]
 public class SiteLifecycleManagerTests : IDisposable
 {
     private readonly Localizer _localizer = new();
     private readonly ManualTimeProvider _time = new();
-    private readonly FakeProcessRunner _processRunner;
+    private readonly FakeKeeper _keeper;
     private readonly FakeProcessHandle _processHandle;
     private readonly Mock<IAssemblyRuntimeDetector> _detector;
     private readonly WebSiteConfiguration _configuration;
-    private readonly List<ProcessStartInfo> _startedProcesses;
+    private readonly List<SiteCommand> _startedProcesses;
     private readonly string _tempDir;
     private readonly string _tempDll;
 
     public SiteLifecycleManagerTests()
     {
-        _processRunner = new FakeProcessRunner();
+        _keeper = new FakeKeeper();
         _processHandle = new FakeProcessHandle();
         _detector = new Mock<IAssemblyRuntimeDetector>();
-        _startedProcesses = _processRunner.StartedProcesses;
+        _startedProcesses = _keeper.StartedProcesses;
         _tempDir = Path.Combine(Path.GetTempPath(), $"asl_wh_{Guid.NewGuid():N}");
         _tempDll = Path.Combine(_tempDir, "MyApp.dll");
 
@@ -57,7 +57,7 @@ public class SiteLifecycleManagerTests : IDisposable
                 AdditionalEnvironmentVariables = new Dictionary<string, string> { ["CUSTOM_VAR"] = "test" }
             };
 
-            _processRunner.HandleToReturn = _processHandle;
+            _keeper.HandleToReturn = _processHandle;
         }
         catch
         {
@@ -76,7 +76,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
     private SiteLifecycleManager CreateManager(ILocalizer? localizer = null, ILogger<SiteLifecycleManager>? logger = null)
     {
-        return new SiteLifecycleManager(logger ?? NullLogger<SiteLifecycleManager>.Instance, localizer ?? _localizer, _processRunner, _detector.Object, _time, _configuration);
+        return new SiteLifecycleManager(logger ?? NullLogger<SiteLifecycleManager>.Instance, localizer ?? _localizer, _keeper, _detector.Object, _time, _configuration);
     }
 
     public void Dispose()
@@ -113,15 +113,14 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task StartAsync_LeavesTheCallersSessionAndCultureOutOfTheProcessReaders()
+    public async Task StartAsync_LeavesTheCallersSessionAndCultureOutOfWhatWatchesTheProcess()
     {
-        // The runner starts the output readers (Task.Run inside BeginOutputReadLine), which run as long as the site: they
-        // must not keep the session and culture of the administrator who started it. The ambient value stands for any
+        // Watching the exit lasts as long as the site: it must not keep the session and culture of the administrator who started it. The ambient value stands for any
         // value of the caller's flow, as the browser's session once was
         var ambient = new AsyncLocal<object?> { Value = new() };
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("it-IT");
         Task<(object? Session, string Culture)>? reader = null;
-        _processRunner.OnStart = () => reader = Task.Run<(object?, string)>(() => (ambient.Value, CultureInfo.CurrentUICulture.Name));
+        _processHandle.OnWatched = () => reader = Task.Run<(object?, string)>(() => (ambient.Value, CultureInfo.CurrentUICulture.Name));
         var manager = CreateManager();
 
         await manager.StartAsync();
@@ -167,7 +166,7 @@ public class SiteLifecycleManagerTests : IDisposable
             var manager = CreateManager();
 
             Assert.True((await manager.StartAsync()).Success);
-            Assert.Equal([dll], _startedProcesses.Single().ArgumentList);
+            Assert.Equal(dll, _startedProcesses.Single().Application);
 
             manager.Dispose();
         }
@@ -178,7 +177,7 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task StartAsync_ConfiguresProcessStartInfoCorrectly()
+    public async Task StartAsync_HandsTheKeeperTheSitesCommand()
     {
         // Arrange
         var manager = CreateManager();
@@ -188,17 +187,13 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.True(result.Success);
 
         // Assert
-        var startInfo = _startedProcesses.Single();
-        Assert.Equal(SiteLifecycleManager.DotnetExecutable, startInfo.FileName);
-        Assert.Equal([_configuration.ApplicationRealPath], startInfo.ArgumentList);
-        Assert.Equal(Path.GetDirectoryName(_configuration.ApplicationRealPath), startInfo.WorkingDirectory);
-        Assert.False(startInfo.UseShellExecute);
-        Assert.True(startInfo.RedirectStandardOutput);
-        Assert.True(startInfo.RedirectStandardError);
-        Assert.True(startInfo.CreateNoWindow);
-        Assert.Equal($"http://localhost:{_configuration.InternalPort}", startInfo.Environment[WebSiteConstants.AspNetCoreUrlsVariable]);
-        Assert.Equal(_configuration.Environment, startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable]);
-        Assert.Equal("test", startInfo.Environment["CUSTOM_VAR"]);
+        var command = _startedProcesses.Single();
+        Assert.Equal(SiteLifecycleManager.DotnetExecutable, command.Program);
+        Assert.Equal(_configuration.ApplicationRealPath, command.Application);
+        Assert.Equal(Path.GetDirectoryName(_configuration.ApplicationRealPath), command.WorkingDirectory);
+        Assert.Equal($"http://localhost:{_configuration.InternalPort}", command.Environment[WebSiteConstants.AspNetCoreUrlsVariable]);
+        Assert.Equal(_configuration.Environment, command.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable]);
+        Assert.Equal("test", command.Environment["CUSTOM_VAR"]);
 
         manager.Dispose();
     }
@@ -254,7 +249,7 @@ public class SiteLifecycleManagerTests : IDisposable
     public async Task StartAsync_RunnerThrows_ReturnsFailure()
     {
         // Arrange
-        _processRunner.ShouldThrow = true;
+        _keeper.ShouldThrow = true;
         var manager = CreateManager();
 
         // Act
@@ -339,7 +334,7 @@ public class SiteLifecycleManagerTests : IDisposable
     {
         // Arrange
         var stubbornHandle = new FakeStubbornProcessHandle();
-        _processRunner.HandleToReturn = stubbornHandle;
+        _keeper.HandleToReturn = stubbornHandle;
         var manager = CreateManager();
 
         await manager.StartAsync();
@@ -356,11 +351,10 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task StopAsync_TheKernelRefusesTheSignal_ReportsTheSiteStopped()
+    public async Task StopAsync_NoKeeperIsLeftToPassTheOrder_ReportsTheSiteStopped()
     {
-        // ProcessTerminator throws IOException when kill fails: for the package's own child, the process is gone (ESRCH, or
-        // EPERM once its id went to another user's process)
-        _processHandle.GracefulShutdownFailure = new IOException("Failed to send SIGTERM signal to process. Error code: 1");
+        // The keeper is gone, and its site with it: there is nobody to pass the order on
+        _processHandle.GracefulShutdownFailure = new IOException("The keeper is not there");
         var manager = CreateManager();
         await manager.StartAsync();
 
@@ -415,7 +409,7 @@ public class SiteLifecycleManagerTests : IDisposable
         // Read without the lock, the handle may be disposed between the read and the call, and Process.HasExited then throws
         var disposed = new Mock<IProcessHandle>();
         disposed.Setup(h => h.HasExited).Throws<InvalidOperationException>();
-        _processRunner.HandleToReturn = disposed.Object;
+        _keeper.HandleToReturn = disposed.Object;
         var manager = CreateManager();
         await manager.StartAsync();
 
@@ -499,7 +493,7 @@ public class SiteLifecycleManagerTests : IDisposable
         var recorder = new CapturingLogger<SiteLifecycleManager>();
         var manager = CreateManager(logger: recorder);
         await manager.StartAsync();
-        _processRunner.HandleToReturn = new FakeProcessHandle();
+        _keeper.HandleToReturn = new FakeProcessHandle();
 
         _processHandle.Crash(137);
 
@@ -510,7 +504,7 @@ public class SiteLifecycleManagerTests : IDisposable
 
         _time.AdvanceInline(TimeSpan.FromTicks(1));
 
-        Assert.True(manager.GetRuntimeState().IsRunning, "the site was not restarted");
+        Assert.True(SpinWait.SpinUntil(() => manager.GetRuntimeState().IsRunning, TimeSpan.FromSeconds(5)), "the site was not restarted");
         Assert.Equal(2, _startedProcesses.Count);
         manager.Dispose();
     }
@@ -575,7 +569,7 @@ public class SiteLifecycleManagerTests : IDisposable
         _time.AdvanceInline(RestartDelay);
         Assert.False(manager.GetRuntimeState().IsRunning);
         var startedByHand = new FakeProcessHandle();
-        _processRunner.HandleToReturn = startedByHand;
+        _keeper.HandleToReturn = startedByHand;
         Assert.True((await manager.StartAsync()).Success);
 
         CrashAndRestart(manager, startedByHand);
@@ -676,12 +670,13 @@ public class SiteLifecycleManagerTests : IDisposable
     private FakeProcessHandle CrashAndRestart(SiteLifecycleManager manager, FakeProcessHandle running)
     {
         var restarted = new FakeProcessHandle();
-        _processRunner.HandleToReturn = restarted;
+        _keeper.HandleToReturn = restarted;
 
         running.Crash(1);
         _time.AdvanceInline(RestartDelay);
 
-        Assert.True(manager.GetRuntimeState().IsRunning, "the site was not restarted");
+        // The restart opens the application's file first, off this thread
+        Assert.True(SpinWait.SpinUntil(() => manager.GetRuntimeState().IsRunning, TimeSpan.FromSeconds(5)), "the site was not restarted");
         return restarted;
     }
 
@@ -690,19 +685,214 @@ public class SiteLifecycleManagerTests : IDisposable
 
     #endregion
 
+    #region Keeper
+
+    [Fact]
+    public async Task AStartWithoutAKeeper_HasDsmBringOne_ThenStartsTheSite()
+    {
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+        List<bool> launches = [];
+
+        var result = await manager.StartAsync(repair =>
+        {
+            launches.Add(repair);
+            _keeper.Arrive();
+            return Task.FromResult(ApiResult.CreateSuccess());
+        });
+
+        Assert.True(result.Success);
+        Assert.Equal([false], launches);
+        Assert.Single(_startedProcesses);
+        // Brought by this start, not one to send away
+        Assert.Equal(0, _keeper.Dismissals);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task WhenDsmsTaskBringsNothing_ItIsRepairedOnce_AndThePipesOpenedAgain()
+    {
+        // DSM answers success for a task it no longer has
+        _keeper.IsReady = false;
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        List<bool> launches = [];
+
+        var start = manager.StartAsync(repair =>
+        {
+            launches.Add(repair);
+
+            if (repair)
+            {
+                _keeper.IsReady = true;
+            }
+
+            return Task.FromResult(ApiResult.CreateSuccess());
+        });
+
+        Assert.True(SpinWait.SpinUntil(() => launches.Count == 1, TimeSpan.FromSeconds(5)));
+
+        while (!start.IsCompleted)
+        {
+            _time.AdvanceInline(TimeSpan.FromSeconds(1));
+            await Task.Delay(5);
+        }
+
+        Assert.True((await start).Success);
+        Assert.Equal([false, true], launches);
+        Assert.Equal(2, _keeper.Opened.Count);
+        Assert.Contains(recorder.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("nothing came of it", StringComparison.Ordinal));
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ARefusedLaunch_IsTheStartsAnswer()
+    {
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+
+        var result = await manager.StartAsync(_ => Task.FromResult(ApiResult.CreateFailure("DSM said no")));
+
+        Assert.False(result.Success);
+        Assert.Equal("DSM said no", result.Message);
+        Assert.Empty(_startedProcesses);
+        manager.Dispose();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithoutASession_TheSiteStartsOnceItsKeeperArrives(bool enabled)
+    {
+        // The NAS starts the package and the sites' tasks in no known order; an edit may disable the site meanwhile
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+
+        Assert.True((await manager.StartAsync()).Success);
+        Assert.False(manager.GetRuntimeState().IsRunning);
+
+        _configuration.IsEnabled = enabled;
+        _keeper.Arrive();
+
+        Assert.True(SpinWait.SpinUntil(() => enabled ? manager.GetRuntimeState().IsRunning : _keeper.Dismissals == 1, TimeSpan.FromSeconds(5)));
+        Assert.Equal(enabled ? 1 : 0, _startedProcesses.Count);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ATaskDsmNeverRan_IsLogged()
+    {
+        _keeper.IsReady = false;
+        var recorder = new CapturingLogger<SiteLifecycleManager>();
+        var manager = CreateManager(logger: recorder);
+        await manager.StartAsync();
+
+        _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.KeeperExpectedWithinSeconds));
+
+        Assert.Contains(recorder.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("is still stopped", StringComparison.Ordinal));
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task AKeeperNobodyAskedFor_IsSentAway()
+    {
+        // DSM runs the task of every site when the NAS starts, those left stopped included
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+        await manager.ConnectAsync();
+
+        _keeper.Arrive();
+
+        Assert.True(SpinWait.SpinUntil(() => _keeper.Dismissals == 1, TimeSpan.FromSeconds(5)));
+        Assert.Empty(_startedProcesses);
+        manager.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task AStop_SendsTheKeeperAway_UnlessTheSiteIsToStartAgain(bool keepKeeper, int dismissals)
+    {
+        var manager = CreateManager();
+        await manager.StartAsync();
+
+        Assert.True((await manager.StopAsync(keepKeeper)).Success);
+
+        Assert.True(_processHandle.GracefulShutdownCalled);
+        Assert.Equal(dismissals, _keeper.Dismissals);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ASiteGivenAnAccount_ListensToThatAccountsKeeper()
+    {
+        var manager = CreateManager();
+        await manager.ConnectAsync();
+        _configuration.Account = "adwh-blog-1a2b";
+
+        await manager.StartAsync();
+
+        Assert.Equal([String.Empty, "adwh-blog-1a2b"], _keeper.Opened);
+        manager.Dispose();
+    }
+
+    #endregion
+
     #region Fake Implementations
 
-    private sealed class FakeProcessRunner : IProcessRunner
+    /// <summary>
+    /// The one keeper of every account, there from the start unless a test says otherwise.
+    /// </summary>
+    private sealed class FakeKeeper : ISiteKeeper, ISiteKeepers
     {
-        public List<ProcessStartInfo> StartedProcesses { get; } = [];
+        public List<SiteCommand> StartedProcesses { get; } = [];
+
+        public List<string> Opened { get; } = [];
+
+        public int Dismissals { get; private set; }
+
+        public bool IsReady { get; set; } = true;
+
+        public event EventHandler? Ready;
+
+        public void Arrive()
+        {
+            IsReady = true;
+            Ready?.Invoke(this, EventArgs.Empty);
+        }
+
+        public void Dismiss() => Dismissals++;
+
+        public void Dispose()
+        {
+        }
+
+        public ISiteKeeper Open(string account)
+        {
+            Opened.Add(account);
+            return this;
+        }
+
+        public bool IsAvailable => true;
+
+        public int? FindAccountId(string account) => null;
+
+        public Task CreateFolderAsync(string account, bool renew, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void DeleteFolder(string account)
+        {
+        }
+
+        public string GetTaskScript(string account) => String.Empty;
+
         public IProcessHandle? HandleToReturn;
         public bool ShouldThrow;
 
         public Action? OnStart;
 
-        public IProcessHandle Start(ProcessStartInfo startInfo)
+        public IProcessHandle Start(SiteCommand command)
         {
-            StartedProcesses.Add(startInfo);
+            StartedProcesses.Add(command);
             OnStart?.Invoke();
 
             if (ShouldThrow)
@@ -727,7 +917,7 @@ public class SiteLifecycleManagerTests : IDisposable
         public bool Disposed { get; private set; }
 
         /// <summary>
-        /// Thrown by the graceful signal when set, as <c>ProcessTerminator</c> throws when the kernel refuses it.
+        /// Thrown by the graceful signal when set, as a keeper that is gone does.
         /// </summary>
         public Exception? GracefulShutdownFailure { get; set; }
 
@@ -738,7 +928,19 @@ public class SiteLifecycleManagerTests : IDisposable
         public bool HasExited => !_isRunning;
         public int ExitCode { get; private set; }
 
-        public event EventHandler? Exited;
+        private EventHandler? _exited;
+
+        public Action? OnWatched;
+
+        public event EventHandler? Exited
+        {
+            add
+            {
+                _exited += value;
+                OnWatched?.Invoke();
+            }
+            remove => _exited -= value;
+        }
 
         internal void SetRunning(bool running)
         {
@@ -759,7 +961,7 @@ public class SiteLifecycleManagerTests : IDisposable
         /// Raised only when a test says so: after the operation that ended the process, which is when a real handler,
         /// waiting for the site's lock behind that operation, gets to decide.
         /// </summary>
-        public void RaiseExited() => Exited?.Invoke(this, EventArgs.Empty);
+        public void RaiseExited() => _exited?.Invoke(this, EventArgs.Empty);
 
         public void SendGracefulShutdownSignal()
         {
@@ -875,7 +1077,7 @@ public class SiteLifecycleManagerTests : IDisposable
         var localizer = new Mock<ILocalizer>();
         localizer.Setup(l => l[LK.Error.RuntimeNotInstalled, "9.0"]).Returns(localized);
 
-        using var manager = new SiteLifecycleManager(recorder, localizer.Object, _processRunner, _detector.Object, _time, _configuration);
+        using var manager = new SiteLifecycleManager(recorder, localizer.Object, _keeper, _detector.Object, _time, _configuration);
 
         // Act
         var result = await manager.StartAsync();
@@ -969,14 +1171,14 @@ public class SiteLifecycleManagerTests : IDisposable
     {
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _processRunner.OnStart = () =>
+        _keeper.OnStart = () =>
         {
             entered.SetResult();
             release.Wait();
         };
         var manager = CreateManager();
 
-        var start = Task.Run(manager.StartAsync);
+        var start = Task.Run(() => manager.StartAsync());
         // Bounded: a start that never reached the runner would otherwise hang the test host instead of failing
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var stop = manager.StopAsync();
@@ -1031,14 +1233,14 @@ public class SiteLifecycleManagerTests : IDisposable
         var recorder = new CapturingLogger<SiteLifecycleManager>();
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _processRunner.OnStart = () =>
+        _keeper.OnStart = () =>
         {
             entered.SetResult();
             release.Wait();
         };
-        var manager = new SiteLifecycleManager(recorder, _localizer, _processRunner, _detector.Object, _time, _configuration);
+        var manager = new SiteLifecycleManager(recorder, _localizer, _keeper, _detector.Object, _time, _configuration);
 
-        var start = Task.Run(manager.StartAsync);
+        var start = Task.Run(() => manager.StartAsync());
         // Bounded: a start that never reached the runner would otherwise hang the test host instead of failing
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         manager.Dispose();

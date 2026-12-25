@@ -83,6 +83,7 @@ public static class LK
         public const string DeleteConfirmation = "Home_DeleteConfirmation";
         public const string ErrorDeleting = "Home_ErrorDeleting";
         public const string ReverseProxyRuleLeft = "Home_ReverseProxyRuleLeft";
+        public const string SiteAccountLeft = "Home_SiteAccountLeft";
         public const string ErrorStarting = "Home_ErrorStarting";
         public const string ErrorStopping = "Home_ErrorStopping";
         public const string ErrorLoggingOut = "Home_ErrorLoggingOut";
@@ -99,7 +100,7 @@ public static class LK
     {
         public const string EditTitle = "WebsiteConfig_EditTitle";
         public const string AddTitle = "WebsiteConfig_AddTitle";
-        public const string GrantAccessQuestion = "WebsiteConfig_GrantAccessQuestion";
+        public const string AccountDescription = "WebsiteConfig_AccountDescription";
         public const string AllFieldsRequired = "WebsiteConfig_AllFieldsRequired";
         public const string HostedSiteRightsNotice = "WebsiteConfig_HostedSiteRightsNotice";
         public const string NameLabel = "WebsiteConfig_NameLabel";
@@ -192,7 +193,6 @@ public static class LK
     {
         public const string SharedFolders = "Loading_SharedFolders";
         public const string DirectoryContents = "Loading_DirectoryContents";
-        public const string GrantingAccess = "Loading_GrantingAccess";
         public const string AssigningCertificate = "Loading_AssigningCertificate";
         public const string Installing = "Loading_Installing";
         public const string Channels = "Loading_Channels";
@@ -236,6 +236,9 @@ public static class LK
         public const string ApplicationNotReadable = "Error_ApplicationNotReadable";
         public const string SiteAccessGrantFailed = "Error_SiteAccessGrantFailed";
         public const string SiteFolderNotAcl = "Error_SiteFolderNotAcl";
+        public const string SiteFolderUnsuitable = "Error_SiteFolderUnsuitable";
+        public const string SiteFolderShared = "Error_SiteFolderShared";
+        public const string SiteAccountFailed = "Error_SiteAccountFailed";
         public const string RuntimeNotInstalled = "Error_RuntimeNotInstalled";
         public const string RuntimeKeptOnPurpose = "Error_RuntimeKeptOnPurpose";
         public const string InstanceNotFound = "Error_InstanceNotFound";

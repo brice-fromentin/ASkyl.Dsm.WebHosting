@@ -13,13 +13,13 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Hosts the websites: their configuration, their DSM rule and their process. Holds no DSM session: an operation that
-/// reaches DSM does so only through the caller's reverse proxy service, passed in, and with no other.
+/// Hosts the websites: their configuration, their DSM account and rule, and their process. Holds no DSM session: an
+/// operation that reaches DSM does so only through the caller's own services, passed in, and with no other.
 /// </summary>
 public partial class WebSiteHostingService(
     ILogger<WebSiteHostingService> logger,
     ILoggerFactory loggerFactory,
-    IProcessRunner processRunner,
+    ISiteKeepers keepers,
     WebSitesConfigurationService configService,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     ILocalizer localizer,
@@ -53,7 +53,7 @@ public partial class WebSiteHostingService(
     private sealed class SiteEntry(WebSiteInstance instance, SiteLifecycleManager lifecycleManager)
     {
         public WebSiteInstance Instance { get; } = instance;
-        public SiteLifecycleManager LifecycleManager { get; set; } = lifecycleManager;
+        public SiteLifecycleManager LifecycleManager { get; } = lifecycleManager;
     }
 
     #endregion
@@ -82,7 +82,7 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Adds a new website configuration and creates an instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> AddWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
         // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
         configuration = configuration.Clone();
@@ -90,7 +90,6 @@ public partial class WebSiteHostingService(
 
         try
         {
-            // Before the readability check, which may have the user grant folder access for nothing
             var unloadedResult = await ValidateEverySiteLoadedAsync(configuration, cancellationToken);
 
             if (unloadedResult is not null)
@@ -119,15 +118,33 @@ public partial class WebSiteHostingService(
                 return validationResult;
             }
 
+            // Assigned here, never taken from the client, as the port is
+            configuration.Account = String.Empty;
+            var added = false;
+
             try
             {
-                // Assigned here, never taken from the client: the rule created next points at it
+                // Before DSM gives the site an account: the rule created next points at it
                 configuration.InternalPort = await FreeInternalPortAsync(configuration, reverseProxy, cancellationToken);
 
                 if (configuration.InternalPort == 0)
                 {
                     LogNoFreeInternalPort(configuration.Name);
                     return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.NoFreeInternalPort]);
+                }
+
+                var prepared = await accounts.PrepareAsync(configuration, cancellationToken);
+
+                if (!prepared.Success)
+                {
+                    return ApiResult<SavedWebSite>.CreateFailure(prepared.Message ?? localizer[LK.Error.OperationFailed]);
+                }
+
+                var unreadableResult = await ValidateApplicationReadableAsync(configuration);
+
+                if (unreadableResult is not null)
+                {
+                    return unreadableResult;
                 }
 
                 var proxyResult = await CreateReverseProxyRuleAsync(configuration, reverseProxy, cancellationToken);
@@ -154,7 +171,8 @@ public partial class WebSiteHostingService(
                     throw;
                 }
 
-                var instance = await AddInstanceAsync(configuration);
+                added = true;
+                var instance = await AddInstanceAsync(configuration, accounts);
 
                 var result = AttachRuntimeInfo(instance, configuration);
 
@@ -169,6 +187,14 @@ public partial class WebSiteHostingService(
                 LogErrorAddingWebsite(ex, configuration.Name);
                 return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
+            finally
+            {
+                // Token None: an account left behind belongs to no site, whatever ended the add
+                if (!added)
+                {
+                    await accounts.RemoveAsync(configuration, CancellationToken.None);
+                }
+            }
         }
         finally
         {
@@ -179,7 +205,7 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Updates an existing website configuration and refreshes the instance.
     /// </summary>
-    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
+    public async Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
         // Stored as the live site: the caller's object stays the caller's, as the site dialog keeps and binds its own
         configuration = configuration.Clone();
@@ -200,8 +226,8 @@ public partial class WebSiteHostingService(
 
             // Assigned when the site was added, and kept: the client has no say in it
             configuration.InternalPort = previousConfiguration.InternalPort;
+            configuration.Account = previousConfiguration.Account;
 
-            // Before the readability check, which may have the user grant folder access for nothing
             var sharedNameResult = ValidateNameNotShared(configuration, configuration.Id);
 
             if (sharedNameResult is not null)
@@ -223,8 +249,28 @@ public partial class WebSiteHostingService(
                 return validationResult;
             }
 
+            var moves = configuration.Account.Length == 0 || configuration.ApplicationRealPath != previousConfiguration.ApplicationRealPath;
+            var updated = false;
+
             try
             {
+                if (moves)
+                {
+                    var moved = await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken);
+
+                    if (!moved.Success)
+                    {
+                        return ApiResult<SavedWebSite>.CreateFailure(moved.Message ?? localizer[LK.Error.OperationFailed]);
+                    }
+                }
+
+                var unreadableResult = await ValidateApplicationReadableAsync(configuration);
+
+                if (unreadableResult is not null)
+                {
+                    return unreadableResult;
+                }
+
                 var proxyResult = await UpdateReverseProxyRuleAsync(previousConfiguration, configuration, reverseProxy, cancellationToken);
 
                 if (!proxyResult.Success)
@@ -245,7 +291,8 @@ public partial class WebSiteHostingService(
                     throw;
                 }
 
-                await UpdateInstanceAsync(entry, configuration);
+                updated = true;
+                await UpdateInstanceAsync(entry, configuration, accounts);
 
                 return AttachRuntimeInfo(existingInstance, configuration);
             }
@@ -258,6 +305,18 @@ public partial class WebSiteHostingService(
                 LogErrorUpdatingWebsite(ex, configuration.Name);
                 return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.OperationFailed]);
             }
+            finally
+            {
+                // The site stays as it was: its account gets the previous folder back, or goes if it was made just now
+                if (moves && !updated && previousConfiguration.Account.Length == 0)
+                {
+                    await accounts.RemoveAsync(configuration, CancellationToken.None);
+                }
+                else if (moves && !updated)
+                {
+                    await accounts.MoveAsync(configuration, previousConfiguration, CancellationToken.None);
+                }
+            }
         }
         finally
         {
@@ -268,13 +327,13 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Removes a website by ID.
     /// </summary>
-    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
 
         try
         {
-            return await RemoveInstanceAsync(id, reverseProxy, cancellationToken);
+            return await RemoveInstanceAsync(id, reverseProxy, accounts, cancellationToken);
         }
         finally
         {
@@ -283,9 +342,9 @@ public partial class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Starts a website and waits for its process.
+    /// Starts a website, whose keeper DSM brings with the caller's session.
     /// </summary>
-    public async Task<ApiResult> StartWebsiteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
         if (!_sites.TryGetValue(id, out var entry))
         {
@@ -293,22 +352,9 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
-        // The dialog's rule, for the Start button too: a disabled site never starts
-        if (!entry.Instance.Configuration.IsEnabled)
-        {
-            LogCannotStartSiteDisabled(entry.Instance.Configuration.Name);
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteDisabled, entry.Instance.Configuration.Name]);
-        }
+        var given = await GiveAccountAsync(entry, accounts, cancellationToken);
 
-        var result = await entry.LifecycleManager.StartAsync();
-
-        if (result.Success)
-        {
-            var runtimeState = entry.LifecycleManager.GetRuntimeState();
-            UpdateInstanceRuntimeState(entry.Instance, runtimeState);
-        }
-
-        return result;
+        return given.Success ? await StartInstanceAsync(entry, accounts, cancellationToken) : given;
     }
 
     /// <summary>
@@ -322,12 +368,11 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
         }
 
-        var result = await entry.LifecycleManager.StopAsync(cancellationToken);
+        var result = await entry.LifecycleManager.StopAsync(cancellationToken: cancellationToken);
 
         if (result.Success)
         {
-            var runtimeState = entry.LifecycleManager.GetRuntimeState();
-            UpdateInstanceRuntimeState(entry.Instance, runtimeState);
+            UpdateInstanceRuntimeState(entry.Instance, entry.LifecycleManager.GetRuntimeState());
         }
 
         return result;
@@ -399,6 +444,9 @@ public partial class WebSiteHostingService(
 
             _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(site));
 
+            // Heard from the start: DSM runs every site's task when the NAS starts, those left stopped included
+            await _sites[instance.Id].LifecycleManager.ConnectAsync();
+
             LogInstanceCreated(site.Name);
         }
 
@@ -408,7 +456,7 @@ public partial class WebSiteHostingService(
     private async Task StartEligibleSitesAsync()
     {
         var eligible = _sites.Values.Where(e => e.Instance.Configuration.IsEnabled && e.Instance.Configuration.AutoStart).ToList();
-        var results = await Task.WhenAll(eligible.Select(e => StartWebsiteAsync(e.Instance.Id)));
+        var results = await Task.WhenAll(eligible.Select(e => StartInstanceAsync(e, accounts: null)));
 
         // Names, not the results' messages: those are localized for a browser, and each cause is logged already
         List<string> failed = [.. eligible.Where((_, index) => !results[index].Success).Select(e => e.Instance.Configuration.Name)];
@@ -423,29 +471,121 @@ public partial class WebSiteHostingService(
 
     #region Instance Management
 
-    private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration)
+    /// <summary>
+    /// Starts a site through its lifecycle manager; without the caller's session, once DSM has run its task by itself.
+    /// </summary>
+    private async Task<ApiResult> StartInstanceAsync(SiteEntry entry, ISiteAccountService? accounts, CancellationToken cancellationToken = default)
+    {
+        var configuration = entry.Instance.Configuration;
+
+        // The dialog's rule, for the Start button too: a disabled site never starts
+        if (!configuration.IsEnabled)
+        {
+            LogCannotStartSiteDisabled(configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteDisabled, configuration.Name]);
+        }
+
+        var result = await entry.LifecycleManager.StartAsync(accounts is null ? null : async repair =>
+        {
+            var prepared = repair ? await accounts.PrepareAsync(configuration, cancellationToken) : ApiResult.CreateSuccess();
+
+            return prepared.Success ? await accounts.LaunchAsync(configuration, cancellationToken) : prepared;
+        });
+
+        if (result.Success)
+        {
+            UpdateInstanceRuntimeState(entry.Instance, entry.LifecycleManager.GetRuntimeState());
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Gives an account to a site saved before sites had one.
+    /// </summary>
+    private async Task<ApiResult> GiveAccountAsync(SiteEntry entry, ISiteAccountService accounts, CancellationToken cancellationToken)
+    {
+        if (entry.Instance.Configuration.Account.Length > 0)
+        {
+            return ApiResult.CreateSuccess();
+        }
+
+        await _lock.WaitAsync(cancellationToken);
+
+        try
+        {
+            var configuration = entry.Instance.Configuration.Clone();
+
+            if (configuration.Account.Length > 0)
+            {
+                // Given while this call waited
+                return ApiResult.CreateSuccess();
+            }
+
+            if (ValidateFolderNotShared(configuration, configuration.Id) is { } shared)
+            {
+                return ApiResult.CreateFailure(shared.Message ?? localizer[LK.Error.OperationFailed]);
+            }
+
+            var saved = false;
+
+            try
+            {
+                var prepared = await accounts.PrepareAsync(configuration, cancellationToken);
+
+                if (prepared.Success && configuration.Account.Length > 0)
+                {
+                    await configService.UpdateSiteAsync(configuration, cancellationToken);
+                    saved = true;
+                    entry.Instance.Configuration = configuration;
+                    entry.LifecycleManager.Configuration = configuration;
+                }
+
+                return prepared;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogErrorUpdatingWebsite(ex, configuration.Name);
+                return ApiResult.CreateFailure(localizer[LK.Error.OperationFailed]);
+            }
+            finally
+            {
+                if (!saved)
+                {
+                    await accounts.RemoveAsync(configuration, CancellationToken.None);
+                }
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)
     {
         var instance = new WebSiteInstance(configuration);
-        _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(configuration));
+        var entry = new SiteEntry(instance, CreateLifecycleManager(configuration));
+        _sites[instance.Id] = entry;
 
         LogInstanceAdded(configuration.Name);
 
         if (configuration.IsEnabled && configuration.AutoStart)
         {
-            await StartWebsiteAsync(instance.Id);
+            await StartInstanceAsync(entry, accounts);
         }
 
         return instance;
     }
 
-    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration)
+    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, ISiteAccountService accounts)
     {
         var existingInstance = entry.Instance;
 
         // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
         var wasRunning = entry.LifecycleManager.GetRuntimeState().IsRunning;
-        var oldConfiguration = existingInstance.Configuration;
-        var requiresRestart = ConfigurationRequiresRestart(oldConfiguration, newConfiguration);
+        var requiresRestart = ConfigurationRequiresRestart(existingInstance.Configuration, newConfiguration);
+        var starts = newConfiguration.IsEnabled && (wasRunning || newConfiguration.AutoStart);
 
         // Before the stop below, so a site disabled by this edit stops with its new name and timeout
         if (!requiresRestart)
@@ -453,27 +593,22 @@ public partial class WebSiteHostingService(
             entry.LifecycleManager.Configuration = newConfiguration;
         }
 
-        if (wasRunning && (!newConfiguration.IsEnabled || requiresRestart))
+        // Whatever it reads as when its process has to change: a stop already under way, or a restart waiting its delay,
+        // does not show, and would leave the old command running
+        if (requiresRestart || (wasRunning && !newConfiguration.IsEnabled))
         {
             LogStoppingSiteDisabledOrRestart(newConfiguration.Name);
-            await StopWebsiteAsync(existingInstance.Id);
+            await entry.LifecycleManager.StopAsync(keepKeeper: starts);
         }
 
         existingInstance.Configuration = newConfiguration;
-
-        // Disposing the manager kills its process: recreate it only for a change its process depends on, once the old
-        // process is gone, a stop already under way included, which IsRunning no longer shows: it would keep the port
-        if (requiresRestart)
-        {
-            await entry.LifecycleManager.DisposeAsync();
-            entry.LifecycleManager = CreateLifecycleManager(newConfiguration);
-        }
+        entry.LifecycleManager.Configuration = newConfiguration;
 
         LogInstanceUpdated(newConfiguration.Name);
 
-        if (newConfiguration.IsEnabled && !entry.LifecycleManager.GetRuntimeState().IsRunning && (wasRunning || newConfiguration.AutoStart))
+        if (starts && !entry.LifecycleManager.GetRuntimeState().IsRunning)
         {
-            await StartWebsiteAsync(existingInstance.Id);
+            await StartInstanceAsync(entry, accounts);
         }
 
         // Returned to the dialog, which decides from it whether to start the site
@@ -481,7 +616,7 @@ public partial class WebSiteHostingService(
     }
 
     private SiteLifecycleManager CreateLifecycleManager(WebSiteConfiguration configuration)
-        => new(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, processRunner, assemblyRuntimeDetector, timeProvider, configuration);
+        => new(loggerFactory.CreateLogger<SiteLifecycleManager>(), localizer, keepers, assemblyRuntimeDetector, timeProvider, configuration);
 
     private static bool ConfigurationRequiresRestart(WebSiteConfiguration oldConfig, WebSiteConfiguration newConfig)
     {
@@ -497,7 +632,7 @@ public partial class WebSiteHostingService(
 
     #region Instance Lifecycle Operations
 
-    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken)
+    private async Task<ApiResult> RemoveInstanceAsync(Guid instanceId, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts, CancellationToken cancellationToken)
     {
         if (!_sites.TryGetValue(instanceId, out var entry))
         {
@@ -546,13 +681,31 @@ public partial class WebSiteHostingService(
             }
 
             _ = _sites.TryRemove(instanceId, out var removedEntry);
-            removedEntry?.LifecycleManager.Dispose();
+
+            if (removedEntry is not null)
+            {
+                // Before the account's folder goes: the pipes to its keeper are there
+                await removedEntry.LifecycleManager.DisposeAsync();
+            }
+
+            // Last, once nothing can bring the site back. Token None: what is left would belong to no site
+            var accountRemoved = await accounts.RemoveAsync(instance.Configuration, CancellationToken.None);
 
             LogInstanceRemoved(siteName);
 
-            return proxyDeleteResult.Success
-                ? ApiResult.CreateSuccess()
-                : ApiResult.CreateSuccess(localizer[LK.Home.ReverseProxyRuleLeft, RuleAddress(instance.Configuration)]);
+            List<string> left = [];
+
+            if (!proxyDeleteResult.Success)
+            {
+                left.Add(localizer[LK.Home.ReverseProxyRuleLeft, RuleAddress(instance.Configuration)]);
+            }
+
+            if (!accountRemoved)
+            {
+                left.Add(localizer[LK.Home.SiteAccountLeft, instance.Configuration.Account]);
+            }
+
+            return left.Count == 0 ? ApiResult.CreateSuccess() : ApiResult.CreateSuccess(String.Join(' ', left));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -590,7 +743,7 @@ public partial class WebSiteHostingService(
             {
                 try
                 {
-                    await entry.LifecycleManager.StopAsync(cancellationToken);
+                    await entry.LifecycleManager.StopAsync(keepKeeper: true, cancellationToken);
                 }
                 finally
                 {
@@ -707,9 +860,31 @@ public partial class WebSiteHostingService(
         List<ValidationResult> refusals = [];
 
         return Validator.TryValidateObject(configuration, new(configuration), refusals)
-            ? ValidateApplicationReadable(configuration)
+            ? ValidateFolderNotShared(configuration, configuration.Id)
             : ApiResult<SavedWebSite>.CreateFailure(refusals.ToMessage());
     }
+
+    /// <summary>
+    /// Refuses a folder that is another site's, holds it or lies in it: each site writes in its own, so neither could be
+    /// kept out of the other's.
+    /// </summary>
+    private ApiResult<SavedWebSite>? ValidateFolderNotShared(WebSiteConfiguration configuration, Guid siteId)
+    {
+        var folder = FolderOf(configuration);
+        var other = _sites.Values.FirstOrDefault(entry => entry.Instance.Id != siteId
+            && FolderOf(entry.Instance.Configuration) is var otherFolder
+            && (folder.StartsWith(otherFolder, StringComparison.Ordinal) || otherFolder.StartsWith(folder, StringComparison.Ordinal)));
+
+        return other is null || configuration.ApplicationRealPath.Length == 0
+            ? null
+            : ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.SiteFolderShared, other.Instance.Configuration.Name]);
+    }
+
+    /// <summary>
+    /// With its final separator, or /sites/blog would hold /sites/blog2.
+    /// </summary>
+    private static string FolderOf(WebSiteConfiguration configuration)
+        => Path.GetDirectoryName(configuration.ApplicationRealPath) + Path.DirectorySeparatorChar;
 
     /// <summary>
     /// Refuses another site's name before any DSM write: the configuration holds one site per name, and its own refusal,
@@ -785,10 +960,10 @@ public partial class WebSiteHostingService(
             .FirstOrDefault(port => !held.Contains(port));
 
     /// <summary>
-    /// Refuses an application this process cannot open: its sites run under the same account. Opening the file measures
-    /// the real access (ACL, share traversal, Linux mode) without reimplementing DSM's rules.
+    /// Refuses an application this process cannot open, though DSM has just been asked for it: the runtime it needs is
+    /// read here. Opening the file measures the real access without reimplementing DSM's rules.
     /// </summary>
-    private ApiResult<SavedWebSite>? ValidateApplicationReadable(WebSiteConfiguration configuration)
+    private async Task<ApiResult<SavedWebSite>?> ValidateApplicationReadableAsync(WebSiteConfiguration configuration)
     {
         if (String.IsNullOrEmpty(configuration.ApplicationRealPath))
         {
@@ -797,12 +972,12 @@ public partial class WebSiteHostingService(
 
         try
         {
-            File.OpenRead(configuration.ApplicationRealPath).Dispose();
+            await SiteFile.CheckReadableAsync(configuration.ApplicationRealPath);
         }
         catch (UnauthorizedAccessException)
         {
             LogApplicationNotReadable(configuration.Name, configuration.ApplicationRealPath);
-            return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath], ApiErrorCode.ApplicationNotReadable);
+            return ApiResult<SavedWebSite>.CreateFailure(localizer[LK.Error.ApplicationNotReadable, configuration.ApplicationPath]);
         }
         catch (IOException)
         {

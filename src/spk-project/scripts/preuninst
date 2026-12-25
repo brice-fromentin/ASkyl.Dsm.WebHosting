@@ -14,6 +14,12 @@ log_info "Stopping Askyl DSM Web Hosting service"
 rm -f "$VAR_DIR/admin-ui.pid" || true
 log_info "Cleaned PID files"
 
+# An upgrade runs this script too: its keepers wait for the new version
+if [ "${SYNOPKG_PKG_STATUS:-}" = "UNINSTALL" ]; then
+    dismiss_site_keepers
+    log_info "Dismissed the sites' keepers"
+fi
+
 log_info "Finished preuninst script"
 
 exit 0

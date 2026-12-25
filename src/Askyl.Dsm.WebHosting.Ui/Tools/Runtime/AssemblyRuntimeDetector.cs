@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Services;
 
 namespace Askyl.Dsm.WebHosting.Tools.Runtime;
@@ -13,6 +14,11 @@ namespace Askyl.Dsm.WebHosting.Tools.Runtime;
 public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetector> logger, RuntimeService runtimeService) : IAssemblyRuntimeDetector
 {
     #region Constants
+
+    /// <summary>
+    /// Far above a real one, a few hundred bytes.
+    /// </summary>
+    private const int RuntimeConfigMaxBytes = 256 * 1024;
 
     private const string RuntimeOptionsProperty = "runtimeOptions";
 
@@ -102,7 +108,8 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
     /// </summary>
     private static (string? Version, string? RollForward) ReadRuntimeConfig(string runtimeConfigPath)
     {
-        var json = File.ReadAllText(runtimeConfigPath);
+        // Written by the site if it likes, and read here while the package starts
+        var json = SiteFile.ReadAllTextAsync(runtimeConfigPath, RuntimeConfigMaxBytes).GetAwaiter().GetResult();
 
         using var doc = JsonDocument.Parse(json);
 

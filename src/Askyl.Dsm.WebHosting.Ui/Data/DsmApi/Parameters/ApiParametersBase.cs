@@ -57,6 +57,11 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
     /// </summary>
     protected virtual string? JsonParameterName => null;
 
+    /// <summary>
+    /// Set by an API whose every value is JSON, strings quoted: DSM refuses them raw.
+    /// </summary>
+    protected virtual bool QuotesStrings => false;
+
     public string BuildUrl(string server, int port, string path)
         => $"https://{server}:{port}/webapi/{path}/{Name}";
 
@@ -99,7 +104,7 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
             if (value is not null)
             {
                 var name = (property.CustomName.Length == 0) ? property.Info.Name.ToLowerInvariant() : property.CustomName;
-                var serialized = SerializeValue(value);
+                var serialized = QuotesStrings ? JsonSerializer.Serialize(value, JsonOptionsCache.Options) : SerializeValue(value);
 
                 if (!String.IsNullOrEmpty(serialized))
                 {

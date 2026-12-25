@@ -124,7 +124,7 @@ public partial class LogEventIdTests
     static string LogLine(int id, string name) => $"2026-12-19 00:00:00.000 +01:00 [INF] [EventId:{{ Id: {id}, Name: \"{name}\" }}] step\n";
 
     [Theory]
-    [InlineData(typeof(SystemProcessRunner), "LogProcessOutputReceived")]
+    [InlineData(typeof(SiteKeeper), "LogSiteOutput")]
     // Its nested SiteEntry class is declared above its log methods, and owns none of them
     [InlineData(typeof(WebSiteHostingService), "LogReverseProxyCreationFailedAdd")]
     public async Task TheLogReview_NamesAnEventsOwner_AsTheCodeDeclaresIt(Type type, string methodName)

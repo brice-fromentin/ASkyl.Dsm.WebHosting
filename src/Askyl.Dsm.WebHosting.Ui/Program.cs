@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
@@ -46,10 +47,17 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(SystemLogCategory, LogEventLevel.Warning)
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
     .Enrich.FromLogContext()
-    // The hosted sites' output gets a file and a size cap of its own: in the interface's, a verbose site rotated the
-    // interface's own events away
+    // Each hosted site's output gets files and a size cap of its own: in the interface's, a verbose site rotated the
+    // interface's own events away, and in a shared one the other sites'
     .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByExcluding(IsSiteOutput).WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount))
-    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByIncludingOnly(IsSiteOutput).WriteTo, SiteOutputLogFilePath, SiteOutputLogFileSizeLimitBytes, RetainedSiteOutputLogFileCount));
+    .WriteTo.Logger(sink => sink.Filter.ByIncludingOnly(IsSiteOutput).WriteTo.Sink(new SiteLogSink(OpenSiteLog)));
+
+Serilog.Core.Logger OpenSiteLog(string account)
+{
+    var site = new LoggerConfiguration();
+    WriteToLogFile(site.WriteTo, String.Format(CultureInfo.InvariantCulture, SiteLogFilePathFormat, account), SiteLogFileSizeLimitBytes, RetainedSiteLogFileCount);
+    return site.CreateLogger();
+}
 
 void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimitBytes, int retainedFileCount)
     => sink.File(
@@ -64,11 +72,11 @@ void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimi
         // whole line at a time, or their lines interleave. On the NAS one host writes alone
         shared: builder.Environment.IsEnvironment(TestingEnvironmentName));
 
-// A line a hosted site wrote, as the process runner logs it: Microsoft's logging hands Serilog the event id as a structure
+// A line a hosted site wrote, as its keeper logs it: Microsoft's logging hands Serilog the event id as a structure
 static bool IsSiteOutput(LogEvent logEvent)
     => logEvent.Properties.TryGetValue(EventIdPropertyName, out var eventId)
         && eventId is StructureValue structure
-        && structure.Properties.Any(property => property.Name == EventIdIdPropertyName && property.Value is ScalarValue { Value: int id } && SystemProcessRunner.SiteOutputEventIds.Contains(id));
+        && structure.Properties.Any(property => property.Name == EventIdIdPropertyName && property.Value is ScalarValue { Value: int id } && id == SiteKeeper.SiteOutputEventId);
 
 if (isDevelopment)
 {
@@ -148,13 +156,14 @@ builder.Services.AddSingleton<RuntimeService>();
 
 builder.Services.AddSingleton<IAssemblyRuntimeDetector, AssemblyRuntimeDetector>();
 
-builder.Services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+builder.Services.AddSingleton<ISiteKeepers>(provider => new SiteKeepers(provider.GetRequiredService<ILogger<SiteKeepers>>(), provider.GetRequiredService<ILoggerFactory>(), varDirectory));
 
 builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 
 builder.Services.AddScoped<LogDownloadService>();
 
 builder.Services.AddScoped<IReverseProxyManagerService, ReverseProxyManagerService>();
+builder.Services.AddScoped<ISiteAccountService, SiteAccountService>();
 builder.Services.AddSingleton(provider => new WebSitesConfigurationService(provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), varDirectory));
 builder.Services.AddSingleton<IWebSiteHostingService, WebSiteHostingService>();
 builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSiteHostingService>());
@@ -176,7 +185,7 @@ var app = builder.Build();
 var applicationLogger = app.Services.GetRequiredService<ILogger<App>>();
 LogApplicationStarting(applicationLogger, ApplicationVersion.Current);
 
-// Hosted sites run as this same user. Production only: a debugger must still attach to a local run, and the tests'
+// Nothing else needs it: hosted sites run as accounts of their own. Production only: a debugger must still attach to a local run, and the tests'
 // host must stay inspectable
 if (OperatingSystem.IsLinux() && app.Environment.IsProduction())
 {
@@ -368,14 +377,14 @@ public partial class Program
     private const int RetainedLogFileCount = 7;
 
     /// <summary>
-    /// The hosted sites' output, beside the application's log, in both environments: rolled and capped on its own, so a
-    /// verbose site rotates only its own lines away.
+    /// A hosted site's output, in a folder beside the application's log, by its account: rolled and capped on its own, so
+    /// a verbose site rotates only its own lines away.
     /// </summary>
-    private const string SiteOutputLogFilePath = LogConstants.LogsDirectoryName + "/sites-.txt";
+    private const string SiteLogFilePathFormat = LogConstants.LogsDirectoryName + "/sites/{0}-.txt";
 
-    private const long SiteOutputLogFileSizeLimitBytes = 10 * 1024 * 1024;
+    private const long SiteLogFileSizeLimitBytes = 5 * 1024 * 1024;
 
-    private const int RetainedSiteOutputLogFileCount = 5;
+    private const int RetainedSiteLogFileCount = 5;
 
     /// <summary>
     /// The property Serilog's Microsoft logging bridge stores the event id in, and the id's own field inside it.

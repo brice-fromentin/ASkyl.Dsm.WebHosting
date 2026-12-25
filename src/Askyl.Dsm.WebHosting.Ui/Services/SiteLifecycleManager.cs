@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -10,21 +8,34 @@ using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 
 /// <summary>
-/// Runs one site's process, one start, stop or disposal at a time under the site's lock, and restarts it when it exits
-/// on its own. Disposal is fire-and-forget: await StopAsync first when the process must actually be gone.
+/// Decides when one site runs, through its keeper: one start, stop or disposal at a time under the site's lock, and a
+/// restart when it exits on its own. The keeper runs as the site's account; only DSM can bring one, on an
+/// administrator's demand or when the NAS starts. Disposal is fire-and-forget: await StopAsync first when the process must actually be gone.
 /// </summary>
 public sealed partial class SiteLifecycleManager(
     ILogger<SiteLifecycleManager> logger,
     ILocalizer localizer,
-    IProcessRunner processRunner,
+    ISiteKeepers keepers,
     IAssemblyRuntimeDetector assemblyRuntimeDetector,
     TimeProvider timeProvider,
     WebSiteConfiguration configuration) : IDisposable, IAsyncDisposable
 {
     #region Constants
 
-    // .NET looks beside the running host before PATH: on the NAS, the package's runtimes/dotnet
-    internal const string DotnetExecutable = "dotnet";
+    /// <summary>
+    /// The package's own runtime, as its link reaches it.
+    /// </summary>
+    internal const string DotnetExecutable = "/var/packages/AskylWebHosting/target/runtimes/dotnet";
+
+    /// <summary>
+    /// How long a keeper DSM has just been asked for may take to arrive; well under a second on the Virtual DSM.
+    /// </summary>
+    private const int KeeperArrivalTimeoutSeconds = 10;
+
+    /// <summary>
+    /// How long DSM may take to start a site's keeper after the package, both starting with the NAS.
+    /// </summary>
+    internal const int KeeperExpectedWithinSeconds = 120;
 
     private const int ProcessKillCleanupDelayMs = 500;
 
@@ -79,22 +90,60 @@ public sealed partial class SiteLifecycleManager(
     private object? _pendingRestart;
 
     /// <summary>
+    /// The site is to start as soon as its keeper arrives; under the lock.
+    /// </summary>
+    private bool _startWhenReady;
+
+    /// <summary>
+    /// The way to the site's keeper, opened under the lock, and the account it was opened for.
+    /// </summary>
+    private ISiteKeeper? _keeper;
+
+    private string? _keeperAccount;
+
+    /// <summary>
     /// The site's configuration, replaced here by an edit that keeps this manager.
     /// </summary>
     public WebSiteConfiguration Configuration { get; set; } = configuration;
 
     /// <summary>
+    /// Listens for the site's keeper: one that arrives for a site that is not to run is sent away.
+    /// </summary>
+    public Task<ApiResult> ConnectAsync()
+        => RunExclusiveAsync(nameof(ConnectAsync), LogCannotStartSiteDisposing, () =>
+        {
+            OpenKeeper();
+            return Task.FromResult(ApiResult.CreateSuccess());
+        });
+
+    /// <summary>
     /// Starts the site's process, as asked for: once started, its automatic restarts count from none again.
     /// </summary>
-    public Task<ApiResult> StartAsync()
-        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => Task.FromResult(StartRequestedSite()));
+    /// <param name="launch">
+    /// Asks DSM for the site's keeper, which takes an administrator's session; told true, repairs the site's account
+    /// first. Without it the site starts once its keeper arrives, which counts as a success.
+    /// </param>
+    public Task<ApiResult> StartAsync(Func<bool, Task<ApiResult>>? launch = null)
+        => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => StartRequestedSiteAsync(launch));
 
     /// <summary>
     /// Stops the process gracefully, killing it after the timeout; succeeds if it is already stopped. A cancelled token
     /// ends the wait at once: the process is killed without waiting out the timeout.
     /// </summary>
-    public Task<ApiResult> StopAsync(CancellationToken cancellationToken = default)
-        => RunExclusiveAsync(nameof(StopAsync), LogCannotStopSiteDisposing, () => StopSiteAsync(cancellationToken));
+    /// <param name="keepKeeper">Leaves the keeper waiting, for a site that is to start again without a session.</param>
+    /// <param name="cancellationToken">Cuts the wait short.</param>
+    public Task<ApiResult> StopAsync(bool keepKeeper = false, CancellationToken cancellationToken = default)
+        => RunExclusiveAsync(nameof(StopAsync), LogCannotStopSiteDisposing, async () =>
+        {
+            var result = await StopSiteAsync(cancellationToken);
+
+            if (!keepKeeper)
+            {
+                DismissKeeper();
+            }
+
+            return result;
+        });
 
     /// <summary>
     /// Gets the current runtime state, without the lock: a stop in progress never delays it.
@@ -167,9 +216,9 @@ public sealed partial class SiteLifecycleManager(
     /// A start the administrator asked for, never an automatic restart: one that starts the site clears the restart
     /// history, so its next unexpected exit is restarted again.
     /// </summary>
-    private ApiResult StartRequestedSite()
+    private async Task<ApiResult> StartRequestedSiteAsync(Func<bool, Task<ApiResult>>? launch)
     {
-        var result = StartSite();
+        var result = await StartSiteAsync(launch);
 
         if (result.Success)
         {
@@ -179,9 +228,10 @@ public sealed partial class SiteLifecycleManager(
         return result;
     }
 
-    private ApiResult StartSite()
+    private async Task<ApiResult> StartSiteAsync(Func<bool, Task<ApiResult>>? launch)
     {
         _pendingRestart = null;
+        _startWhenReady = false;
 
         if (_process?.HasExited == false)
         {
@@ -194,7 +244,7 @@ public sealed partial class SiteLifecycleManager(
         // Opened rather than File.Exists, which also answers false for a file that is there but unreadable
         try
         {
-            File.OpenRead(Configuration.ApplicationRealPath).Dispose();
+            await SiteFile.CheckReadableAsync(Configuration.ApplicationRealPath);
         }
         catch (UnauthorizedAccessException)
         {
@@ -217,20 +267,39 @@ public sealed partial class SiteLifecycleManager(
             return ApiResult.CreateFailure(localizer[LK.Error.RuntimeNotInstalled, runtimeInfo.Channel]);
         }
 
+        var keeper = OpenKeeper();
+
+        if (!keeper.IsReady)
+        {
+            if (launch is null)
+            {
+                _startWhenReady = true;
+                LogWaitingForKeeper(Configuration.Name);
+                _ = WarnIfStillWaitingAsync();
+
+                return ApiResult.CreateSuccess();
+            }
+
+            var launched = await LaunchKeeperAsync(launch);
+
+            if (!launched.Success)
+            {
+                return launched;
+            }
+
+            keeper = OpenKeeper();
+        }
+
         try
         {
-            var startInfo = CreateProcessStartInfo();
+            var started = keeper.Start(CreateCommand());
+            _process = started;
 
-            // The process's output readers run as long as the site: they must not keep the session and culture of the
+            // What watches the exit runs as long as the site: it must not keep the session and culture of the
             // administrator who started it, which the execution context carries
-            IProcessHandle started;
-
             using (ExecutionContext.SuppressFlow())
             {
-                started = processRunner.Start(startInfo);
-                // Watched before GetRuntimeState can read its HasExited: a read that saw the exit first would swallow it
                 started.Exited += (_, _) => _ = OnProcessExitedAsync(started);
-                _process = started;
             }
 
             LogSiteStarted(Configuration.Name, started.Id);
@@ -246,6 +315,7 @@ public sealed partial class SiteLifecycleManager(
     private async Task<ApiResult> StopSiteAsync(CancellationToken cancellationToken)
     {
         _pendingRestart = null;
+        _startWhenReady = false;
 
         if (_process?.HasExited != false)
         {
@@ -264,7 +334,7 @@ public sealed partial class SiteLifecycleManager(
             LogSiteStopped(Configuration.Name);
             return ApiResult.CreateSuccess();
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
             LogSiteProcessNotFound(ex, Configuration.Name);
             return ApiResult.CreateSuccess();
@@ -309,6 +379,7 @@ public sealed partial class SiteLifecycleManager(
             }
 
             DisposeStaleProcess();
+            _keeper?.Dispose();
         }
         catch (Exception ex)
         {
@@ -367,7 +438,7 @@ public sealed partial class SiteLifecycleManager(
                 // A requested start, stop or disposal during the wait came first; an edit may have disabled the site
                 if (!_isDisposed && _pendingRestart == restart && Configuration.IsEnabled)
                 {
-                    StartSite();
+                    await StartSiteAsync(launch: null);
                 }
             }
             finally
@@ -411,6 +482,137 @@ public sealed partial class SiteLifecycleManager(
         LogSiteRestarting(Configuration.Name, AutomaticRestartDelaySeconds, _automaticRestarts.Count, MaxAutomaticRestarts);
 
         return _pendingRestart = new();
+    }
+
+    #endregion
+
+    #region Keeper
+
+    /// <summary>
+    /// The way to the keeper of the account the configuration names, opened again when that account changed. Under the lock.
+    /// </summary>
+    private ISiteKeeper OpenKeeper()
+    {
+        if (_keeper is not null && _keeperAccount == Configuration.Account)
+        {
+            return _keeper;
+        }
+
+        _keeper?.Dispose();
+        var keeper = keepers.Open(Configuration.Account);
+        keeper.Ready += (_, _) => _ = OnKeeperReadyAsync(keeper);
+        _keeperAccount = Configuration.Account;
+        _keeper = keeper;
+
+        // It may have been waiting, and have reported before anyone listened
+        if (keeper.IsReady)
+        {
+            _ = OnKeeperReadyAsync(keeper);
+        }
+
+        return keeper;
+    }
+
+    /// <summary>
+    /// Has DSM bring the keeper; when none comes, a second time once the account and its task are repaired.
+    /// </summary>
+    private async Task<ApiResult> LaunchKeeperAsync(Func<bool, Task<ApiResult>> launch)
+    {
+        foreach (var repair in (bool[])[false, true])
+        {
+            var launched = await launch(repair);
+
+            if (!launched.Success)
+            {
+                return launched;
+            }
+
+            if (repair)
+            {
+                // The folder may be a new one: a keeper waits at its pipes, not at those opened before
+                _keeperAccount = null;
+            }
+
+            var keeper = OpenKeeper();
+            var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnReady(object? sender, EventArgs e) => arrival.TrySetResult();
+            keeper.Ready += OnReady;
+
+            try
+            {
+                // It may have arrived while DSM was answering
+                if (keeper.IsReady)
+                {
+                    return launched;
+                }
+
+                await arrival.Task.WaitAsync(TimeSpan.FromSeconds(KeeperArrivalTimeoutSeconds), timeProvider);
+                return launched;
+            }
+            catch (TimeoutException)
+            {
+                LogKeeperMissing(Configuration.Name, KeeperArrivalTimeoutSeconds);
+            }
+            finally
+            {
+                keeper.Ready -= OnReady;
+            }
+        }
+
+        return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
+    }
+
+    /// <summary>
+    /// A keeper arrived: its site starts if it was waiting for it, and it is sent away when the site is not to run. One
+    /// brought by a start in progress finds the site running once the lock is free.
+    /// </summary>
+    private async Task OnKeeperReadyAsync(ISiteKeeper keeper)
+    {
+        await RunExclusiveAsync(nameof(OnKeeperReadyAsync), LogCannotStartSiteDisposing, async () =>
+        {
+            if (keeper != _keeper || _process?.HasExited == false || _pendingRestart is not null)
+            {
+                return ApiResult.CreateSuccess();
+            }
+
+            if (_startWhenReady && Configuration.IsEnabled)
+            {
+                return await StartSiteAsync(launch: null);
+            }
+
+            DismissKeeper();
+            return ApiResult.CreateSuccess();
+        });
+    }
+
+    private void DismissKeeper()
+    {
+        if (_keeper is not { IsReady: true })
+        {
+            return;
+        }
+
+        try
+        {
+            _keeper.Dismiss();
+        }
+        catch (IOException ex)
+        {
+            LogKeeperLost(ex, Configuration.Name);
+        }
+    }
+
+    /// <summary>
+    /// The site's DSM task may have been deleted or disabled: nobody would know why the site stays stopped.
+    /// </summary>
+    private async Task WarnIfStillWaitingAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(KeeperExpectedWithinSeconds), timeProvider).ConfigureAwait(false);
+
+        if (_startWhenReady && !_isDisposing)
+        {
+            LogKeeperNeverCame(Configuration.Name, KeeperExpectedWithinSeconds);
+        }
     }
 
     #endregion
@@ -466,30 +668,12 @@ public sealed partial class SiteLifecycleManager(
         }
     }
 
-    private ProcessStartInfo CreateProcessStartInfo()
-    {
-        var startInfo = new ProcessStartInfo
+    private SiteCommand CreateCommand()
+        => new(DotnetExecutable, Configuration.ApplicationRealPath, Path.GetDirectoryName(Configuration.ApplicationRealPath)!, new Dictionary<string, string>(Configuration.AdditionalEnvironmentVariables)
         {
-            FileName = DotnetExecutable,
-            // One argument whatever it holds: in Arguments, a space split the path and dotnet exited at once
-            ArgumentList = { Configuration.ApplicationRealPath },
-            WorkingDirectory = Path.GetDirectoryName(Configuration.ApplicationRealPath)!,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        startInfo.Environment[WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
-        startInfo.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
-
-        foreach (var envVar in Configuration.AdditionalEnvironmentVariables)
-        {
-            startInfo.Environment[envVar.Key] = envVar.Value;
-        }
-
-        return startInfo;
-    }
+            [WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}",
+            [WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment
+        });
 
     /// <summary>
     /// Disposes a stale process handle and clears the reference.
@@ -627,7 +811,7 @@ public sealed partial class SiteLifecycleManager(
     /// <summary>
     /// Logs a site that cannot start because this process, which it would run as, may not read its application.
     /// </summary>
-    [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; DSM's http group has no access to it")]
+    [LoggerMessage(EventId = 1600021, Level = LogLevel.Error, Message = "Cannot start site '{SiteName}': {ApplicationPath} exists but cannot be read; the package's account has no access to it")]
     private partial void LogApplicationNotReadable(string siteName, string applicationPath);
 
     // 1600022 (LifecycleCommandNotQueued) was removed in 0.9.0: never reuse it, compare-logs.sh matches events across builds
@@ -649,6 +833,30 @@ public sealed partial class SiteLifecycleManager(
     /// </summary>
     [LoggerMessage(EventId = 1600025, Level = LogLevel.Warning, Message = "Site '{SiteName}' is left stopped: it exited again after {MaxRestarts} automatic restarts within {WindowMinutes} minutes")]
     private partial void LogSiteLeftStopped(string siteName, int maxRestarts, int windowMinutes);
+
+    /// <summary>
+    /// Logs a site that starts once DSM has run its task.
+    /// </summary>
+    [LoggerMessage(EventId = 1600026, Level = LogLevel.Information, Message = "Site '{SiteName}' starts as soon as DSM has run its task")]
+    private partial void LogWaitingForKeeper(string siteName);
+
+    /// <summary>
+    /// Logs a site still stopped because DSM never ran its task: deleted or disabled in DSM, usually.
+    /// </summary>
+    [LoggerMessage(EventId = 1600027, Level = LogLevel.Warning, Message = "Site '{SiteName}' is still stopped: DSM did not run its task within {Seconds}s. Starting it from the interface repairs the task")]
+    private partial void LogKeeperNeverCame(string siteName, int seconds);
+
+    /// <summary>
+    /// Logs a task DSM said it ran, but that brought no keeper.
+    /// </summary>
+    [LoggerMessage(EventId = 1600028, Level = LogLevel.Warning, Message = "DSM ran the task of site '{SiteName}', but nothing came of it within {Seconds}s")]
+    private partial void LogKeeperMissing(string siteName, int seconds);
+
+    /// <summary>
+    /// Logs a keeper that went away by itself before it was sent away.
+    /// </summary>
+    [LoggerMessage(EventId = 1600029, Level = LogLevel.Debug, Message = "The keeper of site '{SiteName}' was already gone")]
+    private partial void LogKeeperLost(Exception ex, string siteName);
 
     #endregion
 }

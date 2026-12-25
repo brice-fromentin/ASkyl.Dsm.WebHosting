@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Constants.Application;
@@ -87,40 +86,48 @@ public partial class ApplicationLogFileTests : IDisposable
     }
 
     [Fact]
-    public async Task SiteOutput_GoesToTheSitesFile_AndNotToTheInterfaceLog()
+    public async Task ASitesOutput_GoesToItsOwnFile_AndNotToTheInterfaceLog()
     {
-        // A verbose site rotated the interface's own events away: its output now has a file and a size cap of its own
+        // A verbose site rotated the interface's own events away, then the other sites': each has files of its own
         if (OperatingSystem.IsWindows())
         {
             return;
         }
 
         var marker = $"site-output-{Guid.NewGuid():N}";
+
+        foreach (var account in (string[])["adwh-blog", "adwh-shop"])
+        {
+            var folder = Path.Combine(_varDirectory, SiteKeepers.SitesFolder, account);
+            Directory.CreateDirectory(Path.Combine(folder, SiteKeeper.HomeFolder));
+            SiteKeepers.CreatePipes(folder);
+        }
+
         await using var factory = new ApplicationHostFactory();
 
         await using (var host = factory.WithWebHostBuilder(builder => builder.UseSetting(ApplicationConstants.VarDirectoryVariable, _varDirectory)))
         {
-            var runner = host.Services.GetRequiredService<IProcessRunner>();
-            var startInfo = new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", $"echo {marker}; echo {marker} >&2" }, RedirectStandardOutput = true, RedirectStandardError = true };
-            using var process = runner.Start(startInfo);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var keepers = host.Services.GetRequiredService<ISiteKeepers>();
+            using var blog = keepers.Open("adwh-blog");
+            using var shop = keepers.Open("adwh-shop");
 
-            // Waits for the end of both redirected streams too, so every line is logged before the host flushes
-            await process.WaitForExitAsync(timeout.Token);
+            foreach (var account in (string[])["adwh-blog", "adwh-shop"])
+            {
+                await File.WriteAllTextAsync(Path.Combine(_varDirectory, SiteKeepers.SitesFolder, account, SiteKeeper.OutputPipe), $"{marker} {account}\n");
+            }
+
+            Assert.True(SpinWait.SpinUntil(() => SiteLines("adwh-blog").Any() && SiteLines("adwh-shop").Any(), TimeSpan.FromSeconds(15)));
         }
 
-        var files = Directory.GetFiles(Path.Combine(_varDirectory, LogsFolder)).Select(path => (Name: Path.GetFileName(path), Lines: ReadShared(path).ToList())).ToList();
-        var interfaceLines = files.Where(file => DailyFileName().IsMatch(file.Name)).SelectMany(file => file.Lines).ToList();
-        var siteLines = files.Where(file => SitesFileName().IsMatch(file.Name)).SelectMany(file => file.Lines).ToList();
-
-        Assert.Contains(siteLines, line => line.Contains("[EventId:{ Id: 2500002,", StringComparison.Ordinal) && line.EndsWith($"stdout: {marker}", StringComparison.Ordinal));
-        Assert.Contains(siteLines, line => line.Contains("[EventId:{ Id: 2500003,", StringComparison.Ordinal) && line.EndsWith($"stderr: {marker}", StringComparison.Ordinal));
-        Assert.DoesNotContain(interfaceLines, line => line.Contains($"stdout: {marker}", StringComparison.Ordinal) || line.Contains($"stderr: {marker}", StringComparison.Ordinal));
-
-        // The runner's other events stay with the interface: the spawn names the command, marker included
-        Assert.Contains(interfaceLines, line => line.Contains("[EventId:{ Id: 2500001,", StringComparison.Ordinal) && line.Contains(marker, StringComparison.Ordinal));
-        Assert.DoesNotContain(siteLines, line => line.Contains("[EventId:{ Id: 2500001,", StringComparison.Ordinal));
+        Assert.EndsWith($"adwh-blog: {marker} adwh-blog", Assert.Single(SiteLines("adwh-blog")), StringComparison.Ordinal);
+        Assert.EndsWith($"adwh-shop: {marker} adwh-shop", Assert.Single(SiteLines("adwh-shop")), StringComparison.Ordinal);
+        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(_varDirectory, LogsFolder)).SelectMany(ReadShared), line => line.Contains(marker, StringComparison.Ordinal));
     }
+
+    IEnumerable<string> SiteLines(string account)
+        => Path.Combine(_varDirectory, LogsFolder, "sites") is var folder && Directory.Exists(folder)
+            ? Directory.GetFiles(folder, $"{account}-*.txt").SelectMany(ReadShared)
+            : [];
 
     // Serilog keeps the file open for writing
     static IEnumerable<string> ReadShared(string path)
@@ -141,7 +148,4 @@ public partial class ApplicationLogFileTests : IDisposable
 
     [GeneratedRegex(@"^adwh-\d{8}(_\d{3})?\.txt$")]
     private static partial Regex DailyFileName();
-
-    [GeneratedRegex(@"^sites-\d{8}(_\d{3})?\.txt$")]
-    private static partial Regex SitesFileName();
 }
