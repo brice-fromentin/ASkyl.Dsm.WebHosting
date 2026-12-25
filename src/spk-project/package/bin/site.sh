@@ -64,12 +64,11 @@ start_site() {
     # The subshell outlives TERM, to say how the site ended
     ( trap : TERM; run_site < /dev/null 1<> "$folder/output" 2>&1 3<&-; tell "exit $run $?" ) &
     site=$!
-    echo "$$ $site" > "$state"
 }
 
 # Read whole before it runs: an upgrade replaces this file under a keeper waiting for the package
 main() {
-    local folder="$1" site="" run="" state="$1/home/.keeper" order number previous descriptor waited=0
+    local folder="$1" site="" run="" order number descriptor waited=0
 
     # Never as another account than the folder's: it would be the wrong site's rights
     if [ "$(id -un)" != "${folder##*/}" ]; then
@@ -85,10 +84,7 @@ main() {
 
     set -m
     # An earlier keeper and its site, left when someone killed one or ran the task twice
-    for previous in $(cat "$state" 2>/dev/null); do
-        [ "$previous" = "$$" ] || kill -KILL -- "-$previous" "$previous" 2>/dev/null
-    done
-    echo "$$" > "$state"
+    clear_site
 
     # Waits for the package, however long
     exec 3< "$folder/orders" || exit 1
@@ -101,7 +97,6 @@ main() {
             kill) signal_site KILL && tell "exit $run 137" ;;
             end)
                 clear_site
-                rm -f "$state"
                 exit 0
                 ;;
         esac

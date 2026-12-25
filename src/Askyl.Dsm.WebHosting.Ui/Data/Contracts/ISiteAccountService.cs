@@ -10,12 +10,14 @@ namespace Askyl.Dsm.WebHosting.Data.Contracts;
 public interface ISiteAccountService
 {
     /// <summary>
-    /// Makes the account the site's configuration names, with all it needs to run: the folder it shares with the package, its application's folder and no other, and the DSM task that starts it. Creates only what is missing.
+    /// Makes the account the site's configuration names, with all it needs to run: the folder it shares with the package,
+    /// its application's folder and no other, and the DSM task that starts it. Creates only what is missing, so each start
+    /// and each save asks for it again: a folder replaced since is closed to its site.
     /// </summary>
     Task<ApiResult> PrepareAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Has DSM run the site's task now. DSM answers success for a task it no longer has: only the keeper's arrival tells.
+    /// Has DSM run the site's task now, once prepared. DSM answers success whatever becomes of it: only the keeper's arrival tells.
     /// </summary>
     Task<ApiResult> LaunchAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 

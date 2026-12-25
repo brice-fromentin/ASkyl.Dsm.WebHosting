@@ -86,7 +86,12 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right p
 - **By address.** `SYNO.Core.User` `create` answers `105` to a session opened from `127.0.0.1` or `::1`, whatever the
   version, token, or `X-Forwarded-For`; opened from the NAS's own network address, the same session creates the account.
   Only the login's source counts: the destination may stay `127.0.0.1` with the socket bound to the network address, and
-  the calls that follow may come from loopback. Undocumented, so possibly deliberate: DSM may change it.
+  the calls that follow may come from loopback. Undocumented, so possibly deliberate: DSM may change it. DSM's check of a
+  session's address (`skip_ip_checking` of `SYNO.Core.Security.DSM`, error `150`) does not see it: with the check on and
+  off, sessions opened from another machine, from loopback and from the NAS's address were each accepted from loopback,
+  from that address and from `127.0.0.2`.
+- **What loopback keeps.** A session opened there still creates and deletes tasks (`SYNO.Core.EventScheduler`), sets
+  entries on folders (`SYNO.Core.ACL`) and lists an account's shared folders.
 - **Auto Block** exempts loopback, but not the NAS's own address: refused with `407` after about nine wrong passwords. The
   password is therefore checked from loopback first.
 - **2-step verification.** A wrong password answers `400`, with a code or without; the right one without a code, `403`; a
@@ -120,7 +125,8 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
   package's own. A folder holds 200 entries at most (`synoacltool`: `ACL rule number exceed`), and each site adds two at
   the root of its shared folder, a refusal and its passage: about 97 sites in one shared folder.
 - **What a refusal covers.** An account's refusal at a share's root reaches what inherits from it: a subfolder with an
-  entry of its own allowing `users` stays open to that account. DSM's "No access" closes the whole share.
+  entry of its own allowing `users` stays open to that account. DSM's "No access" closes the whole share. A folder
+  deleted and made again has only what it inherits: the refusal, for the site it belonged to.
 
 ## `SYNO.API.Auth.logout` works at version 6
 

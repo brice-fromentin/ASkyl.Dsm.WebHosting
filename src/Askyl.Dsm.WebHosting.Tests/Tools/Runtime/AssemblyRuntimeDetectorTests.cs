@@ -1,3 +1,4 @@
+using System.Text;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Runtime;
@@ -149,6 +150,21 @@ public class AssemblyRuntimeDetectorTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal(compatible, result.IsCompatible);
+    }
+
+    [Fact]
+    public void Detect_ARuntimeConfigBeginningWithAByteOrderMark_IsRead()
+    {
+        // Windows editors write one, .NET's host skips it: the site was started without its runtime ever being checked
+        var path = Path.Combine(_tempDir, "App.dll");
+        File.WriteAllText(path, "fake dll");
+        WriteRuntimeConfig(path, "8.0.0");
+        var configPath = Path.Combine(_tempDir, "App.runtimeconfig.json");
+        File.WriteAllText(configPath, File.ReadAllText(configPath), Encoding.UTF8);
+
+        var result = _detector.Detect(path, NoVariables);
+
+        Assert.Equal("8.0", result?.Channel);
     }
 
     [Theory]

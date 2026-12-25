@@ -20,6 +20,8 @@ internal static class SiteFile
     /// </summary>
     private const int OpenTimeoutSeconds = 30;
 
+    private const char ByteOrderMark = '\uFEFF';
+
     #endregion
 
     /// <summary>
@@ -40,7 +42,8 @@ internal static class SiteFile
         var content = new byte[maxBytes];
         var length = file.ReadAtLeast(content, maxBytes, throwOnEndOfStream: false);
 
-        return length < maxBytes ? Encoding.UTF8.GetString(content, 0, length) : throw new IOException($"{path} is too large");
+        // Without the mark some editors begin a file with, which .NET's host skips and a JSON parser refuses
+        return length < maxBytes ? Encoding.UTF8.GetString(content, 0, length).TrimStart(ByteOrderMark) : throw new IOException($"{path} is too large");
     }).GetAwaiter().GetResult();
 
     private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 0);

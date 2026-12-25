@@ -39,6 +39,12 @@ public class WebSiteHostingServiceTests : IDisposable
     readonly Mock<IReverseProxyManagerService> _reverseProxyManager;
     readonly string _tempDir;
     int _folders;
+
+    /// <summary>
+    /// What <see cref="SetupAProcessPerStart"/> started, in order.
+    /// </summary>
+    readonly List<SiteCommand> _commands = [];
+
     bool _applicationsExist;
 
     public WebSiteHostingServiceTests()
@@ -138,8 +144,9 @@ public class WebSiteHostingServiceTests : IDisposable
         SetupRunningProcess();
         List<FakeProcessHandle> handles = [];
 
-        _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns(() =>
+        _keeper.Setup(r => r.Start(It.IsAny<SiteCommand>())).Returns((SiteCommand command) =>
         {
+            _commands.Add(command);
             handles.Add(new());
 
             return handles[^1];
@@ -1135,23 +1142,97 @@ public class WebSiteHostingServiceTests : IDisposable
         _accounts.Verify(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task UpdateWebsiteAsync_MovingTheApplication_MovesTheAccountsAccess_AndBackWhenTheEditFails()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateWebsiteAsync_MovingTheApplication_StopsTheSiteFirst_AndPutsAllBackWhenTheEditFails(bool succeeds)
     {
-        SetupRunningProcess();
+        // Its account loses the previous folder: the running site could no longer write in it, whatever DSM then answered
+        var handles = SetupAProcessPerStart();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
         var previousPath = (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.ApplicationRealPath;
         var moved = CreateRunnableConfiguration();
         moved.Id = id;
-        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("DSM said no"));
+        List<(string From, string To, bool WasRunning)> moves = [];
+        _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback((WebSiteConfiguration from, WebSiteConfiguration to, CancellationToken _) => moves.Add((from.ApplicationRealPath, to.ApplicationRealPath, handles.Any(handle => !handle.HasExited))))
+            .ReturnsAsync(ApiResult.CreateSuccess());
+
+        if (!succeeds)
+        {
+            _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("DSM said no"));
+        }
 
         var result = await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object, _accounts.Object);
 
-        Assert.False(result.Success);
-        _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.IsAny<CancellationToken>()), Times.Once);
-        _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), CancellationToken.None), Times.Once);
+        Assert.Equal(succeeds, result.Success);
+        Assert.Equal(succeeds ? [(previousPath, moved.ApplicationRealPath, false)] : [(previousPath, moved.ApplicationRealPath, false), (moved.ApplicationRealPath, previousPath, false)], moves);
+        // Its keeper is still there: no session is needed, and DSM is not asked for another
+        Assert.Equal(2, handles.Count);
+        Assert.False(handles[1].HasExited);
+        _keeper.Verify(k => k.Dismiss(), Times.Never);
+        Assert.Equal(succeeds ? moved.ApplicationRealPath : previousPath, _commands[^1].Application);
         _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StartingOrSavingASite_GivesItsAccountBackWhatItLost()
+    {
+        // An application deployed by replacing its folder is closed to its site: DSM's permissions went with the old one
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        await service.StopWebsiteAsync(id);
+        _accounts.Invocations.Clear();
+
+        Assert.True((await service.StartWebsiteAsync(id, _accounts.Object)).Success);
+        _accounts.Verify(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Once);
+
+        var saved = CreateRunnableConfiguration(sameFolder: true);
+        saved.Id = id;
+        Assert.True((await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object, _accounts.Object)).Success);
+        _accounts.Verify(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _accounts.Verify(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnAccountThatCannotBePrepared_IsTheAnswerOfAStartOrASave(bool start)
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        await service.StopWebsiteAsync(id);
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("DSM said no"));
+        var saved = CreateRunnableConfiguration(sameFolder: true);
+        saved.Id = id;
+        saved.Name = "RenamedSite";
+
+        var message = start
+            ? (await service.StartWebsiteAsync(id, _accounts.Object)).Message
+            : (await service.UpdateWebsiteAsync(saved, _reverseProxyManager.Object, _accounts.Object)).Message;
+
+        Assert.Equal("DSM said no", message);
+        var site = (await service.GetAllWebsitesAsync()).Value!.Single();
+        Assert.False(site.IsRunning);
+        Assert.Equal("TestSite", site.Configuration.Name);
+    }
+
+    [Fact]
+    public async Task ASiteAddedWithoutAStart_ListensForItsKeeper()
+    {
+        // Its task run by hand in DSM brings a keeper, which once waited for ever, and forbade the site's removal
+        SetupRunningProcess();
+        var service = CreateService();
+        var site = CreateRunnableConfiguration();
+        site.AutoStart = false;
+
+        Assert.True((await service.AddWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object)).Success);
+
+        Assert.True(SpinWait.SpinUntil(() => _keeper.Invocations.Any(call => call.Method.Name == nameof(ISiteKeeper.Dismiss)), TimeSpan.FromSeconds(5)));
+        _keeper.Verify(k => k.Start(It.IsAny<SiteCommand>()), Times.Never);
     }
 
     [Fact]
@@ -1179,7 +1260,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task StartWebsiteAsync_WaitsForAnEditInProgress()
     {
-        // A start may repair the account, and would write over the permissions the edit is moving
+        // A start prepares the account, and would write over the permissions the edit is moving
         SetupRunningProcess();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);

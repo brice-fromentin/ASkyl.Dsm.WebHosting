@@ -114,10 +114,6 @@ public partial class SiteAccountService(
 
         try
         {
-            // A shared folder created since is as open to DSM's users as its creator made it
-            var shareName = AccessOf(site).ShareName;
-            await RefuseSharesAsync(site.Account, share => share != shareName, cancellationToken);
-
             // DSM hands the task it runs the administrator's session, in an environment any process of the account can read
             var ended = await CheckEndedAsync(site, cancellationToken);
 
@@ -176,32 +172,17 @@ public partial class SiteAccountService(
         }
 
         // The account goes last: its permissions would stay behind it, naming nobody
-        var removed = await TryAsync(site.Account, async () =>
-        {
-            await DeleteTaskAsync(site.Account, cancellationToken);
-            return true;
-        });
+        var removed = await TryAsync(site.Account, () => DeleteTaskAsync(site.Account, cancellationToken));
 
         if (keepers.FindAccountId(site.Account) is not null)
         {
             removed &= await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(site), cancellationToken));
-            removed &= await TryAsync(site.Account, async () =>
-            {
-                await RefuseSharesAsync(site.Account, _ => false, cancellationToken);
-                return true;
-            });
-            removed &= await TryAsync(site.Account, async () =>
-            {
-                await CallAsync<ApiResponseBase<object>>(new CoreUserDeleteParameters(new() { Names = [site.Account] }), cancellationToken);
-                return true;
-            });
+            removed &= await TryAsync(site.Account, () => RefuseSharesAsync(site.Account, _ => false, cancellationToken));
+            removed &= await TryAsync(site.Account, () => CallAsync<ApiResponseBase<object>>(new CoreUserDeleteParameters(new() { Names = [site.Account] }), cancellationToken));
         }
 
-        removed &= await TryAsync(site.Account, async () =>
-        {
-            await keepers.DeleteFolderAsync(site.Account);
-            return true;
-        });
+        // Not for the administrator to delete in DSM: a folder the site closed with chmod stays until the package goes
+        await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
 
         if (removed)
         {
@@ -302,6 +283,12 @@ public partial class SiteAccountService(
             ? response
             : throw new InvalidOperationException($"DSM refused {parameters.Name} {parameters.Method}. API error code: {response?.Error?.Code}");
     }
+
+    private Task<bool> TryAsync(string account, Func<Task> step) => TryAsync(account, async () =>
+    {
+        await step();
+        return true;
+    });
 
     /// <summary>
     /// One step of a removal: a failure is logged, and the next ones still run.

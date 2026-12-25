@@ -252,18 +252,24 @@ public partial class WebSiteHostingService(
             }
 
             var moves = configuration.ApplicationRealPath != previousConfiguration.ApplicationRealPath;
+            var stoppedToMove = moves && entry.LifecycleManager.GetRuntimeState().IsRunning;
             var updated = false;
 
             try
             {
                 if (moves)
                 {
-                    var moved = await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken);
+                    // Before its account loses the folder it writes in
+                    await entry.LifecycleManager.StopAsync(keepKeeper: true, cancellationToken);
+                }
 
-                    if (!moved.Success)
-                    {
-                        return ApiResult<SavedWebSite>.CreateFailure(moved.Message ?? localizer[LK.Error.OperationFailed]);
-                    }
+                var prepared = moves
+                    ? await accounts.MoveAsync(previousConfiguration, configuration, cancellationToken)
+                    : await accounts.PrepareAsync(configuration, cancellationToken);
+
+                if (!prepared.Success)
+                {
+                    return ApiResult<SavedWebSite>.CreateFailure(prepared.Message ?? localizer[LK.Error.OperationFailed]);
                 }
 
                 var unreadableResult = await ValidateApplicationReadableAsync(configuration);
@@ -294,7 +300,7 @@ public partial class WebSiteHostingService(
                 }
 
                 updated = true;
-                await UpdateInstanceAsync(entry, configuration, accounts);
+                await UpdateInstanceAsync(entry, configuration, stoppedToMove, accounts);
 
                 return AttachRuntimeInfo(existingInstance, configuration);
             }
@@ -313,6 +319,11 @@ public partial class WebSiteHostingService(
                 if (moves && !updated)
                 {
                     await accounts.MoveAsync(configuration, previousConfiguration, CancellationToken.None);
+
+                    if (stoppedToMove)
+                    {
+                        await StartInstanceAsync(entry, accounts, CancellationToken.None);
+                    }
                 }
             }
         }
@@ -340,7 +351,8 @@ public partial class WebSiteHostingService(
     }
 
     /// <summary>
-    /// Starts a website, whose keeper DSM brings with the caller's session.
+    /// Starts a website, whose keeper DSM brings with the caller's session. Its account gets back first what it may have
+    /// lost: an application deployed by replacing its folder is closed to it, and a task can be deleted in DSM.
     /// </summary>
     public async Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
@@ -354,7 +366,9 @@ public partial class WebSiteHostingService(
                 return ApiResult.CreateFailure(localizer[LK.Error.SiteNotFound, id]);
             }
 
-            return await StartInstanceAsync(entry, accounts, cancellationToken);
+            var prepared = await accounts.PrepareAsync(entry.Instance.Configuration, cancellationToken);
+
+            return prepared.Success ? await StartInstanceAsync(entry, accounts, cancellationToken) : prepared;
         }
         finally
         {
@@ -492,12 +506,7 @@ public partial class WebSiteHostingService(
             return ApiResult.CreateFailure(localizer[LK.Error.SiteDisabled, configuration.Name]);
         }
 
-        var result = await entry.LifecycleManager.StartAsync(accounts is null ? null : async repair =>
-        {
-            var prepared = repair ? await accounts.PrepareAsync(configuration, cancellationToken) : ApiResult.CreateSuccess();
-
-            return prepared.Success ? await accounts.LaunchAsync(configuration, cancellationToken) : prepared;
-        });
+        var result = await entry.LifecycleManager.StartAsync(accounts is null ? null : () => accounts.LaunchAsync(configuration, cancellationToken));
 
         if (result.Success)
         {
@@ -519,16 +528,21 @@ public partial class WebSiteHostingService(
         {
             await StartInstanceAsync(entry, accounts);
         }
+        else
+        {
+            // Its task run by hand in DSM brings a keeper all the same, which would wait for ever, and forbid the removal
+            await entry.LifecycleManager.ConnectAsync();
+        }
 
         return instance;
     }
 
-    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, ISiteAccountService accounts)
+    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool stoppedToMove, ISiteAccountService accounts)
     {
         var existingInstance = entry.Instance;
 
         // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
-        var wasRunning = entry.LifecycleManager.GetRuntimeState().IsRunning;
+        var wasRunning = stoppedToMove || entry.LifecycleManager.GetRuntimeState().IsRunning;
         var requiresRestart = ConfigurationRequiresRestart(existingInstance.Configuration, newConfiguration);
         var starts = newConfiguration.IsEnabled && (wasRunning || newConfiguration.AutoStart);
 

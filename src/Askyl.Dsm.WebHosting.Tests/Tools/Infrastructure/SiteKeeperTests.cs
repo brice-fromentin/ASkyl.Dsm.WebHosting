@@ -258,21 +258,33 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
-    public async Task ASecondKeeper_ReplacesTheFirst_AndItsSite()
+    public async Task ASecondKeeper_EndsTheFirstOnesSite()
     {
+        // It kills the first keeper before it reports: nobody is left to say how the site ended
+        using var keeper = await OpenWithAKeeperAsync();
+        var site = keeper.Start(Script("sleep 30"));
+
+        Launch(Shell, "-c", "echo \"ready $$\" 1<> \"$1\"; exec sleep 60", "second", Path.Combine(Folder, SiteKeeper.EventsPipe));
+
+        await WaitAsync(site);
+        Assert.Equal(SiteKeeper.UnknownExitCode, site.ExitCode);
+        Assert.True(keeper.IsReady);
+    }
+
+    [Fact]
+    public async Task WhatASiteLeavesInItsHome_StopsNoLaterKeeper()
+    {
+        // The keeper once read a file of its own there: a pipe in its place, and no keeper ever came again
         using var keeper = Open();
         var first = LaunchKeeper();
         await UntilAsync(() => keeper.IsReady);
-        var site = keeper.Start(Script("echo $$; while :; do sleep 0.1; done"));
-        await UntilAsync(() => Output.Any());
-        var orphan = Int32.Parse(Output.First().Split(' ')[^1]);
+        await WaitAsync(keeper.Start(Script("cd \"$HOME\" && rm -f .keeper && mkfifo .keeper")));
+        first.Kill();
+        await UntilAsync(() => !keeper.IsReady);
 
         LaunchKeeper();
 
-        // Nobody reported its end: the keeper that would have is gone
-        await WaitAsync(site);
-        Assert.Equal(SiteKeeper.UnknownExitCode, site.ExitCode);
-        await UntilAsync(() => first.HasExited && !PosixCalls.ProcessExists(orphan) && keeper.IsReady);
+        await UntilAsync(() => keeper.IsReady);
     }
 
     [Fact]
@@ -380,8 +392,7 @@ public sealed class SiteKeeperTests : IDisposable
         // DSM runs the task with the environment of the web request, its session cookie in it, and with files of its own
         // open: the site could have acted as the administrator
         var task = Path.Combine(_root.FullName, "task.sh");
-        var early = Path.Combine(_root.FullName, "early");
-        var state = Path.Combine(Folder, SiteKeeper.HomeFolder, ".keeper");
+        var gone = Path.Combine(_root.FullName, "gone");
         File.WriteAllText(task, new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName).GetTaskScript("adwh-test")
             .Replace("/var/packages/AskylWebHosting/target/bin/site.sh", $"'{KeeperScript()}'", StringComparison.Ordinal)
             .Replace("/var/packages/AskylWebHosting/var/sites/adwh-test", $"'{Folder}'", StringComparison.Ordinal)
@@ -390,11 +401,11 @@ public sealed class SiteKeeperTests : IDisposable
         using var keeper = Open();
 
         // DSM's shell holds the cookie too: it lasts a little here, and the keeper must not come before it is gone
-        var dsm = new ProcessStartInfo("/bin/bash", ["-c", $"exec 7<> \"$1\"; /bin/bash \"$1\"; sleep 0.5; [ -e \"$2\" ] && touch \"$3\"; true", "dsm", task, state, early]);
+        var dsm = new ProcessStartInfo("/bin/bash", ["-c", $"exec 7<> \"$1\"; /bin/bash \"$1\"; sleep 0.5; touch \"$2\"", "dsm", task, gone]);
         dsm.Environment["HTTP_COOKIE"] = "id=secret";
         using var shell = Process.Start(dsm)!;
-        await shell.WaitForExitAsync();
         await UntilAsync(() => keeper.IsReady);
+        var early = !File.Exists(gone);
 
         try
         {
@@ -407,7 +418,7 @@ public sealed class SiteKeeperTests : IDisposable
             keeper.Dismiss();
         }
 
-        Assert.False(File.Exists(early));
+        Assert.False(early);
         var inherited = Output.First().Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
         Assert.Contains("MINE", inherited);
         // What the shells set themselves, macOS's own included

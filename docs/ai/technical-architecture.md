@@ -743,8 +743,11 @@ WebSiteHostingService (BackgroundService, Singleton)
 │   to; an edit keeps it
 ├── Refuses a name another site has before any DSM call (ValidateNameNotShared, ApiErrorCode.NameInUse), beside the
 │   address check; the persisted check stays as the backstop
-├── Refuses to start a disabled site, the Start button included; a requested start takes the lock of the adds, edits and
-│   removals, since it may repair the account an edit is moving
+├── Refuses to start a disabled site, the Start button included; a requested start prepares the site's account first,
+│   under the lock of the adds, edits and removals: an edit may be moving it
+├── Stops a running site before an edit moves its application, since its account then loses the previous folder; a
+│   failed edit gives that folder back and starts it again
+├── Listens for the keeper of a site added without a start: its task run by hand in DSM brings one all the same
 ├── Refuses to delete a site while a process still runs as its account (ISiteAccountService.CheckEndedAsync): the site
 │   stays, stopped, its account's name being all that leads to that code
 ├── Stops a deleted site whatever it reads as, which also cancels a pending automatic restart; decides an edit's
@@ -753,8 +756,8 @@ WebSiteHostingService (BackgroundService, Singleton)
 
 SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Starts/stops its site through the site's keeper (ISiteKeeper, unit-testable)
-├── Has DSM bring the keeper when an administrator starts the site, a second time once the account and its task are
-│   repaired; without a session (the package's start, an automatic restart) waits for it
+├── Has DSM bring the keeper when an administrator starts the site, and waits for it 30 s; without a session (the
+│   package's start, an automatic restart) starts the site once it arrives
 ├── Validates framework compatibility on start
 ├── Configures environment variables (ASPNETCORE_URLS, ASPNETCORE_ENVIRONMENT, custom vars), none of which may
 │   override the first two: WebSiteConfiguration refuses ASPNETCORE_URLS, URLS, DOTNET_URLS, ASPNETCORE_ENVIRONMENT,
@@ -811,10 +814,11 @@ SiteAccountService ── DSM API ──►  account, permissions, task
 - **The account's rights** (`SiteAccountService.PrepareAsync`, in this order): the account, its channel, DSM's "No
   access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
   the entries on its own share (_Site Folder Permissions_), and last the task. A removal takes them back in the reverse
-  order, the account after its permissions, which would otherwise stay in DSM naming nobody. Shared folders created since
-  are refused at each start asked for
-- **Repairs**: DSM answers success for a task it no longer has, so only the keeper's arrival, within 10 s, tells. None, or
-  a refusal by DSM (an account deleted by hand), has the account and its task made again, once
+  order, the account after its permissions, which would otherwise stay in DSM naming nobody
+- **Repairs**: every start asked for and every save prepares the account again, whatever it reads as. What an
+  administrator can undo in DSM or File Station is therefore mended by **Start**: an account or a task deleted by hand, a
+  shared folder created since, an application deployed by replacing its folder, whose permissions went with the old one.
+  DSM answers success for a task it no longer has, so only the keeper's arrival tells
 - **The administrator's session**: DSM runs a task with the environment of the web request that asked for it, its
   session cookie included, and with a file of its own open (measured, `dsm-api-notes.md`). The task's script waits for
   DSM's own shell to end, then starts the keeper with an empty environment; the keeper closes what it inherited; it ends
@@ -1041,7 +1045,7 @@ ones, `set`, `status` until finished, `stop`; `dsm-api-notes.md`):
 
 The package itself gets passage, and Read on the site's folder, to detect the application's framework. Nobody is asked:
 the administrator chose the application, and nothing else is opened. `RevokeSiteAccessAsync` takes the site's entries
-back when it moves or goes. Refused with nothing changed, and said on the dialog:
+back when it moves or goes. Refused before anything is written there, and said on the dialog:
 
 - an application at the root of its share, whose folder is the share itself;
 - a path whose real path does not end with its share path, a home folder (`/home` is `/volume1/homes/<user>`) or a USB
@@ -1818,7 +1822,7 @@ static assets. Kestrel accepts no request body over 4 KB.
 ### B. DSM API Reference
 
 **Site accounts:** `SYNO.Core.User` `create`, `delete`; `SYNO.Core.Share.Permission` `list_by_user`, `set_by_user_group`;
-`SYNO.Core.EventScheduler` `get`, `create`, `set`, `run`, `delete`
+`SYNO.Core.EventScheduler` `create`, `run`, `delete`
 **Authentication:** `SYNO.API.Auth` `login` (with an optional `otp_code` for two-factor accounts) and `logout`;
 `SYNO.Core.User` `get` doubles as the administrator check
 **FileStation:** `SYNO.FileStation.List` `list` and `list_share`; **ACL:** `SYNO.Core.ACL` `get`, `set`, `status`, `stop`

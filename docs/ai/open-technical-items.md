@@ -37,8 +37,11 @@ stays:
 - **A task run by hand.** An administrator who presses *Run* in DSM's Task Scheduler on a site's task hands their DSM
   session to DSM's shell, which runs as that account; a process of the site already alive could read it. The package's
   own **Start** checks first that there is none. DSM does this for every task of every account.
-- **Shared folders created later** are refused to a site at its next **Start**, not before; until then DSM's defaults
-  decide.
+- **Shared folders created later** are refused to a site at its next **Start** or save, not before; until then DSM's
+  defaults decide.
+- **A folder closed with `chmod`.** In its `home/`, the package's to delete, a folder the site's code changed the mode of
+  no longer lets the package in (measured): deleting the site leaves it on disk, with an error in the log, until the
+  package is uninstalled.
 - **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
   **Start** makes the account again but does not remove them.
 
@@ -46,8 +49,9 @@ Not measured: DSM 7.4 and ARM models.
 
 ### Every sign-in through the package is one DSM client
 
-DSM sees every sign-in through the package come from loopback, which its Auto Block exempts (measured on 2026-10-31,
-`dsm-api-notes.md`). A guesser therefore meets DSM's Account Protection, which after five failures refuses the account
+DSM sees every password through the package come from loopback, which its Auto Block exempts (measured on 2026-10-31,
+`dsm-api-notes.md`); only once it is right does the sign-in go again from the NAS's network address, with the 2-step
+code when there is one. A guesser therefore meets DSM's Account Protection, which after five failures refuses the account
 to every client that never signed in with it, for 30 minutes by default (measured on 2026-12-16), and the package's
 own throttle, never Auto Block's ban of the address after 10 failures in 5 minutes. The throttle has two
 windows per client address, 5 attempts a minute and 20 failed sign-ins an hour; a success spends none of the hour, so
@@ -109,9 +113,9 @@ remains.
 
 ### A cleanup or rollback DSM refuses is only logged
 
-Four paths undo a reverse-proxy change after a failure and discard the undo's own result, so a refusal by DSM leaves
-the rules out of step with the sites, reported in the log alone (`LogFailedToCreateReverseProxyRule`,
-`LogFailedToUpdateReverseProxyRule`, `LogFailedToDeleteReverseProxyRule`):
+Five paths undo a change made in DSM after a failure and discard the undo's own result, so a refusal by DSM leaves it
+out of step with the sites, reported in the log alone (`LogFailedToCreateReverseProxyRule`,
+`LogFailedToUpdateReverseProxyRule`, `LogFailedToDeleteReverseProxyRule`, `LogPreparationFailed`):
 
 - **Adding a site whose save fails** deletes the rule just created (`AddWebsiteAsync`): refused, the rule stays,
   pointing at a port no site uses.
@@ -122,6 +126,8 @@ the rules out of step with the sites, reported in the log alone (`LogFailedToCre
   says nothing.
 - **Removing a site whose save fails** recreates the rule it deleted (`RemoveInstanceAsync`): refused, the site stays
   without a rule.
+- **Moving a site whose edit fails** gives its account the previous folder back (`UpdateWebsiteAsync`): refused, the site
+  is closed out of its own folder until its next **Start** or save.
 
 Adding the site again at the same address takes a leftover rule over, and editing it to the address DSM holds heals the
 third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
@@ -634,10 +640,10 @@ DSM with the real packages before shipping.
 ## Test coverage
 
 The keeper is tested on real processes, with the real `site.sh` (`SiteKeeperTests`): stops, kills, crashes, the package
-gone and back, a second keeper, what it inherits. It runs as the account running the tests, so three things are measured
+gone and back, what it inherits. It runs as the account running the tests, so three things are measured
 on the Virtual DSM only: what DSM refuses an account, `synoacltool`, and the end of every process of the account with its
 site, which the script does only for an account named `adwh-*` where `/proc` exists, since it would otherwise end every
-process of the developer's own. `DownloaderService` is tested for its lookup
+process of the developer's own: a second keeper ending the first one, for instance. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),

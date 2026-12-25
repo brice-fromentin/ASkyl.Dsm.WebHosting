@@ -681,93 +681,65 @@ public class SiteLifecycleManagerTests : IDisposable
     {
         _keeper.IsReady = false;
         var manager = CreateManager();
-        List<bool> launches = [];
 
-        var result = await manager.StartAsync(repair =>
+        var result = await manager.StartAsync(() =>
         {
-            launches.Add(repair);
+            // The site's folder may be a new one: a keeper waits at its pipes, not at those opened before
+            Assert.Equal(2, _keeper.Opened.Count);
             _keeper.Arrive();
             return Task.FromResult(ApiResult.CreateSuccess());
         });
 
         Assert.True(result.Success);
-        Assert.Equal([false], launches);
         Assert.Single(_startedProcesses);
         // Brought by this start, not one to send away
         Assert.Equal(0, _keeper.Dismissals);
         manager.Dispose();
     }
 
-    [Fact]
-    public async Task WhenDsmsTaskBringsNothing_ItIsRepairedOnce_AndThePipesOpenedAgain()
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(Int32.MaxValue, false)]
+    public async Task AKeeperDsmIsSlowToBring_IsWaitedFor_AndOneThatNeverComesIsAFailure(int arrivesAfterSeconds, bool starts)
     {
-        // DSM answers success for a task it no longer has
+        // DSM answers success for its task whatever becomes of it
         _keeper.IsReady = false;
         var recorder = new CapturingLogger<SiteLifecycleManager>();
         var manager = CreateManager(logger: recorder);
-        List<bool> launches = [];
+        var launches = 0;
 
-        var start = manager.StartAsync(repair =>
+        var start = manager.StartAsync(() =>
         {
-            launches.Add(repair);
-
-            if (repair)
-            {
-                _keeper.IsReady = true;
-            }
-
+            launches++;
             return Task.FromResult(ApiResult.CreateSuccess());
         });
 
-        Assert.True(SpinWait.SpinUntil(() => launches.Count == 1, TimeSpan.FromSeconds(5)));
-
-        while (!start.IsCompleted)
+        for (var seconds = 0; !start.IsCompleted; seconds++)
         {
+            _keeper.IsReady = seconds >= arrivesAfterSeconds;
             _time.AdvanceInline(TimeSpan.FromSeconds(1));
-            await Task.Delay(5);
+            await Task.Delay(50);
         }
 
-        Assert.True((await start).Success);
-        Assert.Equal([false, true], launches);
-        Assert.Equal(2, _keeper.Opened.Count);
-        Assert.Contains(recorder.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("nothing came of it", StringComparison.Ordinal));
+        var result = await start;
+        Assert.Equal(starts, result.Success);
+        Assert.Equal(1, launches);
+        Assert.Equal(starts ? 1 : 0, _startedProcesses.Count);
+        Assert.Equal(starts ? 0 : 1, recorder.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("nothing came of it", StringComparison.Ordinal)));
+        Assert.Equal(starts ? null : _localizer[LK.Error.SiteAccountFailed], result.Message);
         manager.Dispose();
     }
 
     [Fact]
-    public async Task ALaunchDsmRefuses_IsTriedAgainOnceRepaired()
-    {
-        // An account deleted by hand in DSM: the call that prepares its launch is refused
-        _keeper.IsReady = false;
-        var manager = CreateManager();
-
-        var result = await manager.StartAsync(repair =>
-        {
-            _keeper.IsReady = repair;
-            return Task.FromResult(repair ? ApiResult.CreateSuccess() : ApiResult.CreateFailure("no such account"));
-        });
-
-        Assert.True(result.Success);
-        Assert.Single(_startedProcesses);
-        manager.Dispose();
-    }
-
-    [Fact]
-    public async Task ALaunchRefusedOnceRepaired_IsTheStartsAnswer()
+    public async Task ALaunchDsmRefuses_IsTheStartsAnswer()
     {
         _keeper.IsReady = false;
         var manager = CreateManager();
-        List<bool> launches = [];
 
-        var result = await manager.StartAsync(repair =>
-        {
-            launches.Add(repair);
-            return Task.FromResult(ApiResult.CreateFailure("DSM said no"));
-        });
+        var result = await manager.StartAsync(() => Task.FromResult(ApiResult.CreateFailure("DSM said no")));
 
         Assert.False(result.Success);
         Assert.Equal("DSM said no", result.Message);
-        Assert.Equal([false, true], launches);
         Assert.Empty(_startedProcesses);
         manager.Dispose();
     }
@@ -866,17 +838,14 @@ public class SiteLifecycleManagerTests : IDisposable
         // One left waiting for the package reports at once, and DSM's task then finds its process
         _keeper.IsReady = false;
         var manager = CreateManager();
-        List<bool> launches = [];
 
-        var result = await manager.StartAsync(repair =>
+        var result = await manager.StartAsync(() =>
         {
-            launches.Add(repair);
             _keeper.IsReady = true;
             return Task.FromResult(ApiResult.CreateFailure("a process is left"));
         });
 
         Assert.True(result.Success);
-        Assert.Equal([false], launches);
         manager.Dispose();
     }
 

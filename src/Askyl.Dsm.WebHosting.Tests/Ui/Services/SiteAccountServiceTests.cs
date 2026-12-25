@@ -144,6 +144,19 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
+    public async Task PrepareAsync_RefusesASharedFolderMadeSince_AndLeavesTheSitesOwn()
+    {
+        // The site's own share has entries of its own by now, which are not DSM's "No access"
+        _accountExists = true;
+        _shares = [new() { Name = "web", IsDenied = true, IsCustom = true }, new() { Name = "new" }];
+
+        Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
+
+        var changes = _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!;
+        Assert.Equal([new SharePermission { Name = "new", IsDenied = true }], changes);
+    }
+
+    [Fact]
     public async Task PrepareAsync_KeepsWhatIsThere()
     {
         _accountExists = true;
@@ -197,15 +210,11 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
-    public async Task LaunchAsync_RefusesSharesMadeSince_ThenRunsTheTask()
+    public async Task LaunchAsync_RunsTheTask_AndNothingElse()
     {
-        // The site's own share has entries of its own by now, which are not DSM's "No access"
-        _shares = [new() { Name = "web", IsDenied = true, IsCustom = true }, new() { Name = "new" }];
-
         Assert.True((await CreateService().LaunchAsync(Site(Account))).Success);
 
-        Assert.Equal([new SharePermission { Name = "new", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions);
-        Assert.Equal(["Permission set_by_user_group", "EventScheduler run"], _steps);
+        Assert.Equal(["EventScheduler run"], _steps);
         Assert.Equal(Account, _sent.OfType<EventTaskParameters<EventTaskName>>().Single().Parameters.Name);
     }
 
@@ -258,6 +267,16 @@ public class SiteAccountServiceTests
 
         Assert.Contains("User delete", _steps);
         Assert.Contains("delete folder", _steps);
+    }
+
+    [Fact]
+    public async Task RemoveAsync_AFolderTheSiteClosed_IsNothingToDeleteInDsm()
+    {
+        // The administrator is told to delete the account by hand when something of it is left: it is gone
+        _accountExists = true;
+        _keepers.Setup(k => k.DeleteFolderAsync(It.IsAny<string>())).ThrowsAsync(new IOException("Permission denied"));
+
+        Assert.True(await CreateService().RemoveAsync(Site(Account)));
     }
 
     [Theory]

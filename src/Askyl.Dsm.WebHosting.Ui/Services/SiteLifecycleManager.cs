@@ -28,9 +28,10 @@ public sealed partial class SiteLifecycleManager(
     internal const string DotnetExecutable = ApplicationConstants.PackageDirectory + "/target/runtimes/dotnet";
 
     /// <summary>
-    /// How long a keeper DSM has just been asked for may take to arrive; well under a second on the Virtual DSM.
+    /// How long a keeper DSM has just been asked for may take to arrive: well under a second on the Virtual DSM, longer on
+    /// a busy NAS.
     /// </summary>
-    private const int KeeperArrivalTimeoutSeconds = 10;
+    private const int KeeperArrivalTimeoutSeconds = 30;
 
     private const int KeeperArrivalPollMilliseconds = 20;
 
@@ -129,10 +130,10 @@ public sealed partial class SiteLifecycleManager(
     /// Starts the site's process, as asked for: once started, its automatic restarts count from none again.
     /// </summary>
     /// <param name="launch">
-    /// Asks DSM for the site's keeper, which takes an administrator's session; told true, repairs the site's account
-    /// first. Without it the site starts once its keeper arrives, which counts as a success.
+    /// Asks DSM for the site's keeper, which takes an administrator's session. Without it the site starts once its keeper
+    /// arrives, which counts as a success.
     /// </param>
-    public Task<ApiResult> StartAsync(Func<bool, Task<ApiResult>>? launch = null)
+    public Task<ApiResult> StartAsync(Func<Task<ApiResult>>? launch = null)
         => RunExclusiveAsync(nameof(StartAsync), LogCannotStartSiteDisposing, () => StartRequestedSiteAsync(launch));
 
     /// <summary>
@@ -214,7 +215,7 @@ public sealed partial class SiteLifecycleManager(
     /// A start the administrator asked for, never an automatic restart: one that starts the site clears the restart
     /// history, so its next unexpected exit is restarted again.
     /// </summary>
-    private async Task<ApiResult> StartRequestedSiteAsync(Func<bool, Task<ApiResult>>? launch)
+    private async Task<ApiResult> StartRequestedSiteAsync(Func<Task<ApiResult>>? launch)
     {
         var result = await StartSiteAsync(launch);
 
@@ -226,7 +227,7 @@ public sealed partial class SiteLifecycleManager(
         return result;
     }
 
-    private async Task<ApiResult> StartSiteAsync(Func<bool, Task<ApiResult>>? launch)
+    private async Task<ApiResult> StartSiteAsync(Func<Task<ApiResult>>? launch)
     {
         _pendingRestart = null;
         _startWhenReady = false;
@@ -251,7 +252,7 @@ public sealed partial class SiteLifecycleManager(
         return result;
     }
 
-    private async Task<ApiResult> StartStoppedSiteAsync(Func<bool, Task<ApiResult>>? launch)
+    private async Task<ApiResult> StartStoppedSiteAsync(Func<Task<ApiResult>>? launch)
     {
         // Opened rather than File.Exists, which also answers false for a file that is there but unreadable
         try
@@ -532,45 +533,33 @@ public sealed partial class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Has DSM bring the keeper; when it refuses or none comes, a second time once the account and its task are repaired.
+    /// Has DSM bring the keeper, and waits for it: DSM answers success whatever becomes of the task.
     /// </summary>
-    private async Task<ApiResult> LaunchKeeperAsync(Func<bool, Task<ApiResult>> launch)
+    private async Task<ApiResult> LaunchKeeperAsync(Func<Task<ApiResult>> launch)
     {
-        foreach (var repair in (bool[])[false, true])
+        // The site's folder may have been made again since they were opened: a keeper waits at the pipes of today's
+        _keeperAccount = null;
+        var keeper = OpenKeeper();
+        var launched = await launch();
+        var asked = timeProvider.GetTimestamp();
+
+        while (launched.Success && !keeper.IsReady && timeProvider.GetElapsedTime(asked) < TimeSpan.FromSeconds(KeeperArrivalTimeoutSeconds))
         {
-            var launched = await launch(repair);
-
-            if (repair)
-            {
-                // The folder may be a new one: a keeper waits at its pipes, not at those opened before
-                _keeperAccount = null;
-            }
-
-            var keeper = OpenKeeper();
-            var asked = timeProvider.GetTimestamp();
-
-            while (launched.Success && !keeper.IsReady && timeProvider.GetElapsedTime(asked) < TimeSpan.FromSeconds(KeeperArrivalTimeoutSeconds))
-            {
-                await Task.Delay(KeeperArrivalPollMilliseconds);
-            }
-
-            // One that was waiting for the package, or that DSM was slow to bring, can report now whatever DSM answered
-            if (keeper.IsReady)
-            {
-                return ApiResult.CreateSuccess();
-            }
-
-            if (launched.Success)
-            {
-                LogKeeperMissing(Configuration.Name, KeeperArrivalTimeoutSeconds);
-            }
-            else if (repair)
-            {
-                // Not before: the repair may bring back what DSM missed, an account deleted by hand
-                return launched;
-            }
+            await Task.Delay(KeeperArrivalPollMilliseconds);
         }
 
+        // One that was waiting for the package reports now, whatever DSM answered
+        if (keeper.IsReady)
+        {
+            return ApiResult.CreateSuccess();
+        }
+
+        if (!launched.Success)
+        {
+            return launched;
+        }
+
+        LogKeeperMissing(Configuration.Name, KeeperArrivalTimeoutSeconds);
         return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
     }
 
