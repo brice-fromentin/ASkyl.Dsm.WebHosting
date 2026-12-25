@@ -134,6 +134,7 @@ public static class LK
         public const string CreateButton = "WebsiteConfig_CreateButton";
         public const string FrameworkNotInstalled = "WebsiteConfig_FrameworkNotInstalled";
         public const string RuntimeUndetectable = "WebsiteConfig_RuntimeUndetectable";
+        public const string SavedNotStarted = "WebsiteConfig_SavedNotStarted";
         public const string ErrorModifying = "WebsiteConfig_ErrorModifying";
         public const string ActionUpdating = "WebsiteConfig_ActionUpdating";
         public const string ActionCreating = "WebsiteConfig_ActionCreating";

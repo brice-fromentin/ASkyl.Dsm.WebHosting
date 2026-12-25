@@ -174,11 +174,9 @@ public partial class WebSiteHostingService(
                 }
 
                 undoesAccount = false;
-                var instance = await AddInstanceAsync(configuration, accounts);
+                var (instance, started) = await AddInstanceAsync(configuration, accounts);
 
-                var result = AttachRuntimeInfo(instance, configuration);
-
-                return result;
+                return DescribeSave(instance, configuration, started);
             }
             catch (OperationCanceledException)
             {
@@ -303,9 +301,9 @@ public partial class WebSiteHostingService(
                 }
 
                 updated = true;
-                await UpdateInstanceAsync(entry, configuration, wasRunning, accounts);
+                var started = await UpdateInstanceAsync(entry, configuration, wasRunning, accounts);
 
-                return AttachRuntimeInfo(existingInstance, configuration);
+                return DescribeSave(existingInstance, configuration, started);
             }
             catch (OperationCanceledException)
             {
@@ -531,8 +529,9 @@ public partial class WebSiteHostingService(
         }
     }
 
-    private async Task<WebSiteInstance> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)
+    private async Task<(WebSiteInstance Instance, ApiResult Started)> AddInstanceAsync(WebSiteConfiguration configuration, ISiteAccountService accounts)
     {
+        var started = ApiResult.CreateSuccess();
         var instance = new WebSiteInstance(configuration);
         var entry = new SiteEntry(instance, CreateLifecycleManager(configuration));
         _sites[instance.Id] = entry;
@@ -541,7 +540,7 @@ public partial class WebSiteHostingService(
 
         if (configuration.IsEnabled && configuration.AutoStart)
         {
-            await StartInstanceAsync(entry, accounts);
+            started = await StartInstanceAsync(entry, accounts);
         }
         else
         {
@@ -549,16 +548,17 @@ public partial class WebSiteHostingService(
             await entry.LifecycleManager.ConnectAsync();
         }
 
-        return instance;
+        return (instance, started);
     }
 
     /// <summary>
     /// Has the site follow what was saved. <paramref name="wasRunning"/> says whether it ran before the edit, which may
     /// have stopped it.
     /// </summary>
-    private async Task UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool wasRunning, ISiteAccountService accounts)
+    private async Task<ApiResult> UpdateInstanceAsync(SiteEntry entry, WebSiteConfiguration newConfiguration, bool wasRunning, ISiteAccountService accounts)
     {
         var existingInstance = entry.Instance;
+        var started = ApiResult.CreateSuccess();
 
         // The process's state, not the instance's copy: a site that died or restarted since the last read has changed it
         wasRunning |= entry.LifecycleManager.GetRuntimeState().IsRunning;
@@ -586,11 +586,13 @@ public partial class WebSiteHostingService(
 
         if (starts && !entry.LifecycleManager.GetRuntimeState().IsRunning)
         {
-            await StartInstanceAsync(entry, accounts);
+            started = await StartInstanceAsync(entry, accounts);
         }
 
         // Returned to the dialog, which decides from it whether to start the site
         UpdateInstanceRuntimeState(existingInstance, entry.LifecycleManager.GetRuntimeState());
+
+        return started;
     }
 
     private SiteLifecycleManager CreateLifecycleManager(WebSiteConfiguration configuration)
@@ -821,7 +823,7 @@ public partial class WebSiteHostingService(
     /// Detects the required .NET runtime from the assembly. A success whatever it finds: the site is saved by then, and
     /// a failure would tell the dialog to save it again.
     /// </summary>
-    private ApiResult<SavedWebSite> AttachRuntimeInfo(WebSiteInstance instance, WebSiteConfiguration configuration)
+    private ApiResult<SavedWebSite> DescribeSave(WebSiteInstance instance, WebSiteConfiguration configuration, ApiResult started)
     {
         var runtimeInfo = assemblyRuntimeDetector.Detect(configuration.ApplicationRealPath, configuration.AdditionalEnvironmentVariables);
 
@@ -835,7 +837,7 @@ public partial class WebSiteHostingService(
             _ => RuntimeWarning.None
         };
 
-        return ApiResult<SavedWebSite>.CreateSuccess(new(instance, warning));
+        return ApiResult<SavedWebSite>.CreateSuccess(new(instance, warning, started.Success ? null : started.Message));
     }
 
     /// <summary>

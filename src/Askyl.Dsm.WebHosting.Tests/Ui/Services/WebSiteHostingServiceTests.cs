@@ -1796,6 +1796,25 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ASavedSiteThatDoesNotStart_SaysWhy()
+    {
+        // Seen on DSM 7.4: the dialog closed without a word on a site left stopped
+        SetupRunningProcess();
+        _keeper.Setup(k => k.Start(It.IsAny<SiteCommand>())).Throws(new IOException("not there"));
+        var service = CreateService();
+
+        var added = (await service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object, _accounts.Object)).Value!;
+
+        Assert.Equal(_localizer[LK.Error.OperationFailed], added.StartFailure);
+        var edited = CreateRunnableConfiguration(sameFolder: true);
+        edited.Id = added.Instance.Id;
+        Assert.Equal(_localizer[LK.Error.OperationFailed], (await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object, _accounts.Object)).Value!.StartFailure);
+
+        SetupRunningProcess();
+        Assert.Null((await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object, _accounts.Object)).Value!.StartFailure);
+    }
+
+    [Fact]
     public async Task UpdateWebsiteAsync_ForgetsThePreviousFramework_WhenTheNewApplicationIsUndetectable()
     {
         // Kept, the previous channel made the dialog offer to install a framework the new application may not need

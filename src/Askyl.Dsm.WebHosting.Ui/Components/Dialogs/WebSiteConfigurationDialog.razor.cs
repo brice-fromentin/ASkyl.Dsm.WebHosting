@@ -245,6 +245,10 @@ public partial class WebSiteConfigurationDialog(
                     await StartSavedSiteAsync(result.Value.Instance);
                 }
             }
+            else if (result.Value?.StartFailure is { } failure)
+            {
+                await dialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.SavedNotStarted, failure]);
+            }
             else if (result.Value?.RuntimeWarning == RuntimeWarning.DetectionFailed)
             {
                 await dialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.RuntimeUndetectable]);

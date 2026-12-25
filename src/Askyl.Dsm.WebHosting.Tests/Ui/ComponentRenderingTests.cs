@@ -1474,13 +1474,16 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         return cut;
     }
 
-    [Fact]
-    public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected()
+    [Theory]
+    [InlineData(null, LK.WebsiteConfig.RuntimeUndetectable)]
+    // The reason a start gave says more than the doubt about its runtime
+    [InlineData("no keeper", LK.WebsiteConfig.SavedNotStarted)]
+    public async Task WebsiteDialog_Warns_WhenTheRuntimeCannotBeDetected_OrTheSiteDidNotStart(string? startFailure, string expected)
     {
-        // Saved, but nothing checks its runtime before a start: said once, instead of closing without a word
+        // Saved, but not running, or with nothing to check its runtime before a start: said once, instead of closing without a word
         var saved = new WebSiteInstance(new WebSiteConfiguration { Id = Guid.NewGuid(), Name = SiteName });
         _hostingService.Setup(service => service.AddWebsiteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.DetectionFailed)));
+            .ReturnsAsync(ApiResult<SavedWebSite>.CreateSuccess(new(saved, RuntimeWarning.DetectionFailed, startFailure)));
         var site = new WebSiteInstance(new WebSiteConfiguration
         {
             Name = SiteName,
@@ -1495,7 +1498,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         await cut.InvokeAsync(() => { _ = dialogService.ShowDialogAsync<WebSiteConfigurationDialog>(options => options.Parameters[nameof(WebSiteConfigurationDialog.Content)] = site); });
         cut.WaitForAssertion(() => cut.Find("form").Submit());
 
-        cut.WaitForAssertion(() => Assert.Contains(_localizer[LK.WebsiteConfig.RuntimeUndetectable], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
+        cut.WaitForAssertion(() => Assert.Contains(_localizer[expected, startFailure ?? String.Empty], WebUtility.HtmlDecode(cut.Markup), StringComparison.Ordinal));
         Assert.False(cut.FindComponent<WebSiteConfigurationDialog>().Instance.IsWorking);
         _hostingService.Verify(service => service.StartWebsiteAsync(It.IsAny<Guid>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()), Times.Never);
     }
