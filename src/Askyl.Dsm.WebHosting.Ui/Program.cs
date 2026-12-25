@@ -180,8 +180,8 @@ var app = builder.Build();
 var applicationLogger = app.Services.GetRequiredService<ILogger<App>>();
 LogApplicationStarting(applicationLogger, ApplicationVersion.Current);
 
-// Nothing else needs it: hosted sites run as accounts of their own. Production only: a debugger must still attach to a local run, and the tests'
-// host must stay inspectable
+// A second barrier, hosted sites running as accounts of their own. Production only: a debugger must still attach to a local
+// run, and the tests' host must stay inspectable
 if (OperatingSystem.IsLinux() && app.Environment.IsProduction())
 {
     if (ProcessHardening.TryForbidSameUserInspection(out var prctlError))

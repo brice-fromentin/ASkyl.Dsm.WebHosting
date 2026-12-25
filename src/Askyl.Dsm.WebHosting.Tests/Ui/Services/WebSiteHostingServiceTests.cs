@@ -369,6 +369,8 @@ public class WebSiteHostingServiceTests : IDisposable
         await service.UpdateWebsiteAsync(disabled, _reverseProxyManager.Object, _accounts.Object);
 
         Assert.Contains("Site 'RenamedSite' sent SIGTERM (timeout 45s)", recorder.Messages);
+        // A stopped site costs no process
+        _keeper.Verify(keeper => keeper.Dismiss(), Times.Once);
     }
 
     [Fact]
@@ -554,6 +556,8 @@ public class WebSiteHostingServiceTests : IDisposable
         _time.AdvanceInline(TimeSpan.FromSeconds(SiteLifecycleManager.AutomaticRestartDelaySeconds));
 
         Assert.Single(handles);
+        // They wait for the package's return, which brings the sites back without DSM and without a session
+        _keeper.Verify(keeper => keeper.Dismiss(), Times.Never);
     }
 
     [Fact]
@@ -1131,9 +1135,11 @@ public class WebSiteHostingServiceTests : IDisposable
         // Each site writes in its folder, and must not write in another's
         SetupRunningProcess();
         var service = CreateService();
-        await AddRunningSiteAsync(service);
+        var id = await AddRunningSiteAsync(service);
         _accounts.Invocations.Clear();
         var second = CreateRunnableConfiguration(sameFolder: true);
+        // A new site's id is the client's: the other site's own hides nothing
+        second.Id = id;
         second.Name = "SecondSite";
         second.HostName = "second.local";
         second.ApplicationRealPath = Path.Combine(second.ApplicationPath, subfolder, "Other.dll");

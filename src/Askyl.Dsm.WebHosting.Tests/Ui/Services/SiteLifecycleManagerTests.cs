@@ -54,7 +54,7 @@ public class SiteLifecycleManagerTests : IDisposable
                 HostName = "test.local",
                 Environment = "Production",
                 ProcessTimeoutSeconds = 1,
-                AdditionalEnvironmentVariables = new Dictionary<string, string> { ["CUSTOM_VAR"] = "test" }
+                AdditionalEnvironmentVariables = new Dictionary<string, string> { ["CUSTOM_VAR"] = "test", ["Smtp:Password"] = "secret" }
             };
 
             _keeper.HandleToReturn = _processHandle;
@@ -194,6 +194,9 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.Equal($"http://localhost:{_configuration.InternalPort}", command.Environment[WebSiteConstants.AspNetCoreUrlsVariable]);
         Assert.Equal(_configuration.Environment, command.Environment[WebSiteConstants.AspNetCoreEnvironmentVariable]);
         Assert.Equal("test", command.Environment["CUSTOM_VAR"]);
+        // The same setting to .NET, under a name the keeper's shell can pass on without showing its value to other accounts
+        Assert.Equal("secret", command.Environment["Smtp__Password"]);
+        Assert.DoesNotContain("Smtp:Password", command.Environment.Keys);
 
         manager.Dispose();
     }

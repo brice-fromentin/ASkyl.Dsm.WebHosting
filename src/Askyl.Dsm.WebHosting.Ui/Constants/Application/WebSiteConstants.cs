@@ -45,5 +45,13 @@ public static class WebSiteConstants
     /// </summary>
     public const string AspNetCoreEnvironmentVariable = "ASPNETCORE_ENVIRONMENT";
 
+    /// <summary>
+    /// Between two levels of a setting's name in .NET's configuration, which reads <see cref="EnvironmentLevelSeparator"/>
+    /// in a variable's name as the same.
+    /// </summary>
+    public const string ConfigurationLevelSeparator = ":";
+
+    public const string EnvironmentLevelSeparator = "__";
+
     #endregion
 }

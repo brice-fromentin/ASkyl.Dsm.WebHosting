@@ -104,11 +104,12 @@ internal sealed partial class SiteKeeper : ISiteKeeper
         _output = OpenPipe(OutputPipe, PipeDirection.In);
         _orders = OpenPipe(OrdersPipe, PipeDirection.Out);
 
-        // They read as long as the site exists: not with the session and culture of whoever opened it
+        // They read as long as the site exists: not with the session and culture of whoever opened it, nor on its thread,
+        // which a site that writes without end would never give back
         using (ExecutionContext.SuppressFlow())
         {
-            _ = ReadLinesAsync(_events, EventMaxLength, EventsPauseMilliseconds, OnEvent);
-            _ = ReadLinesAsync(_output, OutputLineMaxLength, 0, LogOutput);
+            _ = Task.Run(() => ReadLinesAsync(_events, EventMaxLength, EventsPauseMilliseconds, OnEvent));
+            _ = Task.Run(() => ReadLinesAsync(_output, OutputLineMaxLength, 0, LogOutput));
         }
     }
 
@@ -227,7 +228,8 @@ internal sealed partial class SiteKeeper : ISiteKeeper
     {
         switch (line.Split(' '))
         {
-            case [ReadyEvent, var id] when Int32.TryParse(id, out var keeperId):
+            // One that is not there is the site's invention: each would run a start again, in the interface's own log
+            case [ReadyEvent, var id] when Int32.TryParse(id, out var keeperId) && PosixCalls.ProcessExists(keeperId):
                 LogKeeperReady(_account, keeperId);
                 // A keeper that arrives has no site yet: the one before it, gone, took its own along. Ended before this one
                 // counts as there, or a site it was just given would end instead

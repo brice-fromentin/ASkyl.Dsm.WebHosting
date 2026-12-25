@@ -114,7 +114,7 @@ public partial class WebSiteHostingService(
                 return sharedRuleResult;
             }
 
-            var validationResult = ValidateConfiguration(configuration);
+            var validationResult = ValidateConfiguration(configuration, Guid.Empty);
 
             if (validationResult is not null)
             {
@@ -248,7 +248,7 @@ public partial class WebSiteHostingService(
                 return sharedRuleResult;
             }
 
-            var validationResult = ValidateConfiguration(configuration);
+            var validationResult = ValidateConfiguration(configuration, configuration.Id);
 
             if (validationResult is not null)
             {
@@ -857,18 +857,19 @@ public partial class WebSiteHostingService(
     /// <summary>
     /// Runs the configuration's own rules, the site dialog's; null when the configuration is valid.
     /// </summary>
-    private ApiResult<SavedWebSite>? ValidateConfiguration(WebSiteConfiguration configuration)
+    private ApiResult<SavedWebSite>? ValidateConfiguration(WebSiteConfiguration configuration, Guid siteId)
     {
         List<ValidationResult> refusals = [];
 
         return Validator.TryValidateObject(configuration, new(configuration), refusals)
-            ? ValidateFolderNotShared(configuration, configuration.Id)
+            ? ValidateFolderNotShared(configuration, siteId)
             : ApiResult<SavedWebSite>.CreateFailure(refusals.ToMessage());
     }
 
     /// <summary>
     /// Refuses a folder that is another site's, holds it or lies in it: each site writes in its own, so neither could be
     /// kept out of the other's.
+    /// <paramref name="siteId"/> is left out: the edited site, or <c>Guid.Empty</c> for a new one, whose id is the client's.
     /// </summary>
     private ApiResult<SavedWebSite>? ValidateFolderNotShared(WebSiteConfiguration configuration, Guid siteId)
     {

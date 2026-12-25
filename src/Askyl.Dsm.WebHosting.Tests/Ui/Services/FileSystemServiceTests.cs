@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
@@ -435,8 +436,10 @@ public class FileSystemServiceTests
     {
         // Measured: an ACL written there converted the folder and gave the admin root's rights, yet the dll stayed unreadable
         var service = CreateService();
-        var linux = Acl(isInherited: false, Entry("admin", 0));
-        linux.Data!.IsAcl = false;
+        // DSM's own answer, whose id for everyone is past an int
+        var linux = JsonSerializer.Deserialize<CoreAclGetResponse>("""
+            {"success":true,"data":{"is_acl":false,"is_inherited":false,"acl":[{"owner_name":"admin","owner_type":"user","owner_id":1024,"level":0},{"owner_name":"Everyone","owner_type":"everyone","owner_id":4294967295,"level":0}]}}
+            """)!;
         SetupAcls(Acl(isInherited: false, Entry("administrators", 0)), linux, Acl(isInherited: true));
 
         var result = await service.GrantSiteAccessAsync(new("/data/copied/site/App.dll", "/volume1/data/copied/site/App.dll", Account));

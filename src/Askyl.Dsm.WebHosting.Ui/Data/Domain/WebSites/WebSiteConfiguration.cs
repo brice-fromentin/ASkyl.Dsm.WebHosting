@@ -50,10 +50,6 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
     /// </summary>
     private const string KestrelEndpointsSection = "Kestrel:Endpoints:";
 
-    private const string ConfigurationLevelSeparator = ":";
-
-    private const string EnvironmentLevelSeparator = "__";
-
     private static readonly string[] ConfigurationPrefixes = ["ASPNETCORE_", "DOTNET_"];
 
     /// <summary>
@@ -228,7 +224,7 @@ public sealed partial class WebSiteConfiguration : IValidatableObject
     private static bool OverridesWhatThePackageSets(string name)
     {
         var prefix = ConfigurationPrefixes.FirstOrDefault(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        var key = (prefix is null ? name : name[prefix.Length..]).Replace(EnvironmentLevelSeparator, ConfigurationLevelSeparator, StringComparison.Ordinal);
+        var key = (prefix is null ? name : name[prefix.Length..]).Replace(WebSiteConstants.EnvironmentLevelSeparator, WebSiteConstants.ConfigurationLevelSeparator, StringComparison.Ordinal);
 
         return PackageSetVariables.Contains(name, StringComparer.OrdinalIgnoreCase) || key.StartsWith(KestrelEndpointsSection, StringComparison.OrdinalIgnoreCase);
     }

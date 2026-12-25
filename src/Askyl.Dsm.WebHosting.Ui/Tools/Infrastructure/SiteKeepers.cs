@@ -32,6 +32,12 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
 
     private const string DeleteTool = "/bin/rm";
 
+    /// <summary>
+    /// How long a deletion is waited for, the other sites being locked meanwhile: a site can fill its home, or go on writing
+    /// in it. The folder is out of the way by then, and the tool goes on alone.
+    /// </summary>
+    private const int DeleteTimeoutSeconds = 30;
+
     private const string AccountsFile = "/etc/passwd";
 
     private const char AccountFieldSeparator = ':';
@@ -106,16 +112,18 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
             }
         }
 
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(DeleteTimeoutSeconds));
+
         if (Directory.Exists(folder))
         {
             // Out of the way at once, whatever the site closed in it with chmod, which then stays on disk
             var deleted = $"{folder}.{Guid.NewGuid():N}";
             Directory.Move(folder, deleted);
-            await DeleteAsync(deleted, CancellationToken.None);
+            await DeleteAsync(deleted, patience.Token);
         }
 
         // Left by a creation that failed: nothing else would come back to it, as no account's name is given twice
-        await DeleteAsync(folder + UnfinishedExtension, CancellationToken.None);
+        await DeleteAsync(folder + UnfinishedExtension, patience.Token);
     }
 
     public ISiteKeeper Open(string account)

@@ -658,11 +658,21 @@ public sealed partial class SiteLifecycleManager(
     }
 
     private SiteCommand CreateCommand()
-        => new(DotnetExecutable, Configuration.ApplicationRealPath, Path.GetDirectoryName(Configuration.ApplicationRealPath)!, new Dictionary<string, string>(Configuration.AdditionalEnvironmentVariables)
+    {
+        Dictionary<string, string> environment = [];
+
+        // A shell cannot export a name holding ":", and passing it another way shows its value in a command line, to every
+        // account of the NAS. .NET's configuration reads both spellings as one
+        foreach (var (name, value) in Configuration.AdditionalEnvironmentVariables)
         {
-            [WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}",
-            [WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment
-        });
+            environment[name.Replace(WebSiteConstants.ConfigurationLevelSeparator, WebSiteConstants.EnvironmentLevelSeparator, StringComparison.Ordinal)] = value;
+        }
+
+        environment[WebSiteConstants.AspNetCoreUrlsVariable] = $"http://{WebSiteConstants.SiteHost}:{Configuration.InternalPort}";
+        environment[WebSiteConstants.AspNetCoreEnvironmentVariable] = Configuration.Environment;
+
+        return new(DotnetExecutable, Configuration.ApplicationRealPath, Path.GetDirectoryName(Configuration.ApplicationRealPath)!, environment);
+    }
 
     #endregion
 

@@ -61,6 +61,10 @@ public sealed class WizardStepTests : IDisposable
     [InlineData("show(); answer(true, task);", 1, 0, Get)]
     [InlineData("show(); answer(true, {}); type(); press('next'); answer(true, token); answer(true);", 1, 0, Get, Confirm, Create)]
     [InlineData("show(); answer(true, { ...task, operation: 'older' }); type(); press('next'); answer(true, token); answer(true);", 1, 0, Get, Confirm, Set)]
+    // Disabled in DSM, or no longer root's
+    [InlineData("show(); answer(true, { ...task, enable: false }); type(); press('next'); answer(true, token); answer(true);", 1, 0, Get, Confirm, Set)]
+    [InlineData("show(); answer(true, { ...task, owner: { 1026: 'somebody' } }); type(); press('next'); answer(true, token); answer(true);", 1, 0, Get, Confirm, Set)]
+    [InlineData("show(); answer(true, { ...task, event: 'shutdown' }); type(); press('next'); answer(true, token); answer(true);", 1, 0, Get, Confirm, Set)]
     // No password, or the wrong one: the step stays
     [InlineData("show(); answer(true, {}); press('next');", 0, 1, Get)]
     [InlineData("show(); answer(true, {}); type(); press('next'); answer(false, {});", 0, 1, Get, Confirm)]

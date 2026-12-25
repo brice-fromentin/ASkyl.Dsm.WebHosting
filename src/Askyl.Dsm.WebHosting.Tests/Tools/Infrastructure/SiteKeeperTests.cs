@@ -22,6 +22,8 @@ public sealed class SiteKeeperTests : IDisposable
 
     const int SiteOutputEventId = 2500002;
 
+    const int UnknownEventId = 2500006;
+
     #endregion
 
     /// <summary>
@@ -41,12 +43,24 @@ public sealed class SiteKeeperTests : IDisposable
 
         public ConcurrentQueue<(LogLevel Level, int EventId, string Message)> Entries { get; } = [];
 
+        /// <summary>
+        /// Takes its time over each line, as a file does.
+        /// </summary>
+        public bool IsSlow { get; set; }
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Enqueue((logLevel, eventId.Id, formatter(state, exception)));
+        {
+            Entries.Enqueue((logLevel, eventId.Id, formatter(state, exception)));
+
+            if (IsSlow)
+            {
+                Thread.Sleep(1);
+            }
+        }
     }
 
     readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("adwh keeper ");
@@ -126,9 +140,9 @@ public sealed class SiteKeeperTests : IDisposable
         using var keeper = await OpenWithAKeeperAsync();
         var site = keeper.Start(Script(
             """
-            pwd -P; echo "home=$HOME"; echo "plain=$PLAIN"; env | grep '^Odd:Name='; echo "to stderr" >&2
+            pwd -P; echo "home=$HOME"; echo "plain=$PLAIN"; env | grep '^Odd.Name='; echo "to stderr" >&2
             """,
-            new() { ["PLAIN"] = "a b \"c\" $HOME 'd' é", ["Odd:Name"] = "x=y" }));
+            new() { ["PLAIN"] = "a b \"c\" $HOME 'd' é", ["Odd.Name"] = "x=y" }));
 
         await WaitAsync(site);
         await UntilAsync(() => Output.Count() == 5);
@@ -137,8 +151,44 @@ public sealed class SiteKeeperTests : IDisposable
         Assert.EndsWith(_root.Name, Output.First(), StringComparison.Ordinal);
         Assert.Contains($"adwh-test: home={Path.Combine(Folder, SiteKeeper.HomeFolder)}", Output);
         Assert.Contains("adwh-test: plain=a b \"c\" $HOME 'd' é", Output);
-        Assert.Contains("adwh-test: Odd:Name=x=y", Output);
+        Assert.Contains("adwh-test: Odd.Name=x=y", Output);
         Assert.Contains("adwh-test: to stderr", Output);
+    }
+
+    [Fact]
+    public async Task ASiteThatWritesWithoutEnd_DoesNotHoldWhoeverOpensItsKeeper()
+    {
+        // Its code can outlive the package. Read on the caller's thread, a pipe never empty held the interface's own start
+        _log.IsSlow = true;
+        var flood = Launch(Shell, "-c", "exec yes \"$1\" 1<> \"$2\"", "flood", new string('x', 100), Path.Combine(Folder, SiteKeeper.OutputPipe));
+        await Task.Delay(300);
+
+        var opening = Task.Run(Open);
+
+        try
+        {
+            using var keeper = await opening.WaitAsync(TimeSpan.FromSeconds(3));
+            await UntilAsync(() => Output.Any());
+        }
+        finally
+        {
+            flood.Kill();
+        }
+    }
+
+    [Fact]
+    public async Task AKeeperThatDoesNotExist_IsNotReady_WhateverTheSiteWrites()
+    {
+        // Each one the site announced ran a start again, in the interface's own log and past the restarts' limit
+        using var keeper = Open();
+        var arrivals = 0;
+        keeper.Ready += (_, _) => arrivals++;
+
+        await File.AppendAllTextAsync(Path.Combine(Folder, SiteKeeper.EventsPipe), $"ready {Int32.MaxValue}\n");
+        await UntilAsync(() => !_log.Entries.IsEmpty);
+
+        Assert.Equal(0, arrivals);
+        Assert.Equal((LogLevel.Warning, UnknownEventId), _log.Entries.Select(entry => (entry.Level, entry.EventId)).Single());
     }
 
     [Fact]
