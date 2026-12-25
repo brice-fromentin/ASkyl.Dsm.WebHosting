@@ -64,7 +64,7 @@ public class SiteAccountServiceTests
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
 
         Answer(() => new ApiResponseBase<EventTaskName> { Success = true, Data = _taskExists ? new() { Name = ApplicationConstants.SitesTaskName } : null });
-        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = ((SharePermissionParameters)_sent[^1]).Parameters.ShareTypes is null ? _shares : [.. _shares.Where(share => _locked.Contains(share.Name))] } });
+        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = ((SharePermissionParameters)_sent[^1]).Parameters.ShareTypes is null ? _shares : [.. _shares.Where(share => !_locked.Contains(share.Name))] } });
         Answer(() => new ApiResponseBase<object> { Success = true });
     }
 
@@ -278,7 +278,8 @@ public class SiteAccountServiceTests
 
         Assert.False((await CreateService().MoveAsync(Site(Account), Site(Account, "blog2"))).Success);
 
-        Assert.DoesNotContain("grant", _steps);
+        // Given all the same: undoing the move comes here too, and the site needs its folder back
+        Assert.Contains("grant", _steps);
     }
 
     [Fact]

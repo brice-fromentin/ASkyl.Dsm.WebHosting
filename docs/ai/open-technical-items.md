@@ -37,14 +37,15 @@ stays:
   users; a subfolder where someone gave them an entry of its own stays open to it (measured). Its other shared folders
   are closed whatever their subfolders hold.
 - **Shared folders created later** are refused to a site at its next **Start** or save, not before; until then DSM's
-  defaults decide. So are encrypted ones that were locked, which DSM lets nobody set: the log names them.
+  defaults decide. So are those DSM could not set at the time, encrypted ones that were locked above all: the log names them.
 - **A folder closed with `chmod`.** In its `home/`, the package's to delete, a folder the site's code changed the mode of
   no longer lets the package in: deleting the site leaves it in the package's var folder, with an error in the log, and so
   does an uninstall (both measured). A new installation works over it.
 - **The names of the entries.** An account deleted by hand in DSM leaves entries naming nobody on its folders; the next
   **Start** makes the account again but does not remove them.
 
-On DSM 7.4 a site runs under its account (the maintainer's NAS); the rest was not measured there, nor ARM models.
+On DSM 7.4, on the maintainer's NAS, a site runs under its account and the root task's script is root's; the rest was
+not measured there, nor ARM models.
 
 ### Every sign-in through the package is one DSM client
 
@@ -265,7 +266,9 @@ not measured:
 The admin UI's circuit runs over WebSockets only: the host page starts Blazor with the WebSockets
 transport (negotiation kept), and `Program.cs` answers 400 to any other request on the hub's path (`/_blazor`,
 `BlazorHubTransportTests`). A proxy, firewall or network that blocks WebSockets between the browser and DSM therefore
-leaves the interface unusable, with no fallback; what the browser shows then is not measured. Long polling is left
+leaves the interface unusable, with no fallback: the page stays empty, the reason in the browser's console only. The
+maintainer saw it on 2026-12-25, probably a page loaded as an upgrade stopped the package: it had negotiated, and its
+WebSocket was refused; loading it again was enough. A first load has no reconnection dialog to say so. Long polling is left
 out on purpose: it would be a second transport carrying every circuit, never measured on the NAS. DSM's nginx
 carries the WebSocket (measured on the spike: `101` on
 `wss://…/adwh/_blazor`). Reopen only if a real network needs it, and measure long polling on the NAS first. The wiki

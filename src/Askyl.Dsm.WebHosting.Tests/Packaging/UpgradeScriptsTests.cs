@@ -431,6 +431,21 @@ public sealed partial class UpgradeScriptsTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_DeletesWhatADeletionLeft_AndNoSitesFolder()
+    {
+        // Its site was still writing in it, or the package stopped meanwhile: nothing else comes back to it
+        var sites = Path.Combine(Var, "sites");
+        var kept = Directory.CreateDirectory(Path.Combine(sites, "adwh-blog-1a2b", "home")).FullName;
+        Directory.CreateDirectory(Path.Combine(sites, "adwh-gone-5e6f.0123456789abcdef", "home"));
+        Directory.CreateDirectory(Path.Combine(sites, "adwh-shop-3c4d.new"));
+
+        await StartWithFakeDotnetAsync("exit 1");
+
+        Assert.True(SpinWait.SpinUntil(() => Directory.GetDirectories(sites).Length == 1, TimeSpan.FromSeconds(10)));
+        Assert.True(Directory.Exists(kept));
+    }
+
+    [Fact]
     public async Task Start_TellsTheApplicationWhereVarIs()
     {
         // Where websites.json and the logs live, kept across upgrades; without it the application keeps them in target

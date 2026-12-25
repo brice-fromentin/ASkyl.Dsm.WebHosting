@@ -143,11 +143,12 @@ public partial class SiteAccountService(
     {
         if (keepers.IsAvailable)
         {
-            // The site would go on writing in a folder another one may be given
-            if (!await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken)))
-            {
-                return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
-            }
+            var closed = await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(previous), cancellationToken));
+            // Whatever came of it: undoing a move comes here too, and the site needs its folder back
+            var prepared = await PrepareAsync(site, cancellationToken);
+
+            // Left open, a folder another site may be given would still be this one's to write in
+            return closed ? prepared : ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
         }
 
         return await PrepareAsync(site, cancellationToken);
@@ -246,8 +247,8 @@ public partial class SiteAccountService(
         }
 
         // One locked shared folder in the change, and DSM refuses all of it (3302): no site could start on that NAS
-        var locked = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account, ShareTypes = SharePermissionQuery.Locked }), cancellationToken);
-        var kept = changes.Select(change => change.Name).Intersect((locked.Data?.Shares ?? []).Select(share => share.Name)).ToHashSet();
+        var settable = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account, ShareTypes = SharePermissionQuery.Settable }), cancellationToken);
+        var kept = changes.Select(change => change.Name).Except((settable.Data?.Shares ?? []).Select(share => share.Name)).ToHashSet();
         _ = changes.RemoveAll(change => kept.Contains(change.Name));
 
         if (changes.Count != 0)
@@ -348,9 +349,9 @@ public partial class SiteAccountService(
     private partial void LogSitesTaskMissing(string siteName, string task);
 
     /// <summary>
-    /// Logs the encrypted shared folders left as they were for an account: closed or open to it, once unlocked.
+    /// Logs the shared folders left as they were for an account: closed or open to it, once unlocked or back.
     /// </summary>
-    [LoggerMessage(EventId = 7800009, Level = LogLevel.Warning, Message = "DSM cannot set what {Account} may do in the shared folders that are locked: {Shares}")]
+    [LoggerMessage(EventId = 7800009, Level = LogLevel.Warning, Message = "DSM cannot set what {Account} may do in shared folders that are locked or out of reach: {Shares}")]
     private partial void LogSharesLocked(string account, string shares);
 
     #endregion

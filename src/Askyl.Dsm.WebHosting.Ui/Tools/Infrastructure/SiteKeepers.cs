@@ -29,9 +29,9 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
     private const string UnfinishedExtension = ".new";
 
     /// <summary>
-    /// In the name of a folder that is no site's: no account's holds one.
+    /// Of what a tool says when it fails: rm has a line for each file, and a site can leave millions.
     /// </summary>
-    private const char LeftoverMark = '.';
+    private const int ToolMessageMaxLength = 1024;
 
     private const string AclTool = "/usr/syno/bin/synoacltool";
 
@@ -59,7 +59,7 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
 
     /// <summary>
     /// How long a deletion is waited for, the other sites being locked meanwhile: a site can fill its home, or go on writing
-    /// in it. The folder is out of the way by then, and what is left of it goes with the next one deleted.
+    /// in it. The folder is out of the way by then, and what is left of it goes at the package's next start (start-stop-status).
     /// </summary>
     internal TimeSpan DeleteTimeout { get; init; } = TimeSpan.FromSeconds(DeleteTimeoutSeconds);
 
@@ -78,7 +78,7 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
         }
 
         var unfinished = folder + UnfinishedExtension;
-        await DeleteAsync([unfinished], cancellationToken);
+        await DeleteAsync(unfinished, cancellationToken);
 
         var sites = Directory.CreateDirectory(Path.GetDirectoryName(folder)!).FullName;
 
@@ -119,21 +119,18 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
             }
         }
 
+        using var patience = new CancellationTokenSource(DeleteTimeout);
+
         if (Directory.Exists(folder))
         {
             // Out of the way at once, whatever the site closed in it with chmod, which then stays on disk
-            Directory.Move(folder, $"{folder}{LeftoverMark}{Guid.NewGuid():N}");
+            var deleted = $"{folder}.{Guid.NewGuid():N}";
+            Directory.Move(folder, deleted);
+            await DeleteAsync(deleted, patience.Token);
         }
 
-        var sites = GetFolder(String.Empty);
-        // With what an interrupted creation or deletion left, of this site or another: nothing else would come back to it
-        string[] leftovers = Directory.Exists(sites) ? [.. Directory.GetDirectories(sites).Where(path => Path.GetFileName(path).Contains(LeftoverMark))] : [];
-
-        if (leftovers.Length != 0)
-        {
-            using var patience = new CancellationTokenSource(DeleteTimeout);
-            await DeleteAsync(leftovers, patience.Token);
-        }
+        // Left by a creation that failed: nothing else would come back to it, as no account's name is given twice
+        await DeleteAsync(folder + UnfinishedExtension, patience.Token);
     }
 
     public ISiteKeeper Open(string account)
@@ -152,22 +149,35 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, Func<string
     /// With rm, never Directory.Delete: a process of the site's account can swap a folder of its home for a link while it
     /// is being deleted, and .NET would follow it into the package's own files.
     /// </summary>
-    private static Task DeleteAsync(string[] folders, CancellationToken cancellationToken) => RunAsync(DeleteTool, ["-rf", "--", .. folders], cancellationToken);
+    private static Task DeleteAsync(string folder, CancellationToken cancellationToken) => RunAsync(DeleteTool, ["-rf", "--", folder], cancellationToken);
 
     private static Task AllowAsync(string path, string account, string access, CancellationToken cancellationToken)
         => RunAsync(AclTool, ["-add", path, $"user:{account}:{access}"], cancellationToken);
 
     private static async Task RunAsync(string tool, string[] arguments, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var process = Process.Start(new ProcessStartInfo(tool, arguments) { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new InvalidOperationException($"{tool} did not start");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
+        var output = ReadStartAsync(process.StandardOutput, cancellationToken);
+        var error = ReadStartAsync(process.StandardError, cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
 
         if (process.ExitCode != 0)
         {
             throw new IOException($"{tool} {String.Join(' ', arguments)} failed (exit code {process.ExitCode}): {await output}{await error}");
         }
+    }
+
+    /// <summary>
+    /// Reads to the end, or the tool would wait for a reader, and keeps the start.
+    /// </summary>
+    private static async Task<string> ReadStartAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        var start = new char[ToolMessageMaxLength];
+        var length = await reader.ReadBlockAsync(start, cancellationToken);
+        await reader.BaseStream.CopyToAsync(Stream.Null, cancellationToken);
+
+        return new(start, 0, length);
     }
 
     #region Logging

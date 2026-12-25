@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -44,6 +45,16 @@ public sealed class SiteKeeperTests : IDisposable
         public ConcurrentQueue<(LogLevel Level, int EventId, string Message)> Entries { get; } = [];
 
         /// <summary>
+        /// Every line, kept or not.
+        /// </summary>
+        public int Lines;
+
+        /// <summary>
+        /// Counts the lines without keeping them: a site can write them faster than the memory holds.
+        /// </summary>
+        public bool OnlyCounts { get; set; }
+
+        /// <summary>
         /// Takes its time over each line, as a file does.
         /// </summary>
         public bool IsSlow { get; set; }
@@ -54,6 +65,13 @@ public sealed class SiteKeeperTests : IDisposable
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
+            Interlocked.Increment(ref Lines);
+
+            if (OnlyCounts)
+            {
+                return;
+            }
+
             Entries.Enqueue((logLevel, eventId.Id, formatter(state, exception)));
 
             if (IsSlow)
@@ -404,6 +422,24 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
+    public async Task OutputWithoutEnd_LeavesTheInterfaceItsThreads()
+    {
+        // Read without a pause, two such sites held both threads of a small NAS
+        const int linesPerRead = 9;
+        _log.OnlyCounts = true;
+        using var keeper = Open();
+        Launch(Shell, "-c", "exec yes \"$1\" 1<> \"$2\"", "flood", new string('x', 1000), Path.Combine(Folder, SiteKeeper.OutputPipe));
+        await UntilAsync(() => Volatile.Read(ref _log.Lines) > 0);
+        var before = Volatile.Read(ref _log.Lines);
+        var watch = Stopwatch.StartNew();
+
+        await Task.Delay(500);
+
+        // One read a millisecond at most, with room for a clock less exact than that
+        Assert.InRange(Volatile.Read(ref _log.Lines) - before, 1, watch.ElapsedMilliseconds * linesPerRead * 2);
+    }
+
+    [Fact]
     public async Task AnEndlessLine_IsCut()
     {
         using var keeper = await OpenWithAKeeperAsync();
@@ -430,6 +466,33 @@ public sealed class SiteKeeperTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ADeletionThatFails_SaysWhyInAFewWords()
+    {
+        // rm has a line for each file: a site closing a full folder to the package had them all in memory, then in the log
+        var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
+        var closed = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
+
+        for (var file = 0; file < 500; file++)
+        {
+            File.WriteAllText(Path.Combine(closed, $"{new string('x', 200)}{file}"), String.Empty);
+        }
+
+        File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        try
+        {
+            var failure = await Assert.ThrowsAsync<IOException>(() => keepers.DeleteFolderAsync("adwh-blog-1a2b"));
+
+            Assert.InRange(failure.Message.Length, 100, 5000);
+        }
+        finally
+        {
+            File.SetUnixFileMode(Path.Combine(Directory.GetDirectories(Path.Combine(_root.FullName, SiteKeepers.SitesFolder)).Single(), SiteKeeper.HomeFolder), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task ADeletedFolder_TakesTheSitesLogsAlong_AndNothingElse()
     {
         var keepers = new SiteKeepers(NullLogger<SiteKeepers>.Instance, _ => NullLoggerFactory.Instance, _root.FullName);
@@ -438,8 +501,6 @@ public sealed class SiteKeeperTests : IDisposable
         var home = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b", SiteKeeper.HomeFolder)).FullName;
         Directory.CreateSymbolicLink(Path.Combine(home, "link"), Path.GetDirectoryName(kept)!);
         Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-blog-1a2b.new", SiteKeeper.HomeFolder));
-        // What an earlier deletion could not finish, its site still writing
-        Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-gone-5e6f.0123456789abcdef", SiteKeeper.HomeFolder));
         var other = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.SitesFolder, "adwh-shop-3c4d")).FullName;
         var logs = Directory.CreateDirectory(Path.Combine(_root.FullName, SiteKeepers.LogsFolder)).FullName;
 

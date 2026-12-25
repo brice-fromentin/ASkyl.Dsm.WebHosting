@@ -74,6 +74,10 @@ start_app() {
         return 1
     fi
 
+    # What the deletion of a site could not finish: no account's name holds a dot. On its own, as a site can leave millions
+    # of files, and without a word, as it can have closed them to the package for good
+    rm -rf -- "$VAR_DIR"/sites/*.* < /dev/null > /dev/null 2>&1 &
+
     log_info "START: Starting .NET application"
     # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it
     echo "==== $(date '+%Y-%m-%d %H:%M:%S') start" >> "$APP_LOG_FILE"

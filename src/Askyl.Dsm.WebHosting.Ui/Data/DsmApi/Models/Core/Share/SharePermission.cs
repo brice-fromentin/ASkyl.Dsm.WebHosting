@@ -31,9 +31,10 @@ public record SharePermissionQuery
     private const string LocalUser = "local_user";
 
     /// <summary>
-    /// The encrypted shared folders that are locked. DSM tells what an account may do there, and lets nobody change it.
+    /// The shared folders DSM's own account editor lists, those it can set: not an encrypted one that is locked ("enc"), nor
+    /// one whose volume is missing.
     /// </summary>
-    internal static readonly string[] Locked = ["enc"];
+    internal static readonly string[] Settable = ["dec", "local", "usb", "sata", "cluster", "c2", "cold_storage", "worm"];
 
     #endregion
 

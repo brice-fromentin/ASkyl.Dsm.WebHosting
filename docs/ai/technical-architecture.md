@@ -840,7 +840,8 @@ SiteAccountService ── DSM API ──►  account, permissions
   a process that is not there is one of those, and of one gone by the time its site starts counts as an automatic restart
 - **Nothing is waited for without a limit**: the site's code runs as the account that owns the keeper, and can stop it
   and fill the pipes. An order waits 1 s, after which that keeper counts as gone; the uninstall's farewell
-  (`dismiss_site_keepers`), 2 s; the deletion of a site's folder, 30 s, what is left of it going with the next one. The
+  (`dismiss_site_keepers`), 2 s; the deletion of a site's folder, 30 s, what is left of it going at the package's next
+  start (`start-stop-status`), on its own: a site can leave millions of files, or a folder nobody can delete. The
   events are read ten times a second, 64 bytes at a time, the output with a pause of 1 ms, and each pipe away from the
   thread that opens it. The folder is deleted with `rm`, which a folder swapped for a link meanwhile leads nowhere;
   .NET's `Directory.Delete` followed it (both measured)
