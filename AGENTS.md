@@ -138,8 +138,8 @@ dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
 **NEVER** substitute your own flags or paths in these commands. Running the application is a separate
 matter, governed by §13.
 
-**Test command:** a healthy run completes in about 30 s and exits 0; the only tests skipped are those that need Linux
-or an installed nginx, and the lifecycle script tests wait on real processes. If the test host ever hangs or aborts, that is a deadlock in the
+**Test command:** a healthy run completes in about 30 s and exits 0; the only tests skipped are those that need Linux,
+an installed nginx or Node.js, and the lifecycle script tests wait on real processes. If the test host ever hangs or aborts, that is a deadlock in the
 code — never normalise it with a timeout flag. Reproduce with `--blame-hang-timeout 10s` to capture a dump, then fix the cause.
 Single test: append `--filter "FullyQualifiedName~<TestClassOrMethod>"` to the test command.
 

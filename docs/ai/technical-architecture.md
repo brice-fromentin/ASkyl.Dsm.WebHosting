@@ -138,7 +138,7 @@ Tools (converters, diagnostics, extensions, infrastructure services, network cli
 probe, runtime detection, threading; `ProcessHardeningTests` runs on Linux only and is skipped elsewhere),
 Packaging (the SPK scripts run over a fake package, the alias, `adwh.sc` and the linker as text, the alias in a
 real nginx where one is installed, `NginxAliasTests`, and the wizard's steps in Node.js where it is, `WizardStepTests`, both
-skipped elsewhere),
+skipped elsewhere; CI has all three and fails on a skipped test, `xUnit.FailSkips`),
 Ui (startup, the HTTP redirect, the hub's transport, the forwarded headers, the request body limit, the DSM client's
 TLS wiring, component rendering, the UI source audit), Ui/Components/Controls (the environment variables field),
 Ui/Authorization (the circuit gate, the public pages), Ui/Endpoints (error, session rotation and log archive endpoints),

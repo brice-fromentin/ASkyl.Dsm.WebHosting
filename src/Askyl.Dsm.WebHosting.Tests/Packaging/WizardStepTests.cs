@@ -8,7 +8,8 @@ namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 
 /// <summary>
 /// The step the package adds to Package Center's installation, written by the real build function and run in Node.js the way
-/// DSM runs it, against a wizard that only notes what it is asked. Skipped where Node.js is not installed (CI's Ubuntu runner has it).
+/// DSM runs it, against a wizard that only notes what it is asked. Skipped where Node.js is not installed, except on CI,
+/// which fails on a skipped test.
 /// </summary>
 [UnsupportedOSPlatform("windows")]
 public sealed class WizardStepTests : IDisposable

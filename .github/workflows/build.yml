@@ -69,8 +69,10 @@ jobs:
       - name: Build
         run: dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 
+      # A test that lacks what it needs (Linux, nginx, Node.js) skips itself and leaves the run green. All three are on
+      # this runner's image: the day one goes, this fails instead of testing less without a word
       - name: Test
-        run: dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build
+        run: dotnet test ./src/Askyl.Dsm.WebHosting.Tests --no-build -- xUnit.FailSkips=true
 
   # No .NET here at all: markdownlint needs only the checkout, so this job finishes in seconds instead
   # of waiting behind a restore it never uses.
