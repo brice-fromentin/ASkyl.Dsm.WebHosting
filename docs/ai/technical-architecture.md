@@ -328,7 +328,8 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   Saving a site succeeds once it is saved, whatever its runtime: its value, a `SavedWebSite`, carries the instance and
   a `RuntimeWarning` saying what that runtime lacks (`FrameworkMissing`: the dialog offers the installation;
   `DetectionFailed`: it warns), never the message, which the dialog used to test as a flag. On the result, not on the
-  instance, which every circuit shares.
+  instance, which every circuit shares. Its `StartFailure` says why the start that followed failed: the dialog shows it,
+  instead of closing on a site left stopped.
 
 ### 3. Askyl.Dsm.WebHosting.Globalization
 
@@ -532,7 +533,9 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   repository root); `UiSourceAuditTests` refuses the package back. The script's `#:package` pins follow the UI's
   FluentUI version by hand: `update-nuget.sh` never sees them.
 - **Components/Patterns/WorkingState/** — `WorkingStateBase` (abstract base): `IsWorking` and `Message` for the
-  overlay, and a protected `CreateWorkingState()` that shows it until the scope it returns is disposed. No interface.
+  overlay, and a protected `CreateWorkingState()` that shows it until the scope it returns is disposed; `ShowStep()`
+  replaces the message meanwhile, the counter going on. A site's save tells its steps so (`IProgress<string>`, already
+  in the caller's language): DSM can take 15 s over a proxy rule. No interface.
 - **Extensions/** — C# 14 scoped extensions: `List<FsEntry>`/`FsEntry` → TreeViewItem conversion with lazy loading;
   `AddFluentUIComponentsWithDefaults()`, the one FluentUI registration (both `Program.cs` and the rendering tests),
   which restores FluentUI 4's 10px `FluentStack` gap; and the `Show*TextAsync` message boxes. FluentUI 5 renders a
