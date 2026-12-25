@@ -149,8 +149,8 @@ leaves it out of step with the sites, reported in the log alone (`LogFailedToCre
 - **Moving a site whose edit fails** gives its account the previous folder back (`UpdateWebsiteAsync`): refused, the site
   is closed out of its own folder until its next **Start** or save.
 
-Adding the site again at the same address takes a leftover rule over, and editing it to the address DSM holds heals the
-third case. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
+Adding the site again at the same address takes a leftover rule over, and editing a site to the address DSM holds heals
+an edit whose save failed. Found in review on 2026-12-16 (PR #90), reasoned from the code, not measured.
 
 ### A port of the package's range taken after the fact
 

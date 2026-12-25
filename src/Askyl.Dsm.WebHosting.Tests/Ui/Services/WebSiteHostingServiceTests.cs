@@ -1248,13 +1248,9 @@ public class WebSiteHostingServiceTests : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task ASiteWhoseFolderWasReplaced_CanStillBeDisabled()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         // The new folder has none of the permissions DSM gave the old one: closed to the package until the next start
         SetupRunningProcess();
         var service = CreateService();
@@ -1276,6 +1272,34 @@ public class WebSiteHostingServiceTests : IDisposable
         }
 
         Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().Configuration.IsEnabled);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ASave_RefusesAFolderClosedToThePackage_ForASiteThatMovesOrRuns(bool moves, bool enabled)
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var edited = CreateRunnableConfiguration(sameFolder: !moves);
+        edited.Id = id;
+        edited.IsEnabled = enabled;
+        var folder = Path.GetDirectoryName(edited.ApplicationRealPath)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.None);
+
+        try
+        {
+            var result = await service.UpdateWebsiteAsync(edited, _reverseProxyManager.Object, _accounts.Object);
+
+            Assert.Equal(_localizer[LK.Error.ApplicationNotReadable, edited.ApplicationPath], result.Message);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
     }
 
     [Theory]
