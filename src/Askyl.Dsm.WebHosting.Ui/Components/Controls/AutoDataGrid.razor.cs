@@ -4,7 +4,7 @@ using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Ui.Components.Controls;
 
-public partial class AutoDataGrid<TItem>(ILocalizer localizer) where TItem : class
+public partial class AutoDataGrid<TItem>(ILocalizer localizer) : IHandleEvent where TItem : class
 {
     #region Constants
 
@@ -33,12 +33,30 @@ public partial class AutoDataGrid<TItem>(ILocalizer localizer) where TItem : cla
     [Parameter]
     public EventCallback<TItem> OnRowDoubleClick { get; set; }
 
+    /// <summary>
+    /// What a row is known by. Items that come back as new objects need it, or the grid makes its rows again and goes back
+    /// to its top.
+    /// </summary>
+    [Parameter]
+    public Func<TItem, object> ItemKey { get; set; } = item => item;
+
+    /// <summary>
+    /// The row shown as selected, the one last clicked. A caller whose items come back as new objects passes its own.
+    /// </summary>
+    [Parameter]
+    public TItem? SelectedItem { get; set; }
+
     // Double-click emulated by timestamps: FluentDataGrid's OnRowDoubleClick never fires
-    private TItem? SelectedItem { get; set; }
     private TItem? LastClickedItem { get; set; }
     private DateTime LastClickTime { get; set; }
 
     public static IQueryable<TItem> Empty() => Enumerable.Empty<TItem>().AsQueryable();
+
+    /// <summary>
+    /// Leaves the render after an event to the caller, whose own callback renders the grid with it. One of its own on top
+    /// makes FluentDataGrid render twice at once and build every cell anew, which takes the list back to its top.
+    /// </summary>
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg) => callback.InvokeAsync(arg);
 
     private string? GetRowClass(TItem item) => SelectedItem is not null && SelectedItem.Equals(item) ? "selected-row" : null;
 

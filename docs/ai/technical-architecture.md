@@ -491,7 +491,10 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   A component that only injects services, such as `MainLayout` and `ReconnectModal`, has a code-behind holding just its
   primary constructor: no `@inject` is left in any `.razor` file.
 
-- **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click),  
+- **Components/Controls/** — custom UI controls: `AutoDataGrid` (generic data grid with sorting, reload, row click/double-click;
+  it never renders after its own events, `IHandleEvent`: the caller's callback renders it, and both at once made
+  FluentDataGrid build every cell anew, which took the list back to its top; items that come back as new objects need an
+  `ItemKey` for the same reason),
   `LoadingOverlay` (full-screen overlay for WorkingState disposable pattern: its spinner, message and counter on a
   `FluentCard` over the dimmed page, the message a polite `role="status"` region that labels the spinner; once a
   wait passes `LoadingElapsedThresholdSeconds`, 5 s, it adds a "Still working... N s" line outside that region, so

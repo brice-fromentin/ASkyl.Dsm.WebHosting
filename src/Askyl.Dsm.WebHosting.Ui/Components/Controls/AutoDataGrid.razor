@@ -4,7 +4,7 @@
 
 <div class="auto-data-grid-content">
     <div class="auto-data-grid-area">
-        <FluentDataGrid TGridItem="TItem" Items="@Items" DisplayMode="DataGridDisplayMode.Grid" ShowHover="true" GridTemplateColumns="@GridTemplateColumns" GenerateHeader="DataGridGeneratedHeaderType.Sticky" RowClass="@GetRowClass" OnRowClick="@HandleRowClick">
+        <FluentDataGrid TGridItem="TItem" Items="@Items" ItemKey="@ItemKey" DisplayMode="DataGridDisplayMode.Grid" ShowHover="true" GridTemplateColumns="@GridTemplateColumns" GenerateHeader="DataGridGeneratedHeaderType.Sticky" RowClass="@GetRowClass" OnRowClick="@HandleRowClick">
             <ChildContent>
                 @ChildContent
             </ChildContent>

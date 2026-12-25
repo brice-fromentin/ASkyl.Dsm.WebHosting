@@ -1341,6 +1341,65 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         cut.WaitForAssertion(() => Assert.DoesNotContain(listed, dialog.Markup, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ReleasesDialog_KeepsItsCells_WhenAReleaseIsClicked()
+    {
+        // The grid rendered for the click and again for the dialog that shows the selection: FluentDataGrid then made every
+        // cell anew, and the browser took the list back to its top. Its header's cells are the ones that are components
+        _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([AspNetCoreReleaseInfo.CreateChannel(MissingChannel, false, AspNetCoreReleaseType.STS)]);
+        _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string? channel, CancellationToken _) => [new($"{channel}.4", channel!), new($"{channel}.3", channel!)]);
+        var cut = await OpenReleasesDialogAsync();
+        var dialog = cut.FindComponent<AspNetReleasesDialog>();
+        cut.WaitForAssertion(() => Assert.Contains($"{MissingChannel}.3", dialog.Markup, StringComparison.Ordinal));
+        var before = Cells();
+
+        dialog.FindAll("tr").Single(row => row.TextContent.Contains($"{MissingChannel}.3", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains($"{MissingChannel}.3", dialog.Find("tr.selected-row").TextContent, StringComparison.Ordinal));
+        Assert.NotEmpty(before);
+        Assert.Equal(before, Cells());
+
+        List<FluentDataGridCell<AspNetRelease>> Cells() => [.. dialog.FindComponents<FluentDataGridCell<AspNetRelease>>().Select(cell => cell.Instance)];
+    }
+
+    [Fact]
+    public async Task ReleasesDialog_KeepsItsChannelAndItsRelease_WhenItsListsAreReadAgain()
+    {
+        // As after an installation: the lists come back as new objects. The channel showed empty, on another one's releases
+        // when the dialog had opened on it, and nothing told which release had just been installed
+        const string chosen = "10.0";
+        _downloader.Setup(downloader => downloader.GetAspNetCoreChannelsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => [AspNetCoreReleaseInfo.CreateChannel(MissingChannel, false, AspNetCoreReleaseType.STS), AspNetCoreReleaseInfo.CreateChannel(chosen, true, AspNetCoreReleaseType.LTS)]);
+        _downloader.Setup(downloader => downloader.GetAspNetCoreReleasesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string? channel, CancellationToken _) => [new($"{channel}.4", channel!), new($"{channel}.3", channel!)]);
+        var cut = await OpenReleasesDialogAsync();
+        var dialog = cut.FindComponent<AspNetReleasesDialog>();
+        var channels = dialog.FindComponent<FluentSelect<AspNetCoreReleaseInfo, AspNetCoreReleaseInfo>>();
+        cut.WaitForAssertion(() => Assert.Contains($"{MissingChannel}.3", dialog.Markup, StringComparison.Ordinal));
+        await cut.InvokeAsync(() => channels.Instance.ValueChanged.InvokeAsync(channels.Instance.Items!.Single(channel => channel.ProductVersion == chosen)));
+        cut.WaitForAssertion(() => dialog.FindAll("tr").Single(row => row.TextContent.Contains($"{chosen}.3", StringComparison.Ordinal)).Click());
+        var before = channels.Instance.Items;
+        var rows = Rows();
+
+        dialog.FindAll("fluent-button").Single(button => button.GetAttribute("title") == _localizer[LK.Common.Refresh]).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotSame(before, channels.Instance.Items);
+            Assert.Equal(chosen, channels.Instance.Value?.ProductVersion);
+            Assert.Contains(channels.Instance.Value, channels.Instance.Items!);
+            Assert.Contains($"{chosen}.3", dialog.Find("tr.selected-row").TextContent, StringComparison.Ordinal);
+            Assert.Contains(dialog.FindAll("fluent-button"), button => button.TextContent.Trim() == _localizer[LK.AspNetReleases.InstallVersion, $"{chosen}.3"]);
+        });
+
+        // The rows too, or the browser takes the list back to its top, away from the release
+        Assert.Equal(rows, Rows());
+
+        List<FluentDataGridRow<AspNetRelease>> Rows() => [.. dialog.FindComponents<FluentDataGridRow<AspNetRelease>>().Select(row => row.Instance)];
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

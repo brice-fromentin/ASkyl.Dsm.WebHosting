@@ -106,11 +106,10 @@ public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeS
 
             Channels = channelsResult.Value ?? [];
 
-            var initialChannel = Channels.FirstOrDefault(c => c.ProductVersion == Content)
-                ?? SelectedChannel
-                ?? Channels.FirstOrDefault();
+            // Found again by its version: each load brings new objects, and the list shows nothing for one it does not hold
+            var channel = SelectedChannel?.ProductVersion ?? Content;
 
-            await OnChannelChanged(initialChannel);
+            await OnChannelChanged(Channels.Find(c => c.ProductVersion == channel) ?? Channels.FirstOrDefault());
         }
         catch (Exception ex)
         {
@@ -131,8 +130,12 @@ public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeS
         Releases = AutoDataGrid<AspNetRelease>.Empty();
     }
 
+    /// <summary>
+    /// The selected release stays selected if the channel has it: after its installation or its removal, for instance.
+    /// </summary>
     private async Task LoadReleasesAsync(AspNetCoreReleaseInfo? channel)
     {
+        var version = SelectedItem?.Version;
         SelectedItem = null;
 
         if (channel == null)
@@ -160,6 +163,7 @@ public partial class AspNetReleasesDialog(IDialogService dialogService, RuntimeS
 
             var releases = releasesResult.Value ?? [];
             Releases = releases.AsQueryable();
+            SelectedItem = releases.Find(release => release.Version == version);
         }
         catch (Exception ex)
         {
