@@ -25,7 +25,7 @@ public sealed partial class SiteLifecycleManager(
     /// <summary>
     /// The package's own runtime, as its link reaches it.
     /// </summary>
-    internal const string DotnetExecutable = "/var/packages/AskylWebHosting/target/runtimes/dotnet";
+    internal const string DotnetExecutable = ApplicationConstants.PackageDirectory + "/target/runtimes/dotnet";
 
     /// <summary>
     /// How long a keeper DSM has just been asked for may take to arrive; well under a second on the Virtual DSM.

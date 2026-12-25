@@ -109,7 +109,7 @@ public sealed partial class AssemblyRuntimeDetector(ILogger<AssemblyRuntimeDetec
     private static (string? Version, string? RollForward) ReadRuntimeConfig(string runtimeConfigPath)
     {
         // Written by the site if it likes, and read here while the package starts
-        var json = SiteFile.ReadAllTextAsync(runtimeConfigPath, RuntimeConfigMaxBytes).GetAwaiter().GetResult();
+        var json = SiteFile.ReadAllText(runtimeConfigPath, RuntimeConfigMaxBytes);
 
         using var doc = JsonDocument.Parse(json);
 

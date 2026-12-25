@@ -5,6 +5,16 @@ namespace Askyl.Dsm.WebHosting.Constants.Application;
 /// </summary>
 public static class ApplicationConstants
 {
+    #region Package
+
+    /// <summary>
+    /// The package's folder as DSM links it, wherever its volume: its files are under <c>target</c>, its state under
+    /// <c>var</c>. Every account can pass through it.
+    /// </summary>
+    public const string PackageDirectory = "/var/packages/AskylWebHosting";
+
+    #endregion
+
     #region Configuration Files
 
     public const string ChannelVersionKey = "Download:ChannelVersion";

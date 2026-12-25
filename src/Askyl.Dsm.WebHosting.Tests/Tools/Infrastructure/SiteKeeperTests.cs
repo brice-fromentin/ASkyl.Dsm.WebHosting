@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 
@@ -288,5 +289,17 @@ public sealed class SiteKeeperTests : IDisposable
 
         Assert.Equal(1, keeper.ExitCode);
         Assert.Empty(Directory.GetFileSystemEntries(other));
+    }
+
+    [Fact]
+    public void TheTask_ReachesThePackageThroughDsmsLinks_WhateverTheVolumesPath()
+    {
+        // DSM hands the package its var folder by its path on the volume: a task built on it looked for the keeper beside
+        // that folder, found nothing, and said nothing
+        var script = new SiteKeepers(NullLogger<SiteKeepers>.Instance, NullLoggerFactory.Instance, "/volume1/@appdata/AskylWebHosting").GetTaskScript("adwh-blog-1a2b");
+
+        Assert.Equal(
+            "( [ ! -f /var/packages/AskylWebHosting/target/bin/site.sh ] || exec setsid nohup /bin/bash /var/packages/AskylWebHosting/target/bin/site.sh /var/packages/AskylWebHosting/var/sites/adwh-blog-1a2b ) < /dev/null > /dev/null 2>&1 &",
+            script);
     }
 }

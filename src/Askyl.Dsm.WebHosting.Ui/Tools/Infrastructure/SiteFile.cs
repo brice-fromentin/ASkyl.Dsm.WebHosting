@@ -11,41 +11,48 @@ internal static class SiteFile
     #region Constants
 
     /// <summary>
-    /// A file opens at once; past this, it is no file.
+    /// A small file is read at once; past this, it is no file.
     /// </summary>
-    private const int OpenTimeoutSeconds = 5;
+    private const int ReadTimeoutSeconds = 5;
 
     #endregion
 
     /// <summary>
     /// Opens the file and closes it again: throws what an open throws when it is missing or closed to this account.
     /// </summary>
-    internal static async Task CheckReadableAsync(string path) => (await OpenAsync(path)).Dispose();
+    internal static Task CheckReadableAsync(string path) => InTimeAsync(path, () =>
+    {
+        Open(path).Dispose();
+        return true;
+    });
 
     /// <summary>
     /// The whole text of a file, which must hold less than <paramref name="maxBytes"/>.
     /// </summary>
-    internal static async Task<string> ReadAllTextAsync(string path, int maxBytes)
+    internal static string ReadAllText(string path, int maxBytes) => InTimeAsync(path, () =>
     {
-        await using var file = await OpenAsync(path);
+        using var file = Open(path);
         var content = new byte[maxBytes];
-        var length = await file.ReadAtLeastAsync(content, maxBytes, throwOnEndOfStream: false);
+        var length = file.ReadAtLeast(content, maxBytes, throwOnEndOfStream: false);
 
         return length < maxBytes ? Encoding.UTF8.GetString(content, 0, length) : throw new IOException($"{path} is too large");
-    }
+    }).GetAwaiter().GetResult();
 
-    private static async Task<FileStream> OpenAsync(string path)
+    private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 0);
+
+    /// <summary>
+    /// Off the caller's thread and never back on it: a circuit's page waits for the result there. A read that never ends
+    /// keeps its thread, and only that.
+    /// </summary>
+    private static async Task<T> InTimeAsync<T>(string path, Func<T> read)
     {
-        // An open that never returns keeps its thread, and only that
-        var opening = Task.Run(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 0));
-
         try
         {
-            return await opening.WaitAsync(TimeSpan.FromSeconds(OpenTimeoutSeconds));
+            return await Task.Run(read).WaitAsync(TimeSpan.FromSeconds(ReadTimeoutSeconds)).ConfigureAwait(false);
         }
         catch (TimeoutException ex)
         {
-            throw new IOException($"{path} does not open", ex);
+            throw new IOException($"{path} cannot be read", ex);
         }
     }
 }

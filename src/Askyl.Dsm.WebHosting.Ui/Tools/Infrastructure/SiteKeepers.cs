@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Askyl.Dsm.WebHosting.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 
@@ -16,6 +17,8 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
     /// A folder still being made: renamed once whole, so an interrupted creation is never taken for a folder.
     /// </summary>
     private const string UnfinishedExtension = ".new";
+
+    private const string KeeperScript = ApplicationConstants.PackageDirectory + "/target/bin/site.sh";
 
     private const string AclTool = "/usr/syno/bin/synoacltool";
 
@@ -94,15 +97,11 @@ public sealed partial class SiteKeepers(ILogger<SiteKeepers> logger, ILoggerFact
     public void DeleteFolder(string account) => Delete(GetFolder(account));
 
     /// <summary>
-    /// By the package's own link rather than the volume's path, which moving the package changes. Silent once the package
-    /// is gone: its uninstall cannot remove DSM's task.
+    /// By the package's link rather than its path on the volume, which moving the package changes. Silent once the package
+    /// is gone: its uninstall cannot remove DSM's task. Replaced by the keeper, no shell of DSM's stays behind it.
     /// </summary>
     public string GetTaskScript(string account)
-    {
-        var keeper = Path.Combine(Path.GetDirectoryName(varDirectory)!, "target", "bin", "site.sh");
-
-        return $"[ ! -f {keeper} ] || setsid nohup /bin/bash {keeper} {GetFolder(account)} < /dev/null > /dev/null 2>&1 &";
-    }
+        => $"( [ ! -f {KeeperScript} ] || exec setsid nohup /bin/bash {KeeperScript} {ApplicationConstants.PackageDirectory}/var/{SitesFolder}/{account} ) < /dev/null > /dev/null 2>&1 &";
 
     public ISiteKeeper Open(string account)
         => new SiteKeeper(loggerFactory.CreateLogger<SiteKeeper>(), account, account.Length == 0 ? String.Empty : GetFolder(account));

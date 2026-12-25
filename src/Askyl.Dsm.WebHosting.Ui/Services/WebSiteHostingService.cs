@@ -444,9 +444,6 @@ public partial class WebSiteHostingService(
 
             _sites[instance.Id] = new SiteEntry(instance, CreateLifecycleManager(site));
 
-            // Heard from the start: DSM runs every site's task when the NAS starts, those left stopped included
-            await _sites[instance.Id].LifecycleManager.ConnectAsync();
-
             LogInstanceCreated(site.Name);
         }
 
@@ -456,6 +453,11 @@ public partial class WebSiteHostingService(
     private async Task StartEligibleSitesAsync()
     {
         var eligible = _sites.Values.Where(e => e.Instance.Configuration.IsEnabled && e.Instance.Configuration.AutoStart).ToList();
+
+        // DSM runs every site's task when the NAS starts: a keeper that arrives for a site left stopped is sent away. Not
+        // the others, whose keeper may already be waiting: heard before the start below, it was sent away too
+        await Task.WhenAll(_sites.Values.Except(eligible).Select(e => e.LifecycleManager.ConnectAsync()));
+
         var results = await Task.WhenAll(eligible.Select(e => StartInstanceAsync(e, accounts: null)));
 
         // Names, not the results' messages: those are localized for a browser, and each cause is logged already

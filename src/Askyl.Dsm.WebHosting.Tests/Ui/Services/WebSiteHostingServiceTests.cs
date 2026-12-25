@@ -1187,6 +1187,25 @@ public class WebSiteHostingServiceTests : IDisposable
         _reverseProxyManager.Verify(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartAsync_WithAKeeperAlreadyWaiting_StartsTheSite_OrSendsTheKeeperAwayWhenItIsToStayStopped(bool autoStart)
+    {
+        // The package restarted, its sites' keepers did not: they report as soon as their pipes open
+        SetupRunningProcess();
+        var site = CreateRunnableConfiguration();
+        site.AutoStart = autoStart;
+        site.Account = Account;
+        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(site);
+
+        await CreateService().StartAsync(CancellationToken.None);
+
+        Assert.True(SpinWait.SpinUntil(() => _keeper.Invocations.Any(call => call.Method.Name is nameof(ISiteKeeper.Start) or nameof(ISiteKeeper.Dismiss)), TimeSpan.FromSeconds(5)));
+        _keeper.Verify(k => k.Start(It.IsAny<SiteCommand>()), autoStart ? Times.Once : Times.Never);
+        _keeper.Verify(k => k.Dismiss(), autoStart ? Times.Never : Times.Once);
+    }
+
     [Fact]
     public async Task StartAsync_ASiteAutostartCannotStart_IsLoggedByName_NeverByItsLocalizedMessage()
     {
