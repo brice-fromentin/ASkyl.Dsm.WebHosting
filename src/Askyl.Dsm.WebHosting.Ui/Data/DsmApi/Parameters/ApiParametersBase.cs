@@ -58,7 +58,8 @@ public abstract class ApiParametersBase<T> : IApiParameters where T : class, new
     protected virtual string? JsonParameterName => null;
 
     /// <summary>
-    /// Set by an API whose every value is JSON, strings quoted: DSM refuses them raw.
+    /// Set by an API whose values are JSON, strings quoted. Raw, DSM refuses them all, or only those that begin as a number
+    /// does ("4E7…", "7.5…"), which is worse: a random password did once in a hundred.
     /// </summary>
     protected virtual bool QuotesStrings => false;
 

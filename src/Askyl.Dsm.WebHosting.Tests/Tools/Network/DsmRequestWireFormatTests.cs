@@ -148,7 +148,8 @@ public class DsmRequestWireFormatTests : IDisposable
             case "ReverseProxyList":
                 return new ReverseProxyListParameters();
             case "CoreUserCreate":
-                return new CoreUserCreateParameters(new() { Name = "adwh-blog-1a2b", Password = "a+b/c=1!", Description = "Runs 'Blog'" });
+                // Raw, DSM took such a password for a number, and refused the account (3103)
+                return new CoreUserCreateParameters(new() { Name = "adwh-blog-1a2b", Password = "4E7+b/c=1!", Description = "Runs 'Blog'" });
             case "CoreUserDelete":
                 return new CoreUserDeleteParameters(new() { Names = ["adwh-blog-1a2b"] });
             case "EventTaskRun":
@@ -166,7 +167,8 @@ public class DsmRequestWireFormatTests : IDisposable
                 assignment.Parameters.Add(new(new JsonObject { ["isPkg"] = false, ["service"] = FirstUuid.ToString(), ["subscriber"] = "ReverseProxy" }, "sys001", "imp001"));
                 return assignment;
             case "CoreUserGet":
-                return new CoreUserGetParameters(new CoreUserGetEntry("admin"));
+                // The same: this administrator could not sign in
+                return new CoreUserGetParameters(new CoreUserGetEntry("12345"));
             case "CoreUserSettings":
                 return new CoreUserSettingsParameters();
             case "FileStationList":
@@ -204,7 +206,7 @@ public class DsmRequestWireFormatTests : IDisposable
     [InlineData("ReverseProxyUpdate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=update&entry=%7B%22UUID%22%3A%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22_key%22%3A%22key-1%22%2C%22backend%22%3A%7B%22fqdn%22%3A%22localhost%22%2C%22port%22%3A5100%2C%22protocol%22%3A0%7D%2C%22customize_headers%22%3A%5B%7B%22name%22%3A%22Upgrade%22%2C%22value%22%3A%22%24http_upgrade%22%7D%2C%7B%22name%22%3A%22Connection%22%2C%22value%22%3A%22%24connection_upgrade%22%7D%5D%2C%22description%22%3A%22ADWH%20-%20Blog%20%5Cu0026%20News%22%2C%22frontend%22%3A%7B%22fqdn%22%3A%22blog.example.test%22%2C%22port%22%3A443%2C%22protocol%22%3A1%2C%22https%22%3A%7B%22hsts%22%3Atrue%7D%2C%22acl%22%3A%7B%7D%7D%2C%22proxy_connect_timeout%22%3A60%2C%22proxy_http_version%22%3A1%2C%22proxy_intercept_errors%22%3Afalse%2C%22proxy_read_timeout%22%3A60%2C%22proxy_send_timeout%22%3A60%7D")]
     [InlineData("ReverseProxyDelete", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=delete&uuids=%5B%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5%22%5D")]
     [InlineData("ReverseProxyList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=list")]
-    [InlineData("CoreUserCreate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=create&name=adwh-blog-1a2b&password=a%2Bb%2Fc%3D1%21&description=Runs%20%27Blog%27&expired=now")]
+    [InlineData("CoreUserCreate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=create&name=%22adwh-blog-1a2b%22&password=%224E7%5Cu002Bb%2Fc%3D1%21%22&description=%22Runs%20%5Cu0027Blog%5Cu0027%22&expired=%22now%22")]
     [InlineData("CoreUserDelete", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=delete&name=%5B%22adwh-blog-1a2b%22%5D")]
     [InlineData("EventTaskRun", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.EventScheduler", "api=SYNO.Core.EventScheduler&version=1&method=run&task_name=%22adwh-blog-1a2b%22")]
     [InlineData("SharePermissionList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=list_by_user&name=adwh-blog-1a2b&user_group_type=local_user")]
@@ -212,7 +214,7 @@ public class DsmRequestWireFormatTests : IDisposable
     [InlineData("SharePermissionSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=set_by_user_group&name=adwh-blog-1a2b&user_group_type=local_user&permissions=%5B%7B%22name%22%3A%22photo%22%2C%22is_readonly%22%3Afalse%2C%22is_writable%22%3Afalse%2C%22is_deny%22%3Atrue%2C%22is_custom%22%3Afalse%7D%5D")]
     [InlineData("CertificateList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.CRT", "api=SYNO.Core.Certificate.CRT&version=1&method=list")]
     [InlineData("CertificateServiceSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.Service", "api=SYNO.Core.Certificate.Service&version=1&method=set&settings=%5B%7B%22service%22%3A%7B%22isPkg%22%3Afalse%2C%22service%22%3A%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22subscriber%22%3A%22ReverseProxy%22%7D%2C%22old_id%22%3A%22sys001%22%2C%22id%22%3A%22imp001%22%7D%5D")]
-    [InlineData("CoreUserGet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=get&name=admin")]
+    [InlineData("CoreUserGet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=get&name=%2212345%22")]
     [InlineData("CoreUserSettings", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.UserSettings", "api=SYNO.Core.UserSettings&version=1&method=get")]
     [InlineData("FileStationList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.FileStation.List", "api=SYNO.FileStation.List&version=2&method=list&folder_path=%2Fweb%2Fblog&offset=0&limit=100&sort_by=name&sort_direction=asc&pattern=%2A.dll&filetype=file&goto_path=%2Fweb&additional=real_path%2Csize%2Ctime")]
     [InlineData("FileStationListShare", "https://dsm.test:5001/webapi/entry.cgi/SYNO.FileStation.List", "api=SYNO.FileStation.List&version=2&method=list_share&offset=0&limit=50&sort_by=name&sort_direction=asc&onlywritable=true&additional=real_path%2Cowner")]

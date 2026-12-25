@@ -14,4 +14,6 @@ public class CoreUserCreateParameters(CoreUserCreateEntry? entry = null)
     public override int Version => 1;
 
     public override string Method => ApiConstants.MethodCreate;
+
+    protected override bool QuotesStrings => true;
 }
