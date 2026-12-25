@@ -1,11 +1,16 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Certificate;
 using Askyl.Dsm.WebHosting.Tools.Extensions;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
@@ -34,6 +39,20 @@ public partial class ReverseProxyManagerService(
     private const string ConnectionHeaderValue = "$connection_upgrade";
 
     internal const int ErrorCodeNotFound = 404;
+
+    /// <summary>
+    /// How DSM names a rule among a certificate's services: this subscriber, and the rule's UUID as the service.
+    /// </summary>
+    private const string CertificateSubscriber = "ReverseProxy";
+
+    private const string SubscriberKey = "subscriber";
+
+    private const string ServiceKey = "service";
+
+    /// <summary>
+    /// OpenSSL's date, "Jan  1 00:00:00 2027 GMT": a one-digit day is padded with a space.
+    /// </summary>
+    private const string CertificateDateFormat = "MMM d HH:mm:ss yyyy 'GMT'";
 
     private static readonly ReverseProxyCustomHeader[] WebSocketHeaders =
     [
@@ -186,6 +205,59 @@ public partial class ReverseProxyManagerService(
         return allProxies.Where(p => !IsAtAddress(p, site)).Select(p => p.Backend.Port).ToHashSet();
     }
 
+    /// <summary>
+    /// Read from DSM each time, nothing being stored: a certificate chosen in DSM's own screen shows too.
+    /// </summary>
+    public async Task<SiteCertificates> GetCertificatesAsync(WebSiteConfiguration? site, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var certificates = await ListCertificatesAsync(cancellationToken);
+            var bound = site is { Protocol: ProtocolType.HTTPS } ? (await FindBindingAsync(certificates, site, cancellationToken)).Certificate : null;
+
+            return new([.. certificates.Where(certificate => !certificate.IsBroken || certificate == bound).Select(ToDsmCertificate)], bound?.Id);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogFailedToReadCertificates(ex);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Does nothing when the rule already has the certificate: DSM reloads its web server on each change.
+    /// </summary>
+    public async Task AssignCertificateAsync(WebSiteConfiguration site, string certificateId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var (current, service) = await FindBindingAsync(await ListCertificatesAsync(cancellationToken), site, cancellationToken);
+
+            if (current.Id == certificateId)
+            {
+                return;
+            }
+
+            var parameters = new CertificateServiceSetParameters();
+            parameters.Parameters.Add(new(service, current.Id, certificateId));
+
+            var response = await dsmSession.ExecuteAsync<CertificateServiceSetResponse>(parameters, cancellationToken);
+
+            // DSM answers success for a certificate it does not know, and only lists the setting it refused (measured)
+            if (response?.Success != true || response.Data?.ErrorSettings is { Count: > 0 })
+            {
+                throw new InvalidOperationException($"DSM did not assign the certificate. API error code: {response?.Error?.Code}");
+            }
+
+            LogCertificateAssigned(site.Name, certificateId, current.Id);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogFailedToAssignCertificate(ex, site.Name, certificateId);
+            throw;
+        }
+    }
+
     #endregion
 
     #region Helper Methods
@@ -250,6 +322,55 @@ public partial class ReverseProxyManagerService(
         }
 
         return response?.Data?.Entries ?? [];
+    }
+
+    private async Task<List<CertificateEntry>> ListCertificatesAsync(CancellationToken cancellationToken)
+    {
+        var response = await dsmSession.ExecuteAsync<CertificateListResponse>(new CertificateListParameters(), cancellationToken);
+
+        return response is { Success: true, Data: { } data }
+            ? data.Certificates
+            : throw new InvalidOperationException($"DSM refused to list its certificates. API error code: {response?.Error?.Code}");
+    }
+
+    /// <summary>
+    /// The certificate of an HTTPS site's rule, and the rule as DSM lists it there. Throws rather than finding none: a rule
+    /// moved in DSM would show the default as the site's certificate.
+    /// </summary>
+    private async Task<(CertificateEntry Certificate, JsonObject Service)> FindBindingAsync(List<CertificateEntry> certificates, WebSiteConfiguration site, CancellationToken cancellationToken)
+    {
+        var rule = await FindByCompositeKeyAsync(site, cancellationToken, required: true)
+            ?? throw new InvalidOperationException($"Reverse proxy not found for site '{site.Name}'");
+
+        foreach (var certificate in certificates)
+        {
+            var service = certificate.Services.FirstOrDefault(service => service[SubscriberKey]?.ToString() == CertificateSubscriber
+                && Guid.TryParse(service[ServiceKey]?.ToString(), out var uuid) && uuid == rule.UUID);
+
+            if (service is not null)
+            {
+                return (certificate, service);
+            }
+        }
+
+        throw new InvalidOperationException($"DSM lists no certificate for the reverse proxy of site '{site.Name}'");
+    }
+
+    private static DsmCertificate ToDsmCertificate(CertificateEntry certificate)
+    {
+        // The host name first, as in DSM's own screen: it is what tells which certificate suits the site
+        string?[] issuedTo = [certificate.Subject?.CommonName, .. certificate.Subject?.AlternativeNames ?? []];
+        var name = issuedTo.FirstOrDefault(candidate => !String.IsNullOrWhiteSpace(candidate)) ?? certificate.Id;
+
+        if (!String.IsNullOrWhiteSpace(certificate.Description) && !String.Equals(certificate.Description, name, StringComparison.OrdinalIgnoreCase))
+        {
+            name = $"{name} ({certificate.Description})";
+        }
+
+        var dated = DateTime.TryParseExact(certificate.ValidTill, CertificateDateFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.AllowInnerWhite | DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var validTill);
+
+        return new(certificate.Id, name, dated ? validTill : null, certificate.IsDefault);
     }
 
     /// <summary>
@@ -368,6 +489,24 @@ public partial class ReverseProxyManagerService(
     /// </summary>
     [LoggerMessage(EventId = 1700014, Level = LogLevel.Error, Message = "Failed to list reverse proxies (DSM error code {ErrorCode}); treating the list as empty")]
     private partial void LogFailedToListReverseProxies(int? errorCode);
+
+    /// <summary>
+    /// Logs that DSM's certificates, or the one a site's rule has, could not be read.
+    /// </summary>
+    [LoggerMessage(EventId = 1700015, Level = LogLevel.Error, Message = "Failed to read DSM's certificates")]
+    private partial void LogFailedToReadCertificates(Exception ex);
+
+    /// <summary>
+    /// Logs that a site's reverse proxy moved to another certificate.
+    /// </summary>
+    [LoggerMessage(EventId = 1700016, Level = LogLevel.Information, Message = "Certificate {CertificateId} assigned to site {SiteName} in place of {PreviousId}")]
+    private partial void LogCertificateAssigned(string siteName, string certificateId, string previousId);
+
+    /// <summary>
+    /// Logs that a certificate could not be assigned; no DSM error code when it listed the setting as refused.
+    /// </summary>
+    [LoggerMessage(EventId = 1700017, Level = LogLevel.Error, Message = "Failed to assign certificate {CertificateId} to site {SiteName}")]
+    private partial void LogFailedToAssignCertificate(Exception ex, string siteName, string certificateId);
 
     #endregion
 }

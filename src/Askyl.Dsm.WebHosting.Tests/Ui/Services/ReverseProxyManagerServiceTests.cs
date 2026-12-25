@@ -1,12 +1,17 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.Network;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Certificate;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging;
@@ -26,6 +31,34 @@ public class ReverseProxyManagerServiceTests
 
     // DSM's answer to a non-administrator calling an administrator-only API
     const int PermissionDeniedCode = 105;
+
+    const string DefaultCertificateId = "sys001";
+
+    const string ImportedCertificateId = "imp001";
+
+    const string BoundRule = "11111111-1111-4111-8111-111111111111";
+
+    const string BrokenRule = "33333333-3333-4333-8333-333333333333";
+
+    const string UnlistedRule = "22222222-2222-4222-8222-222222222222";
+
+    // The rule's service object with every key DSM gives it, unknown to the application or not
+    const string BoundService = $$"""
+        { "display_name": "test.local", "isPkg": false, "multiple_cert": true, "owner": "root", "service": "{{BoundRule}}", "subscriber": "ReverseProxy", "user_setable": true }
+        """;
+
+    // The shape DSM 7.2.2 answers, its own certificate without a description; the padded one-digit day is OpenSSL's format
+    const string CertificateListAnswer = $$"""
+        { "success": true, "data": { "certificates": [
+          { "id": "{{DefaultCertificateId}}", "desc": "", "is_default": true, "is_broken": false, "valid_till": "Oct 27 14:45:29 2027 GMT",
+            "subject": { "common_name": "synology", "sub_alt_name": ["synology"] },
+            "services": [
+              { "display_name": "DSM Desktop Service", "display_name_i18n": "common:web_desktop", "isPkg": false, "multiple_cert": true, "owner": "root", "service": "default", "subscriber": "system", "user_setable": true },
+              {{BoundService}}] },
+          { "id": "{{ImportedCertificateId}}", "desc": "Example", "is_default": false, "is_broken": false, "valid_till": "Jan  1 00:00:00 2027 GMT",
+            "subject": { "common_name": "site.example.com" }, "services": [] },
+          { "id": "brk001", "desc": "Broken", "is_default": false, "is_broken": true, "valid_till": "", "subject": {}, "services": [{ "service": "{{BrokenRule}}", "subscriber": "ReverseProxy" }] }] } }
+        """;
 
     #endregion
 
@@ -580,6 +613,202 @@ public class ReverseProxyManagerServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).DeleteAsync(CreateSite()));
 
         Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error && entry.Message.Contains($"{PermissionDeniedCode}", StringComparison.Ordinal));
+    }
+
+    #endregion
+
+    #region Certificates
+
+    [Fact]
+    public async Task GetCertificatesAsync_ListsDsmsCertificates_AndTheOneTheRuleIsBoundTo()
+    {
+        SetupRules(CreateProxy(Guid.Parse(BoundRule)));
+        SetupCertificates();
+
+        var found = await CreateService().GetCertificatesAsync(CreateSite());
+
+        // The broken one is left out
+        Assert.Equal(
+            [
+                new DsmCertificate(DefaultCertificateId, "synology", new DateTime(2027, 10, 27, 14, 45, 29, DateTimeKind.Utc), true),
+                new DsmCertificate(ImportedCertificateId, "site.example.com (Example)", new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), false)
+            ],
+            found.Certificates);
+        Assert.Equal(DefaultCertificateId, found.BoundId);
+    }
+
+    [Fact]
+    public async Task GetCertificatesAsync_KeepsABrokenCertificate_WhenTheRuleHasIt()
+    {
+        SetupRules(CreateProxy(Guid.Parse(BrokenRule)));
+        SetupCertificates();
+
+        var found = await CreateService().GetCertificatesAsync(CreateSite());
+
+        Assert.Contains(found.Certificates, certificate => certificate.Id == found.BoundId);
+        Assert.Equal(3, found.Certificates.Count);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(UnlistedRule)]
+    public async Task GetCertificatesAsync_FailsAndSaysWhy_WhenAnHttpsSiteHasNoKnownBinding(string? rule)
+    {
+        // Read as no binding, a rule moved in DSM showed the default as the site's certificate
+        var recorder = new CapturingLogger<ReverseProxyManagerService>();
+        SetupRules(rule is null ? [] : [CreateProxy(Guid.Parse(rule))]);
+        SetupCertificates();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).GetCertificatesAsync(CreateSite()));
+
+        Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Theory]
+    [InlineData("Blog", "a.example", null, "a.example (Blog)")]
+    [InlineData("A.example", "a.example", null, "a.example")]      // The description repeats the name
+    [InlineData("", "", "san.example", "san.example")]             // Issued without a common name
+    [InlineData(null, null, null, DefaultCertificateId)]
+    public async Task GetCertificatesAsync_NamesACertificateByItsHostName_ThenItsDescription(string? description, string? commonName, string? alternativeName, string expected)
+    {
+        var certificate = new CertificateEntry
+        {
+            Id = DefaultCertificateId,
+            Description = description,
+            Subject = new() { CommonName = commonName, AlternativeNames = alternativeName is null ? null : [alternativeName] }
+        };
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<CertificateListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new CertificateListResponse { Success = true, Data = new CertificateList { Certificates = [certificate] } });
+
+        var found = await CreateService().GetCertificatesAsync(null);
+
+        Assert.Equal(expected, Assert.Single(found.Certificates).Name);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCertificatesAsync_ReadsNoBinding_WithoutAnHttpsSite(bool httpSite)
+    {
+        SetupCertificates();
+        var site = CreateSite();
+        site.Protocol = ProtocolType.HTTP;
+
+        var found = await CreateService().GetCertificatesAsync(httpSite ? site : null);
+
+        Assert.Null(found.BoundId);
+        Assert.Equal(2, found.Certificates.Count);
+        _dsmSession.Verify(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCertificatesAsync_Fails_WhenDsmRefusesAList(bool rulesRefused)
+    {
+        // Read as empty, refused rules showed the default as the site's certificate, whatever it was bound to
+        if (rulesRefused)
+        {
+            _dsmSession
+                .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+                .ReturnsAsync(new ReverseProxyListResponse { Success = false, Error = new ApiError { Code = PermissionDeniedCode } });
+            SetupCertificates();
+        }
+        else
+        {
+            SetupRules(CreateProxy(Guid.Parse(BoundRule)));
+            _dsmSession
+                .Setup(s => s.ExecuteAsync<CertificateListResponse>(It.IsAny<IApiParameters>()))
+                .ReturnsAsync(new CertificateListResponse { Success = false, Error = new ApiError { Code = PermissionDeniedCode } });
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().GetCertificatesAsync(CreateSite()));
+    }
+
+    [Fact]
+    public async Task AssignCertificateAsync_SendsTheServiceBackAsDsmGaveIt()
+    {
+        SetupRules(CreateProxy(Guid.Parse(BoundRule)));
+        SetupCertificates();
+        var sent = SetupAssignment("""{ "success": true, "data": { "restart_httpd": false } }""");
+
+        await CreateService().AssignCertificateAsync(CreateSite(), ImportedCertificateId);
+
+        const string expectedStart = "api=SYNO.Core.Certificate.Service&version=1&method=set&settings=";
+        var form = await Assert.Single(sent).ToContent().ReadAsStringAsync();
+        Assert.StartsWith(expectedStart, form, StringComparison.Ordinal);
+
+        var settings = JsonNode.Parse(Uri.UnescapeDataString(form[expectedStart.Length..]));
+        var expected = JsonNode.Parse($$"""[{ "service": {{BoundService}}, "old_id": "{{DefaultCertificateId}}", "id": "{{ImportedCertificateId}}" }]""");
+        Assert.True(JsonNode.DeepEquals(expected, settings), settings?.ToJsonString());
+    }
+
+    [Fact]
+    public async Task AssignCertificateAsync_SendsNothing_WhenTheRuleAlreadyHasIt()
+    {
+        SetupRules(CreateProxy(Guid.Parse(BoundRule)));
+        SetupCertificates();
+        var sent = SetupAssignment("""{ "success": true }""");
+
+        await CreateService().AssignCertificateAsync(CreateSite(), DefaultCertificateId);
+
+        Assert.Empty(sent);
+    }
+
+    [Theory]
+    [InlineData("""{ "success": true, "data": { "err_settings": [{ "id": "imp001" }], "restart_httpd": false } }""")]
+    [InlineData("""{ "success": false, "error": { "code": 5503 } }""")]
+    public async Task AssignCertificateAsync_Fails_WhenDsmDoesNotAssignIt(string answer)
+    {
+        // DSM answers success for a certificate it does not know, and only lists the setting it refused (measured)
+        SetupRules(CreateProxy(Guid.Parse(BoundRule)));
+        SetupCertificates();
+        var sent = SetupAssignment(answer);
+        var recorder = new CapturingLogger<ReverseProxyManagerService>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).AssignCertificateAsync(CreateSite(), ImportedCertificateId));
+
+        Assert.Single(sent);
+        Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(UnlistedRule)]
+    public async Task AssignCertificateAsync_Fails_WithoutTheRuleOrItsService(string? rule)
+    {
+        SetupRules(rule is null ? [] : [CreateProxy(Guid.Parse(rule))]);
+        SetupCertificates();
+        var sent = SetupAssignment("""{ "success": true }""");
+
+        var recorder = new CapturingLogger<ReverseProxyManagerService>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ReverseProxyManagerService(recorder, _dsmSession.Object).AssignCertificateAsync(CreateSite(), ImportedCertificateId));
+
+        Assert.Empty(sent);
+        Assert.Single(recorder.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    void SetupRules(params ReverseProxy[] rules)
+        => _dsmSession
+            .Setup(s => s.ExecuteAsync<ReverseProxyListResponse>(It.IsAny<IApiParameters>()))
+            .ReturnsAsync(new ReverseProxyListResponse { Success = true, Data = new ReverseProxyList { Entries = [.. rules] } });
+
+    void SetupCertificates()
+        => _dsmSession
+            .Setup(s => s.ExecuteAsync<CertificateListResponse>(It.Is<IApiParameters>(p => p.Name == "SYNO.Core.Certificate.CRT" && p.Method == "list")))
+            .ReturnsAsync(() => JsonSerializer.Deserialize<CertificateListResponse>(CertificateListAnswer));
+
+    List<CertificateServiceSetParameters> SetupAssignment(string answer)
+    {
+        List<CertificateServiceSetParameters> sent = [];
+        _dsmSession
+            .Setup(s => s.ExecuteAsync<CertificateServiceSetResponse>(It.IsAny<IApiParameters>()))
+            .Callback((IApiParameters parameters, CancellationToken _) => sent.Add((CertificateServiceSetParameters)parameters))
+            .ReturnsAsync(JsonSerializer.Deserialize<CertificateServiceSetResponse>(answer));
+
+        return sent;
     }
 
     #endregion

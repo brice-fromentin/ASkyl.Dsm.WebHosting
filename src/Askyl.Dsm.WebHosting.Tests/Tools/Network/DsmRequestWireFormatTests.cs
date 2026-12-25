@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
@@ -10,6 +11,7 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Certificate;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.UserSettings;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
@@ -34,7 +36,7 @@ public class DsmRequestWireFormatTests : IDisposable
 
     const string FormContentType = "application/x-www-form-urlencoded; charset=utf-8";
     const string HandshakeUrl = "https://dsm.test:5001/webapi/query.cgi/SYNO.API.Info";
-    const string HandshakeBody = "api=SYNO.API.Info&version=1&method=query&query=SYNO.API.Auth%2CSYNO.FileStation.List%2CSYNO.Core.ACL%2CSYNO.Core.User%2CSYNO.Core.UserSettings%2CSYNO.Core.AppPortal.ReverseProxy";
+    const string HandshakeBody = "api=SYNO.API.Info&version=1&method=query&query=SYNO.API.Auth%2CSYNO.FileStation.List%2CSYNO.Core.ACL%2CSYNO.Core.User%2CSYNO.Core.UserSettings%2CSYNO.Core.AppPortal.ReverseProxy%2CSYNO.Core.Certificate.CRT%2CSYNO.Core.Certificate.Service";
 
     static readonly Guid FirstUuid = Guid.Parse("0b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01");
     static readonly Guid SecondUuid = Guid.Parse("c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5");
@@ -74,7 +76,7 @@ public class DsmRequestWireFormatTests : IDisposable
 
         if (handshakeDone)
         {
-            string[] names = [ApiConstants.Auth, ApiConstants.CoreAcl, ApiConstants.CoreUser, ApiConstants.CoreUserSettings, ApiConstants.FileStationList, ApiConstants.AppPortalReverseProxy];
+            string[] names = [ApiConstants.Auth, ApiConstants.CoreAcl, ApiConstants.CoreUser, ApiConstants.CoreUserSettings, ApiConstants.FileStationList, ApiConstants.AppPortalReverseProxy, ApiConstants.CoreCertificateCrt, ApiConstants.CoreCertificateService];
 
             client.ApiInformations.Replace(names.ToDictionary(name => name, _ => new ApiInformation { Path = "entry.cgi", MinVersion = 1, MaxVersion = 7 }));
         }
@@ -142,6 +144,12 @@ public class DsmRequestWireFormatTests : IDisposable
                 return delete;
             case "ReverseProxyList":
                 return new ReverseProxyListParameters();
+            case "CertificateList":
+                return new CertificateListParameters();
+            case "CertificateServiceSet":
+                var assignment = new CertificateServiceSetParameters();
+                assignment.Parameters.Add(new(new JsonObject { ["isPkg"] = false, ["service"] = FirstUuid.ToString(), ["subscriber"] = "ReverseProxy" }, "sys001", "imp001"));
+                return assignment;
             case "CoreUserGet":
                 return new CoreUserGetParameters(new CoreUserGetEntry("admin"));
             case "CoreUserSettings":
@@ -181,6 +189,8 @@ public class DsmRequestWireFormatTests : IDisposable
     [InlineData("ReverseProxyUpdate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=update&entry=%7B%22UUID%22%3A%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22_key%22%3A%22key-1%22%2C%22backend%22%3A%7B%22fqdn%22%3A%22localhost%22%2C%22port%22%3A5100%2C%22protocol%22%3A0%7D%2C%22customize_headers%22%3A%5B%7B%22name%22%3A%22Upgrade%22%2C%22value%22%3A%22%24http_upgrade%22%7D%2C%7B%22name%22%3A%22Connection%22%2C%22value%22%3A%22%24connection_upgrade%22%7D%5D%2C%22description%22%3A%22ADWH%20-%20Blog%20%5Cu0026%20News%22%2C%22frontend%22%3A%7B%22fqdn%22%3A%22blog.example.test%22%2C%22port%22%3A443%2C%22protocol%22%3A1%2C%22https%22%3A%7B%22hsts%22%3Atrue%7D%2C%22acl%22%3A%7B%7D%7D%2C%22proxy_connect_timeout%22%3A60%2C%22proxy_http_version%22%3A1%2C%22proxy_intercept_errors%22%3Afalse%2C%22proxy_read_timeout%22%3A60%2C%22proxy_send_timeout%22%3A60%7D")]
     [InlineData("ReverseProxyDelete", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=delete&uuids=%5B%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22c1d2e3f4-a5b6-4c7d-8e9f-a0b1c2d3e4f5%22%5D")]
     [InlineData("ReverseProxyList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=list")]
+    [InlineData("CertificateList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.CRT", "api=SYNO.Core.Certificate.CRT&version=1&method=list")]
+    [InlineData("CertificateServiceSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Certificate.Service", "api=SYNO.Core.Certificate.Service&version=1&method=set&settings=%5B%7B%22service%22%3A%7B%22isPkg%22%3Afalse%2C%22service%22%3A%220b6c3a52-4f0e-4c55-9d43-0d6f2f9f1e01%22%2C%22subscriber%22%3A%22ReverseProxy%22%7D%2C%22old_id%22%3A%22sys001%22%2C%22id%22%3A%22imp001%22%7D%5D")]
     [InlineData("CoreUserGet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=get&name=admin")]
     [InlineData("CoreUserSettings", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.UserSettings", "api=SYNO.Core.UserSettings&version=1&method=get")]
     [InlineData("FileStationList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.FileStation.List", "api=SYNO.FileStation.List&version=2&method=list&folder_path=%2Fweb%2Fblog&offset=0&limit=100&sort_by=name&sort_direction=asc&pattern=%2A.dll&filetype=file&goto_path=%2Fweb&additional=real_path%2Csize%2Ctime")]

@@ -71,7 +71,8 @@ External contributions are limited to translations: see [CONTRIBUTING.md](CONTRI
 
 ### 📦 Macro Features
 
-* [ ] **Certificate Management:** Automated and manual SSL/TLS certificate handling for reverse proxy configurations.
+* [ ] **Certificate Management:** An HTTPS site can be given any of the certificates DSM holds, from its own dialog.
+  Still to do: automated SSL/TLS certificate handling for reverse proxy configurations.
 * [ ] **Advanced Logging:** Hosted application `stdout` and `stderr` are now captured into the application log, tagged with the process id. Still to do: per-site separation and real-time viewing.
 * [ ] **Prepare for Uninstall:** one action in the interface that, with the administrator's session, offers a file an
   import can rebuild everything from, then removes every site with its reverse-proxy rule. The folder access it granted

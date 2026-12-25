@@ -31,6 +31,11 @@ public partial class WebSiteConfigurationDialog(
     private const string LabelGap = "var(--spacingVerticalXXS)";
 
     /// <summary>
+    /// Between the two columns: wider than between two fields of a row, which would read as four columns.
+    /// </summary>
+    private const string ColumnGap = "var(--spacingHorizontalXXXL)";
+
+    /// <summary>
     /// The public port proposed for HTTP, as <see cref="WebSiteConstants.DefaultPublicPort"/> is for HTTPS.
     /// </summary>
     internal const int DefaultHttpPublicPort = 80;
@@ -88,6 +93,20 @@ public partial class WebSiteConfigurationDialog(
     }
 
     /// <summary>
+    /// Null until DSM has listed them, and for good when it does not.
+    /// </summary>
+    private SiteCertificates? _certificates;
+
+    private bool _certificatesUnreadable;
+
+    /// <summary>
+    /// The selection the dialog opened on: only another one is sent to DSM.
+    /// </summary>
+    private string? _proposedCertificateId;
+
+    private string? SelectedCertificateId { get; set; }
+
+    /// <summary>
     /// What visitors will open, the protocol's default port left out; null while the host name is empty.
     /// </summary>
     private string? PublicAddress => String.IsNullOrWhiteSpace(Configuration.HostName)
@@ -123,6 +142,31 @@ public partial class WebSiteConfigurationDialog(
 
         // Before the validator runs: kept, a refusal counted as an error and blocked a submit the server would now accept
         _editContext.OnValidationRequested += (_, _) => _serverMessages.Clear();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // The site as DSM knows it: its rule is found by the address saved, not by the one being typed
+            _certificates = await reverseProxy.GetCertificatesAsync(IsEditMode ? Content.Configuration : null);
+
+            // Without a binding, DSM gives a rule its default certificate
+            _proposedCertificateId = _certificates?.BoundId ?? _certificates?.Certificates.FirstOrDefault(certificate => certificate.IsDefault)?.Id;
+            SelectedCertificateId = _proposedCertificateId;
+        }
+        catch (Exception)
+        {
+            // The rest of the dialog does not need them, and the service has logged why
+            _certificatesUnreadable = true;
+        }
+    }
+
+    private string CertificateText(DsmCertificate certificate)
+    {
+        var name = certificate.IsDefault ? localizer[LK.WebsiteConfig.CertificateDefault, certificate.Name] : certificate.Name;
+
+        return certificate.ValidTill is DateTime validTill ? localizer[LK.WebsiteConfig.CertificateExpires, name, validTill] : name;
     }
 
     private static int DefaultPort(ProtocolType protocol)
@@ -206,6 +250,8 @@ public partial class WebSiteConfigurationDialog(
                 return;
             }
 
+            await AssignCertificateAsync();
+
             if (result.Value?.RuntimeWarning == RuntimeWarning.FrameworkMissing && result.Value.Instance.RequiredFramework is string channel)
             {
                 var confirmMessage = localizer[LK.WebsiteConfig.FrameworkNotInstalled, channel];
@@ -241,6 +287,32 @@ public partial class WebSiteConfigurationDialog(
             return IsEditMode
                 ? await hostingService.UpdateWebsiteAsync(Configuration, reverseProxy)
                 : await hostingService.AddWebsiteAsync(Configuration, reverseProxy);
+        }
+    }
+
+    /// <summary>
+    /// After the save, which creates or moves the rule the certificate is bound to. A list left as it was sends nothing: DSM
+    /// gives a new rule its default, and one an uninstall left, or changed in DSM meanwhile, keeps its own certificate.
+    /// </summary>
+    private async Task AssignCertificateAsync()
+    {
+        if (Configuration.Protocol != ProtocolType.HTTPS || SelectedCertificateId is not string chosen || chosen == _proposedCertificateId)
+        {
+            return;
+        }
+
+        try
+        {
+            // Ends before the message box, as for the save
+            using (this.CreateWorkingState(localizer[LK.Loading.AssigningCertificate]))
+            {
+                await reverseProxy.AssignCertificateAsync(Configuration, chosen);
+            }
+        }
+        catch (Exception)
+        {
+            // The site is saved and served with the certificate DSM gave it: this must not read as a failed save
+            await dialogService.ShowWarningTextAsync(localizer[LK.WebsiteConfig.CertificateNotAssigned]);
         }
     }
 

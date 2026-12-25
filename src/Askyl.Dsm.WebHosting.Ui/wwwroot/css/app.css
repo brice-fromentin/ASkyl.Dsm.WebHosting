@@ -56,6 +56,18 @@ body {
     margin-bottom: 0;
 }
 
+/* Two equal columns, wrapped once either would get under 400px: two short fields and their help still fit a row there */
+.form-columns > * {
+    flex: 1 1 400px;
+    min-width: 0;
+}
+
+/* FluentUI 5 shows one line of a closed dropdown and cuts the rest: a long certificate name lost its expiry date.
+   The two :not() repeat its own rule's, which wins without them */
+.form-columns fluent-dropdown:not([size=small]):not([size=large]) button[slot=control] {
+    max-height: none;
+}
+
 /* FluentUI 5 renders a validation message with nothing to say as an empty element, and a stack still spaces it */
 .fluent-validation-message:empty {
     display: none;
