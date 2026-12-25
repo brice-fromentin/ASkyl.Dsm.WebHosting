@@ -33,15 +33,6 @@ stays:
 - **Folders of its own shared folder with an entry of their own.** A site is refused what its shared folder gives the
   users; a subfolder where someone gave them an entry of its own stays open to it (measured). Its other shared folders
   are closed whatever their subfolders hold.
-- **Outliving a stop.** The site's code can kill its own keeper, which runs as the same account: a stop then no longer
-  reaches it. The interface reads the site as stopped, and refuses to start or delete it, naming the processes in the
-  log, until someone ends them over SSH or restarts the NAS. An uninstall leaves them running too, still answering
-  at the site's address through its rule (both measured). Left
-  running while the package is stopped, it can take port `64000`, where DSM's `/adwh` alias sends administrators: the
-  package then refuses to start and its log names the account (reasoned).
-- **A task run by hand.** An administrator who presses *Run* in DSM's Task Scheduler on a site's task hands their DSM
-  session to DSM's shell, which runs as that account; a process of the site already alive could read it. The package's
-  own **Start** checks first that there is none. DSM does this for every task of every account.
 - **Shared folders created later** are refused to a site at its next **Start** or save, not before; until then DSM's
   defaults decide.
 - **A folder closed with `chmod`.** In its `home/`, the package's to delete, a folder the site's code changed the mode of
@@ -95,23 +86,13 @@ handler is added.
 
 ## Reliability
 
-### A site started from the interface ends with DSM's web service
-
-DSM's web service runs the task an administrator asks for, and systemd counts what it started as part of it
-(`dsm-api-notes.md`, *A site's account, its shared folders and its task*). When that service restarts, the sites started
-from the interface since the NAS's own start end with it, keepers included, while those started with the NAS go on (measured
-on 2026-12-25). The interface logs the exit, then that DSM did not run the task, and shows the site stopped: only DSM can
-bring a keeper, with an administrator's session or when the NAS starts, so **Start** or a restart of the NAS brings it back.
-DSM reloads that service by itself, which ends nothing; no restart but a crash, a configuration restored or an
-administrator's command over SSH is known. DSM offers the package no other way in: leaving the group takes root, and
-DSM's other scheduler runs its tasks there too and refuses disabled accounts (measured on DSM 7.2.2).
-
-### Uninstalling leaves the sites' rules, accounts and tasks in DSM
+### Uninstalling leaves the sites' rules and accounts in DSM
 
 `preuninst` stops the application and sends the sites' keepers away, and nothing removes what DSM holds for the sites.
-Their accounts are disabled and their tasks find no package and end at once: harmless, but left with the accounts'
-entries on the folders until someone deletes them in DSM (measured on 2026-12-25: two accounts, two tasks, two rules, no
-process). For the rules, measured on 2026-11-02:
+Their accounts are disabled: harmless, but left with their
+entries on the folders until someone deletes them in DSM (measured on 2026-12-25: two accounts, two rules, no
+process). The uninstall wizard says so and deletes the sites' task, which an uninstall by `synopkg` leaves: it finds no
+package and ends at once. For the rules, measured on 2026-11-02:
 after an uninstall with two sites configured, both rules were still in DSM, answering 502 for their host
 names. A reinstalled package does not list them, but recreating a site with the same host name, public port and
 protocol reuses the rule (`LogReverseProxyAlreadyExists`), taking it over with the site's name, settings and assigned
@@ -122,9 +103,9 @@ serving the new site. A rule whose site is never recreated stays until it is rem
 The lifecycle scripts cannot remove any of it themselves: they run as the package user with no DSM session, DSM
 refuses to install a third-party package that declares root for any script (code `319`), `synowebapi` is root-only
 and no package resource manages these rules (`dsm-api-notes.md`, all measured on 2026-12-16).
-What is left: warn the administrator in an uninstall wizard, offer to remove every site from the application while
+What is left: offer to remove every site from the application while
 signed in, and offer to delete the rules no site claims after a reinstall. Planned: "Prepare for Uninstall" in the
-README roadmap, which removes every site from the interface, with its rule, account and task, and makes a real uninstall refuse while a site
+README roadmap, which removes every site from the interface, with its rule and account, and makes a real uninstall refuse while a site
 remains.
 
 ### A cleanup or rollback DSM refuses is only logged
@@ -139,7 +120,7 @@ leaves it out of step with the sites, reported in the log alone (`LogFailedToCre
 - **Adding a site whose new rule DSM accepted** but whose read-back list it refuses or misses fails as not verified,
   before any cleanup (`CreateAsync`): the rule stays after a single refusal.
 - **Adding a site that fails once its account exists** removes the account and all that was made for it
-  (`AddWebsiteAsync`): refused, the account, its task or its entries on the folders stay, for no site. Each can be deleted
+  (`AddWebsiteAsync`): refused, the account or its entries on the folders stay, for no site. Each can be deleted
   in DSM by hand.
 - **Editing a site whose save fails** points the rule back at the previous address (`UpdateWebsiteAsync`): refused, the
   rule keeps the new address while the site keeps the old one, and removing the site then finds no rule to delete and
@@ -661,10 +642,10 @@ DSM with the real packages before shipping.
 ## Test coverage
 
 The keeper is tested on real processes, with the real `site.sh` (`SiteKeeperTests`): stops, kills, crashes, the package
-gone and back, what it inherits. It runs as the account running the tests, so three things are measured
+gone and back. It runs as the account running the tests, so three things are measured
 on the Virtual DSM only: what DSM refuses an account, `synoacltool`, and the end of every process of the account with its
 site, which the script does only for an account named `adwh-*` where `/proc` exists, since it would otherwise end every
-process of the developer's own: a second keeper ending the first one, for instance. `DownloaderService` is tested for its lookup
+process of the developer's own. The wizard's steps run in DSM's page alone, and are tried there. `DownloaderService` is tested for its lookup
 deadline, the file name it downloads to, the streamed write and the idle timeout, and, behind a fake server in
 `RuntimeServiceTests`, the SHA-512 check. Its release lookup runs against a hand-trimmed copy of Microsoft's index
 in the release library's schema (`Tools/Runtime/Releases/` in the tests: three channels, a preview one among them),

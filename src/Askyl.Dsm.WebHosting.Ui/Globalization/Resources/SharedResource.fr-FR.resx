@@ -809,7 +809,7 @@
   <data name="Error_SiteAccountFailed" xml:space="preserve">
     <value>DSM n'a pas créé ou démarré le compte du site. Les journaux disent pourquoi.</value>
   </data>
-  <data name="Error_SiteProcessesLeft" xml:space="preserve">
-    <value>Le site '{0}' fait encore tourner des processus qui ne se sont pas terminés à son arrêt. Redémarrez le NAS, puis réessayez.</value>
+  <data name="Error_SitesTaskMissing" xml:space="preserve">
+    <value>DSM n'a plus la tâche planifiée « {0} », qui démarre les sites. Réinstallez ce paquet depuis le Centre de paquets pour la recréer.</value>
   </data>
 </root>

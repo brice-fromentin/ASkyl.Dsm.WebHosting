@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
@@ -14,7 +14,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Share;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -35,7 +34,7 @@ public partial class SiteAccountService(
     #region Constants
 
     /// <summary>
-    /// Tells the package's accounts and tasks in DSM's own lists.
+    /// Tells the package's accounts in DSM's own lists, and to the task that starts their keepers.
     /// </summary>
     internal const string AccountPrefix = "adwh-";
 
@@ -56,12 +55,7 @@ public partial class SiteAccountService(
     /// </summary>
     private const string PasswordKinds = "aA1!";
 
-    /// <summary>
-    /// How long a keeper sent away gets to end with all it had started.
-    /// </summary>
-    private const int LeftoverSeconds = 5;
-
-    private const int LeftoverPollMilliseconds = 100;
+    private static readonly EventTaskName SitesTask = new() { Name = ApplicationConstants.SitesTaskName };
 
     #endregion
 
@@ -75,15 +69,14 @@ public partial class SiteAccountService(
 
         try
         {
-            var accountId = keepers.FindAccountId(site.Account);
             var access = AccessOf(site);
 
-            if (accountId is null)
+            if (!keepers.HasAccount(site.Account))
             {
                 // What an account deleted in DSM leaves is open to that one alone. Before the new one is there, or a failure
                 // between the two would have it pass for its own at the next try
                 await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
-                accountId = await CreateAccountAsync(site, cancellationToken);
+                await CreateAccountAsync(site, cancellationToken);
             }
 
             await keepers.CreateFolderAsync(site.Account, cancellationToken);
@@ -96,7 +89,6 @@ public partial class SiteAccountService(
                 return granted;
             }
 
-            await SaveTaskAsync(site.Account, accountId.Value, cancellationToken);
             LogSitePrepared(site.Name, site.Account);
 
             return ApiResult.CreateSuccess();
@@ -121,15 +113,18 @@ public partial class SiteAccountService(
 
         try
         {
-            // DSM hands the task it runs the administrator's session, in an environment any process of the account can read
-            var ended = await CheckEndedAsync(site, cancellationToken);
+            // DSM answers success as well for a task it does not have
+            var found = await CallAsync<ApiResponseBase<EventTaskName>>(new EventTaskParameters(ApiConstants.MethodGet, SitesTask), cancellationToken);
 
-            if (ended.Success)
+            if (String.IsNullOrEmpty(found.Data?.Name))
             {
-                await CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTaskName>(ApiConstants.MethodRun, new() { Name = site.Account }), cancellationToken);
+                LogSitesTaskMissing(site.Name, SitesTask.Name);
+                return ApiResult.CreateFailure(localizer[LK.Error.SitesTaskMissing, SitesTask.Name]);
             }
 
-            return ended;
+            await CallAsync<ApiResponseBase<object>>(new EventTaskParameters(ApiConstants.MethodRun, SitesTask), cancellationToken);
+
+            return ApiResult.CreateSuccess();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -140,24 +135,6 @@ public partial class SiteAccountService(
             LogLaunchFailed(ex, site.Name, site.Account);
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
         }
-    }
-
-    public async Task<ApiResult> CheckEndedAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
-    {
-        var started = Stopwatch.GetTimestamp();
-
-        while (keepers.IsAvailable && keepers.FindProcesses(site.Account) is { Count: > 0 } left)
-        {
-            if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(LeftoverSeconds))
-            {
-                LogProcessesLeft(site.Name, site.Account, String.Join(", ", left));
-                return ApiResult.CreateFailure(localizer[LK.Error.SiteProcessesLeft, site.Name]);
-            }
-
-            await Task.Delay(LeftoverPollMilliseconds, cancellationToken);
-        }
-
-        return ApiResult.CreateSuccess();
     }
 
     public async Task<ApiResult> MoveAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default)
@@ -177,18 +154,18 @@ public partial class SiteAccountService(
             return true;
         }
 
-        // The account goes last: its permissions would stay behind it, naming nobody
-        var removed = await TryAsync(site.Account, () => DeleteTaskAsync(site.Account, cancellationToken));
+        // First, or a start of another site would bring this one's keeper back. Nothing the administrator could delete in
+        // DSM: a folder the site closed with chmod stays on disk
+        await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
+        var removed = true;
 
-        if (keepers.FindAccountId(site.Account) is not null)
+        // The account goes last: its permissions would stay behind it, naming nobody
+        if (keepers.HasAccount(site.Account))
         {
             removed &= await TryAsync(site.Account, () => fileSystem.RevokeSiteAccessAsync(AccessOf(site), cancellationToken));
             removed &= await TryAsync(site.Account, () => RefuseSharesAsync(site.Account, _ => false, cancellationToken));
             removed &= await TryAsync(site.Account, () => CallAsync<ApiResponseBase<object>>(new CoreUserDeleteParameters(new() { Names = [site.Account] }), cancellationToken));
         }
-
-        // Nothing the administrator could delete in DSM: a folder the site closed with chmod stays on disk
-        await TryAsync(site.Account, () => keepers.DeleteFolderAsync(site.Account));
 
         if (removed)
         {
@@ -227,9 +204,9 @@ public partial class SiteAccountService(
 
     private static SiteAccessRequest AccessOf(WebSiteConfiguration site) => new(site.ApplicationPath, site.ApplicationRealPath, site.Account);
 
-    private async Task<int> CreateAccountAsync(WebSiteConfiguration site, CancellationToken cancellationToken)
+    private async Task CreateAccountAsync(WebSiteConfiguration site, CancellationToken cancellationToken)
     {
-        var response = await CallAsync<CoreUserCreateResponse>(
+        await CallAsync<ApiResponseBase<object>>(
             new CoreUserCreateParameters(new()
             {
                 Name = site.Account,
@@ -239,8 +216,6 @@ public partial class SiteAccountService(
             cancellationToken);
 
         LogAccountCreated(site.Name, site.Account);
-
-        return response.Data?.Uid ?? throw new InvalidOperationException($"DSM gave no id for account {site.Account}");
     }
 
     /// <summary>
@@ -260,25 +235,6 @@ public partial class SiteAccountService(
         {
             await CallAsync<ApiResponseBase<object>>(new SharePermissionParameters(new() { Account = account, Permissions = changes }), cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// DSM answers success for a task it does not have.
-    /// </summary>
-    private Task<ApiResponseBase<object>> DeleteTaskAsync(string account, CancellationToken cancellationToken)
-        => CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTaskName>(ApiConstants.MethodDelete, new() { Name = account }), cancellationToken);
-
-    private async Task SaveTaskAsync(string account, int accountId, CancellationToken cancellationToken)
-    {
-        var task = new EventTask
-        {
-            Name = account,
-            Owner = new() { [accountId.ToString(CultureInfo.InvariantCulture)] = account },
-            Operation = keepers.GetTaskScript(account)
-        };
-
-        await DeleteTaskAsync(account, cancellationToken);
-        await CallAsync<ApiResponseBase<object>>(new EventTaskParameters<EventTask>(ApiConstants.MethodCreate, task), cancellationToken);
     }
 
     private async Task<R> CallAsync<R>(IApiParameters parameters, CancellationToken cancellationToken) where R : class, IApiResponse
@@ -341,9 +297,9 @@ public partial class SiteAccountService(
     private partial void LogPreparationFailed(Exception ex, string siteName, string account);
 
     /// <summary>
-    /// Logs that DSM did not run a site's task.
+    /// Logs that DSM did not run the task for a site.
     /// </summary>
-    [LoggerMessage(EventId = 7800005, Level = LogLevel.Error, Message = "DSM did not run the task of site {SiteName} ({Account})")]
+    [LoggerMessage(EventId = 7800005, Level = LogLevel.Error, Message = "DSM did not run its task for site {SiteName} ({Account})")]
     private partial void LogLaunchFailed(Exception ex, string siteName, string account);
 
     /// <summary>
@@ -359,10 +315,10 @@ public partial class SiteAccountService(
     private partial void LogRemovalStepFailed(Exception ex, string account);
 
     /// <summary>
-    /// Logs a site whose code outlived it, having killed its keeper: nothing of the package's can end it.
+    /// Logs that DSM lacks the task the package's installation has it create.
     /// </summary>
-    [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} still runs processes as {Account}: {Processes}. End them over SSH, or restart the NAS")]
-    private partial void LogProcessesLeft(string siteName, string account, string processes);
+    [LoggerMessage(EventId = 7800008, Level = LogLevel.Error, Message = "Site {SiteName} cannot start: DSM has no task '{Task}'. Installing the package again from Package Center creates it")]
+    private partial void LogSitesTaskMissing(string siteName, string task);
 
     #endregion
 }

@@ -49,8 +49,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
   it, in the `Constants/` folder
 - **Background Service:** WebSiteHostingService orchestrates website instances; per-site process lifecycle delegated to SiteLifecycleManager (SIGTERM graceful shutdown, then a kill; a process that
   exits on its own is logged with its exit code and restarted after 5 s, at most 3 times within 10 minutes)
-- **One DSM account per site:** each site runs as a disabled DSM account of its own, which DSM's Task Scheduler alone can
-  start; the package keeps every decision and gives its orders through named pipes (_Site Accounts and Keepers_)
+- **One DSM account per site:** each site runs as a disabled DSM account of its own, which one root task of DSM's Task Scheduler
+  hands to systemd; the package keeps every decision and gives its orders through named pipes (_Site Accounts and Keepers_)
 
 **Current Status:**
 
@@ -285,7 +285,7 @@ domain? Add a subdirectory.
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync(), RevokeSiteAccessAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
 | **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync(), GetCertificatesAsync(), AssignCertificateAsync() | Ui.Services |
-| **ISiteAccountService** | PrepareAsync(), LaunchAsync(), CheckEndedAsync(), MoveAsync(), RemoveAsync() | Ui.Services |
+| **ISiteAccountService** | PrepareAsync(), LaunchAsync(), MoveAsync(), RemoveAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
@@ -400,7 +400,7 @@ the other sites or DSM belongs in the service, as the name and address checks do
 | Service | Interface | Lifetime | Key Features | Dependencies |
 |---------|-----------|----------|--------------|--------------|
 | **DownloaderService** | `IDownloaderService` | Singleton | Streamed .NET runtime downloads (60 s idle timeout, SHA-512 checked), bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider, IHttpClientFactory |
-| **SiteKeepers** | `ISiteKeepers` | Singleton | The sites' folders and their access, DSM's local accounts and their processes, the task's script, each site's log | ILogger, what opens a site's log, the var folder |
+| **SiteKeepers** | `ISiteKeepers` | Singleton | The sites' folders and their access, DSM's local accounts, each site's log | ILogger, what opens a site's log, the var folder |
 | **SiteKeeper** | `ISiteKeeper` | Not registered | The package's end of one keeper's pipes, opened by `SiteKeepers`; its runs are `IProcessHandle`s, known only by what the keeper reports | The site's own log |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
 
@@ -751,9 +751,7 @@ WebSiteHostingService (BackgroundService, Singleton)
 │   under the lock of the adds, edits and removals: an edit may be moving it
 ├── Stops a running site before an edit moves its application, since its account then loses the previous folder, and its
 │   keeper too when that account was deleted in DSM, since it gets a new folder of pipes; a failed edit starts it again
-├── Listens for the keeper of a site added without a start: its task run by hand in DSM brings one all the same
-├── Refuses to delete a site while a process still runs as its account (ISiteAccountService.CheckEndedAsync): the site
-│   stays, stopped, its account's name being all that leads to that code
+├── Listens for the keeper of a site added without a start: the start of another site brings one all the same
 ├── Stops a deleted site whatever it reads as, which also cancels a pending automatic restart; decides an edit's
 │   restart from the lifecycle manager's live state, never the instance's cached IsRunning
 └── Delegates per-site process management to SiteLifecycleManager
@@ -787,19 +785,35 @@ A hosted site is the part of the package exposed to the internet by design. It r
 disabled from its creation (nobody can sign in with it) and named `adwh-<site>-<4 hex>`, which reaches the site's
 folder and nothing else of the NAS that DSM lets one close, but for a subfolder of its own shared folder to which
 someone gave the users an entry of its own. The package has no root and no way to start or signal another account's
-process; DSM's Task Scheduler has. So each site has a DSM task of the same name, owned by that account, whose script
-starts the site's keeper (`target/bin/site.sh`). The keeper decides nothing: the package keeps the whole lifecycle
-(`SiteLifecycleManager`) and gives orders.
+process. One task of DSM's Task Scheduler has: "ASkyl DSM Web Hosting", root's, which the installation wizard has the
+administrator create. It hands each site's keeper (`target/bin/site.sh`) to systemd, as that site's account. The keeper
+decides nothing: the package keeps the whole lifecycle (`SiteLifecycleManager`) and gives orders.
 
 ```text
 Administrator's session                  Package (own account)                    Site's account
-SiteAccountService ── DSM API ──►  account, permissions, task
-                                   SiteLifecycleManager
-                                     └─ SiteKeeper ── orders ──►  site.sh ──► dotnet <application>
-                                                   ◄── events ──
-                                                   ◄── output ──────────────────────┘
+SiteAccountService ── DSM API ──►  account, permissions
+        └── run ──►  DSM's task (root) ──► systemd ───────────────────────►  site.sh ──► dotnet <application>
+                                   SiteLifecycleManager                        ▲  │
+                                     └─ SiteKeeper ── orders ──────────────────┘  │
+                                                   ◄── events, output ────────────┘
 ```
 
+- **The task** (`spk-project/wizard/sites-task.sh`): DSM runs it when the NAS starts, and when `LaunchAsync` asks with an
+  administrator's session. For each folder `var/sites/adwh-*` whose name is a DSM account, it writes a unit in
+  `/run/systemd/system` and starts it; a unit already running is left alone. The package can write in that folder, so the
+  task takes nothing from it but names, and runs no file of the package's as root. The start of one site also brings the
+  keepers of the stopped ones, which are sent away at once
+- **Why root's**: a task owned by the site's account needs no password, but DSM opens the task's script and output as its
+  owner. With the Task Scheduler's option that saves the results in a shared folder, which the account is refused, the
+  task ended before its first line, at each start (`dsm-api-notes.md`)
+- **The wizard** (`spk-project/wizard/`, built into `WIZARD_UIFILES` by `build-spk.sh`): its step runs in the
+  administrator's Package Center. It asks DSM for the task and passes by itself when it is there as this version writes
+  it; otherwise it has DSM confirm the password, and creates or replaces the task with the token DSM answers. The field is
+  emptied before the wizard goes on, since DSM hands every field to the package's scripts. The uninstall's step deletes
+  the task. An installation by `synopkg` shows no wizard: without the task, **Start** says how to get it
+- **What systemd adds**: a group of its own for each site, so whatever the site started ends with its keeper, and
+  nothing of DSM's web service comes along, neither its priority nor the administrator's session (measured). A keeper
+  killed by hand or by a full memory comes back by itself (`Restart=on-failure`), and its site with it
 - **The channel**: `var/sites/<account>/`, made by `SiteKeepers.CreateFolderAsync`: the pipes `orders`, `events` and
   `output`, the `command` file (the site's folder, program, argument and variables, NUL-separated, so no other account
   reads them in a command line) and `home/`, the site's `HOME`. DSM's own access control opens it to the package and
@@ -813,29 +827,22 @@ SiteAccountService ── DSM API ──►  account, permissions, task
 - **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
   its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
   restart of the package therefore brings its sites back without DSM and without a session
-- **The NAS starting**: DSM runs every site's task as well as the package, in no set order. A keeper found or arriving
+- **The NAS starting**: DSM runs the task as well as the package, in no set order. A keeper found or arriving
   for a site to start gets its order; one for a site left stopped, disabled, past its restarts or whose start failed is
   sent away. A stopped site costs no process, a running one less than 1 MB for its keeper (PSS, measured)
 - **The account's rights** (`SiteAccountService.PrepareAsync`, in this order): the account, its channel, DSM's "No
   access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
-  the entries on its own share (_Site Folder Permissions_), and last the task. A removal takes them back in the reverse
-  order, the account after its permissions, which would otherwise stay in DSM naming nobody
+  the entries on its own share (_Site Folder Permissions_). A removal deletes the channel first, or the start of another
+  site would bring a keeper back, and the account after its permissions, which would otherwise stay in DSM naming nobody
 - **Repairs**: every start asked for, and every save of an enabled site, prepares the account again. What an
-  administrator can undo in DSM or File Station is therefore mended by **Start**: an account or a task deleted by hand, a
+  administrator can undo in DSM or File Station is therefore mended by **Start**: an account deleted by hand, a
   shared folder created since, an application deployed by replacing its folder, whose permissions went with the old one.
-  DSM answers success for a task it no longer has, so only the keeper's arrival tells. The channel of an account deleted
+  The task itself takes a password, so a new installation. The channel of an account deleted
   by hand is open to that one alone: it is moved out of the way and deleted before the account is made again
-- **What a keeper inherits**: DSM's web service runs the task an administrator asks for, so the keeper starts with that
-  service's priority, -10, which it gives up (`renice`), and in its systemd group, which it cannot leave: it ends with that
-  service (`open-technical-items.md`). At the NAS's start, neither
-- **The administrator's session**: DSM runs a task with the environment of the web request that asked for it, its
-  session cookie included, and with a file of its own open (measured, `dsm-api-notes.md`). The task's script waits for
-  DSM's own shell to end, then starts the keeper with an empty environment; the keeper closes what it inherited; it ends
-  every process of its account with the site, those that left its process group included; and `LaunchAsync` has DSM run
-  no task while a process of that account is alive (`CheckEndedAsync`), since that one could read the cookie
 
 A site of a local run has no account and does not start: `SiteKeepers.IsAvailable` is false outside DSM. The tests run
-the real `site.sh` against the package's end of the pipes, as the account running them (`SiteKeeperTests`): what
+the real `site.sh` against the package's end of the pipes, as the account running them (`SiteKeeperTests`), and the
+task's script against folders of their own (`SitesTaskTests`): what
 separates the accounts is DSM's, and is measured on the Virtual DSM.
 
 ### 5. Request Body
@@ -1534,7 +1541,8 @@ The SPK build pipeline (`src/scripts/build-spk.sh`) assembles the Synology packa
    releases metadata, downloads aspnetcore-runtime for `linux-arm`, `linux-arm64`, `linux-x64`
    with SHA512 verification; the build fails if the release lists no file for any of them
 3. **Application Publish:** Framework-dependent publish (`--self-contained false`) to `spk-project/package/admin-ui/`
-4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO` (the tracked file plus the generated `version=` line), `package.tgz`, lifecycle scripts, configuration, and icons;
+4. **SPK Assembly:** Compresses via `pigz -2`, creates tar archive containing `INFO` (the tracked file plus the generated `version=` line), `package.tgz`, the wizard's steps,
+   lifecycle scripts, configuration, and icons;
    `tar` runs with `COPYFILE_DISABLE=1`, so a Mac build adds no AppleDouble `._` entry (it added one per file carrying
    extended attributes, the NuGet DLLs among them)
 
@@ -1835,7 +1843,7 @@ static assets. Kestrel accepts no request body over 4 KB.
 ### B. DSM API Reference
 
 **Site accounts:** `SYNO.Core.User` `create`, `delete`; `SYNO.Core.Share.Permission` `list_by_user`, `set_by_user_group`;
-`SYNO.Core.EventScheduler` `create`, `run`, `delete`
+`SYNO.Core.EventScheduler` `get`, `run`
 **Authentication:** `SYNO.API.Auth` `login` (with an optional `otp_code` for two-factor accounts) and `logout`;
 `SYNO.Core.User` `get` doubles as the administrator check
 **FileStation:** `SYNO.FileStation.List` `list` and `list_share`; **ACL:** `SYNO.Core.ACL` `get`, `set`, `status`, `stop`

@@ -364,7 +364,7 @@ public partial class WebSiteHostingService(
 
     /// <summary>
     /// Starts a website, whose keeper DSM brings with the caller's session. Its account gets back first what it may have
-    /// lost: an application deployed by replacing its folder is closed to it, and a task can be deleted in DSM.
+    /// lost: an application deployed by replacing its folder is closed to it.
     /// </summary>
     public async Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default)
     {
@@ -486,8 +486,8 @@ public partial class WebSiteHostingService(
     {
         var eligible = _sites.Values.Where(e => e.Instance.Configuration.IsEnabled && e.Instance.Configuration.AutoStart).ToList();
 
-        // DSM runs every site's task when the NAS starts: a keeper that arrives for a site left stopped is sent away. Not
-        // the others, whose keeper may already be waiting: heard before the start below, it was sent away too
+        // DSM's task brings every site's keeper, when the NAS starts and with each start asked for: one that arrives for a
+        // site left stopped is sent away. Not the others, whose keeper may already be waiting: heard before the start below, it was sent away too
         await Task.WhenAll(_sites.Values.Except(eligible).Select(e => e.LifecycleManager.ConnectAsync()));
 
         var results = await Task.WhenAll(eligible.Select(e => StartInstanceAsync(e, accounts: null)));
@@ -534,7 +534,7 @@ public partial class WebSiteHostingService(
     /// </summary>
     private async Task StopIfAccountGoneAsync(SiteEntry entry, CancellationToken cancellationToken)
     {
-        if (keepers.FindAccountId(entry.Instance.Configuration.Account) is null)
+        if (!keepers.HasAccount(entry.Instance.Configuration.Account))
         {
             await entry.LifecycleManager.StopAsync(cancellationToken: cancellationToken);
         }
@@ -556,7 +556,7 @@ public partial class WebSiteHostingService(
         }
         else
         {
-            // Its task run by hand in DSM brings a keeper all the same, which would wait for ever, and forbid the removal
+            // The start of another site brings its keeper all the same, which would wait for ever
             await entry.LifecycleManager.ConnectAsync();
         }
 
@@ -648,14 +648,6 @@ public partial class WebSiteHostingService(
             {
                 LogFailedToStopBeforeDeletion(siteName);
                 // Continue with cleanup anyway
-            }
-
-            // Not with cleanup: code that outlived its site would keep running, on its port, as an account DSM no longer names
-            var ended = await accounts.CheckEndedAsync(instance.Configuration, cancellationToken);
-
-            if (!ended.Success)
-            {
-                return ended;
             }
 
             // Best effort: a refusal is logged, the removal goes on and its result names the rule left in DSM

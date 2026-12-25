@@ -592,7 +592,7 @@ public sealed partial class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// The site's DSM task may have been deleted or disabled: nobody would know why the site stays stopped.
+    /// DSM's task may have been deleted or disabled: nobody would know why the site stays stopped.
     /// </summary>
     private async Task WarnIfStillWaitingAsync()
     {
@@ -815,21 +815,21 @@ public sealed partial class SiteLifecycleManager(
     private partial void LogSiteLeftStopped(string siteName, int maxRestarts, int windowMinutes);
 
     /// <summary>
-    /// Logs a site that starts once DSM has run its task.
+    /// Logs a site that starts once DSM has brought its keeper.
     /// </summary>
-    [LoggerMessage(EventId = 1600026, Level = LogLevel.Information, Message = "Site '{SiteName}' starts as soon as DSM has run its task")]
+    [LoggerMessage(EventId = 1600026, Level = LogLevel.Information, Message = "Site '{SiteName}' starts as soon as DSM brings its keeper")]
     private partial void LogWaitingForKeeper(string siteName);
 
     /// <summary>
-    /// Logs a site still stopped because DSM never ran its task: deleted or disabled in DSM, usually.
+    /// Logs a site still stopped because DSM never ran the task: deleted or disabled in DSM, usually.
     /// </summary>
-    [LoggerMessage(EventId = 1600027, Level = LogLevel.Warning, Message = "Site '{SiteName}' is still stopped: DSM did not run its task within {Seconds}s. Starting it from the interface repairs the task")]
+    [LoggerMessage(EventId = 1600027, Level = LogLevel.Warning, Message = "Site '{SiteName}' is still stopped: DSM did not bring its keeper within {Seconds}s. Starting it from the interface says whether DSM still has the task")]
     private partial void LogKeeperNeverCame(string siteName, int seconds);
 
     /// <summary>
     /// Logs a task DSM said it ran, but that brought no keeper.
     /// </summary>
-    [LoggerMessage(EventId = 1600028, Level = LogLevel.Warning, Message = "DSM ran the task of site '{SiteName}', but nothing came of it within {Seconds}s")]
+    [LoggerMessage(EventId = 1600028, Level = LogLevel.Warning, Message = "DSM ran its task for site '{SiteName}', but no keeper came within {Seconds}s")]
     private partial void LogKeeperMissing(string siteName, int seconds);
 
     #endregion

@@ -6,7 +6,7 @@ namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
 public sealed record SiteCommand(string Program, string Application, string WorkingDirectory, IReadOnlyDictionary<string, string> Environment);
 
 /// <summary>
-/// One site's keeper, the script DSM runs as the site's own account: the package cannot start or signal a process of
+/// One site's keeper, the script DSM's systemd runs as the site's own account: the package cannot start or signal a process of
 /// another account, so it asks the keeper.
 /// </summary>
 public interface ISiteKeeper : IDisposable
@@ -43,14 +43,9 @@ public interface ISiteKeepers
     bool IsAvailable { get; }
 
     /// <summary>
-    /// The id of a local DSM account, or null when there is none of that name.
+    /// Whether DSM has a local account of that name.
     /// </summary>
-    int? FindAccountId(string account);
-
-    /// <summary>
-    /// The processes running as an account, its keeper's included.
-    /// </summary>
-    IReadOnlyList<int> FindProcesses(string account);
+    bool HasAccount(string account);
 
     /// <summary>
     /// Creates the folder only this package and the account can enter; one already there is kept.
@@ -62,11 +57,6 @@ public interface ISiteKeepers
     /// created all the same.
     /// </summary>
     Task DeleteFolderAsync(string account);
-
-    /// <summary>
-    /// What the account's DSM task runs: its keeper, detached so the task ends at once.
-    /// </summary>
-    string GetTaskScript(string account);
 
     /// <summary>
     /// Opens the way to an account's keeper; without an account or its folder, one that is never ready.

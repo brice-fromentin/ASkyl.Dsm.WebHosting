@@ -216,6 +216,39 @@ download_dotnet_runtimes() {
     echo "✅ All .NET runtimes are downloaded and verified."
 }
 
+# Writes the steps this package adds to Package Center's wizards, one file per wizard and language: DSM falls back on the
+# one without a language. The task they create runs wizard/sites-task.sh as root, and DSM refuses a script holding a "%".
+#
+# @param $1 The folder to write them in.
+create_wizards() {
+    local target_dir="$1"
+    local wizard_dir="$SPK_DIR/wizard"
+
+    if grep -q '%' "$wizard_dir/sites-task.sh"; then
+        printf "❌ Error: DSM refuses a task whose script holds a %%: %s\n" "$wizard_dir/sites-task.sh" >&2
+        return 1
+    fi
+
+    local wizard language suffix kind
+
+    mkdir -p "$target_dir"
+
+    for wizard in install upgrade uninstall; do
+        kind=$([ "$wizard" = "uninstall" ] && echo "delete" || echo "save")
+
+        for language in $(jq -r 'keys[]' "$wizard_dir/texts.json"); do
+            suffix=$([ "$language" = "enu" ] || echo "_$language")
+
+            jq -n -f "$wizard_dir/steps.jq" --arg wizard "$kind" --arg name "$SITES_TASK_NAME" \
+                --rawfile script "$wizard_dir/sites-task.sh" \
+                --argjson texts "$(jq --arg language "$language" '.[$language]' "$wizard_dir/texts.json")" \
+                --rawfile check "$wizard_dir/task-check.js" \
+                --rawfile save "$wizard_dir/task-save.js" \
+                --rawfile delete "$wizard_dir/task-delete.js" > "$target_dir/${wizard}_uifile$suffix"
+        done
+    done
+}
+
 # Creates the final SPK package.
 create_spk_package() {
     echo "📦 Creating final SPK package..."
@@ -237,10 +270,12 @@ create_spk_package() {
     mkdir -p "$BUILD_DIR/info"
     { echo "version=\"$VERSION\""; cat INFO; } > "$BUILD_DIR/info/INFO"
 
+    create_wizards "$BUILD_DIR/info/WIZARD_UIFILES"
+
     # Create SPK file
     echo "Creating SPK file: $SPK_FILENAME"
     tar -cf "$BUILD_DIR/${SPK_FILENAME}" \
-    -C "$BUILD_DIR/info" INFO \
+    -C "$BUILD_DIR/info" INFO WIZARD_UIFILES \
     -C "$SPK_DIR" package.tgz \
     scripts \
     conf \
@@ -248,7 +283,7 @@ create_spk_package() {
     PACKAGE_ICON_256.PNG \
     LICENSE
 
-    # Clean up temporary archive and generated INFO
+    # Clean up temporary archive, generated INFO and wizards
     rm -rf package.tgz "$BUILD_DIR/info"
 
     local spk_path="$BUILD_DIR/${SPK_FILENAME}"
@@ -268,6 +303,8 @@ readonly PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly SPK_DIR="$PROJECT_DIR/src/spk-project"
 readonly BUILD_DIR="$PROJECT_DIR/dist"
 readonly PACKAGE_NAME="AskylDsmWebHosting"
+# As DSM lists it, and as the application asks for it: ApplicationConstants.SitesTaskName, held together by a test
+readonly SITES_TASK_NAME="ASkyl DSM Web Hosting"
 readonly UI_PROJECT_DIR="$PROJECT_DIR/src/Askyl.Dsm.WebHosting.Ui"
 readonly UI_PUBLISH_DIR="$SPK_DIR/package/admin-ui"
 readonly RUNTIMES_DOWNLOAD_DIR="$SPK_DIR/package/runtimes/downloads"

@@ -1,3 +1,4 @@
+using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Data.Contracts;
 using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
 using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
@@ -9,7 +10,6 @@ using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Share;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Share;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
 using Askyl.Dsm.WebHosting.Data.Results;
 using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Tools.Infrastructure;
@@ -28,8 +28,6 @@ public class SiteAccountServiceTests
 
     const string Account = "adwh-blog-1a2b";
 
-    const int AccountId = 1033;
-
     #endregion
 
     readonly Mock<IDsmSession> _dsmSession = new();
@@ -46,26 +44,20 @@ public class SiteAccountServiceTests
 
     List<SharePermission> _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "music", IsDenied = true }];
 
-    /// <summary>
-    /// What still runs as the account, one answer per question; nothing once they are used up.
-    /// </summary>
-    readonly Queue<int[]> _processes = [];
-
     bool _accountExists;
+    bool _taskExists = true;
     string? _refusedMethod;
 
     public SiteAccountServiceTests()
     {
         _keepers.SetupGet(k => k.IsAvailable).Returns(true);
-        _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns(() => _accountExists ? AccountId : null);
-        _keepers.Setup(k => k.FindProcesses(It.IsAny<string>())).Returns(() => _processes.Count == 0 ? [] : _processes.Dequeue());
-        _keepers.Setup(k => k.GetTaskScript(It.IsAny<string>())).Returns((string account) => $"run {account}");
+        _keepers.Setup(k => k.HasAccount(It.IsAny<string>())).Returns(() => _accountExists);
         _keepers.Setup(k => k.CreateFolderAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback(() => _steps.Add("folder")).Returns(Task.CompletedTask);
         _keepers.Setup(k => k.DeleteFolderAsync(It.IsAny<string>())).Callback(() => _steps.Add("delete folder")).Returns(Task.CompletedTask);
         _fileSystem.Setup(f => f.GrantSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback(() => _steps.Add("grant")).ReturnsAsync(ApiResult.CreateSuccess());
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
 
-        Answer(() => new CoreUserCreateResponse { Success = true, Data = new() { Uid = AccountId } });
+        Answer(() => new ApiResponseBase<EventTaskName> { Success = true, Data = _taskExists ? new() { Name = ApplicationConstants.SitesTaskName } : null });
         Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = _shares } });
         Answer(() => new ApiResponseBase<object> { Success = true });
     }
@@ -80,7 +72,7 @@ public class SiteAccountServiceTests
                 return new T();
             }
 
-            if (parameters.Method is not "list_by_user")
+            if (parameters.Method is not ("list_by_user" or "get"))
             {
                 _steps.Add($"{parameters.Name.Split('.')[^1]} {parameters.Method}");
             }
@@ -99,25 +91,19 @@ public class SiteAccountServiceTests
     };
 
     [Fact]
-    public async Task PrepareAsync_MakesADisabledAccount_ThenAllItNeeds_AndItsTaskLast()
+    public async Task PrepareAsync_MakesADisabledAccount_ThenAllItNeeds()
     {
         var site = Site(Account);
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
         // What an account of that name deleted in DSM left goes before the new one is there: at a next try, nothing would tell
-        Assert.Equal(["delete folder", "User create", "folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
+        Assert.Equal(["delete folder", "User create", "folder", "Permission set_by_user_group", "grant"], _steps);
 
         var account = _sent.OfType<CoreUserCreateParameters>().Single().Parameters;
         Assert.Equal(site.Account, account.Name);
         Assert.Equal("now", account.Expired);
         Assert.True(account.Password.Length > 30);
-
-        var task = _sent.OfType<EventTaskParameters<EventTask>>().Single().Parameters;
-        Assert.Equal(new() { [$"{AccountId}"] = site.Account }, task.Owner);
-        Assert.Equal($"run {site.Account}", task.Operation);
-        Assert.Equal("bootup", task.Event);
-        Assert.True(task.Enable);
     }
 
     [Fact]
@@ -174,9 +160,8 @@ public class SiteAccountServiceTests
 
         Assert.True((await CreateService().PrepareAsync(site)).Success);
 
-        // The task is written again: the package may have moved to another volume
         Assert.Equal(Account, site.Account);
-        Assert.Equal(["folder", "Permission set_by_user_group", "grant", "EventScheduler delete", "EventScheduler create"], _steps);
+        Assert.Equal(["folder", "Permission set_by_user_group", "grant"], _steps);
     }
 
     [Fact]
@@ -187,7 +172,6 @@ public class SiteAccountServiceTests
         var result = await CreateService().PrepareAsync(Site(Account));
 
         Assert.Equal("not there", result.Message);
-        Assert.DoesNotContain("EventScheduler create", _steps);
     }
 
     [Theory]
@@ -220,28 +204,26 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
-    public async Task LaunchAsync_RunsTheTask_AndNothingElse()
+    public async Task LaunchAsync_RunsThePackagesTask_AndNothingElse()
     {
         Assert.True((await CreateService().LaunchAsync(Site(Account))).Success);
 
         Assert.Equal(["EventScheduler run"], _steps);
-        Assert.Equal(Account, _sent.OfType<EventTaskParameters<EventTaskName>>().Single().Parameters.Name);
+        Assert.All(_sent.Cast<EventTaskParameters>(), call => Assert.Equal(ApplicationConstants.SitesTaskName, call.Parameters.Name));
     }
 
-    [Theory]
-    [InlineData(2, true)]
-    [InlineData(1000, false)]
-    public async Task LaunchAsync_RunsNoTask_WhileAProcessCouldReadTheSessionDsmHandsIt(int questions, bool runs)
+    [Fact]
+    public async Task LaunchAsync_WithoutThePackagesTask_SaysHowToGetItBack()
     {
-        // The keeper sent away a moment ago is still ending; or the site's code killed its keeper and waits for the next
-        for (var question = 0; question < questions; question++)
-        {
-            _processes.Enqueue([4242]);
-        }
+        // Deleted in DSM, or a package installed without its wizard: DSM answers success to the run of a missing task, and the
+        // start waited half a minute for a keeper before saying nothing of use
+        _taskExists = false;
 
-        Assert.Equal(runs, (await CreateService().LaunchAsync(Site(Account))).Success);
+        var result = await CreateService().LaunchAsync(Site(Account));
 
-        Assert.Equal(runs, _sent.OfType<EventTaskParameters<EventTaskName>>().Any());
+        Assert.False(result.Success);
+        Assert.Equal(_localizer[LK.Error.SitesTaskMissing, ApplicationConstants.SitesTaskName], result.Message);
+        Assert.Empty(_steps);
     }
 
     [Fact]
@@ -256,13 +238,14 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
-    public async Task RemoveAsync_DeletesTheAccountAfterItsPermissions_WhichWouldNameNobody()
+    public async Task RemoveAsync_DeletesTheFolderFirst_AndTheAccountAfterItsPermissions()
     {
         _accountExists = true;
 
         Assert.True(await CreateService().RemoveAsync(Site(Account)));
 
-        Assert.Equal(["EventScheduler delete", "revoke /web/blog/Blog.dll", "Permission set_by_user_group", "User delete", "delete folder"], _steps);
+        // The start of another site would bring a keeper to a folder still there; permissions left behind would name nobody
+        Assert.Equal(["delete folder", "revoke /web/blog/Blog.dll", "Permission set_by_user_group", "User delete"], _steps);
         Assert.Equal([new SharePermission { Name = "music" }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions);
         Assert.Equal([Account], _sent.OfType<CoreUserDeleteParameters>().Single().Parameters.Names);
     }

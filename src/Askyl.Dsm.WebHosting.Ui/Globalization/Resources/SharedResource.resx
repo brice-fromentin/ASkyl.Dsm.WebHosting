@@ -809,7 +809,7 @@
   <data name="Error_SiteAccountFailed" xml:space="preserve">
     <value>DSM did not set up or start the site's account. The logs say why.</value>
   </data>
-  <data name="Error_SiteProcessesLeft" xml:space="preserve">
-    <value>The site '{0}' still runs processes that did not end when it stopped. Restart the NAS, then try again.</value>
+  <data name="Error_SitesTaskMissing" xml:space="preserve">
+    <value>DSM no longer has the scheduled task “{0}”, which starts the sites. Install this package again from Package Center to have it created.</value>
   </data>
 </root>

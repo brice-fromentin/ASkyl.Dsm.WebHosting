@@ -13,6 +13,12 @@ public static class ApplicationConstants
     /// </summary>
     public const string PackageDirectory = "/var/packages/AskylWebHosting";
 
+    /// <summary>
+    /// The DSM task that starts every site's keeper, which Package Center's wizard has an administrator create:
+    /// build-spk.sh names it (SITES_TASK_NAME).
+    /// </summary>
+    public const string SitesTaskName = "ASkyl DSM Web Hosting";
+
     #endregion
 
     #region Configuration Files

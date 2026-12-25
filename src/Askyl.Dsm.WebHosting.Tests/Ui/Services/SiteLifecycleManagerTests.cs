@@ -725,7 +725,7 @@ public class SiteLifecycleManagerTests : IDisposable
         Assert.Equal(starts, result.Success);
         Assert.Equal(1, launches);
         Assert.Equal(starts ? 1 : 0, _startedProcesses.Count);
-        Assert.Equal(starts ? 0 : 1, recorder.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("nothing came of it", StringComparison.Ordinal)));
+        Assert.Equal(starts ? 0 : 1, recorder.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("no keeper came", StringComparison.Ordinal)));
         Assert.Equal(starts ? null : _localizer[LK.Error.SiteAccountFailed], result.Message);
         manager.Dispose();
     }
@@ -903,13 +903,11 @@ public class SiteLifecycleManagerTests : IDisposable
 
         public bool IsAvailable => true;
 
-        public int? FindAccountId(string account) => null;
+        public bool HasAccount(string account) => false;
 
         public Task CreateFolderAsync(string account, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DeleteFolderAsync(string account) => Task.CompletedTask;
-
-        public string GetTaskScript(string account) => String.Empty;
 
         /// <summary>
         /// The next process started; each one after it is new.
@@ -934,8 +932,6 @@ public class SiteLifecycleManagerTests : IDisposable
             HandleToReturn = null;
             return next;
         }
-
-        public IReadOnlyList<int> FindProcesses(string account) => [];
     }
 
     #endregion

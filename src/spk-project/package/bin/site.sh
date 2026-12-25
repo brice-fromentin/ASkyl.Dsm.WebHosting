@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# A site's keeper: the DSM task of the same name runs it as the site's own account, when the NAS starts and when an
-# administrator starts the site. It does what the package orders and says what happens; it decides nothing.
+# A site's keeper: DSM's task "ASkyl DSM Web Hosting" has systemd run it as the site's own account, when the NAS starts and
+# when an administrator starts a site. It does what the package orders and says what happens; it decides nothing.
 # Usage: site.sh <the site's folder under the package's var, named after the account>
 #
 # Orders, one per line: "start <run>", "stop", "kill", "end". Events: "ready <pid>", "exit <run> <code>". The package
@@ -21,8 +21,8 @@ signal_site() {
     [ -n "$site" ] && kill "-$1" -- "-$site" 2>/dev/null
 }
 
-# Ends what is left of the site, and whatever it started that left its process group: DSM hands the task that brings a
-# keeper the session of the administrator who asked for it, which any process of this account could read
+# Ends what is left of the site, and whatever it started that left its process group: the next run may need its port. Once
+# the keeper itself ends, systemd sees to it
 clear_site() {
     signal_site KILL
     # Every process this account may signal but this one: only for an account the package made, and where /proc is
@@ -68,26 +68,14 @@ start_site() {
 
 # Read whole before it runs: an upgrade replaces this file under a keeper waiting for the package
 main() {
-    local folder="$1" site="" run="" order number descriptor waited=0
+    local folder="$1" site="" run="" order number waited=0
 
-    # Never as another account than the folder's: it would be the wrong site's rights
+    # Never as another account than the folder's: it would be the wrong site's rights, and root would end every process
     if [ "$(id -un)" != "${folder##*/}" ]; then
         exit 1
     fi
 
-    # What DSM's own processes had open comes along, some of it writable: no business of the site's
-    for descriptor in /dev/fd/*; do
-        descriptor="${descriptor##*/}"
-        # 255 is this script, as bash reads it
-        [ "$descriptor" -gt 2 ] && [ "$descriptor" != 255 ] && eval "exec $descriptor<&-"
-    done
-
-    # DSM's web service brings a keeper with its own priority, above the rest of the NAS
-    renice -n 0 -p $$ > /dev/null 2>&1
-
     set -m
-    # An earlier keeper and its site, left when someone killed one or ran the task twice
-    clear_site
 
     # Waits for the package, however long
     exec 3< "$folder/orders" || exit 1

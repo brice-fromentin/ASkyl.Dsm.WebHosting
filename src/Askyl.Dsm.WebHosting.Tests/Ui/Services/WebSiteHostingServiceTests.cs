@@ -58,12 +58,11 @@ public class WebSiteHostingServiceTests : IDisposable
         _keeper.SetupGet(k => k.IsReady).Returns(true);
         _keepers = new Mock<ISiteKeepers>();
         _keepers.Setup(k => k.Open(It.IsAny<string>())).Returns(_keeper.Object);
-        _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns(AccountId);
+        _keepers.Setup(k => k.HasAccount(It.IsAny<string>())).Returns(true);
         _accounts = new Mock<ISiteAccountService>();
         _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.MoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.LaunchAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
-        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
         _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _assemblyRuntimeDetector = new Mock<IAssemblyRuntimeDetector>();
         _reverseProxyManager = new Mock<IReverseProxyManagerService>();
@@ -1209,7 +1208,7 @@ public class WebSiteHostingServiceTests : IDisposable
         var handles = SetupAProcessPerStart();
         var service = CreateService();
         var id = await AddRunningSiteAsync(service);
-        _keepers.Setup(k => k.FindAccountId(It.IsAny<string>())).Returns((int?)null);
+        _keepers.Setup(k => k.HasAccount(It.IsAny<string>())).Returns(false);
         bool? ran = null;
         _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
             .Callback(() => ran = !handles[0].HasExited)
@@ -1329,7 +1328,7 @@ public class WebSiteHostingServiceTests : IDisposable
     [Fact]
     public async Task ASiteAddedWithoutAStart_ListensForItsKeeper()
     {
-        // Its task run by hand in DSM brings a keeper, which once waited for ever, and forbade the site's removal
+        // The start of another site brings its keeper all the same, which once waited for ever
         SetupRunningProcess();
         var service = CreateService();
         var site = CreateRunnableConfiguration();
@@ -1339,28 +1338,6 @@ public class WebSiteHostingServiceTests : IDisposable
 
         Assert.True(SpinWait.SpinUntil(() => _keeper.Invocations.Any(call => call.Method.Name == nameof(ISiteKeeper.Dismiss)), TimeSpan.FromSeconds(5)));
         _keeper.Verify(k => k.Start(It.IsAny<SiteCommand>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task RemoveWebsiteAsync_WhileTheSitesCodeRuns_KeepsTheSite()
-    {
-        // Its account deleted, what is left of it would keep running, on the site's port, with nothing to name it
-        SetupRunningProcess();
-        var service = CreateService();
-        var id = await AddRunningSiteAsync(service);
-        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("still running"));
-
-        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
-
-        Assert.False(result.Success);
-        Assert.Equal("still running", result.Message);
-        Assert.False((await service.GetAllWebsitesAsync()).Value!.Single().IsRunning);
-        _reverseProxyManager.Verify(r => r.DeleteAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
-        _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
-
-        // Ended since, or with the NAS
-        _accounts.Setup(a => a.CheckEndedAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateSuccess());
-        Assert.True((await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object)).Success);
     }
 
     [Fact]

@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Askyl.Dsm.WebHosting.Constants.DSM.API;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.EventScheduler;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.User;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
 using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
@@ -151,10 +150,8 @@ public class DsmRequestWireFormatTests : IDisposable
                 return new CoreUserCreateParameters(new() { Name = "adwh-blog-1a2b", Password = "a+b/c=1!", Description = "Runs 'Blog'" });
             case "CoreUserDelete":
                 return new CoreUserDeleteParameters(new() { Names = ["adwh-blog-1a2b"] });
-            case "EventTaskSave":
-                return new EventTaskParameters<EventTask>("create", new() { Name = "adwh-blog-1a2b", Owner = new() { ["1033"] = "adwh-blog-1a2b" }, Operation = "[ ! -f x ] || y &" });
             case "EventTaskRun":
-                return new EventTaskParameters<EventTaskName>("run", new() { Name = "adwh-blog-1a2b" });
+                return new EventTaskParameters("run", new() { Name = "adwh-blog-1a2b" });
             case "SharePermissionList":
                 return new SharePermissionParameters(new() { Account = "adwh-blog-1a2b" });
             case "SharePermissionSet":
@@ -206,7 +203,6 @@ public class DsmRequestWireFormatTests : IDisposable
     [InlineData("ReverseProxyList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.AppPortal.ReverseProxy", "api=SYNO.Core.AppPortal.ReverseProxy&version=1&method=list")]
     [InlineData("CoreUserCreate", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=create&name=adwh-blog-1a2b&password=a%2Bb%2Fc%3D1%21&description=Runs%20%27Blog%27&expired=now")]
     [InlineData("CoreUserDelete", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.User", "api=SYNO.Core.User&version=1&method=delete&name=%5B%22adwh-blog-1a2b%22%5D")]
-    [InlineData("EventTaskSave", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.EventScheduler", "api=SYNO.Core.EventScheduler&version=1&method=create&task_name=%22adwh-blog-1a2b%22&owner=%7B%221033%22%3A%22adwh-blog-1a2b%22%7D&event=%22bootup%22&enable=true&depend_on_task=%22%22&pre_task=%22%22&notify_enable=false&notify_mail=%22%22&notify_if_error=false&operation_type=%22script%22&operation=%22%5B%20%21%20-f%20x%20%5D%20%7C%7C%20y%20%5Cu0026%22")]
     [InlineData("EventTaskRun", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.EventScheduler", "api=SYNO.Core.EventScheduler&version=1&method=run&task_name=%22adwh-blog-1a2b%22")]
     [InlineData("SharePermissionList", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=list_by_user&name=adwh-blog-1a2b&user_group_type=local_user")]
     [InlineData("SharePermissionSet", "https://dsm.test:5001/webapi/entry.cgi/SYNO.Core.Share.Permission", "api=SYNO.Core.Share.Permission&version=1&method=set_by_user_group&name=adwh-blog-1a2b&user_group_type=local_user&permissions=%5B%7B%22name%22%3A%22photo%22%2C%22is_readonly%22%3Afalse%2C%22is_writable%22%3Afalse%2C%22is_deny%22%3Atrue%2C%22is_custom%22%3Afalse%7D%5D")]

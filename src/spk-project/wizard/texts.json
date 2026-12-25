@@ -1,0 +1,20 @@
+{
+    "enu": {
+        "title": "The sites' startup",
+        "save": "Each site runs as a DSM account of its own. Only DSM can start it so: a scheduled task, “ASkyl DSM Web Hosting”, does it as root when the NAS starts and when you start a site. It does nothing else, and you can read it in Control Panel &gt; Task Scheduler.<br><br>DSM asks for your password to create it. The package never receives it.",
+        "password": "Your DSM password",
+        "password_needed": "Type your DSM password: without this task, no site starts.",
+        "password_refused": "DSM did not accept this password. Type it again.",
+        "task_refused": "DSM did not create the task (code {code}): no site will start. Click Next to go on all the same, then install the package again to have it created.",
+        "delete": "The scheduled task “ASkyl DSM Web Hosting” is deleted with the package.<br><br>Delete your sites in the application first: their DSM accounts and their reverse proxy rules do not go with the package."
+    },
+    "fre": {
+        "title": "Démarrage des sites",
+        "save": "Chaque site s'exécute sous un compte DSM à lui. Seul DSM peut le démarrer ainsi : une tâche planifiée, « ASkyl DSM Web Hosting », s'en charge en tant que root au démarrage du NAS et quand vous démarrez un site. Elle ne fait rien d'autre, et vous pouvez la lire dans Panneau de configuration &gt; Planificateur de tâches.<br><br>DSM demande votre mot de passe pour la créer. Le paquet ne le reçoit jamais.",
+        "password": "Votre mot de passe DSM",
+        "password_needed": "Saisissez votre mot de passe DSM : sans cette tâche, aucun site ne démarre.",
+        "password_refused": "DSM n'a pas accepté ce mot de passe. Saisissez-le à nouveau.",
+        "task_refused": "DSM n'a pas créé la tâche (code {code}) : aucun site ne démarrera. Cliquez sur Suivant pour continuer malgré tout, puis réinstallez le paquet pour la créer.",
+        "delete": "La tâche planifiée « ASkyl DSM Web Hosting » est supprimée avec le paquet.<br><br>Supprimez d'abord vos sites dans l'application : leurs comptes DSM et leurs règles de proxy inversé ne partent pas avec le paquet."
+    }
+}

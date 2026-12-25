@@ -34,7 +34,7 @@ the wrong one. Established by working code, per API below.
 | `SYNO.Core.User` | 1 | `get` | Form | Administrator-only; see below |
 | `SYNO.Core.User` | 1 | `create`, `delete` | Form | A site's account; see below |
 | `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form | DSM's "No access"; see below |
-| `SYNO.Core.EventScheduler` | 1 | `create`, `run`, `delete` | Form, values JSON-quoted | A site's task; see below |
+| `SYNO.Core.EventScheduler` | 1 | `get`, `run` | Form, values JSON-quoted | The task that starts the sites; see below |
 | `SYNO.Core.UserSettings` | 1 | `get` | Form | Refuses an account that never opened DSM; see below |
 | `SYNO.Core.ACL` | 1 | `set` | Form | `dirPaths` is a share path; replaces explicit entries; see below |
 | `SYNO.Core.ACL` | 1 | `get`, `status`, `stop` | Form | Read before `set`; poll and release its task; see below |
@@ -117,6 +117,21 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
   the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
   `.bashrc`) is read before it.
+- **A root task.** An administrator's session cannot create one, or change one and leave it root's
+  (`SYNO.Core.EventScheduler`: `117`; `SYNO.Core.EventScheduler.Root`: `152`). `SYNO.Core.User.PasswordConfirm` `auth`,
+  version 2, answers a `SynoConfirmPWToken` for the password, which `.Root` `create` and `set` take; it serves more than
+  once. `get`, `run` and `delete` of a root task take the plain session.
+- **What a script may hold.** DSM refuses a `%` (`117`).
+- **Where the script and its output go.** DSM changes to the task's owner, then runs
+  `sh -c '<script file>' > '<output file>'`: a refusal of either ends the task with code 1 before its first line. By
+  default they are in `/run` and in a volume's `@tmp`, open to all. The Task Scheduler's option that saves the results
+  (`config_get` and `config_set`, type `esynoscheduler`, `output_path` as `share/folder`) moves both to
+  `<folder>/<task>/<time>/`, for every task of the NAS: an account refused that share runs nothing. Found on DSM 7.4.1,
+  reproduced on 7.2.2.
+- **How a run ended.** `last_exit_info` of `get`: `normal` for 0; `by_signal` with N for a script that exits with code N,
+  signal or not.
+- **systemd from a root task.** DSM 7.2.2 has systemd 219 and no `systemd-run`; a unit written in `/run/systemd/system`,
+  then `daemon-reload` and `start`, runs as a disabled account.
 - **What a task inherits.** Run by an administrator (`run`, and presumably the button of DSM's Task Scheduler), the script
   gets the environment of the web request: `HTTP_COOKIE` with the administrator's session, `USERNAME`, `LD_PRELOAD` and
   the rest, and an open descriptor, readable and writable, on a memory file the web server's workers share
