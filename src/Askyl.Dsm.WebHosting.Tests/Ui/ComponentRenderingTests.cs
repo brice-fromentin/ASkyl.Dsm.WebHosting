@@ -1553,6 +1553,28 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         home.WaitForAssertion(() => Assert.True(home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Home.EditButton], StringComparison.Ordinal)).HasAttribute("disabled")));
     }
 
+    [Fact]
+    public async Task Home_ARefusedDeletion_ShowsTheSiteAsItIsNow()
+    {
+        // The deletion stops the site before DSM or the site's own processes make it fail: it went on showing as running
+        var id = Guid.NewGuid();
+        _hostingService.Setup(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult<List<WebSiteInstance>>.CreateSuccess([new(new WebSiteConfiguration { Id = id, Name = SiteName })]));
+        _hostingService.Setup(service => service.RemoveWebsiteAsync(id, It.IsAny<IReverseProxyManagerService>(), It.IsAny<ISiteAccountService>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ApiResult.CreateFailure(SiteName));
+        CaptureToasts();
+        var provider = _ctx.Render<FluentDialogProvider>();
+        var home = _ctx.Render<Home>();
+
+        home.WaitForAssertion(() => Assert.Contains(SiteName, home.Markup, StringComparison.Ordinal));
+        await home.InvokeAsync(() => home.FindAll("tr").Single(row => row.TextContent.Contains(SiteName, StringComparison.Ordinal)).Click());
+        home.FindAll("fluent-button").Single(button => button.TextContent.Contains(_localizer[LK.Common.Delete], StringComparison.Ordinal)).Click();
+        provider.WaitForAssertion(() => Assert.NotEmpty(provider.FindAll("fluent-button")));
+        provider.FindAll("fluent-button").Single(button => button.TextContent.Trim() == MessageBoxButton(MessageBoxYesKey)).Click();
+
+        home.WaitForAssertion(() => _hostingService.Verify(service => service.GetAllWebsitesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)));
+    }
+
     static string MessageBoxButton(string key)
         => Localizer.SharedResource.GetString(FluentUILocalizer.FluentUIResourcePrefix + key, CultureInfo.CurrentUICulture)!;
 

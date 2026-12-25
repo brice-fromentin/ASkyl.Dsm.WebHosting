@@ -134,6 +134,8 @@ public partial class Home(
             if (!deleteResult.Success)
             {
                 await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
+                // Kept, but stopped first
+                await LoadInstancesAsync();
                 return;
             }
 
