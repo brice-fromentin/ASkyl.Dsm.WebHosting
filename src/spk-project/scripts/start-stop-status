@@ -67,8 +67,7 @@ start_app() {
         mv -f "$APP_LOG_FILE" "$APP_LOG_FILE.1"
     fi
 
-    # Taken while the package was stopped, the port would leave a process that dies at once, reported running. A
-    # hosted site's code is stopped; anything else keeps the start refused
+    # Taken while the package was stopped, the port would leave a process that dies at once, reported running
     if ! admin_port_free; then
         log_fatal_with_temp "Port $ADMIN_UI_PORT is already used by another service" \
                            "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then start the package again."

@@ -514,7 +514,7 @@ public sealed partial class SiteLifecycleManager(
     }
 
     /// <summary>
-    /// Has DSM bring the keeper; when none comes, a second time once the account and its task are repaired.
+    /// Has DSM bring the keeper; when it refuses or none comes, a second time once the account and its task are repaired.
     /// </summary>
     private async Task<ApiResult> LaunchKeeperAsync(Func<bool, Task<ApiResult>> launch)
     {
@@ -522,9 +522,15 @@ public sealed partial class SiteLifecycleManager(
         {
             var launched = await launch(repair);
 
-            if (!launched.Success)
+            if (!launched.Success && repair)
             {
                 return launched;
+            }
+
+            if (!launched.Success)
+            {
+                // The repair may bring back what DSM missed: an account deleted by hand
+                continue;
             }
 
             if (repair)

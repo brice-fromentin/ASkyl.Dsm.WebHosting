@@ -1116,6 +1116,133 @@ public class WebSiteHostingServiceTests : IDisposable
 
     #endregion
 
+    #region Site Accounts
+
+    [Fact]
+    public async Task AddWebsiteAsync_WhenTheAccountCannotBePrepared_LeavesNothingBehind()
+    {
+        SetupRunningProcess();
+        _accounts.Setup(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ReturnsAsync(ApiResult.CreateFailure("DSM said no"));
+        var service = CreateService();
+
+        var result = await service.AddWebsiteAsync(CreateRunnableConfiguration(), _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.Equal("DSM said no", result.Message);
+        Assert.Empty((await service.GetAllWebsitesAsync()).Value!);
+        _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), CancellationToken.None), Times.Once);
+        _reverseProxyManager.Verify(r => r.CreateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SavingASite_TakesNoAccountFromTheClient()
+    {
+        // The account names what the site may read and write, and what a removal deletes in DSM
+        SetupRunningProcess();
+        var service = CreateService();
+        var site = CreateRunnableConfiguration();
+        site.Account = "admin";
+
+        var added = await service.AddWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object);
+        site.Id = added.Value!.Instance.Id;
+        var updated = await service.UpdateWebsiteAsync(site, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.True(updated.Success);
+        Assert.Equal(Account, updated.Value!.Instance.Configuration.Account);
+        _accounts.Verify(a => a.PrepareAsync(It.Is<WebSiteConfiguration>(c => c.Account == "admin"), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("inside")]
+    public async Task AddWebsiteAsync_InAnotherSitesFolder_OrInsideIt_IsRefusedBeforeAnyDsmCall(string subfolder)
+    {
+        // Each site writes in its folder, and must not write in another's
+        SetupRunningProcess();
+        var service = CreateService();
+        await AddRunningSiteAsync(service);
+        _accounts.Invocations.Clear();
+        var second = CreateRunnableConfiguration(sameFolder: true);
+        second.Name = "SecondSite";
+        second.HostName = "second.local";
+        second.ApplicationRealPath = Path.Combine(second.ApplicationPath, subfolder, "Other.dll");
+
+        var result = await service.AddWebsiteAsync(second, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.Equal(_localizer[LK.Error.SiteFolderShared, "TestSite"], result.Message);
+        _accounts.Verify(a => a.PrepareAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateWebsiteAsync_MovingTheApplication_MovesTheAccountsAccess_AndBackWhenTheEditFails()
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var previousPath = (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.ApplicationRealPath;
+        var moved = CreateRunnableConfiguration();
+        moved.Id = id;
+        _reverseProxyManager.Setup(r => r.UpdateAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("DSM said no"));
+
+        var result = await service.UpdateWebsiteAsync(moved, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.False(result.Success);
+        _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.IsAny<CancellationToken>()), Times.Once);
+        _accounts.Verify(a => a.MoveAsync(It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == moved.ApplicationRealPath), It.Is<WebSiteConfiguration>(c => c.ApplicationRealPath == previousPath), CancellationToken.None), Times.Once);
+        _accounts.Verify(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartWebsiteAsync_ASiteSavedWithoutAnAccount_GetsOneAndKeepsIt_UnlessItCannotBeSaved(bool saveFails)
+    {
+        // Saved by a version that ran every site as the package: its first start gives it an account
+        SetupRunningProcess();
+        var site = CreateRunnableConfiguration();
+        site.AutoStart = false;
+        await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).AddSiteAsync(site);
+        var service = CreateService();
+        await service.StartAsync(CancellationToken.None);
+
+        if (saveFails)
+        {
+            BlockTheConfigurationSave();
+        }
+
+        var result = await service.StartWebsiteAsync(site.Id, _accounts.Object);
+
+        Assert.Equal(!saveFails, result.Success);
+        Assert.Equal(saveFails ? String.Empty : Account, (await service.GetAllWebsitesAsync()).Value!.Single().Configuration.Account);
+        _keeper.Verify(k => k.Start(It.IsAny<SiteCommand>()), saveFails ? Times.Never : Times.Once);
+        _accounts.Verify(a => a.RemoveAsync(It.Is<WebSiteConfiguration>(c => c.Account == Account), CancellationToken.None), saveFails ? Times.Once : Times.Never);
+
+        if (!saveFails)
+        {
+            var saved = await new WebSitesConfigurationService(NullLogger<WebSitesConfigurationService>.Instance, _tempDir).GetAllSitesAsync();
+            Assert.Equal(Account, saved.Single().Account);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveWebsiteAsync_RemovesTheAccountLast_AndNamesOneDsmKept()
+    {
+        SetupRunningProcess();
+        var service = CreateService();
+        var id = await AddRunningSiteAsync(service);
+        var known = -1;
+        _accounts.Setup(a => a.RemoveAsync(It.IsAny<WebSiteConfiguration>(), It.IsAny<CancellationToken>()))
+            .Callback(() => known = service.GetAllWebsitesAsync().Result.Value!.Count)
+            .ReturnsAsync(false);
+
+        var result = await service.RemoveWebsiteAsync(id, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, known);
+        Assert.Contains(_localizer[LK.Home.SiteAccountLeft, Account], result.Message, StringComparison.Ordinal);
+    }
+
+    #endregion
+
     #region Port Assignment
 
     [Fact]

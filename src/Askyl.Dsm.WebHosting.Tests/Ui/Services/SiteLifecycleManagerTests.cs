@@ -762,15 +762,39 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task ARefusedLaunch_IsTheStartsAnswer()
+    public async Task ALaunchDsmRefuses_IsTriedAgainOnceRepaired()
     {
+        // An account deleted by hand in DSM: the call that prepares its launch is refused
         _keeper.IsReady = false;
         var manager = CreateManager();
 
-        var result = await manager.StartAsync(_ => Task.FromResult(ApiResult.CreateFailure("DSM said no")));
+        var result = await manager.StartAsync(repair =>
+        {
+            _keeper.IsReady = repair;
+            return Task.FromResult(repair ? ApiResult.CreateSuccess() : ApiResult.CreateFailure("no such account"));
+        });
+
+        Assert.True(result.Success);
+        Assert.Single(_startedProcesses);
+        manager.Dispose();
+    }
+
+    [Fact]
+    public async Task ALaunchRefusedOnceRepaired_IsTheStartsAnswer()
+    {
+        _keeper.IsReady = false;
+        var manager = CreateManager();
+        List<bool> launches = [];
+
+        var result = await manager.StartAsync(repair =>
+        {
+            launches.Add(repair);
+            return Task.FromResult(ApiResult.CreateFailure("DSM said no"));
+        });
 
         Assert.False(result.Success);
         Assert.Equal("DSM said no", result.Message);
+        Assert.Equal([false, true], launches);
         Assert.Empty(_startedProcesses);
         manager.Dispose();
     }
