@@ -31,8 +31,8 @@ the wrong one. Established by working code, per API below.
 | `SYNO.API.Info` | 1 | `query` | Form | Handshake; always `query.cgi` |
 | `SYNO.API.Auth` | 7 | `login` | Form | Version 6 gives a lesser session; see below |
 | `SYNO.API.Auth` | 6 | `logout` | Form | Returns HTTP 200; see below |
-| `SYNO.Core.User` | 1 | `get` | Form | Administrator-only; see below |
-| `SYNO.Core.User` | 1 | `create`, `delete` | Form | A site's account; see below |
+| `SYNO.Core.User` | 1 | `get` | Form, values JSON-quoted | Administrator-only; see below |
+| `SYNO.Core.User` | 1 | `create`, `delete` | Form, values JSON-quoted | A site's account; see below |
 | `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form | DSM's "No access"; see below |
 | `SYNO.Core.EventScheduler` | 1 | `get`, `run` | Form, values JSON-quoted | The task that starts the sites; see below |
 | `SYNO.Core.EventScheduler` | 1 | `get`, `delete` | Package Center's page | The same, from the package's wizard |

@@ -318,8 +318,10 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   - **Parameters/** — request parameter classes mirroring Models structure; inherit from `ApiParametersBase` or implement
     `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params),
     `Core/Certificate/` (certificate list, service assignment);
-    `ToContent()` builds the request body: a form field per property, or the whole payload as one JSON field for a
-    class that names it in `JsonParameterName` (the proxy's create, update and delete, a certificate's assignment)
+    `ToContent()` builds the request body: a form field per property, its strings quoted as JSON for a class that sets
+    `QuotesStrings` (the task's, and an account's `get` and `create`: raw, DSM takes a text that begins as a number for
+    one, and refuses it), or the whole payload as one JSON field for a class that names it in `JsonParameterName` (the
+    proxy's create, update and delete, a certificate's assignment)
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
     includes `Core/AppPortal/ReverseProxy/` (proxy list response), `Core/Certificate/` and, at the root, `ApiInformationResponse`
     (API info response).
