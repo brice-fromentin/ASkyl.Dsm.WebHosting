@@ -32,9 +32,9 @@ the wrong one. Established by working code, per API below.
 | `SYNO.API.Auth` | 7 | `login` | Form | Version 6 gives a lesser session; see below |
 | `SYNO.API.Auth` | 6 | `logout` | Form | Returns HTTP 200; see below |
 | `SYNO.Core.User` | 1 | `get` | Form | Administrator-only; see below |
-| `SYNO.Core.User` | 1 | `create`, `delete` | Form, values JSON-quoted | A site's account; see below |
-| `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form, values JSON-quoted | DSM's "No access"; see below |
-| `SYNO.Core.EventScheduler` | 1 | `get`, `create`, `set`, `run`, `delete` | Form, values JSON-quoted | A site's task; see below |
+| `SYNO.Core.User` | 1 | `create`, `delete` | Form | A site's account; see below |
+| `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form | DSM's "No access"; see below |
+| `SYNO.Core.EventScheduler` | 1 | `create`, `run`, `delete` | Form, values JSON-quoted | A site's task; see below |
 | `SYNO.Core.UserSettings` | 1 | `get` | Form | Refuses an account that never opened DSM; see below |
 | `SYNO.Core.ACL` | 1 | `set` | Form | `dirPaths` is a share path; replaces explicit entries; see below |
 | `SYNO.Core.ACL` | 1 | `get`, `status`, `stop` | Form | Read before `set`; poll and release its task; see below |
@@ -90,13 +90,15 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right p
 - **Auto Block** exempts loopback, but not the NAS's own address: refused with `407` after about nine wrong passwords. The
   password is therefore checked from loopback first.
 - **2-step verification.** A wrong password answers `400`, with a code or without; the right one without a code, `403`; a
-  code serves once, and again answers `404`. An account enrolled through `SYNO.Core.OTP` (`save_mail`, `get_qrcode`,
-  `auth_tmp_code`) signed in so, and its session created an account.
+  code serves once, and again answers `404`. DSM's Account Protection never counts a missing code; it counts each wrong
+  one, and the fifth locks the account (`401` from then on, the right password and code included). An account
+  enrolled through `SYNO.Core.OTP` (`save_mail`, `get_qrcode`, `auth_tmp_code`) signed in so, and its session created an
+  account.
 
 ## A site's account, its shared folders and its task
 
-Measured on the Virtual DSM 7.2.2 on 2026-12-24 and 2026-12-25. Every value of these calls is JSON, strings quoted: raw,
-DSM refuses them (`117`).
+Measured on the Virtual DSM 7.2.2 on 2026-12-24 and 2026-12-25. Every value of `SYNO.Core.EventScheduler` is JSON,
+strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw.
 
 - **Accounts.** `create` with `expired` `now` makes a disabled account and answers its `uid`; a name taken answers `3107`.
   `delete` takes a list of names. DSM's Task Scheduler runs a disabled account's tasks all the same.
@@ -106,7 +108,8 @@ DSM refuses them (`117`).
   account answers `3300`.
 - **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
-  the NAS.
+  the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
+  `.bashrc`) is read before it.
 - **What a task inherits.** Run by an administrator (`run`, and presumably the button of DSM's Task Scheduler), the script
   gets the environment of the web request: `HTTP_COOKIE` with the administrator's session, `USERNAME`, `LD_PRELOAD` and
   the rest, and an open descriptor, readable and writable, on a memory file the web server's workers share
@@ -114,7 +117,10 @@ DSM refuses them (`117`).
   itself. Any process of the task's account can read that environment while DSM's shell lives. At the NAS's start, none
   of it.
 - **ACL entries for one account.** `SYNO.Core.ACL` `set` accepts `owner_type` `user`, for a site's account and for the
-  package's own.
+  package's own. A folder holds 200 entries at most (`synoacltool`: `ACL rule number exceed`), and each site adds two at
+  the root of its shared folder, a refusal and its passage: about 97 sites in one shared folder.
+- **What a refusal covers.** An account's refusal at a share's root reaches what inherits from it: a subfolder with an
+  entry of its own allowing `users` stays open to that account. DSM's "No access" closes the whole share.
 
 ## `SYNO.API.Auth.logout` works at version 6
 

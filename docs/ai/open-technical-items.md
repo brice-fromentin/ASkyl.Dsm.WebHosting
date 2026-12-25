@@ -26,11 +26,14 @@ channel or the package's scripts, nor signal the interface or another site, nor 
 stays:
 
 - **The network**, and whatever every DSM account can read outside the shared folders (`/etc/passwd`, for instance).
+- **Folders of its own shared folder with an entry of their own.** A site is refused what its shared folder gives the
+  users; a subfolder where someone gave them an entry of its own stays open to it (measured). Its other shared folders
+  are closed whatever their subfolders hold.
 - **Outliving a stop.** The site's code can kill its own keeper, which runs as the same account: a stop then no longer
-  reaches it. Nothing else is at risk: the interface reads the site as stopped, and refuses to start it, naming the
-  processes in the log, until someone ends them over SSH or restarts the NAS (measured). Left running while the package
-  is stopped, it can take port `64000`, where DSM's `/adwh` alias sends administrators: the package then refuses to
-  start and its log names the account (reasoned).
+  reaches it. The interface reads the site as stopped, and refuses to start or delete it, naming the processes in the
+  log, until someone ends them over SSH or restarts the NAS (measured). An uninstall leaves them running too. Left
+  running while the package is stopped, it can take port `64000`, where DSM's `/adwh` alias sends administrators: the
+  package then refuses to start and its log names the account (reasoned).
 - **A task run by hand.** An administrator who presses *Run* in DSM's Task Scheduler on a site's task hands their DSM
   session to DSM's shell, which runs as that account; a process of the site already alive could read it. The package's
   own **Start** checks first that there is none. DSM does this for every task of every account.
@@ -367,7 +370,6 @@ A second review round of the fixes themselves closed, with the commit:
   in a real nginx where one is installed (CI's first run proves it).
 - **A deleted site could be restarted during its restart wait**: a delete stops the site whatever it reads
   as.
-- **The squatter stop at start only**: upgrade and install stop it too.
 - **Variables that detach a site, and `DOTNET_ROLL_FORWARD` ignored**.
 
 ### Measured, not defects

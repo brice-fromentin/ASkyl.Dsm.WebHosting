@@ -35,7 +35,7 @@ The `.spk` package will be output to the `dist/` folder. Requires `curl`, `tar`,
 The interface then appears in DSM's main menu as **ASkyl Web Hosting**, for administrators only.
 
 Each hosted site runs under a DSM account of its own, disabled for signing in, which reads and writes in the site's
-folder only. The wiki's [Known Limitations](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Known-Limitations#security)
+folder and is refused the NAS's other shared folders. The wiki's [Known Limitations](https://github.com/brice-fromentin/ASkyl.Dsm.WebHosting/wiki/Known-Limitations#security)
 says what a site can still do.
 
 An upgrade from 0.8.6 or older starts from scratch: no site, only the bundled runtime. Read the wiki's
@@ -56,8 +56,8 @@ first.
   DSM administrators can sign in.
 * **Light on the NAS:** the interface runs on the server over one WebSocket per open tab, with no .NET runtime for the
   browser to download, and each site runs as a native process behind DSM's own reverse proxy.
-* **Isolated sites:** each site runs under its own disabled DSM account, started by DSM's Task Scheduler, and cannot
-  touch the interface, the other sites or the NAS's other shared folders.
+* **Isolated sites:** each site runs under its own disabled DSM account, started by DSM's Task Scheduler, and
+  cannot touch the interface, the other sites or the NAS's other shared folders.
 * **Multi-Arch Support:** Actively tested on `x64` architectures; built and packaged to support `armv7` and `armv8` systems.
 
 ---

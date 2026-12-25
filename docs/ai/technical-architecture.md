@@ -398,8 +398,8 @@ the other sites or DSM belongs in the service, as the name and address checks do
 | Service | Interface | Lifetime | Key Features | Dependencies |
 |---------|-----------|----------|--------------|--------------|
 | **DownloaderService** | `IDownloaderService` | Singleton | Streamed .NET runtime downloads (60 s idle timeout, SHA-512 checked), bounded release lookups, the release file for this machine's OS and architecture; the only part of runtime management the tests fake | IConfiguration, TimeProvider, IHttpClientFactory |
-| **SiteKeepers** | `ISiteKeepers` | Singleton | The sites' folders and their access, DSM's local accounts and their processes, the task's script | ILogger, ILoggerFactory, the var folder |
-| **SiteKeeper** | `ISiteKeeper` | Not registered | The package's end of one keeper's pipes, opened by `SiteKeepers`; its runs are `IProcessHandle`s, known only by what the keeper reports | ILogger<SiteKeeper> |
+| **SiteKeepers** | `ISiteKeepers` | Singleton | The sites' folders and their access, DSM's local accounts and their processes, the task's script, each site's log | ILogger, what opens a site's log, the var folder |
+| **SiteKeeper** | `ISiteKeeper` | Not registered | The package's end of one keeper's pipes, opened by `SiteKeepers`; its runs are `IProcessHandle`s, known only by what the keeper reports | The site's own log |
 | **DsmSettingsService** | `IDsmSettingsService` | Singleton | DSM endpoint (loopback on the port of DSM.json, or ADWH_DSM_URL) read via IFileReader at startup and on Reload(); language (synoinfo.conf), read once at startup | ILogger, IFileReader, IConfiguration |
 
 **DsmApiClient Key Features:**
@@ -422,8 +422,8 @@ the other sites or DSM belongs in the service, as the name and address checks do
   `localhost`, never gets the exception. For local debugging only, it also accepts the one certificate whose SHA-256
   fingerprint `ADWH_DSM_CERT_SHA256` names
 - A second named client (`DsmFromNetworkHttpClientName`, `DsmCertificatePolicy.CreateHandlerFromNetwork`) makes the same
-  calls to the same loopback destination under the same policy, but from the NAS's own network address: DSM lets only a
-  session opened so create accounts (_Authentication Flow_)
+  calls to the same loopback destination under the same policy, but from the NAS's own network address (its first IPv4
+  address that is not loopback): DSM lets only a session opened so create accounts (_Authentication Flow_)
 - Loopback only on the NAS: `DsmSettingsService` targets `127.0.0.1` on the `ssl.port` of DSM's web configuration
   (`/usr/syno/etc/www/DSM.json`, key `DsmSettings:WebConfigPath`), or DSM's default 5001 when the file cannot give
   one, so no hostname or trusted certificate is needed and a wrong port fails closed on the root-listener rule.
@@ -432,10 +432,10 @@ the other sites or DSM belongs in the service, as the name and address checks do
   diagnostic uses the same policy
 
 **Output draining (do not remove):** `SiteKeeper` reads each site's `output` pipe for as long as it is open, one log
-line per line written, cut when endless (event 2500002, which goes to the site's own file, see _Serilog
-Configuration_). This is not a logging nicety: a pipe nobody reads fills the OS buffer (64 KB on Linux) and blocks the
-site on its next write, permanently, while it still reads as running. Since every ASP.NET Core application logs to
-console by default, this affects the primary use case.
+line per line written, cut when endless (event 2500002, in the site's own file, see _Serilog Configuration_). This is
+not a logging nicety: a pipe nobody reads fills the OS buffer (64 KB on Linux) and blocks the site on its next write,
+permanently, while it still reads as running. Since every ASP.NET Core application logs to console by default, this
+affects the primary use case.
 
 ---
 
@@ -636,11 +636,10 @@ All services use `[LoggerMessage]` methods — zero CA2254 warnings.
   from `Debug`. Development: `logs/log-.txt` with the same rolling, `Debug` by default, `Microsoft` from
   `Information`, and the console from `Information` as well. The log folder is made owner-only (700) before the first
   line, except on Windows
-- Each hosted site's output (event 2500002, `SiteKeeper.SiteOutputEventId`) goes to a file of its own,
-  `logs/sites/<account>-.txt`, in both environments, opened at its first line (`SiteLogSink`): rolled daily and at 5 MiB,
-  5 files kept, so a verbose site rotates only its own lines away. The application's file holds everything else. The
-  worst case on disk is 70 MiB for the application and 25 MiB per site; a deleted site's files stay
-  (`ApplicationLogFileTests`)
+- All a site's keeper logs, the site's output above all (event 2500002), goes to a logger of its own (`OpenSiteLog`),
+  closed with the keeper's pipes: `logs/sites/<account>-.txt`, in both environments, opened at its first line, rolled
+  daily and at 2 MiB, 5 files kept. A verbose or hostile site rotates only its own lines away. The worst case on disk
+  is 70 MiB for the application and 10 MiB per site; a deleted site's files go with it (`SiteKeepers.DeleteFolderAsync`)
 - Output template: `{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [EventId:{EventId}] {Message:lj}{NewLine}{Exception}`
   (`ApplicationLogFileTests` checks it, with the file's place and name, on the lines the test host writes)
 - Graceful flush: the host owns its logger (`UseSerilog(logger, dispose: true)`) and disposes it with its services,
@@ -744,7 +743,10 @@ WebSiteHostingService (BackgroundService, Singleton)
 │   to; an edit keeps it
 ├── Refuses a name another site has before any DSM call (ValidateNameNotShared, ApiErrorCode.NameInUse), beside the
 │   address check; the persisted check stays as the backstop
-├── Refuses to start a disabled site, the Start button included
+├── Refuses to start a disabled site, the Start button included; a requested start takes the lock of the adds, edits and
+│   removals, since it may repair the account an edit is moving
+├── Refuses to delete a site while a process still runs as its account (ISiteAccountService.CheckEndedAsync): the site
+│   stays, stopped, its account's name being all that leads to that code
 ├── Stops a deleted site whatever it reads as, which also cancels a pending automatic restart; decides an edit's
 │   restart from the lifecycle manager's live state, never the instance's cached IsRunning
 └── Delegates per-site process management to SiteLifecycleManager
@@ -763,10 +765,10 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 ├── Graceful shutdown: SIGTERM to the site's whole process group
 ├── Async WaitForExitAsync with linked cancellation token + timeout
 ├── Force kill fallback, of the whole process group
-├── Exit nobody asked for (Exited, no requested stop): logged with its code (1600023); an enabled site restarts after
-│   5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning (1600025); a
-│   requested start or stop, a disposal or a disabling edit cancels a pending restart, and a requested start that
-│   starts the process clears the count of automatic restarts
+├── Exit nobody asked for (WaitForExitAsync ends, no requested stop): logged with its code (1600023); an enabled site
+│   restarts after 5 s (1600024), at most 3 times within 10 minutes (TimeProvider), else is left stopped with a warning
+│   (1600025); a requested start or stop, a disposal or a disabling edit cancels a pending restart, and a requested
+│   start that starts the process clears the count of automatic restarts
 ├── Thread-safe via a SemaphoreSlim per site: one start, stop, disposal or automatic restart at a time (no TOCTOU race)
 └── Running state read without the lock, so a stop in progress never delays the home grid
 ```
@@ -775,10 +777,11 @@ SiteLifecycleManager (Per-instance, Thread-safe)
 
 A hosted site is the part of the package exposed to the internet by design. It runs as a DSM account of its own,
 disabled from its creation (nobody can sign in with it) and named `adwh-<site>-<4 hex>`, which reaches the site's
-folder and nothing else of the NAS that DSM lets one close. The package has no root and no way to start or signal another
-account's process; DSM's Task Scheduler has. So each site has a DSM task of the same name, owned by that account, whose
-script starts the site's keeper (`target/bin/site.sh`). The keeper decides nothing: the package keeps the whole
-lifecycle (`SiteLifecycleManager`) and gives orders.
+folder and nothing else of the NAS that DSM lets one close, but for a subfolder of its own shared folder to which
+someone gave the users an entry of its own. The package has no root and no way to start or signal another account's
+process; DSM's Task Scheduler has. So each site has a DSM task of the same name, owned by that account, whose script
+starts the site's keeper (`target/bin/site.sh`). The keeper decides nothing: the package keeps the whole lifecycle
+(`SiteLifecycleManager`) and gives orders.
 
 ```text
 Administrator's session                  Package (own account)                    Site's account
@@ -795,12 +798,16 @@ SiteAccountService ── DSM API ──►  account, permissions, task
   that account; the account writes in `home/` and through the pipes, and can neither replace a pipe nor `command`
 - **Orders** `start <run>`, `stop`, `kill`, `end`; **events** `ready <pid>`, `exit <run> <code>`. The package numbers
   each run, so a site writing its own "events" cannot end the next one; anything else is logged and dropped
+- **Nothing is waited for without a limit**: the site's code runs as the account that owns the keeper, and can stop it
+  and fill the pipes. An order waits 1 s, after which that keeper counts as gone; the uninstall's farewell
+  (`dismiss_site_keepers`), 2 s; the events are read ten times a second, 64 bytes at a time. The folder is deleted with
+  `rm`, which a folder swapped for a link meanwhile leads nowhere, where .NET's `Directory.Delete` followed it (measured)
 - **The package gone**: the package holds the pipes open, so the end of `orders` means that it is gone. The keeper stops
   its site, waits for the package's return, then runs itself again from the file an upgrade may have replaced. A
   restart of the package therefore brings its sites back without DSM and without a session
 - **The NAS starting**: DSM runs every site's task as well as the package, in no set order. A keeper found or arriving
-  for a site to start gets its order; one for a site left stopped is sent away. A stopped site costs no process, a
-  running one less than 1 MB for its keeper (PSS, measured)
+  for a site to start gets its order; one for a site left stopped, disabled, past its restarts or whose start failed is
+  sent away. A stopped site costs no process, a running one less than 1 MB for its keeper (PSS, measured)
 - **The account's rights** (`SiteAccountService.PrepareAsync`, in this order): the account, its channel, DSM's "No
   access" on every shared folder but its own (every DSM account is in `users`, to which shared folders are often open),
   the entries on its own share (_Site Folder Permissions_), and last the task. A removal takes them back in the reverse
@@ -812,7 +819,7 @@ SiteAccountService ── DSM API ──►  account, permissions, task
   session cookie included, and with a file of its own open (measured, `dsm-api-notes.md`). The task's script waits for
   DSM's own shell to end, then starts the keeper with an empty environment; the keeper closes what it inherited; it ends
   every process of its account with the site, those that left its process group included; and `LaunchAsync` has DSM run
-  no task while a process of that account is alive (`SiteKeepers.FindProcesses`), since that one could read the cookie
+  no task while a process of that account is alive (`CheckEndedAsync`), since that one could read the cookie
 
 A site of a local run has no account and does not start: `SiteKeepers.IsAvailable` is false outside DSM. The tests run
 the real `site.sh` against the package's end of the pipes, as the account running them (`SiteKeeperTests`): what
@@ -883,8 +890,9 @@ the browser redeems over HTTP for the session cookie.
    to check the password; then, only once DSM took it, from the NAS's own network address, with the code, for the
    session that is kept. DSM refuses to create an account (`105`) to a session opened from loopback, and its Auto Block
    counts the wrong passwords of the network address, never those of loopback; a code serves only once (all measured,
-   `dsm-api-notes.md`). Refused from that address, the administrator is signed in with the loopback session all the
-   same (2900017, 2900018): only adding a site then fails
+   `dsm-api-notes.md`). A wrong code (`404`) ends the sign-in there: sent again from loopback, each mistake counted
+   twice towards DSM's lock of the account. Refused otherwise from that address, the administrator is signed in with the
+   loopback session all the same (2900017, 2900018): only adding a site then fails
 5. Administrator check (see Session Validation) → non-administrators are refused, and the SID DSM just
    issued them is revoked rather than abandoned
 6. SYNO.Core.UserSettings.get (best effort) → the user's language, date and time formats
