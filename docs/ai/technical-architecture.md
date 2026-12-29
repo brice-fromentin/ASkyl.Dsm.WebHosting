@@ -863,7 +863,8 @@ SiteAccountService ── DSM API ──►  account, permissions
   The task itself takes a password, so a new installation. The channel of an account deleted
   by hand is open to that one alone: it is moved out of the way and deleted before the account is made again
 
-A site of a local run has no account and does not start: `SiteKeepers.IsAvailable` is false outside DSM. The tests run
+A site of a local run has no account and does not start: `SiteKeepers.IsAvailable` is false outside DSM. Nor is its file
+looked for, its path being the NAS's: the exception, though handled, stopped the debugger at each launch. The tests run
 the real `site.sh` against the package's end of the pipes, as the account running them (`SiteKeeperTests`), and the
 task's script against folders of their own (`SitesTaskTests`): what
 separates the accounts is DSM's, and is measured on the Virtual DSM.

@@ -252,6 +252,13 @@ public sealed partial class SiteLifecycleManager(
 
     private async Task<ApiResult> StartStoppedSiteAsync(Func<Task<ApiResult>>? launch)
     {
+        // A local run: the paths are the NAS's, and no account could run the site
+        if (!keepers.IsAvailable)
+        {
+            LogNotOnDsm(Configuration.Name);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
+        }
+
         // Opened rather than File.Exists, which also answers false for a file that is there but unreadable
         try
         {
@@ -862,6 +869,12 @@ public sealed partial class SiteLifecycleManager(
     /// </summary>
     [LoggerMessage(EventId = 1600028, Level = LogLevel.Warning, Message = "DSM ran its task for site '{SiteName}', but no keeper came within {Seconds}s")]
     private partial void LogKeeperMissing(string siteName, int seconds);
+
+    /// <summary>
+    /// Logs a site that cannot start outside DSM: a local run.
+    /// </summary>
+    [LoggerMessage(EventId = 1600029, Level = LogLevel.Information, Message = "Site '{SiteName}' does not start: this is not a NAS")]
+    private partial void LogNotOnDsm(string siteName);
 
     #endregion
 }

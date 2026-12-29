@@ -726,6 +726,22 @@ public class SiteLifecycleManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task OutsideDsm_ASiteDoesNotStart_AndItsFileIsNotLookedFor()
+    {
+        // The paths of a local run are the NAS's: the missing file stopped the debugger at each launch
+        _keeper.IsAvailable = false;
+        _configuration.ApplicationRealPath = $"/volume1/{Guid.NewGuid():N}/App.dll";
+        using var thrown = new ThrownExceptions(_configuration.ApplicationRealPath);
+        var manager = CreateManager();
+
+        Assert.False((await manager.StartAsync()).Success);
+
+        Assert.Empty(thrown.Seen);
+        Assert.Empty(_startedProcesses);
+        manager.Dispose();
+    }
+
+    [Fact]
     public async Task AStartWithoutAKeeper_HasDsmBringOne_ThenStartsTheSite()
     {
         _keeper.IsReady = false;
@@ -954,7 +970,7 @@ public class SiteLifecycleManagerTests : IDisposable
             return this;
         }
 
-        public bool IsAvailable => true;
+        public bool IsAvailable { get; set; } = true;
 
         public bool HasAccount(string account) => false;
 

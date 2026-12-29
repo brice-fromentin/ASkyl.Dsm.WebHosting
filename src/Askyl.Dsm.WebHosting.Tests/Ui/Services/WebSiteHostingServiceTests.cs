@@ -57,6 +57,7 @@ public class WebSiteHostingServiceTests : IDisposable
         _keeper = new Mock<ISiteKeeper>();
         _keeper.SetupGet(k => k.IsReady).Returns(true);
         _keepers = new Mock<ISiteKeepers>();
+        _keepers.SetupGet(k => k.IsAvailable).Returns(true);
         _keepers.Setup(k => k.Open(It.IsAny<string>())).Returns(_keeper.Object);
         _keepers.Setup(k => k.HasAccount(It.IsAny<string>())).Returns(true);
         _accounts = new Mock<ISiteAccountService>();
@@ -1125,6 +1126,20 @@ public class WebSiteHostingServiceTests : IDisposable
         Assert.StartsWith(SiteAccountService.AccountPrefix, assigned, StringComparison.Ordinal);
         Assert.Equal(assigned, updated.Value!.Instance.Configuration.Account);
         _accounts.Verify(a => a.PrepareAsync(It.Is<WebSiteConfiguration>(c => c.Account == "admin"), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddWebsiteAsync_OutsideDsm_SavesTheSite_WithoutLookingForItsFile()
+    {
+        _keepers.SetupGet(k => k.IsAvailable).Returns(false);
+        var configuration = CreateRunnableConfiguration();
+        configuration.ApplicationRealPath = $"/volume1/{Guid.NewGuid():N}/App.dll";
+        using var thrown = new ThrownExceptions(configuration.ApplicationRealPath);
+
+        var result = await CreateService().AddWebsiteAsync(configuration, _reverseProxyManager.Object, _accounts.Object);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Empty(thrown.Seen);
     }
 
     [Theory]

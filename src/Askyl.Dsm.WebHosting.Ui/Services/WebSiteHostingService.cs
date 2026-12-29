@@ -968,7 +968,8 @@ public partial class WebSiteHostingService(
     /// </summary>
     private async Task<ApiResult<SavedWebSite>?> ValidateApplicationReadableAsync(WebSiteConfiguration configuration)
     {
-        if (String.IsNullOrEmpty(configuration.ApplicationRealPath))
+        // A local run has no NAS path to open
+        if (String.IsNullOrEmpty(configuration.ApplicationRealPath) || !keepers.IsAvailable)
         {
             return null;
         }
@@ -984,7 +985,7 @@ public partial class WebSiteHostingService(
         }
         catch (IOException)
         {
-            // Missing: a local run has no NAS path
+            // Missing: the start says so, and the site is saved all the same
         }
 
         return null;
