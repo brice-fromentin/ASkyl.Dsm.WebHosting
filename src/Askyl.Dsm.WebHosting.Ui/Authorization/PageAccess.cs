@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Microsoft.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Ui.Authorization;

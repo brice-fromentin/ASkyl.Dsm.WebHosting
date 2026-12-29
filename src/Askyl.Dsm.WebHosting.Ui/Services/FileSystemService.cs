@@ -1,17 +1,17 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Acl;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.Acl;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.Acl;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 

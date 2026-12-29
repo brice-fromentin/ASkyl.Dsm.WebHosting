@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.DSM.FileStation;
 
 public static class FileStationDefaults
 {

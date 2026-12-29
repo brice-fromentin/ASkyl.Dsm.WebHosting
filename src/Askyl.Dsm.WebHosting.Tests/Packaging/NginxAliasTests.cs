@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 

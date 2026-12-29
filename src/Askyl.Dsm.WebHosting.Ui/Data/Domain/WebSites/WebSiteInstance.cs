@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 /// <summary>
 /// A website and its running state, as the dashboard shows it.

@@ -1,5 +1,5 @@
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 

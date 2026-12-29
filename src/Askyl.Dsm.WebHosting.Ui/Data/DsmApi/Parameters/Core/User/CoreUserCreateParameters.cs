@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.User;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.User;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.User;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.User;
 
 /// <summary>
 /// Creates a DSM account.

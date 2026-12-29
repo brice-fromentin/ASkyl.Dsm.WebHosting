@@ -3,22 +3,22 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using AngleSharp.Dom;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Runtime;
-using Askyl.Dsm.WebHosting.Constants.UI;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Components;
 using Askyl.Dsm.WebHosting.Ui.Components.Controls;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
 using Askyl.Dsm.WebHosting.Ui.Components.Pages;
 using Askyl.Dsm.WebHosting.Ui.Components.Patterns.WorkingState;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Constants.UI;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Interfaces;
 using Askyl.Dsm.WebHosting.Ui.Services;
@@ -1760,9 +1760,9 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, true)]
-    [InlineData(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS, false)]
-    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply(Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol, bool enabled)
+    [InlineData(Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP, true)]
+    [InlineData(Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTPS, false)]
+    public async Task WebsiteDialog_GreysOutTheOptionsThatCannotApply(Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType protocol, bool enabled)
     {
         // HSTS means nothing over HTTP, and a disabled site never starts automatically; crossed cases tell the two apart
         var site = ValidSite();
@@ -1774,7 +1774,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         Assert.False(checkboxes[0].HasAttribute("disabled"));
         Assert.Equal(!enabled, checkboxes[1].HasAttribute("disabled"));
-        Assert.Equal(protocol == Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP, checkboxes[2].HasAttribute("disabled"));
+        Assert.Equal(protocol == Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP, checkboxes[2].HasAttribute("disabled"));
     }
 
     [Fact]
@@ -1786,10 +1786,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         Assert.True(HstsTicked());
 
-        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP).ToString()));
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP).ToString()));
         cut.WaitForAssertion(() => Assert.False(HstsTicked()));
 
-        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS).ToString()));
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTPS).ToString()));
         cut.WaitForAssertion(() => Assert.True(HstsTicked()));
     }
 
@@ -1809,10 +1809,10 @@ public partial class ComponentRenderingTests : IAsyncLifetime
             CertificateSelect(cut).FindAll("fluent-option").Select(option => option.TextContent.Trim()));
 
         // Greyed out over HTTP as HSTS is, the choice kept for a switch back
-        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP);
+        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP);
         cut.WaitForAssertion(() => Assert.True(CertificateSelect(cut).Instance.Disabled));
 
-        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTPS);
+        await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTPS);
         cut.WaitForAssertion(() => Assert.False(CertificateSelect(cut).Instance.Disabled));
         Assert.Equal(ImportedCertificate.Id, CertificateSelect(cut).Instance.Value);
     }
@@ -1828,7 +1828,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         if (edit)
         {
             // Saved over HTTP: the service refuses an HTTPS site without a binding
-            site.Configuration.Protocol = Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP;
+            site.Configuration.Protocol = Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP;
         }
 
         var cut = await OpenWebsiteDialogAsync(site);
@@ -1873,7 +1873,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
 
         if (http)
         {
-            await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP);
+            await SwitchProtocolAsync(cut, Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP);
         }
 
         cut.WaitForAssertion(() => cut.Find("form").Submit());
@@ -1901,7 +1901,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
     static IRenderedComponent<FluentSelect<string, string>> CertificateSelect(IRenderedComponent<FluentDialogProvider> cut)
         => cut.FindComponents<FluentSelect<string, string>>()[1];
 
-    static Task SwitchProtocolAsync(IRenderedComponent<FluentDialogProvider> cut, Askyl.Dsm.WebHosting.Constants.Network.ProtocolType protocol)
+    static Task SwitchProtocolAsync(IRenderedComponent<FluentDialogProvider> cut, Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType protocol)
         => cut.InvokeAsync(() => cut.FindComponent<FluentSelect<string, string>>().Instance.ValueChanged.InvokeAsync(((int)protocol).ToString()));
 
     void SetupCertificates(string? boundId)
@@ -1957,7 +1957,7 @@ public partial class ComponentRenderingTests : IAsyncLifetime
         var cut = await OpenWebsiteDialogAsync(site);
         var select = cut.FindComponent<FluentSelect<string, string>>();
 
-        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Constants.Network.ProtocolType.HTTP).ToString()));
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(((int)Askyl.Dsm.WebHosting.Ui.Constants.Network.ProtocolType.HTTP).ToString()));
 
         cut.WaitForAssertion(() => Assert.Equal(after.ToString(CultureInfo.InvariantCulture), cut.FindAll("fluent-text-input")[PublicPortField].GetAttribute("value")));
     }

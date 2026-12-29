@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Share;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Share;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Share;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.Share;
 
 /// <summary>
 /// Lists an account's permission on every shared folder, or sets those the entry carries.

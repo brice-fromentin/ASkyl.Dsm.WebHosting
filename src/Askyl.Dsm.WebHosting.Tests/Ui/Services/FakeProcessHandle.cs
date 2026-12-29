@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;
 

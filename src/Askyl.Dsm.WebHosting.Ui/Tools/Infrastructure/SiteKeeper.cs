@@ -3,7 +3,7 @@ using System.IO.Pipes;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// The package's end of the three named pipes it shares with a site's keeper (<c>site.sh</c>). The site's account can

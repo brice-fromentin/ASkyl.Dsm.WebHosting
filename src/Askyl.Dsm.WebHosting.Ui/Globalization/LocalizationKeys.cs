@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Globalization;
+namespace Askyl.Dsm.WebHosting.Ui.Globalization;
 
 /// <summary>
 /// Localization keys: each matches a &lt;data name="..."&gt; entry of SharedResource.resx.

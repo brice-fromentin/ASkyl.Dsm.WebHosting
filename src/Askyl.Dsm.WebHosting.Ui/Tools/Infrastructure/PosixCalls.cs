@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// The POSIX calls .NET has no equivalent for: the product runs on Linux, and its tests on Linux or macOS.

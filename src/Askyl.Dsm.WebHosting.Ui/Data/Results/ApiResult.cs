@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Results;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Results;
 
 /// <summary>
 /// An operation's outcome, returned rather than thrown so the page shows its message.

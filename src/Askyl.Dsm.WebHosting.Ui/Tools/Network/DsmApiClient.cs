@@ -1,15 +1,15 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Info;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 
-namespace Askyl.Dsm.WebHosting.Tools.Network;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Network;
 
 public partial class DsmApiClient(IHttpClientFactory httpClientFactory, IDsmSettingsService settingsService, ILogger<DsmApiClient> logger)
     : IAsyncDisposable

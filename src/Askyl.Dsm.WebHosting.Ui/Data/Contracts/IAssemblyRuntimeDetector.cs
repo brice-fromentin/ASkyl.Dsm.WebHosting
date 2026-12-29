@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// Detects the required .NET runtime framework from assembly files.

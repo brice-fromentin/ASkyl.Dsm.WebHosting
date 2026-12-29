@@ -1,9 +1,9 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Tests.Tools.Network;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;

@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 

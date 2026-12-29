@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Share;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Share;
 
 /// <summary>
 /// What one account may do in one shared folder, as DSM's own account editor shows it; <see cref="IsDenied"/> is its

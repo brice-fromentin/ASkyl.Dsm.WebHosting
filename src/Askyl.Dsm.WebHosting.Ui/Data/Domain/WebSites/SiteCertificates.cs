@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 /// <summary>
 /// One of DSM's certificates as the site dialog offers it: <paramref name="Name"/> is the name it was issued to, then its

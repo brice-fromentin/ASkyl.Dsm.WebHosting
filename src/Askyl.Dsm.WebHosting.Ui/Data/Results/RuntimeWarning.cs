@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Results;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Results;
 
 /// <summary>
 /// What a saved site's runtime lacks. The save itself succeeded: this never makes it a failure.

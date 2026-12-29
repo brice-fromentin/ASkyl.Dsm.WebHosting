@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Askyl.Dsm.WebHosting.Tools.Diagnostics;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Diagnostics;
 
 /// <summary>
 /// The version this build carries, for the UI and the logs.

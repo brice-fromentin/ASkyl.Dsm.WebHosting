@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.FileStation;
 
-namespace Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
 
 /// <summary>
 /// A site's account and the application it runs: its folder is the account's to read and write, the rest of the shared

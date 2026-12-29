@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Askyl.Dsm.WebHosting.Globalization.Validators;
+namespace Askyl.Dsm.WebHosting.Ui.Globalization.Validators;
 
 public static class ValidationResultExtensions
 {

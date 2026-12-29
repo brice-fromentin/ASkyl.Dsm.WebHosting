@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.ReverseProxy;
 
 public class ReverseProxyUuids : List<Guid>
 {

@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.Application;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 public static class WebSiteConstants
 {

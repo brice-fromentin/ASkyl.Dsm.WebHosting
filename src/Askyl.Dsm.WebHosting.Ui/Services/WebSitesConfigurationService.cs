@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.JSON;
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Constants.JSON;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 

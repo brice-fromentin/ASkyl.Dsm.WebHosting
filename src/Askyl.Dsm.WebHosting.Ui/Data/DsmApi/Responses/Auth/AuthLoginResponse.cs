@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Auth;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Auth;
 
 public class AuthLoginResponse : ApiResponseBase<AuthLogin>
 {

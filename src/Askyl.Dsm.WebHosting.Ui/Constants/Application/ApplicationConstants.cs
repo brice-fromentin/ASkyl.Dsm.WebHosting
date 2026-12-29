@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.Application;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 /// <summary>
 /// Application settings constants; website hosting ones live in <see cref="WebSiteConstants"/>.

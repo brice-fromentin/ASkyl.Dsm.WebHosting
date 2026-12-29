@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.EventScheduler;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.EventScheduler;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.EventScheduler;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.EventScheduler;
 
 /// <summary>
 /// One call on a task, by its name.

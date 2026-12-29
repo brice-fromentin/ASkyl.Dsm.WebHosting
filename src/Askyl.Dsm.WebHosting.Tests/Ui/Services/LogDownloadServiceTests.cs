@@ -1,7 +1,7 @@
 using System.IO.Compression;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Services;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;

@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.DSM.API;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
 
 public static class ApiConstants
 {

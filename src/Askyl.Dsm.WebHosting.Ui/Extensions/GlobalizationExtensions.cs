@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.Globalization;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Tools.Converters;
+using Askyl.Dsm.WebHosting.Ui.Constants.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Converters;
 
 namespace Askyl.Dsm.WebHosting.Ui.Extensions;
 

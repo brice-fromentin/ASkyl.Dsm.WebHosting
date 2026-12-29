@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
 /// <summary>
 /// The .NET runtime an assembly requires.

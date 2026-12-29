@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
 
 public interface IApiParameters
 {

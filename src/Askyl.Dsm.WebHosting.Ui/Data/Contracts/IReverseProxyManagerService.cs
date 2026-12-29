@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 public interface IReverseProxyManagerService
 {

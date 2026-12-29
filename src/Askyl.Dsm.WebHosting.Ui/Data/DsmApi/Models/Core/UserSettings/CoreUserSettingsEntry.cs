@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.UserSettings;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.UserSettings;
 
 /// <summary>
 /// Empty entry for SYNO.Core.UserSettings.get — no parameters required.

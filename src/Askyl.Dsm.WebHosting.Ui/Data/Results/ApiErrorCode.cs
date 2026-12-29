@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Results;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Results;
 
 /// <summary>
 /// Standard error codes for API operations.

@@ -5,7 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Askyl.Dsm.WebHosting.Tools.Network;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Network;
 
 /// <summary>
 /// The one certificate policy for reaching DSM: default validation, plus a loopback IP literal whose port a root-owned

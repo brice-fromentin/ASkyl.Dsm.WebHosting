@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Certificate;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.Certificate;
 
 /// <summary>
 /// DSM's certificates, each with the services bound to it (a reverse-proxy rule is one, by its UUID).

@@ -3,8 +3,8 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Tests.Ui;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tests.Packaging;
 

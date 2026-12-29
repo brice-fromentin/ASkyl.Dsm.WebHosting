@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;

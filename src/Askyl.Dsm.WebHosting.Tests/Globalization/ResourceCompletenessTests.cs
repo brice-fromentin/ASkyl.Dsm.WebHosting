@@ -30,9 +30,9 @@ public class ResourceCompletenessTests
 
     private static ResourceManager GetResourceManager()
     {
-        var assembly = typeof(WebHosting.Globalization.Resources.SharedResource).Assembly;
+        var assembly = typeof(WebHosting.Ui.Globalization.Resources.SharedResource).Assembly;
         var resourceManager = new ResourceManager(
-            "Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource",
+            "Askyl.Dsm.WebHosting.Ui.Globalization.Resources.SharedResource",
             assembly);
 
         // Precondition: the embedded resource exists (requires a full build); the manifest avoids satellite timing issues
@@ -110,11 +110,11 @@ public class ResourceCompletenessTests
     public void Resources_LocalizationKeys_MatchResxKeys()
     {
         // Arrange - read .resx file directly to get all keys
-        var assembly = typeof(WebHosting.Globalization.Resources.SharedResource).Assembly;
+        var assembly = typeof(WebHosting.Ui.Globalization.Resources.SharedResource).Assembly;
         var resxKeys = GetEmbeddedResxKeys(assembly);
 
         // Act — collect all key values from LK.cs via reflection
-        var keysType = typeof(WebHosting.Globalization.LK);
+        var keysType = typeof(WebHosting.Ui.Globalization.LK);
         var localizationKeys = CollectLocalizationKeys(keysType);
 
         // Assert — every key in LK should exist in the .resx
@@ -130,11 +130,11 @@ public class ResourceCompletenessTests
     public void Resources_NoOrphanedResxKeys()
     {
         // Arrange
-        var assembly = typeof(WebHosting.Globalization.Resources.SharedResource).Assembly;
+        var assembly = typeof(WebHosting.Ui.Globalization.Resources.SharedResource).Assembly;
         var resxKeys = GetEmbeddedResxKeys(assembly);
 
         // Act — collect all key values from LK.cs via reflection
-        var keysType = typeof(WebHosting.Globalization.LK);
+        var keysType = typeof(WebHosting.Ui.Globalization.LK);
         var localizationKeys = CollectLocalizationKeys(keysType);
 
         // FluentUILocalizer reads FluentUI_<key> entries under FluentUI's own key: referenced when FluentUI has that key
@@ -185,7 +185,7 @@ public class ResourceCompletenessTests
     {
         var keys = new HashSet<string>();
         var resourceName = assembly.GetManifestResourceNames()
-            .FirstOrDefault(n => n == "Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource.resources");
+            .FirstOrDefault(n => n == "Askyl.Dsm.WebHosting.Ui.Globalization.Resources.SharedResource.resources");
 
         if (resourceName is not null)
         {

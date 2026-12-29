@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.Network;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.Network;
 
 public enum ProtocolType
 {

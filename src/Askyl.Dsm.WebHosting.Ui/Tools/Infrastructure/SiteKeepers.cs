@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// The sites' folders, under the package's var: <c>sites/&lt;account&gt;</c>, which only the package and that account can

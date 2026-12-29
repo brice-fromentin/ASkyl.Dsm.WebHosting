@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
 
 /// <summary>
 /// Outcome of one diagnostic check.

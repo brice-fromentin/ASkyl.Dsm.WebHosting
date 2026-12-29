@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 

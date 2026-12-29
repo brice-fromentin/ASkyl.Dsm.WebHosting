@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Licensing;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Licensing;
 
 namespace Askyl.Dsm.WebHosting.Ui.Interfaces;
 

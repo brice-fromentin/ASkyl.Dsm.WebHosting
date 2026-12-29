@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
 
 public record ApiInformationQuery
 {

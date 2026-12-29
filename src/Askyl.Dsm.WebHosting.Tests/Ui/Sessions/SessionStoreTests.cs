@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Auth;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;

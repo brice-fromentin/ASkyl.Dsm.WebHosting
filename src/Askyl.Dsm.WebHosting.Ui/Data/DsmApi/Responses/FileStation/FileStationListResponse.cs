@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.FileStation;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.FileStation;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.FileStation;
 
 public class FileStationListResponse : ApiResponseBase<FileStationListData>
 {

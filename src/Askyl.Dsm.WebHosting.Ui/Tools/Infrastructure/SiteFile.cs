@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// Reads the files of a site's folder, which the site itself can write: a named pipe in place of one would block its

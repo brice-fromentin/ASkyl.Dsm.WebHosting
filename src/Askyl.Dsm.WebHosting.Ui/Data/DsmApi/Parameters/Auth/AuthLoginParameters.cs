@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Auth;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Auth;
 
 public class AuthLoginParameters(AuthenticateLogin? entry = null)
     : ApiParametersBase<AuthenticateLogin>(entry)

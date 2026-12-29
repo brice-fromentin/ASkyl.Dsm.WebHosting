@@ -1,7 +1,7 @@
 using System.Globalization;
-using Askyl.Dsm.WebHosting.Constants.Globalization;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Globalization.Resources;
+using Askyl.Dsm.WebHosting.Ui.Constants.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Globalization.Resources;
 
 namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 

@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
 
-namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 /// <summary>
 /// A save's outcome: the saved site, what its runtime lacks as that save detected it, and why the start that followed

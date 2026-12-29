@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Share;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Share;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Share;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.Share;
 
 public class SharePermissionListResponse : ApiResponseBase<SharePermissionList>
 {

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Auth;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Auth;
 
 public record AuthenticateLogin
 {

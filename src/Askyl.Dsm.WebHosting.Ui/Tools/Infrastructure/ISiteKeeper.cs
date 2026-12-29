@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// What a site runs: the program, the one argument it gets whatever that holds, its folder and its variables.
