@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.UserSettings;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.UserSettings;
 
 /// <summary>
 /// Response of SYNO.Core.UserSettings.get (about 1400 lines); only its Personal section is read.

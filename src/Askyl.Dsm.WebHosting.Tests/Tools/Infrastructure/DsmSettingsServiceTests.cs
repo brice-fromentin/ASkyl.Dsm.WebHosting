@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.System;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Info;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;

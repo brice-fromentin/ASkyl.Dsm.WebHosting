@@ -1,7 +1,7 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
-namespace Askyl.Dsm.WebHosting.Tools.Network;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Network;
 
 /// <summary>
 /// Tells who owns a loopback listener, so a port an unprivileged process could bind is never taken for DSM.

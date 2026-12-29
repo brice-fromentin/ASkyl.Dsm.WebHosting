@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// The DSM endpoint, read at startup and on <see cref="Reload"/>, and the system language, read once at startup.

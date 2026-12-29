@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Acl;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Acl;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.Acl;
 
 public class CoreAclSetParameters(CoreAclSet? entry = null)
     : ApiParametersBase<CoreAclSet>(entry)

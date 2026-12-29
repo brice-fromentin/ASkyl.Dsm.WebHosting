@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Constants.JSON;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.JSON;
 
 public static class JsonOptionsCache
 {

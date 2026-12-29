@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Askyl.Dsm.WebHosting.Constants.Runtime;
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Constants.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.FluentUI.AspNetCore.Components;

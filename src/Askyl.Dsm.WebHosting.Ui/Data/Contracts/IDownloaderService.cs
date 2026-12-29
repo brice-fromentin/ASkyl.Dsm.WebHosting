@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// Service for downloading and managing .NET runtime releases.

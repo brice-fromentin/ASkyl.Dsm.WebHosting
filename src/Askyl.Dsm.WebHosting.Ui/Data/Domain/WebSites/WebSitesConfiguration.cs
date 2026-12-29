@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 public class WebSitesConfiguration
 {

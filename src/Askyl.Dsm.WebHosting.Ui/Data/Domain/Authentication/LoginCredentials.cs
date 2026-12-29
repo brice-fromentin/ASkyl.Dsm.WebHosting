@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 
-namespace Askyl.Dsm.WebHosting.Data.Domain.Authentication;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Authentication;
 
 /// <summary>
 /// Mutable because Login.razor binds every property two-way.

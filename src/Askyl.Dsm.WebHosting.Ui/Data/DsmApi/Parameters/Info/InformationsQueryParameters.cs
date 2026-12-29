@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Info;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Info;
 
 public class InformationsQueryParameters()
     : ApiParametersBase<ApiInformationQuery>()

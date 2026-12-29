@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
 
 /// <summary>
 /// One call to a DSM API: which one, and what it sends.

@@ -1,17 +1,17 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Network;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.Certificate;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Certificate;
-using Askyl.Dsm.WebHosting.Tools.Extensions;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Network;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Certificate;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.ReverseProxy;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.Certificate;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.AppPortal.ReverseProxy;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.Certificate;
+using Askyl.Dsm.WebHosting.Ui.Tools.Extensions;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 

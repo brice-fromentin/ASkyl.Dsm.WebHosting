@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.FileStation;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.FileStation;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.FileStation;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.FileStation;
 
 public class FileStationListShareParameters(FileStationListShare? entry = null)
     : ApiParametersBase<FileStationListShare>(entry)

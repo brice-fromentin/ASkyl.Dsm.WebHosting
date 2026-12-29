@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;

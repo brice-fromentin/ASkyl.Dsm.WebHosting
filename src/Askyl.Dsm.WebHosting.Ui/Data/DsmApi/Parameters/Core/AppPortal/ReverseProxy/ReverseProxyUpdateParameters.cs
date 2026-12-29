@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.AppPortal.ReverseProxy;
 
 public class ReverseProxyUpdateParameters(Models.ReverseProxy.ReverseProxy proxy)
     : ApiParametersBase<Models.ReverseProxy.ReverseProxy>(proxy)

@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// File system reads, behind an interface so tests need no real files.

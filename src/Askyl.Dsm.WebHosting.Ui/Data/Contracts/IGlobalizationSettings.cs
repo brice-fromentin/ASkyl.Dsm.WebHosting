@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// Provides globalization settings discovered at server startup.

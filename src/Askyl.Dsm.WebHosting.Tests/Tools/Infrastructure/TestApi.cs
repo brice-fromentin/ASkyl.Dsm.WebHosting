@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
 

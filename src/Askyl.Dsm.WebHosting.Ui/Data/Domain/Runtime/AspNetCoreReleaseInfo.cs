@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
 /// <summary>
 /// Mirrors ReleaseType from Microsoft.Deployment.DotNet.Releases, so it casts directly without the data model depending on it.

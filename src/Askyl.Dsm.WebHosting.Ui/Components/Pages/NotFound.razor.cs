@@ -1,5 +1,5 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Microsoft.AspNetCore.Components;
 
 namespace Askyl.Dsm.WebHosting.Ui.Components.Pages;

@@ -1,5 +1,5 @@
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Tools.Extensions;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Tools.Extensions;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Extensions;
 

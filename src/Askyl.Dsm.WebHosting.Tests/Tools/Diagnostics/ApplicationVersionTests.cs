@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Tools.Diagnostics;
+using Askyl.Dsm.WebHosting.Ui.Tools.Diagnostics;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Diagnostics;
 

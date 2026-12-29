@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
 
 /// <summary>
 /// A file or folder, as exchanged between server and client.

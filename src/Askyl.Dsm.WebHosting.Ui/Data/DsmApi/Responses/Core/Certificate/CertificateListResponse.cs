@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Certificate;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Certificate;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.Certificate;
 
 public class CertificateListResponse : ApiResponseBase<CertificateList>
 {

@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 using Microsoft.Deployment.DotNet.Releases;
 
-namespace Askyl.Dsm.WebHosting.Tools.Runtime;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Runtime;
 
 /// <summary>
 /// Lists and downloads ASP.NET Core runtime releases.

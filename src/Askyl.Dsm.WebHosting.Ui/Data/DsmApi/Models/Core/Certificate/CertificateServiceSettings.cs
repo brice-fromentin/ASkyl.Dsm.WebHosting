@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Certificate;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Certificate;
 
 public class CertificateServiceSettings : List<CertificateServiceSetting>
 {

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 
 /// <summary>
 /// Marker interface for all API response types — provides compile-time access to Success and Error.

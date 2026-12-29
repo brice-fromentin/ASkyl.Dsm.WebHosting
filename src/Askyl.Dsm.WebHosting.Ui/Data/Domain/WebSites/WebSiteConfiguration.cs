@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.Network;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Network;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 
-namespace Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
 /// <summary>
 /// A site's configuration. Its rules serve the site dialog and the hosting service alike, through

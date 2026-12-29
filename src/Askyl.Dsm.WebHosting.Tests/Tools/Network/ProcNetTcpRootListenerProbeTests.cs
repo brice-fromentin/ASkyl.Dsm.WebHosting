@@ -1,6 +1,6 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;

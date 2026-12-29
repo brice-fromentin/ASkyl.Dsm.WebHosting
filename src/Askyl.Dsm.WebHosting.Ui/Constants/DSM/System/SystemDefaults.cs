@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.DSM.System;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.DSM.System;
 
 public static class SystemDefaults
 {

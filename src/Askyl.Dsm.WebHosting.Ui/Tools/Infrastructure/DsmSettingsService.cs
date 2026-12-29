@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text.Json;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
-using Askyl.Dsm.WebHosting.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.System;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// Reads DSM's endpoint (at startup and on <see cref="Reload"/>) and the language of synoinfo.conf (at startup): loopback

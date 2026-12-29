@@ -1,5 +1,5 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Authorization;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Authorization;
 

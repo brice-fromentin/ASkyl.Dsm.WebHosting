@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// A running process, behind an interface so tests need no real one.

@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// The sites' rules in DSM's reverse proxy, each found by its address: protocol, host name and public port.

@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Auth;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Auth;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Askyl.Dsm.WebHosting.Ui.Sessions;

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.ReverseProxy;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.ReverseProxy;
 
 public record ReverseProxyBackend(
     [property: JsonPropertyName("fqdn")] string? Fqdn,

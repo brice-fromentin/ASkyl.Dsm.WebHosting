@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.UI;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.UI;
 
 public static class LayoutConstants
 {
