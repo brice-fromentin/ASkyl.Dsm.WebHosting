@@ -23,8 +23,8 @@ The orientation below is the minimum needed to know where to look; it is not a s
 
 Solution: `src/Askyl.Dsm.WebHosting.slnx` (XML slnx format). All projects target `net10.0` in C# 14 (scoped
 `extension` blocks are used), with no preview features. Two projects: `Ui` holds the whole application, its former
-support projects now folders that keep their namespaces (`Constants/`, `Data/`, `Globalization/`, `Tools/`); `Tests`
-references `Ui` only.
+support projects now folders whose namespace is their path, like every other (`Constants/`, `Data/`, `Globalization/`,
+`Tools/`); `Tests` references `Ui` only.
 
 Key structural facts that span several folders:
 
@@ -323,7 +323,7 @@ if (condition)
 ### 6.5 Constants Management
 
 - Name every magic number and string: as a `private const` of the class that uses it (`internal const` when tests
-  read it; `Program.cs` uses its `partial class Program`), or in `Askyl.Dsm.WebHosting.Constants`, grouped by topic,
+  read it; `Program.cs` uses its `partial class Program`), or in `Askyl.Dsm.WebHosting.Ui.Constants`, grouped by topic,
   when two or more classes use it. A value returned by a property that already names it (a DSM call's `Method`) needs
   no second name
 - Use named constants or enums instead of hard‑coded values
@@ -419,7 +419,7 @@ After EVERY code modification:
 
 ### During Writing
 
-- [ ] Name every literal: a constant of the class that uses it, or a shared one from `Askyl.Dsm.WebHosting.Constants`
+- [ ] Name every literal: a constant of the class that uses it, or a shared one from `Askyl.Dsm.WebHosting.Ui.Constants`
   when several classes use it
 - [ ] Use the class's `[LoggerMessage]` methods (no direct `ILogger` calls)
 - [ ] Method declarations with ≤ 4 params on one line (unless > 200 chars)
