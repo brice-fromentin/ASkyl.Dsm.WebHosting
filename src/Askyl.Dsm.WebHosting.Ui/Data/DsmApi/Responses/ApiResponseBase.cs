@@ -7,8 +7,14 @@ namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 /// </summary>
 public interface IApiResponse
 {
+    /// <summary>
+    /// DSM's own verdict; it answers HTTP 200 either way.
+    /// </summary>
     bool Success { get; }
 
+    /// <summary>
+    /// Why DSM refused; null when it did not say, or did not refuse.
+    /// </summary>
     ApiError? Error { get; }
 }
 

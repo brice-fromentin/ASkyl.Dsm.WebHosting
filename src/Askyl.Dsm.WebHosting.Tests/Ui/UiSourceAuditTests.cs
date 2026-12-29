@@ -229,6 +229,18 @@ public partial class UiSourceAuditTests
     private static partial Regex DeclaredTypeName();
 
     /// <summary>
+    /// An interface, to the brace that closes it at the start of a line.
+    /// </summary>
+    [GeneratedRegex(@"^(?:public |internal )?(?:partial )?interface .*?^\}", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex InterfaceDeclaration();
+
+    /// <summary>
+    /// A member of a type at the start of a line, with neither documentation nor an attribute on the line above.
+    /// </summary>
+    [GeneratedRegex(@"(?<!^ {4}(?:///|\[)[^\n]*\n)^ {4}(?<member>[A-Za-z][^\n]*)", RegexOptions.Multiline)]
+    private static partial Regex SilentMember();
+
+    /// <summary>
     /// A C# source with its comments, strings and character literals blanked.
     /// </summary>
     static string CSharpCode(string source) => CSharpNoise().Replace(source, noise => Blank(noise.Value));
@@ -937,6 +949,18 @@ public partial class UiSourceAuditTests
             .Select(tag => $"{tag.Location} <{tag.Name}>")];
 
         AssertNone(unkeyed);
+    }
+
+    [Fact]
+    public void EveryInterfaceMember_SaysWhatItDoes()
+    {
+        // Some members did and some did not, in the same interface
+        string[] silent = [.. from path in SourceFiles("*.cs")
+                              from declaration in InterfaceDeclaration().Matches(File.ReadAllText(path))
+                              from member in SilentMember().Matches(declaration.Value)
+                              select $"{Path.GetFileName(path)}: {member.Groups["member"].Value}"];
+
+        AssertNone(silent);
     }
 
     [Fact]

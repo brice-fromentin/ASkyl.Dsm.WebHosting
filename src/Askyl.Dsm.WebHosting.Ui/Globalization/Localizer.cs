@@ -8,6 +8,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Globalization;
 /// </summary>
 public interface ILocalizer
 {
+    /// <summary>
+    /// The text in the current UI culture, formatted with <paramref name="arguments"/>; the key in brackets when it is missing.
+    /// </summary>
     string this[string name, params object[] arguments] { get; }
 }
 

@@ -166,6 +166,7 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
     logger call is looked for in both;
   - an `@inject` in a `.razor` file: a component takes its services through its code-behind's primary constructor,
     one without other code included;
+  - in the `.cs` files of the UI project, an interface member without a `<summary>`;
   - in the `.cs` files of the UI and test projects, a namespace other than its folder's;
   - in the same files, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made

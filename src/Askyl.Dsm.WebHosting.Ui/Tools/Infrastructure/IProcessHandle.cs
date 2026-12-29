@@ -5,6 +5,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 /// </summary>
 public interface IProcessHandle
 {
+    /// <summary>
+    /// Whether the process has ended, whoever ended it.
+    /// </summary>
     bool HasExited { get; }
 
     /// <summary>
