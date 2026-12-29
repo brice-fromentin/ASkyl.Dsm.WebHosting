@@ -24,9 +24,19 @@ public interface IWebSiteHostingService
     /// </summary>
     Task<ApiResult<SavedWebSite>> UpdateWebsiteAsync(WebSiteConfiguration configuration, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stops a website and deletes it, with its rule in DSM. A rule DSM keeps does not bring the site back: the result, a
+    /// success, names it.
+    /// </summary>
     Task<ApiResult> RemoveWebsiteAsync(Guid id, IReverseProxyManagerService reverseProxy, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Starts a website; refuses one that is disabled.
+    /// </summary>
     Task<ApiResult> StartWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stops a website, which gets its own timeout to finish; a success when it is stopped already.
+    /// </summary>
     Task<ApiResult> StopWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 }

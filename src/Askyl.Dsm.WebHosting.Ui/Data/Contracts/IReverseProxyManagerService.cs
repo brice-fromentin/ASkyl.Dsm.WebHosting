@@ -2,12 +2,26 @@ using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
 
 namespace Askyl.Dsm.WebHosting.Data.Contracts;
 
+/// <summary>
+/// The sites' rules in DSM's reverse proxy, each found by its address: protocol, host name and public port.
+/// </summary>
 public interface IReverseProxyManagerService
 {
+    /// <summary>
+    /// Creates the site's rule. False when one was already at its address: it is taken over, with the site's settings.
+    /// Throws when DSM refuses.
+    /// </summary>
     Task<bool> CreateAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Gives the site's rule its new settings, whether DSM has it at the previous address or already at the new one. Throws
+    /// when there is none, or when DSM refuses.
+    /// </summary>
     Task UpdateAsync(WebSiteConfiguration previous, WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Deletes the site's rule; nothing to do when there is none. Throws when DSM refuses, or does not list its rules.
+    /// </summary>
     Task DeleteAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default);
 
     /// <summary>
