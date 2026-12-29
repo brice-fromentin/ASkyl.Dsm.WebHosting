@@ -939,6 +939,20 @@ public partial class UiSourceAuditTests
         AssertNone(unkeyed);
     }
 
+    [Fact]
+    public void EveryNamespace_IsItsFolders()
+    {
+        // The editor's own rule (IDE0130) says nothing of partial types, and stops no build
+        var root = SourceRoot();
+        string[] astray = [.. from path in SourceFiles("*.cs", ConstantsAuditedProjects)
+                              let declared = NamespaceDeclaration().Match(File.ReadAllText(path)).Groups["name"].Value
+                              let folder = Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '.')
+                              where declared.Length != 0 && declared != folder
+                              select $"{Path.GetRelativePath(root, path)}: {declared}, not {folder}"];
+
+        AssertNone(astray);
+    }
+
     /// <summary>
     /// Lists every finding in full; <c>Assert.Empty</c> truncates each entry before the part that matters.
     /// </summary>

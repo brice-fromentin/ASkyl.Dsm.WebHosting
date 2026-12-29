@@ -83,7 +83,8 @@ Directory.CreateDirectory(output);
 
 foreach (var (size, source) in sources)
 {
-    File.WriteAllText(Path.Combine(output, $"Size{size}.cs"), source);
+    // A folder per size, as each has its namespace
+    File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(output, $"Size{size}")).FullName, "Icons.cs"), source);
     Console.WriteLine($"Size{size}: {used.Count(icon => icon.Size == size)} icons");
 }
 

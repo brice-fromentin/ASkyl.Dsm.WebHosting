@@ -36,7 +36,8 @@ public interface IWebSiteHostingService
         IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stops a website and deletes it, with its rule and its account in DSM.
+    /// Stops a website and deletes it, with its rule and its account in DSM. What DSM keeps does not bring the site back: the
+    /// result, a success, names it.
     /// </summary>
     /// <param name="id">The site to delete.</param>
     /// <inheritdoc cref="AddWebsiteAsync" path="/param[@name!='configuration']"/>
@@ -44,7 +45,14 @@ public interface IWebSiteHostingService
         Guid id, IReverseProxyManagerService reverseProxy, ISiteAccountService accounts,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Starts a website; refuses one that is disabled. The account and its permissions are prepared again first, with the
+    /// caller's session.
+    /// </summary>
     Task<ApiResult> StartWebsiteAsync(Guid id, ISiteAccountService accounts, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stops a website, which gets its own timeout to finish; a success when it is stopped already.
+    /// </summary>
     Task<ApiResult> StopWebsiteAsync(Guid id, CancellationToken cancellationToken = default);
 }

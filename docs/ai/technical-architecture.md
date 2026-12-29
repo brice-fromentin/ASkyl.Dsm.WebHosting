@@ -94,8 +94,8 @@ Askyl.Dsm.WebHosting.slnx
 ```
 
 The four folders were projects of their own, each with a single consumer, as was `Logging`, whose log
-methods now sit beside the class that logs (see [Logging](#6-logging)). They keep their namespaces
-(`Askyl.Dsm.WebHosting.Constants`, `.Data`, `.Globalization`, `.Tools`): nothing ties a namespace to a folder here.
+methods now sit beside the class that logs (see [Logging](#6-logging)). A namespace is its folder's, everywhere:
+`Askyl.Dsm.WebHosting.Ui.Data.Contracts` for `Data/Contracts/` (`UiSourceAuditTests`).
 
 ### Key Characteristics
 
@@ -166,7 +166,8 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
     logger call is looked for in both;
   - an `@inject` in a `.razor` file: a component takes its services through its code-behind's primary constructor,
     one without other code included;
-  - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
+  - in the `.cs` files of the UI and test projects, a namespace other than its folder's;
+  - in the same files, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
     of constants only are exempt by name, and a test checks, by reflection over the compiled assembly, that each holds
     nothing but `const` and `static readonly` fields; a member starting mid-line, after a type's `{` or a previous
@@ -249,7 +250,7 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 Sections 1 to 4 and 6 describe folders of `Askyl.Dsm.WebHosting.Ui`, each named after its namespace; section 5, the
 rest of that project.
 
-### 1. Askyl.Dsm.WebHosting.Constants
+### 1. Askyl.Dsm.WebHosting.Ui.Constants
 
 **Purpose:** The constants and enums that two or more classes share. A value one class uses is a constant of that
 class instead (`private const`, `internal const` when tests read it; `Program.cs` keeps its own in a `partial class
@@ -274,7 +275,7 @@ Program`), so a reader finds it beside its use. Every literal still has a name.
 **Rule:** A literal one class uses is a named constant of that class; one that several classes use lives here. New
 domain? Add a subdirectory.
 
-### 2. Askyl.Dsm.WebHosting.Data
+### 2. Askyl.Dsm.WebHosting.Ui.Data
 
 **Purpose:** Core data layer, API definitions, domain services, and result types
 
@@ -334,7 +335,7 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   instance, which every circuit shares. Its `StartFailure` says why the start that followed failed: the dialog shows it,
   instead of closing on a site left stopped.
 
-### 3. Askyl.Dsm.WebHosting.Globalization
+### 3. Askyl.Dsm.WebHosting.Ui.Globalization
 
 **Purpose:** Localization resources and keys, the localizer, and `ToMessage`, which joins a model's refusals into one
 message. Culture
@@ -345,9 +346,8 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
 - **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
   Adding a new culture = dropping a `.resx` file;  
   SDK auto-generates satellite assemblies; zero code changes needed.  
-  `SharedResource.cs` beside the `.resx` files is load-bearing: the SDK's DependentUpon convention names the
-  resources after its namespace, `Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource`, which `Localizer`
-  asks for, rather than after Ui's root namespace. Each culture's satellite is
+  `SharedResource.cs` stands beside the `.resx` files, and the SDK names them after it,
+  `Askyl.Dsm.WebHosting.Ui.Globalization.Resources.SharedResource`, which `Localizer` asks for by that text. Each culture's satellite is
   `<culture>/Askyl.Dsm.WebHosting.Ui.resources.dll`.
 - **Validators/** — `ValidationResultExtensions.ToMessage()`, joining a model's refusals into the one message a service
   returns. The rules live on the models (`IValidatableObject` on `WebSiteConfiguration` and `LoginCredentials`),
@@ -373,7 +373,7 @@ silenced a field left wrong: with it, `WebsiteDialog_ValidatesAFieldWhenItIsLeft
 `WebsiteDialog_ANameClearedAndLeft_SaysItIsRequired` fail (measured). The rules are synchronous; a check that needs
 the other sites or DSM belongs in the service, as the name and address checks do.
 
-### 4. Askyl.Dsm.WebHosting.Tools
+### 4. Askyl.Dsm.WebHosting.Ui.Tools
 
 **Purpose:** Utility services, DSM API client, and runtime management tools.
 
@@ -534,7 +534,7 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   its texts taken from the application's resources and its colours from FluentUI's dialog tokens, so it follows the
   dark theme (`ReconnectModal.razor.js` drives it).
 - **Components/Pages/** — Home (dashboard with website grid), Login (authentication form), NotFound (404 handler).
-- **Icons/Regular/** — the Fluent icons the interface shows, as classes generated by `src/scripts/generate-icons.cs`
+- **Icons/Regular/** — the Fluent icons the interface shows, a folder per size, as classes generated by `src/scripts/generate-icons.cs`
   from the icon package, which the project does not reference: four variants of thousands of icons, it put 21.6 MiB on
   every NAS. Using another icon means running the script again (`dotnet run src/scripts/generate-icons.cs` from the
   repository root); `UiSourceAuditTests` refuses the package back. The script's `#:package` pins follow the UI's
