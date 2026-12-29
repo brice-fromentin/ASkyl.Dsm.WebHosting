@@ -30,12 +30,6 @@ public record SharePermissionQuery
 
     private const string LocalUser = "local_user";
 
-    /// <summary>
-    /// The shared folders DSM's own account editor lists, those it can set: not an encrypted one that is locked ("enc"), nor
-    /// one whose volume is missing.
-    /// </summary>
-    internal static readonly string[] Settable = ["dec", "local", "usb", "sata", "cluster", "c2", "cold_storage", "worm"];
-
     #endregion
 
     [JsonPropertyName("name")]
@@ -43,12 +37,6 @@ public record SharePermissionQuery
 
     [JsonPropertyName("user_group_type")]
     public string AccountType { get; init; } = LocalUser;
-
-    /// <summary>
-    /// The kinds of shared folders to list; null for all of them.
-    /// </summary>
-    [JsonPropertyName("share_type")]
-    public string[]? ShareTypes { get; init; }
 
     /// <summary>
     /// The permissions to set, shares left out keeping theirs; null in a listing.

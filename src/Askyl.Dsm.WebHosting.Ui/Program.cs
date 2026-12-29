@@ -105,7 +105,7 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginFail
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotate, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotate));
 
-// DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
+// DSM gets its own two clients: only they may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
 builder.Services.AddSingleton<DsmCertificatePolicy>();
 builder.Services.AddHttpClient(ApplicationConstants.DsmHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandler());

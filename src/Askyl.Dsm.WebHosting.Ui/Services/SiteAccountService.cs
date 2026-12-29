@@ -36,11 +36,6 @@ public partial class SiteAccountService(
     private const string ShareNameSeparator = ", ";
 
     /// <summary>
-    /// DSM's answer to a change that holds a shared folder it cannot set, an encrypted one that is locked for instance.
-    /// </summary>
-    private const int ShareCannotBeSet = 3302;
-
-    /// <summary>
     /// Tells the package's accounts in DSM's own lists, and to the task that starts their keepers.
     /// </summary>
     internal const string AccountPrefix = "adwh-";
@@ -113,11 +108,6 @@ public partial class SiteAccountService(
 
     public async Task<ApiResult> LaunchAsync(WebSiteConfiguration site, CancellationToken cancellationToken = default)
     {
-        if (!keepers.IsAvailable)
-        {
-            return ApiResult.CreateFailure(localizer[LK.Error.SiteAccountFailed]);
-        }
-
         try
         {
             // DSM answers success as well for a task it does not have
@@ -241,33 +231,26 @@ public partial class SiteAccountService(
             .Where(share => share.IsDenied != isRefused(share.Name) && !(share.IsCustom && !isRefused(share.Name)))
             .Select(share => new SharePermission { Name = share.Name, IsDenied = isRefused(share.Name) })];
 
-        if (changes.Count == 0)
+        List<string> kept = [];
+
+        // One folder DSM cannot set, an encrypted one that is locked for instance, and it refuses the whole change: no site
+        // could start on that NAS. It names that one; a refusal that names none is not about a folder
+        while (changes.Count != 0)
         {
-            return true;
-        }
+            var change = new SharePermissionParameters(new() { Account = account, Permissions = [.. changes] });
+            var answer = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(change, cancellationToken);
 
-        var change = new SharePermissionParameters(new() { Account = account, Permissions = changes });
-        var changed = await dsmSession.ExecuteAsync<ApiResponseBase<object>>(change, cancellationToken);
+            if (answer is { Success: true })
+            {
+                break;
+            }
 
-        if (changed is { Success: true })
-        {
-            return true;
-        }
+            if (answer?.Error?.Errors?.FailedShare is not { } refused || changes.RemoveAll(share => share.Name == refused) == 0)
+            {
+                throw Refusal(change, answer);
+            }
 
-        if (changed?.Error?.Code != ShareCannotBeSet)
-        {
-            throw Refusal(change, changed);
-        }
-
-        // One locked shared folder in the change, and DSM refuses all of it: no site could start on that NAS. Left out after
-        // that refusal only: one of a kind the package does not name would stay open to the site for nothing
-        var settable = await CallAsync<SharePermissionListResponse>(new SharePermissionParameters(new() { Account = account, ShareTypes = SharePermissionQuery.Settable }), cancellationToken);
-        var kept = changes.Select(change => change.Name).Except((settable.Data?.Shares ?? []).Select(share => share.Name)).ToHashSet();
-        _ = changes.RemoveAll(change => kept.Contains(change.Name));
-
-        if (changes.Count != 0)
-        {
-            await CallAsync<ApiResponseBase<object>>(new SharePermissionParameters(new() { Account = account, Permissions = changes }), cancellationToken);
+            kept.Add(refused);
         }
 
         if (kept.Count == 0)

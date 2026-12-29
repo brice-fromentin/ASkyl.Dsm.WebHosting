@@ -1582,7 +1582,7 @@ through it, and so does `bin/dotnet`. DSM's `usr-local-linker` links only a real
 `runtimes/dotnet`, reached through the link, or as a link inside `target`, it logs success and creates nothing (DSM
 7.2.2, measured). So `conf/resource` declares `bin/dotnet`, a script that runs `../runtimes/dotnet` from its own real
 place, and `/usr/local/bin/dotnet` keeps `dotnet` on PATH over SSH. The start script runs `runtimes/dotnet` by its path,
-never depending on that link; hosted sites start as `dotnet`, which .NET resolves beside the running host before PATH.
+never depending on that link; so does each hosted site (`SiteLifecycleManager`).
 The archives the package used to keep, 144 MB (137.5 MiB) measured on 10.0.16, go with that folder.
 The application downloads into `var/runtimes/downloads/` and deletes each archive once it is extracted.
 
@@ -1672,7 +1672,8 @@ throwaway directory, so its hosts go through the same registrations as the packa
 `websites.json` is written owner-only (600, set on the temporary file's handle before the rename, which also closes a
 temporary file a crash left behind) and the `logs/` folder is kept owner-only (700, by `postinst` on every install and
 upgrade, which also closes an existing `websites.json`, and by `Program.cs` at startup). `var` itself
-stays 755, since `bin/dotnet` runs the runtimes in it for SSH users (reasoned, not measured); the PID file stays 644.
+stays 755: every site's account goes through it, to its runtime and to its own folder, and `bin/dotnet` runs the runtimes
+in it for SSH users (reasoned, not measured); the PID file stays 644.
 Measured on the test NAS before the change: every log, `websites.json` and the PID file at 644 under 755 folders, so
 `nobody`, `guest` and another package's user could read them all. A save writes the temporary file, flushes it to disk,
 then renames it over `websites.json`. A file that is empty, whitespace only, `null` or invalid JSON is refused at load
@@ -1683,7 +1684,8 @@ An upgrade copies nothing. `preupgrade` stops the service and checks the port; t
 its bundled runtime into `var/runtimes/` and removes the previous bundled one, read from `bundled-version`, when the
 new one is a later patch of the same channel: from another channel it stays, since its sites still need it. The
 runtimes installed from the application stay where they are. Earlier versions, which kept this state in `target`, are
-not migrated: an upgrade from one starts with no site and only the bundled runtime. The old sites' reverse-proxy rules
+not migrated: an upgrade from one starts with no site and only the bundled runtime. Nor are the sites saved before each
+had its own account: they stay listed and do not start, until they are deleted and added again. The old sites' reverse-proxy rules
 stay in DSM, their host names answering `502` while the interface lists no site, until a site added again at the same
 host name, protocol and public port takes its rule back.
 

@@ -37,7 +37,7 @@ public static class ApplicationConstants
     #region HTTP Client
 
     /// <summary>
-    /// The only HTTP client with the loopback certificate policy.
+    /// The HTTP client of DSM; it and <see cref="DsmFromNetworkHttpClientName"/> alone have the loopback certificate policy.
     /// </summary>
     public const string DsmHttpClientName = "Dsm";
 

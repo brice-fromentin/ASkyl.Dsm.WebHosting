@@ -11,4 +11,6 @@ public class CoreAclStopParameters(CoreAclTask? entry = null)
     public override int Version => 1;
 
     public override string Method => "stop";
+
+    protected override bool QuotesStrings => true;
 }

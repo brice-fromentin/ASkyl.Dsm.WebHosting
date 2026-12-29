@@ -119,8 +119,8 @@ strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw, bu
   rights, `users` included, and forbids passage too: never on the share holding the site. An account's permissions have
   to go before it: afterwards they stay on the folders as entries naming nobody (`user::`). `list_by_user` of a missing
   account answers `3300`. An encrypted shared folder that is locked cannot be set, and one in the list has the whole call
-  refused (`3302`, its name in `errors.fail_share`). `list_by_user` still tells its `is_deny`; the `share_type` DSM's own
-  account editor sends lists only those that can be set, without the locked ones (`enc`) nor those of a missing volume.
+  refused (`3302`). `errors.fail_share` names it, one at a time: the first of the list when there are several, and one that
+  does not exist too (`402`). `list_by_user` still tells its `is_deny`.
 - **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
   the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
@@ -448,11 +448,12 @@ maintainer for the purpose, then removed:
 ## Unpublished APIs are a ground for rejection from Package Center
 
 Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
-that is not included in the Synology Dev Center. Eight of the APIs in use are unpublished:
-`SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check and the sites'
-accounts, `SYNO.Core.Share.Permission` and `SYNO.Core.EventScheduler`, what those accounts may reach and the tasks that
-start them, `SYNO.Core.ACL`, `SYNO.Core.UserSettings`, and `SYNO.Core.Certificate.CRT` and `SYNO.Core.Certificate.Service`, a
-site's certificate; the others are in the File Station API Guide. Read on 2026-12-16.
+that is not included in the Synology Dev Center. Ten of the APIs in use are unpublished: `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site,
+`SYNO.Core.User`, the administrator check and the sites' accounts, `SYNO.Core.Share.Permission`, what those accounts
+may reach, `SYNO.Core.EventScheduler`, `SYNO.Core.EventScheduler.Root` and `SYNO.Core.User.PasswordConfirm`, the task
+that starts them, `SYNO.Core.ACL`, `SYNO.Core.UserSettings`, and `SYNO.Core.Certificate.CRT` and
+`SYNO.Core.Certificate.Service`, a site's certificate; the others are in the File Station API Guide.
+Read on 2026-12-16.
 Asked through its developer application form whether published alternatives exist and whether such a package can be
 accepted, Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
 technical support to existing development partners only, pointing to its public developer documentation and keeping

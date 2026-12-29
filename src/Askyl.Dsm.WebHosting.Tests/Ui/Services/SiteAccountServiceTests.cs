@@ -46,16 +46,14 @@ public class SiteAccountServiceTests
     List<SharePermission> _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "music", IsDenied = true }];
 
     /// <summary>
-    /// The encrypted ones, which DSM lets nobody set until they are unlocked.
+    /// Those DSM lets nobody set, encrypted ones that are locked for instance: it names the first it meets, and sets none.
     /// </summary>
     string[] _locked = [];
 
     /// <summary>
-    /// Of a kind the package does not name when it asks for those that can be set.
+    /// A refusal of the caller, not of a folder: DSM names none.
     /// </summary>
-    string[] _unnamed = [];
-
-    int _shareRefusal = 3302;
+    bool _refusesTheCaller;
 
     bool _accountExists;
     bool _taskExists = true;
@@ -71,11 +69,16 @@ public class SiteAccountServiceTests
         _fileSystem.Setup(f => f.RevokeSiteAccessAsync(It.IsAny<SiteAccessRequest>(), It.IsAny<CancellationToken>())).Callback((SiteAccessRequest access, CancellationToken _) => _steps.Add($"revoke {access.ApplicationPath}")).ReturnsAsync(true);
 
         Answer(() => new ApiResponseBase<EventTaskName> { Success = true, Data = _taskExists ? new() { Name = ApplicationConstants.SitesTaskName } : null });
-        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = ((SharePermissionParameters)_sent[^1]).Parameters.ShareTypes is null ? _shares : [.. _shares.Where(share => !_locked.Contains(share.Name) && !_unnamed.Contains(share.Name))] } });
-        // One locked shared folder in the change, and DSM refuses all of it
-        Answer(() => (_sent[^1] as SharePermissionParameters)?.Parameters.Permissions?.Any(share => _locked.Contains(share.Name)) == true
-            ? new ApiResponseBase<object> { Success = false, Error = new() { Code = _shareRefusal } }
-            : new() { Success = true });
+        Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = _shares } });
+        Answer(() =>
+        {
+            var changes = (_sent[^1] as SharePermissionParameters)?.Parameters.Permissions ?? [];
+            var refused = changes.Select(share => share.Name).FirstOrDefault(_locked.Contains);
+
+            return _refusesTheCaller && changes.Count != 0 ? new ApiResponseBase<object> { Error = new() { Code = 105 } }
+                : refused is not null ? new() { Error = new() { Code = 3302, Errors = new() { FailedShare = refused } } }
+                : new() { Success = true };
+        });
     }
 
     void Answer<T>(Func<T> answer) where T : class, IApiResponse, new()
@@ -143,39 +146,26 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
-    public async Task PrepareAsync_LeavesALockedFolderOut_AndSaysSo()
+    public async Task PrepareAsync_LeavesOutTheFoldersDsmNames_AndOnlyThose()
     {
-        // DSM refuses the whole change when one is in it: no site could start on that NAS
-        _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "vault" }];
-        _locked = ["vault"];
+        // DSM refuses the whole change when one it cannot set is in it: no site could start on that NAS
+        _shares = [new() { Name = "web" }, new() { Name = "vault" }, new() { Name = "photo" }, new() { Name = "safe" }];
+        _locked = ["vault", "safe"];
 
         Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
 
         Assert.Equal([new SharePermission { Name = "photo", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Last(call => call.Method == "set_by_user_group").Parameters.Permissions!);
-        Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("vault", StringComparison.Ordinal));
+        Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("vault, safe", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task PrepareAsync_Fails_WhenDsmRefusesForAnotherReason()
+    public async Task PrepareAsync_Fails_WhenDsmRefusesTheCaller()
     {
-        // Taken for a locked folder's, the refusal would let the site start with a shared folder open to it
-        _shares = [new() { Name = "web" }, new() { Name = "vault" }];
-        _locked = ["vault"];
-        _shareRefusal = 105;
+        // Taken for a folder's, the refusal would let the site start with every shared folder open to it
+        _refusesTheCaller = true;
 
         Assert.False((await CreateService().PrepareAsync(Site(Account))).Success);
-    }
-
-    [Fact]
-    public async Task PrepareAsync_RefusesASharedFolderOfAKindThePackageDoesNotName()
-    {
-        // Left out for not being in a list of the package's own, it stayed open to the site without DSM being asked
-        _unnamed = ["photo"];
-
-        Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
-
-        Assert.Equal([new SharePermission { Name = "photo", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Single(call => call.Method == "set_by_user_group").Parameters.Permissions!);
-        Assert.DoesNotContain(_log.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Single(_steps, step => step == "Permission set_by_user_group");
     }
 
     [Fact]
@@ -263,7 +253,6 @@ public class SiteAccountServiceTests
 
         Assert.True((await service.PrepareAsync(site)).Success);
         Assert.True(await service.RemoveAsync(site));
-        Assert.False((await service.LaunchAsync(site)).Success);
 
         Assert.Empty(site.Account);
         Assert.Empty(_sent);

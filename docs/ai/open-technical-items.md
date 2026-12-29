@@ -695,6 +695,6 @@ fails, never straight into a site's folder.
 output. Nothing in it is tracked, so no commit can remove it — it is local clutter, cleared with `rm -rf`.
 The assessment listed it as a repository problem.
 
-**Features live in the README roadmap:** health checks and real liveness, per-site log separation,
-auto-restart on assembly change, bUnit component tests, `DownloaderService` integration tests,
-configuration migration, automated certificate handling, Web Station integration, and Package Center submission.
+**Features live in the README roadmap:** health checks and real liveness, auto-restart on assembly change, bUnit
+component tests, `DownloaderService` integration tests, configuration migration, automated certificate handling, Web
+Station integration, and Package Center submission.

@@ -41,6 +41,11 @@ public partial class UiSourceAuditTests
 
     const string EndRegionDirective = "#endregion";
 
+    /// <summary>
+    /// The one file without a namespace: its class is the compiler's own.
+    /// </summary>
+    const string ProgramFile = "Program.cs";
+
     static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui"];
 
     /// <summary>
@@ -235,9 +240,9 @@ public partial class UiSourceAuditTests
     private static partial Regex InterfaceDeclaration();
 
     /// <summary>
-    /// A member of a type at the start of a line, with neither documentation nor an attribute on the line above.
+    /// A member of a type, or its first attribute, with no documentation on the line above.
     /// </summary>
-    [GeneratedRegex(@"(?<!^ {4}(?:///|\[)[^\n]*\n)^ {4}(?<member>[A-Za-z][^\n]*)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?<!^ {4}(?:///|\[)[^\n]*\n)^ {4}(?<member>[A-Za-z[][^\n]*)", RegexOptions.Multiline)]
     private static partial Regex SilentMember();
 
     /// <summary>
@@ -971,7 +976,7 @@ public partial class UiSourceAuditTests
         string[] astray = [.. from path in SourceFiles("*.cs", ConstantsAuditedProjects)
                               let declared = NamespaceDeclaration().Match(File.ReadAllText(path)).Groups["name"].Value
                               let folder = Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '.')
-                              where declared.Length != 0 && declared != folder
+                              where Path.GetFileName(path) != ProgramFile && declared != folder
                               select $"{Path.GetRelativePath(root, path)}: {declared}, not {folder}"];
 
         AssertNone(astray);

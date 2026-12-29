@@ -46,4 +46,10 @@ public class ApiErrors
 
     [JsonPropertyName("index")]
     public int[]? Index { get; init; }
+
+    /// <summary>
+    /// The shared folder that had DSM refuse a change of permissions; the others may be fine.
+    /// </summary>
+    [JsonPropertyName("fail_share")]
+    public string? FailedShare { get; init; }
 }
