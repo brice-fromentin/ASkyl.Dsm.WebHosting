@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
 public class FrameworkInfo(string type = "", string version = "")
 {

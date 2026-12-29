@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using Askyl.Dsm.WebHosting.Constants.DSM.System;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.System;
 
-namespace Askyl.Dsm.WebHosting.Tools.Converters;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Converters;
 
 /// <summary>
 /// Converts DSM's three-letter language codes, such as <c>enu</c>, to .NET culture names, such as <c>en-US</c>.

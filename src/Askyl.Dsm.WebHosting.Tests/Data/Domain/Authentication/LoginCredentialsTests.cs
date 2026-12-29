@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Authentication;
 
 namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Authentication;
 

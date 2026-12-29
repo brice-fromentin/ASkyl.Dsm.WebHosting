@@ -1,9 +1,9 @@
 using System.Threading.RateLimiting;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Infrastructure;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 

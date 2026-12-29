@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Runtime;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Runtime;
 
 namespace Askyl.Dsm.WebHosting.Tests.Data.Domain.Runtime;
 

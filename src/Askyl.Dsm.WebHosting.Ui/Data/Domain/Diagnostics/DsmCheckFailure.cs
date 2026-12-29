@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
 
 /// <summary>
 /// Why a diagnostic check failed. Carried as data so the client can localize it.

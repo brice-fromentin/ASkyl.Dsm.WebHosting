@@ -3,9 +3,9 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Constants.JSON;
+using Askyl.Dsm.WebHosting.Ui.Constants.JSON;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
 
 /// <summary>
 /// Base of DSM API request parameters; T is an init-only record, so no cloning is needed.

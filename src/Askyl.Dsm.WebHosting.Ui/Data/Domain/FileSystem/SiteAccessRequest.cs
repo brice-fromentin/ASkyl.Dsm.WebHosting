@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Data.Domain.FileSystem;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
 
 /// <summary>
 /// Asks for DSM's http group to be given the access a site needs: Read on the application's folder, and passage

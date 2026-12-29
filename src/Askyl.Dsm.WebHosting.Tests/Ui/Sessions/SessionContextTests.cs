@@ -1,5 +1,5 @@
 using System.Net;
-using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Sessions;
 using Microsoft.AspNetCore.Http;
 

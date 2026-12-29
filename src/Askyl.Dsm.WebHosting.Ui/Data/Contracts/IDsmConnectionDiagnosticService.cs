@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// Checks whether this application can reach its DSM, and says what to fix when it cannot.

@@ -1,9 +1,9 @@
-using Askyl.Dsm.WebHosting.Data.Domain.Authentication;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Parameters;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
-using Askyl.Dsm.WebHosting.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Authentication;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
 
-namespace Askyl.Dsm.WebHosting.Data.Contracts;
+namespace Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 
 /// <summary>
 /// Per-user DSM session: authentication, validation and API calls carrying its SID.

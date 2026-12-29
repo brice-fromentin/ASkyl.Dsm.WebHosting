@@ -1,9 +1,9 @@
 using System.Net.Security;
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.Diagnostics;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.Diagnostics;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 
 namespace Askyl.Dsm.WebHosting.Ui.Services;
 

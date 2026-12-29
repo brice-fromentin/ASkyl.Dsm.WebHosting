@@ -1,11 +1,11 @@
-using Askyl.Dsm.WebHosting.Constants.Application;
-using Askyl.Dsm.WebHosting.Constants.UI;
-using Askyl.Dsm.WebHosting.Data.Contracts;
-using Askyl.Dsm.WebHosting.Data.Domain.WebSites;
-using Askyl.Dsm.WebHosting.Data.Results;
-using Askyl.Dsm.WebHosting.Globalization;
 using Askyl.Dsm.WebHosting.Ui.Components.Dialogs;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.UI;
+using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
+using Askyl.Dsm.WebHosting.Ui.Data.Domain.WebSites;
+using Askyl.Dsm.WebHosting.Ui.Data.Results;
 using Askyl.Dsm.WebHosting.Ui.Extensions;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -25,10 +25,10 @@ public partial class Home(
     #region Constants
 
     /// <summary>
-    /// The site form: FluentUI 5's dialog is 600px at most, widened just enough for two columns of fields with their help.
-    /// A share of the window stretched short values such as a port across the whole screen.
+    /// The site form: FluentUI 5's dialog is 600px at most, widened for its two sections side by side, which in one column
+    /// pushed the buttons off the screen. A share of the window stretched short values such as a port across it.
     /// </summary>
-    private const string WidthWebsite = "640px";
+    private const string WidthWebsite = "1000px";
 
     /// <summary>
     /// Fits the preformatted license texts (82 columns at most) beside the tab list; measured with no horizontal scroll.

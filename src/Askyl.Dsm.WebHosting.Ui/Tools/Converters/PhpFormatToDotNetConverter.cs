@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 
-namespace Askyl.Dsm.WebHosting.Tools.Converters;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Converters;
 
 /// <summary>
 /// Converts DSM's PHP date/time formats to .NET ones, such as <c>"Y/m/d"</c> → <c>"yyyy/MM/dd"</c>.

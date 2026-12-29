@@ -1,4 +1,4 @@
-using Askyl.Dsm.WebHosting.Globalization;
+using Askyl.Dsm.WebHosting.Ui.Globalization;
 
 namespace Askyl.Dsm.WebHosting.Ui.Components.Layout;
 

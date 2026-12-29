@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
 using Askyl.Dsm.WebHosting.Tests.Ui.Services;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Moq;
 
 namespace Askyl.Dsm.WebHosting.Tests.Tools.Network;

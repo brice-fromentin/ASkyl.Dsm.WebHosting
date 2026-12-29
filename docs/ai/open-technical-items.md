@@ -734,4 +734,4 @@ The assessment listed it as a repository problem.
 
 **Features live in the README roadmap:** health checks and real liveness, per-site log separation,
 auto-restart on assembly change, bUnit component tests, `DownloaderService` integration tests,
-configuration migration, certificate management, Web Station integration, and Package Center submission.
+configuration migration, automated certificate handling, Web Station integration, and Package Center submission.

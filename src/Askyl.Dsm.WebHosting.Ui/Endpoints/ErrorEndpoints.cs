@@ -1,6 +1,6 @@
 using System.Net.Mime;
 using System.Text.Encodings.Web;
-using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.WebUtilities;
 

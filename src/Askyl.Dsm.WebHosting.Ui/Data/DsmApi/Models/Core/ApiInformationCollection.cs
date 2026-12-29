@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
 
 public class ApiInformationCollection
 {

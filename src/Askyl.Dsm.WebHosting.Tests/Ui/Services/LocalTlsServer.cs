@@ -5,7 +5,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Microsoft.Extensions.Configuration;
 
 namespace Askyl.Dsm.WebHosting.Tests.Ui.Services;

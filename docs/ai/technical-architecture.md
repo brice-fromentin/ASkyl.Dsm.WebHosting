@@ -72,7 +72,8 @@ The solution follows modern .NET 10 best practices, using a Blazor Web App with 
 - ✅ LoggerMessage migration — source-generated `[LoggerMessage]` methods across all services
 - ✅ Runtime detection — `AssemblyRuntimeDetector` parses `*.runtimeconfig.json`
 - ✅ Session validation — every circuit activity on a protected page is checked against DSM, with a 1-minute TTL cache
-- ⏳ Certificate management for reverse proxy
+- ✅ Certificate choice for a site's reverse proxy rule, among those DSM holds
+- ⏳ Automated certificate handling for reverse proxy
 - ⏳ Multi-language end-to-end testing
 
 **Status:** Beta — `src/spk-project/INFO` declares `beta="yes"`, which is the authoritative label.
@@ -94,8 +95,8 @@ Askyl.Dsm.WebHosting.slnx
 ```
 
 The four folders were projects of their own, each with a single consumer, as was `Logging`, whose log
-methods now sit beside the class that logs (see [Logging](#6-logging)). They keep their namespaces
-(`Askyl.Dsm.WebHosting.Constants`, `.Data`, `.Globalization`, `.Tools`): nothing ties a namespace to a folder here.
+methods now sit beside the class that logs (see [Logging](#6-logging)). A namespace is its folder's, everywhere:
+`Askyl.Dsm.WebHosting.Ui.Data.Contracts` for `Data/Contracts/` (`UiSourceAuditTests`).
 
 ### Key Characteristics
 
@@ -165,7 +166,8 @@ mocked `IDownloaderService`). Two UI test classes cover what the build cannot se
     logger call is looked for in both;
   - an `@inject` in a `.razor` file: a component takes its services through its code-behind's primary constructor,
     one without other code included;
-  - in the `.cs` files of the UI and test projects, a `const` or `static readonly` field outside its own type's
+  - in the `.cs` files of the UI and test projects, a namespace other than its folder's;
+  - in the same files, a `const` or `static readonly` field outside its own type's
     `#region Constants`, or in a region that some other member of the type precedes (nested types included). Files made
     of constants only are exempt by name, and a test checks, by reflection over the compiled assembly, that each holds
     nothing but `const` and `static readonly` fields; a member starting mid-line, after a type's `{` or a previous
@@ -248,7 +250,7 @@ dotnet build /nr:false ./src/Askyl.Dsm.WebHosting.slnx
 Sections 1 to 4 and 6 describe folders of `Askyl.Dsm.WebHosting.Ui`, each named after its namespace; section 5, the
 rest of that project.
 
-### 1. Askyl.Dsm.WebHosting.Constants
+### 1. Askyl.Dsm.WebHosting.Ui.Constants
 
 **Purpose:** The constants and enums that two or more classes share. A value one class uses is a constant of that
 class instead (`private const`, `internal const` when tests read it; `Program.cs` keeps its own in a `partial class
@@ -273,7 +275,7 @@ Program`), so a reader finds it beside its use. Every literal still has a name.
 **Rule:** A literal one class uses is a named constant of that class; one that several classes use lives here. New
 domain? Add a subdirectory.
 
-### 2. Askyl.Dsm.WebHosting.Data
+### 2. Askyl.Dsm.WebHosting.Ui.Data
 
 **Purpose:** Core data layer, API definitions, domain services, and result types
 
@@ -284,7 +286,7 @@ domain? Add a subdirectory.
 | **IAuthenticationService** | LoginAsync(), LogoutAsync(), IsAuthenticatedAsync() | Ui.Services |
 | **IFileSystemService** | GetSharedFoldersAsync(), GetDirectoryContentsAsync(), GrantSiteAccessAsync() | Ui.Services |
 | **IGlobalizationSettings** | SupportedCultures, SystemCulture | Ui.Infrastructure.GlobalizationSettings |
-| **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync() | Ui.Services |
+| **IReverseProxyManagerService** | CreateAsync(), UpdateAsync(), DeleteAsync(), GetCertificatesAsync(), AssignCertificateAsync() | Ui.Services |
 | **IWebSiteHostingService** | GetAllWebsitesAsync(), AddWebsiteAsync() | Ui.Services |
 | **IDownloaderService** | DownloadVersionToAsync(), GetAspNetCoreReleasesAsync(), GetAspNetCoreChannelsAsync() | Tools.Runtime (Singleton) |
 | **IAssemblyRuntimeDetector** | Detect() | Tools.Runtime (Singleton) |
@@ -309,15 +311,17 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   WebSites (website configuration, instances, running state). New domain? Add a subdirectory.
 - **DsmApi/** — DSM API integration layer:
   - **Models/** — immutable C# records with `init` setters for the DSM API payload types, organized by API namespace
-    (Auth, Core/Acl, Core/User, Core/UserSettings, FileStation, ReverseProxy). Three exceptions are classes:
+    (Auth, Core/Acl, Core/Certificate, Core/User, Core/UserSettings, FileStation, ReverseProxy). The exceptions are classes:
     `ApiInformation` (mutable `set` properties) and `ApiInformationCollection` (contents swapped by `DsmApiClient`
-    via `Replace()`) for the `SYNO.API.Info` handshake, and `ReverseProxyUuids` (derives from `List<Guid>`)
+    via `Replace()`) for the `SYNO.API.Info` handshake, `ReverseProxyUuids` and `CertificateServiceSettings` (each derives
+    from `List<T>`), and `CertificateEntry` with its subject, whose services stay raw `JsonObject`s, sent back unchanged
   - **Parameters/** — request parameter classes mirroring Models structure; inherit from `ApiParametersBase` or implement
-    `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params);
+    `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params),
+    `Core/Certificate/` (certificate list, service assignment);
     `ToContent()` builds the request body: a form field per property, or the whole payload as one JSON field for a
-    class that names it in `JsonParameterName` (the proxy's create, update and delete)
+    class that names it in `JsonParameterName` (the proxy's create, update and delete, a certificate's assignment)
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
-    includes `Core/AppPortal/ReverseProxy/` (proxy list response) and, at the root, `ApiInformationResponse`
+    includes `Core/AppPortal/ReverseProxy/` (proxy list response), `Core/Certificate/` and, at the root, `ApiInformationResponse`
     (API info response).
 - **Results/** — success/failure types replacing exceptions for control flow: `ApiResult` (success, message, error
   code) and `ApiResult<T>`, which adds the value (a sign-in's is its session ticket). No named subclasses, and nothing
@@ -327,7 +331,7 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
   `DetectionFailed`: it warns), never the message, which the dialog used to test as a flag. On the result, not on the
   instance, which every circuit shares.
 
-### 3. Askyl.Dsm.WebHosting.Globalization
+### 3. Askyl.Dsm.WebHosting.Ui.Globalization
 
 **Purpose:** Localization resources and keys, the localizer, and `ToMessage`, which joins a model's refusals into one
 message. Culture
@@ -338,9 +342,8 @@ management lives elsewhere: `CircuitCulture` in `Ui/Services`, `GlobalizationSet
 - **Resources/** — `SharedResource.resx` (English default) + culture-specific variants (`fr-FR`, etc.).  
   Adding a new culture = dropping a `.resx` file;  
   SDK auto-generates satellite assemblies; zero code changes needed.  
-  `SharedResource.cs` beside the `.resx` files is load-bearing: the SDK's DependentUpon convention names the
-  resources after its namespace, `Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource`, which `Localizer`
-  asks for, rather than after Ui's root namespace. Each culture's satellite is
+  `SharedResource.cs` stands beside the `.resx` files, and the SDK names them after it,
+  `Askyl.Dsm.WebHosting.Ui.Globalization.Resources.SharedResource`, which `Localizer` asks for by that text. Each culture's satellite is
   `<culture>/Askyl.Dsm.WebHosting.Ui.resources.dll`.
 - **Validators/** — `ValidationResultExtensions.ToMessage()`, joining a model's refusals into the one message a service
   returns. The rules live on the models (`IValidatableObject` on `WebSiteConfiguration` and `LoginCredentials`),
@@ -366,7 +369,7 @@ silenced a field left wrong: with it, `WebsiteDialog_ValidatesAFieldWhenItIsLeft
 `WebsiteDialog_ANameClearedAndLeft_SaysItIsRequired` fail (measured). The rules are synchronous; a check that needs
 the other sites or DSM belongs in the service, as the name and address checks do.
 
-### 4. Askyl.Dsm.WebHosting.Tools
+### 4. Askyl.Dsm.WebHosting.Ui.Tools
 
 **Purpose:** Utility services, DSM API client, and runtime management tools.
 
@@ -505,21 +508,24 @@ the five support projects, now the folders of sections 1 to 4 and 6.
   uninstalling a channel's last stable release first names the sites that need it),  
   DotnetVersions (installed frameworks display), FileSelection (dual-pane file browser with lazy loading),  
   Licenses (tabbed viewer of the files `LicenseFileService` reads), WebSiteConfiguration (add/edit website form: the application
-  path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS greys out over HTTP, where the
-  server never sends it to DSM, and auto start while the site is disabled; switching protocol moves a default public port between 443 and 80;
+  path is read-only behind **Browse…**, as only the file browser knows its real path; HSTS and the
+  certificate grey out over HTTP, where neither reaches DSM (_A site's certificate_), and auto start while the site is disabled;
+  switching protocol moves a default public port between 443 and 80;
   one sentence says every field is required but the environment variables, Fluent's own `Required` mark adding a message that doubled the validator's; the environment variables are one multi-line field;
   adding a site opens on an information bar saying a hosted site runs with the interface's rights; a
   `NameInUse` refusal shows under the name and an `AddressInUse` one under the host name, each until its own field
   changes; editing
-  shows the assigned internal port, and both modes the public address. A fixed 640px, `Home`'s `WidthWebsite`:
-  a share of the window stretched a port or a timeout across the screen. Short fields share a row, and spacing comes
+  shows the assigned internal port, and both modes the public address. A fixed 1000px, `Home`'s `WidthWebsite`:
+  a share of the window stretched a port or a timeout across the screen. The application and the reverse proxy sit side
+  by side (`form-columns` in `app.css`), one column having pushed the buttons off a laptop's screen, and go one under
+  the other when the window leaves either less than 400px. Short fields share a row, and spacing comes
   from the stacks alone, 12px inside a section and 24px between sections, see _FluentUI 5 Notes_).
 - **Components/Layout/** — `MainLayout`: `FluentLayout` with header and content `FluentLayoutItem`s, the
   global providers (Toast, Dialog, Tooltip), and `ReconnectModal`, the .NET 10 template's reconnection dialog with
   its texts taken from the application's resources and its colours from FluentUI's dialog tokens, so it follows the
   dark theme (`ReconnectModal.razor.js` drives it).
 - **Components/Pages/** — Home (dashboard with website grid), Login (authentication form), NotFound (404 handler).
-- **Icons/Regular/** — the Fluent icons the interface shows, as classes generated by `src/scripts/generate-icons.cs`
+- **Icons/Regular/** — the Fluent icons the interface shows, a folder per size, as classes generated by `src/scripts/generate-icons.cs`
   from the icon package, which the project does not reference: four variants of thousands of icons, it put 21.6 MiB on
   every NAS. Using another icon means running the script again (`dotnet run src/scripts/generate-icons.cs` from the
   repository root); `UiSourceAuditTests` refuses the package back. The script's `#:package` pins follow the UI's
@@ -1486,6 +1492,22 @@ in a real nginx, where one is installed (CI's Ubuntu runner), in front of a list
 and the `Host` that arrive, the HTTP/1.0 no-`Host` fallback included; it has never run on the maintainer's Mac, which
 has no nginx, and passes in CI. `Host` is the browser's (_Forwarded headers are load-bearing_).
 
+**A site's certificate** is DSM's to remember: nothing is stored in `websites.json`. The site dialog lists the
+certificates DSM holds, less those it flags broken (unless the site has one), and opens on the one bound to the site's
+rule, or on DSM's default for a new site or one saved over HTTP. After a successful save over HTTPS, and only when
+another certificate was chosen, it calls `ReverseProxyManagerService.AssignCertificateAsync`. A list left as it was
+sends nothing: DSM gives a new rule its default, and a rule an uninstall left, or one changed in DSM meanwhile, keeps
+the certificate it has, which the next opening shows. The service compares the choice with DSM's current binding, sends
+`SYNO.Core.Certificate.Service` `set` only when they differ, then checks `err_settings`, since DSM answers success for a
+setting it refused (`dsm-api-notes.md`). A refused assignment is a warning, not a failed save: the site is saved and
+served with the certificate it had.
+
+When DSM does not list its certificates, or not the rule of an HTTPS site at its saved address, the dropdown stays
+greyed out, says the site keeps its certificate, and nothing is assigned; the service logs why. A site going to HTTP
+loses its binding in DSM, and coming back to HTTPS proposes the default again. The same loss follows a switch to HTTP
+undone because `websites.json` could not be written, and a rule created again after a failed removal: the site is back
+on DSM's default without a message. Nothing guards against it; both need a failed disk write.
+
 WebSockets go through both kinds of proxy. The alias sends `Connection $connection_upgrade`, DSM's own map in
 `nginx.conf` (`upgrade` when the browser asks for one, `close` otherwise), rather than a literal `upgrade` on every
 request. A site's rule is created with DSM's WebSocket pair in `customize_headers` (`Upgrade: $http_upgrade`,
@@ -1736,5 +1758,6 @@ static assets. Kestrel accepts no request body over 4 KB.
 `SYNO.Core.User` `get` doubles as the administrator check
 **FileStation:** `SYNO.FileStation.List` `list` and `list_share`; **ACL:** `SYNO.Core.ACL` `get`, `set`, `status`, `stop`
 **ReverseProxy:** `SYNO.Core.AppPortal.ReverseProxy` `list`, `create`, `update`, `delete`
+**Certificates:** `SYNO.Core.Certificate.CRT` `list`, `SYNO.Core.Certificate.Service` `set`
 **User preferences:** `SYNO.Core.UserSettings` `get` (language, date and time format, read at login)
 **Handshake:** `SYNO.API.Info` `query`

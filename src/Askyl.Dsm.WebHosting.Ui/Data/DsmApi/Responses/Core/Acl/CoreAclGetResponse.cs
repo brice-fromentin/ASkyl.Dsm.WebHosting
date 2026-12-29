@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Acl;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.Acl;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.Acl;
 
 public class CoreAclGetResponse : ApiResponseBase<CoreAclGetData>
 {

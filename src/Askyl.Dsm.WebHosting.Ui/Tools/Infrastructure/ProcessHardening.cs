@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace Askyl.Dsm.WebHosting.Tools.Infrastructure;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 
 /// <summary>
 /// Keeps other processes of the same user out of this one's memory.

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses.Core.User;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses.Core.User;
 
 /// <summary>
 /// Response of SYNO.Core.User.get for one user: {"data":{"users":[{"name":…,"uid":…}]},"success":true}.

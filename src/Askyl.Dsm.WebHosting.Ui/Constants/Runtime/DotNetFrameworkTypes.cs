@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.Runtime;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.Runtime;
 
 public static class DotNetFrameworkTypes
 {

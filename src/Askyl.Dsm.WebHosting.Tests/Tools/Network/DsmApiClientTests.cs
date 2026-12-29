@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.RegularExpressions;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
 using Askyl.Dsm.WebHosting.Tests.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Infrastructure;
-using Askyl.Dsm.WebHosting.Tools.Network;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
+using Askyl.Dsm.WebHosting.Ui.Tools.Network;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;

@@ -1,5 +1,5 @@
 using System.Threading.RateLimiting;
-using Askyl.Dsm.WebHosting.Constants.Application;
+using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 
 namespace Askyl.Dsm.WebHosting.Ui.Infrastructure;
 

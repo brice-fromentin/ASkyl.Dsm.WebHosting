@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.Acl;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.Acl;
 
 public record CoreAclInherit
 {

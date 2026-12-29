@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Askyl.Dsm.WebHosting.Constants.Globalization;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.Globalization;
 
 public static class GlobalizationConstants
 {

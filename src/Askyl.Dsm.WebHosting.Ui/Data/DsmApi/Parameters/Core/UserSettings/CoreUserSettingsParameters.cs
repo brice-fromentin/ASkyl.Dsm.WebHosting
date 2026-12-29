@@ -1,7 +1,7 @@
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core.UserSettings;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.UserSettings;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Parameters.Core.UserSettings;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Core.UserSettings;
 
 /// <summary>
 /// SYNO.Core.UserSettings.get, which takes no payload and returns every user setting.

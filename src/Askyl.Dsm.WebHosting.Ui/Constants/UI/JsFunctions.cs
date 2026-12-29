@@ -1,4 +1,4 @@
-namespace Askyl.Dsm.WebHosting.Constants.UI;
+namespace Askyl.Dsm.WebHosting.Ui.Constants.UI;
 
 /// <summary>
 /// The JavaScript functions the components call: wwwroot/js defines them, or the browser does (location.replace).

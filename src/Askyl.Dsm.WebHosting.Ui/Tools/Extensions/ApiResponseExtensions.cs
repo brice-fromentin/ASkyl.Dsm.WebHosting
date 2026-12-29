@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 
-namespace Askyl.Dsm.WebHosting.Tools.Extensions;
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Extensions;
 
 /// <summary>
 /// Validation helpers for DSM API responses.

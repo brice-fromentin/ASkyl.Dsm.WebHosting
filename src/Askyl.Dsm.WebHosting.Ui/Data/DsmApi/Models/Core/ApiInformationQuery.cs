@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using Askyl.Dsm.WebHosting.Constants.DSM.API;
+using Askyl.Dsm.WebHosting.Ui.Constants.DSM.API;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
 
 public record ApiInformationQuery
 {
@@ -10,7 +10,7 @@ public record ApiInformationQuery
     /// <summary>
     /// Queried together in the SYNO.API.Info handshake.
     /// </summary>
-    private static readonly string RequiredApisJoined = $"{ApiConstants.Auth},{ApiConstants.FileStationList},{ApiConstants.CoreAcl},{ApiConstants.CoreUser},{ApiConstants.CoreUserSettings},{ApiConstants.AppPortalReverseProxy}";
+    private static readonly string RequiredApisJoined = $"{ApiConstants.Auth},{ApiConstants.FileStationList},{ApiConstants.CoreAcl},{ApiConstants.CoreUser},{ApiConstants.CoreUserSettings},{ApiConstants.AppPortalReverseProxy},{ApiConstants.CoreCertificateCrt},{ApiConstants.CoreCertificateService}";
 
     #endregion
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Resources;
 
-namespace Askyl.Dsm.WebHosting.Globalization;
+namespace Askyl.Dsm.WebHosting.Ui.Globalization;
 
 /// <summary>
 /// Resource lookup; extra arguments format the string.
@@ -20,7 +20,7 @@ public sealed class Localizer : ILocalizer
     static Localizer()
     {
         SharedResource = new ResourceManager(
-            "Askyl.Dsm.WebHosting.Globalization.Resources.SharedResource",
+            "Askyl.Dsm.WebHosting.Ui.Globalization.Resources.SharedResource",
             typeof(Resources.SharedResource).Assembly);
     }
 

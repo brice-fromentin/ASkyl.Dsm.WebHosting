@@ -1,6 +1,6 @@
-using Askyl.Dsm.WebHosting.Data.DsmApi.Models.Core;
+using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core;
 
-namespace Askyl.Dsm.WebHosting.Data.DsmApi.Responses;
+namespace Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Responses;
 
 public class ApiInformationResponse : ApiResponseBase<Dictionary<string, ApiInformation>>
 {
