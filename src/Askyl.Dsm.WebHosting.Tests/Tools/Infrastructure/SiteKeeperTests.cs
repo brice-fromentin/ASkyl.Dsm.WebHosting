@@ -21,6 +21,8 @@ public sealed class SiteKeeperTests : IDisposable
 
     const string Shell = "/bin/sh";
 
+    const string Bash = "/bin/bash";
+
     const int SiteOutputEventId = 2500002;
 
     const int UnknownEventId = 2500006;
@@ -111,7 +113,7 @@ public sealed class SiteKeeperTests : IDisposable
 
     SiteKeeper Open() => new(_log, "adwh-test", Folder);
 
-    Process LaunchKeeper() => Launch("/bin/bash", KeeperScript(), Folder);
+    Process LaunchKeeper() => Launch(Bash, KeeperScript(), Folder);
 
     /// <summary>
     /// Runs a program until the end of the test at most.
@@ -131,11 +133,11 @@ public sealed class SiteKeeperTests : IDisposable
         return keeper;
     }
 
-    SiteCommand Script(string script, Dictionary<string, string>? environment = null)
+    SiteCommand Script(string script, Dictionary<string, string>? environment = null, string program = Shell)
     {
         var path = Path.Combine(_root.FullName, $"my site {Guid.NewGuid():N}.sh");
         File.WriteAllText(path, script);
-        return new(Shell, path, _root.FullName, environment ?? []);
+        return new(program, path, _root.FullName, environment ?? []);
     }
 
     static async Task UntilAsync(Func<bool> condition)
@@ -156,11 +158,13 @@ public sealed class SiteKeeperTests : IDisposable
     public async Task ASite_GetsItsFolderItsHomeAndItsVariables_WhateverTheyHold()
     {
         using var keeper = await OpenWithAKeeperAsync();
+
+        // Ubuntu's /bin/sh, dash, hides from its commands a variable it cannot name itself
         var site = keeper.Start(Script(
             """
             pwd -P; echo "home=$HOME"; echo "plain=$PLAIN"; env | grep '^Odd.Name='; echo "to stderr" >&2
             """,
-            new() { ["PLAIN"] = "a b \"c\" $HOME 'd' é", ["Odd.Name"] = "x=y" }));
+            new() { ["PLAIN"] = "a b \"c\" $HOME 'd' é", ["Odd.Name"] = "x=y" }, Bash));
 
         await WaitAsync(site);
         await UntilAsync(() => Output.Count() == 5);
