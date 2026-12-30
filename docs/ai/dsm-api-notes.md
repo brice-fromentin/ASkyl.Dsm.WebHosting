@@ -82,7 +82,7 @@ without replacing the privilege check first.
 
 ## What a session may do depends on how it was opened
 
-Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right password each time:
+Measured on the Virtual DSM 7.2.2 on 2026-12-25 and 2026-12-30, with an administrator's right password each time:
 
 - **By version.** A session opened by `login` version 6 is refused every change to accounts (`105`), not to shared folders'
   permissions; one opened by version 7 is refused neither. Version 7 answers the device token as `device_id`, where version
@@ -106,7 +106,7 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right p
 
 ## A site's account, its shared folders and its task
 
-Measured on the Virtual DSM 7.2.2 on 2026-12-24 and 2026-12-25. Every value of `SYNO.Core.EventScheduler` is JSON,
+Measured on the Virtual DSM 7.2.2 on 2026-12-24, 2026-12-25 and 2026-12-30. Every value of `SYNO.Core.EventScheduler` is JSON,
 strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw, but for what begins as a number does:
 `SYNO.Core.User` answers `3103` to a password in `4E7…`, `7+…` or `12E…`, a description `1e5` and an account named
 `12345`, `4e7essai` or `7.5essai`, `get` included, and takes them all quoted. DSM's log says "is not match it's type". On
@@ -124,7 +124,7 @@ DSM 7.4 a sign-in goes through with the name quoted (the maintainer's NAS).
   exist (`402`). DSM goes through the list in order and stops there: those before it are set, those after it keep what
   they had, and `errors.fail_share` names it. The code tells the cause, not that name: for a missing account
   `set_by_user_group` answers `3300` and names the first of the list. `list_by_user` still tells the `is_deny` of a
-  locked folder, and leaves out one whose place on the volume is gone.
+  locked folder, and leaves out one whose directory is gone from the volume (`3302` too, if asked for).
 - **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
   the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,

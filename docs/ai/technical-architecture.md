@@ -1686,8 +1686,8 @@ new one is a later patch of the same channel: from another channel it stays, sin
 runtimes installed from the application stay where they are. Earlier versions, which kept this state in `target`, are
 not migrated: an upgrade from one starts with no site and only the bundled runtime. The old sites' reverse-proxy rules
 stay in DSM, their host names answering `502` while the interface lists no site, until a site added again at the same
-host name, protocol and public port takes its rule back. Nor are the sites saved before each had its own account: they
-stay listed and do not start, until they are deleted and added again.
+host name, protocol and public port takes its rule back. Sites saved before each had its own account are not migrated
+either: they stay listed and do not start, until they are deleted and added again.
 
 An uninstall empties the folder (`postuninst`, on `SYNOPKG_PKG_STATUS` `UNINSTALL` only). DSM keeps it: Synology's
 developer guide gives `var` no removal time, and the package's logs outlived an uninstall on DSM 7.2.2 (measured). The
