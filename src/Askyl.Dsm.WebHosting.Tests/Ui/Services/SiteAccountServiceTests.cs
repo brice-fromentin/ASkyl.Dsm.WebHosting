@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Data.Domain.FileSystem;
@@ -46,14 +47,14 @@ public class SiteAccountServiceTests
     List<SharePermission> _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "music", IsDenied = true }];
 
     /// <summary>
-    /// Those DSM lets nobody set, encrypted ones that are locked for instance: it names the first it meets, and sets none.
+    /// Those DSM lets nobody set, encrypted ones that are locked for instance: it stops at the first it meets, and names it.
     /// </summary>
     string[] _locked = [];
 
     /// <summary>
-    /// A refusal of the caller, not of a folder: DSM names none.
+    /// What DSM answers to the first change of share permissions, and to that one only: a second would be let through.
     /// </summary>
-    bool _refusesTheCaller;
+    string? _refusal;
 
     bool _accountExists;
     bool _taskExists = true;
@@ -72,12 +73,17 @@ public class SiteAccountServiceTests
         Answer(() => new SharePermissionListResponse { Success = true, Data = new() { Shares = _shares } });
         Answer(() =>
         {
-            var changes = (_sent[^1] as SharePermissionParameters)?.Parameters.Permissions ?? [];
-            var refused = changes.Select(share => share.Name).FirstOrDefault(_locked.Contains);
+            if (_sent[^1] is not SharePermissionParameters { Parameters.Permissions: { } changes })
+            {
+                return new ApiResponseBase<object> { Success = true };
+            }
 
-            return _refusesTheCaller && changes.Count != 0 ? new ApiResponseBase<object> { Error = new() { Code = 105 } }
-                : refused is not null ? new() { Error = new() { Code = 3302, Errors = new() { FailedShare = refused } } }
-                : new() { Success = true };
+            var locked = changes.Select(share => share.Name).FirstOrDefault(_locked.Contains);
+            var refusal = _refusal ?? (locked is null ? null : Refused(3302, locked));
+            _refusal = null;
+
+            // Read from DSM's own text: a name misspelled in the class would leave the folder unknown
+            return refusal is null ? new() { Success = true } : JsonSerializer.Deserialize<ApiResponseBase<object>>(refusal)!;
         });
     }
 
@@ -98,6 +104,8 @@ public class SiteAccountServiceTests
 
             return answer();
         });
+
+    static string Refused(int code, string share) => $$$"""{"error":{"code":{{{code}}},"errors":{"fail_share":"{{{share}}}"}},"success":false}""";
 
     SiteAccountService CreateService() => new(_log, _dsmSession.Object, _fileSystem.Object, _keepers.Object, _localizer);
 
@@ -148,7 +156,7 @@ public class SiteAccountServiceTests
     [Fact]
     public async Task PrepareAsync_LeavesOutTheFoldersDsmNames_AndOnlyThose()
     {
-        // DSM refuses the whole change when one it cannot set is in it: no site could start on that NAS
+        // DSM stops at the first it cannot set: no site could start on that NAS
         _shares = [new() { Name = "web" }, new() { Name = "vault" }, new() { Name = "photo" }, new() { Name = "safe" }];
         _locked = ["vault", "safe"];
 
@@ -159,10 +167,23 @@ public class SiteAccountServiceTests
     }
 
     [Fact]
-    public async Task PrepareAsync_Fails_WhenDsmRefusesTheCaller()
+    public async Task PrepareAsync_LeavesOutAFolderGoneSinceTheList()
+    {
+        _shares = [new() { Name = "web" }, new() { Name = "photo" }, new() { Name = "video" }];
+        _refusal = Refused(402, "photo");
+
+        Assert.True((await CreateService().PrepareAsync(Site(Account))).Success);
+        Assert.Equal([new SharePermission { Name = "video", IsDenied = true }], _sent.OfType<SharePermissionParameters>().Last().Parameters.Permissions!);
+    }
+
+    [Theory]
+    [InlineData(105, null)] // the caller has no right
+    [InlineData(3300, "photo")] // the account is missing: DSM names the first folder all the same (measured)
+    [InlineData(3302, "elsewhere")] // not in the change: leaving it out changes nothing, and would be asked for ever
+    public async Task PrepareAsync_Fails_WhenTheRefusalIsNotOfAFolderItAskedFor(int code, string? share)
     {
         // Taken for a folder's, the refusal would let the site start with every shared folder open to it
-        _refusesTheCaller = true;
+        _refusal = share is null ? $$$"""{"error":{"code":{{{code}}}},"success":false}""" : Refused(code, share);
 
         Assert.False((await CreateService().PrepareAsync(Site(Account))).Success);
         Assert.Single(_steps, step => step == "Permission set_by_user_group");

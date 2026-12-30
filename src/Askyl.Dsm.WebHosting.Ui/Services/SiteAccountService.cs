@@ -36,6 +36,16 @@ public partial class SiteAccountService(
     private const string ShareNameSeparator = ", ";
 
     /// <summary>
+    /// DSM's answer about one shared folder it cannot set, an encrypted one that is locked for instance.
+    /// </summary>
+    private const int ShareCannotBeSet = 3302;
+
+    /// <summary>
+    /// DSM's answer about one shared folder that is not there any more.
+    /// </summary>
+    private const int ShareMissing = 402;
+
+    /// <summary>
     /// Tells the package's accounts in DSM's own lists, and to the task that starts their keepers.
     /// </summary>
     internal const string AccountPrefix = "adwh-";
@@ -233,8 +243,9 @@ public partial class SiteAccountService(
 
         List<string> kept = [];
 
-        // One folder DSM cannot set, an encrypted one that is locked for instance, and it refuses the whole change: no site
-        // could start on that NAS. It names that one; a refusal that names none is not about a folder
+        // DSM stops at the first folder it cannot set, and no site could start on that NAS: that one is left out, the others
+        // are asked again. By its code, not by its naming a folder: for a missing account DSM names the first one (3300,
+        // measured), and the site would start with every folder open
         while (changes.Count != 0)
         {
             var change = new SharePermissionParameters(new() { Account = account, Permissions = [.. changes] });
@@ -245,7 +256,7 @@ public partial class SiteAccountService(
                 break;
             }
 
-            if (answer?.Error?.Errors?.FailedShare is not { } refused || changes.RemoveAll(share => share.Name == refused) == 0)
+            if (answer?.Error is not { Code: ShareCannotBeSet or ShareMissing, Errors.FailedShare: { } refused } || changes.RemoveAll(share => share.Name == refused) == 0)
             {
                 throw Refusal(change, answer);
             }

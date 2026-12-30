@@ -48,7 +48,7 @@ public class ApiErrors
     public int[]? Index { get; init; }
 
     /// <summary>
-    /// The shared folder that had DSM refuse a change of permissions; the others may be fine.
+    /// The shared folder at which DSM stopped a change of permissions. Only the code says whether it is the cause.
     /// </summary>
     [JsonPropertyName("fail_share")]
     public string? FailedShare { get; init; }

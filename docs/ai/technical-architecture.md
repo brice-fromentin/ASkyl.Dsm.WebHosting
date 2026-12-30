@@ -321,9 +321,9 @@ One UI-only interface lives in `Ui/Interfaces/`, not in Data: **ILicenseService*
     `IApiParameters`; includes `Info/` (SYNO.API.Info queries), `Core/AppPortal/ReverseProxy/` (proxy CRUD params),
     `Core/Certificate/` (certificate list, service assignment);
     `ToContent()` builds the request body: a form field per property, its strings quoted as JSON for a class that sets
-    `QuotesStrings` (the task's, and an account's `get` and `create`: raw, DSM takes a text that begins as a number for
-    one, and refuses it), or the whole payload as one JSON field for a class that names it in `JsonParameterName` (the
-    proxy's create, update and delete, a certificate's assignment)
+    `QuotesStrings` (the task's, an account's `get` and `create`, a permission task's `status` and `stop`: raw, DSM takes
+    a text that begins as a number for one, and refuses it), or the whole payload as one JSON field for a class that
+    names it in `JsonParameterName` (the proxy's create, update and delete, a certificate's assignment)
   - **Responses/** — response wrappers per API endpoint inheriting from `ApiResponseBase<T>` with embedded error model;
     includes `Core/AppPortal/ReverseProxy/` (proxy list response), `Core/Certificate/` and, at the root, `ApiInformationResponse`
     (API info response).
@@ -1684,10 +1684,10 @@ An upgrade copies nothing. `preupgrade` stops the service and checks the port; t
 its bundled runtime into `var/runtimes/` and removes the previous bundled one, read from `bundled-version`, when the
 new one is a later patch of the same channel: from another channel it stays, since its sites still need it. The
 runtimes installed from the application stay where they are. Earlier versions, which kept this state in `target`, are
-not migrated: an upgrade from one starts with no site and only the bundled runtime. Nor are the sites saved before each
-had its own account: they stay listed and do not start, until they are deleted and added again. The old sites' reverse-proxy rules
+not migrated: an upgrade from one starts with no site and only the bundled runtime. The old sites' reverse-proxy rules
 stay in DSM, their host names answering `502` while the interface lists no site, until a site added again at the same
-host name, protocol and public port takes its rule back.
+host name, protocol and public port takes its rule back. Nor are the sites saved before each had its own account: they
+stay listed and do not start, until they are deleted and added again.
 
 An uninstall empties the folder (`postuninst`, on `SYNOPKG_PKG_STATUS` `UNINSTALL` only). DSM keeps it: Synology's
 developer guide gives `var` no removal time, and the package's logs outlived an uninstall on DSM 7.2.2 (measured). The

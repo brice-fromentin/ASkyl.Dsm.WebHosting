@@ -9,7 +9,7 @@ public class AuthLoginParameters(AuthenticateLogin? entry = null)
     public override string Name => ApiConstants.Auth;
 
     /// <summary>
-    /// With an older version, DSM refuses the session every change to accounts and share permissions (105, 3300; measured).
+    /// With an older version, DSM refuses the session every change to accounts (105; measured).
     /// </summary>
     public override int Version => 7;
 

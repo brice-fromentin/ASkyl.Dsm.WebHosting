@@ -40,7 +40,8 @@ the wrong one. Established by working code, per API below.
 | `SYNO.Core.User.PasswordConfirm` | 2 | `auth` | Package Center's page | Answers that token; the password sent encrypted |
 | `SYNO.Core.UserSettings` | 1 | `get` | Form | Refuses an account that never opened DSM; see below |
 | `SYNO.Core.ACL` | 1 | `set` | Form | `dirPaths` is a share path; replaces explicit entries; see below |
-| `SYNO.Core.ACL` | 1 | `get`, `status`, `stop` | Form | Read before `set`; poll and release its task; see below |
+| `SYNO.Core.ACL` | 1 | `get` | Form | Read before `set`; see below |
+| `SYNO.Core.ACL` | 1 | `status`, `stop` | Form, values JSON-quoted | Poll and release the task of a `set`; see below |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `list` | Form | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `create` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `update` | **Json** | |
@@ -83,8 +84,8 @@ without replacing the privilege check first.
 
 Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right password each time:
 
-- **By version.** A session opened by `login` version 6 is refused every change to accounts (`105`) and to shared folders'
-  permissions (`3300`); one opened by version 7 is not. Version 7 answers the device token as `device_id`, where version
+- **By version.** A session opened by `login` version 6 is refused every change to accounts (`105`), not to shared folders'
+  permissions; one opened by version 7 is refused neither. Version 7 answers the device token as `device_id`, where version
   6 answered `did`; it is the same token, presented back the same way.
 - **By address.** `SYNO.Core.User` `create` answers `105` to a session opened from `127.0.0.1` or `::1`, whatever the
   version, token, or `X-Forwarded-For`; opened from the NAS's own network address, the same session creates the account.
@@ -119,9 +120,11 @@ DSM 7.4 a sign-in goes through with the name quoted (the maintainer's NAS).
 - **"No access"** (`set_by_user_group` with `is_deny` `true`) puts a refusal at the share's root that wins over the groups'
   rights, `users` included, and forbids passage too: never on the share holding the site. An account's permissions have
   to go before it: afterwards they stay on the folders as entries naming nobody (`user::`). `list_by_user` of a missing
-  account answers `3300`. An encrypted shared folder that is locked cannot be set, and one in the list has the whole call
-  refused (`3302`). `errors.fail_share` names it, one at a time: the first of the list when there are several, and one that
-  does not exist too (`402`). `list_by_user` still tells its `is_deny`.
+  account answers `3300`. An encrypted shared folder that is locked cannot be set (`3302`), nor can one that does not
+  exist (`402`). DSM goes through the list in order and stops there: those before it are set, those after it keep what
+  they had, and `errors.fail_share` names it. The code tells the cause, not that name: for a missing account
+  `set_by_user_group` answers `3300` and names the first of the list. `list_by_user` still tells the `is_deny` of a
+  locked folder, and leaves out one whose place on the volume is gone.
 - **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
   answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
   the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
@@ -226,8 +229,8 @@ Traced on 2026-11-04 in the browser while File Station's permission editor saved
 
 Measured details:
 
-- Strings may go unquoted, as the Form serializer sends them; the editor quotes them (`file_path="/volume1/x"`),
-  and both work for `get`, `set`, `status` and `stop`.
+- Strings may go unquoted, as `get` and `set` send them; the editor quotes them (`file_path="/volume1/x"`), and both
+  work for the four methods. `status` and `stop` quote the `task_id`, which can begin as a number.
 - **A permission object missing keys is refused with `403`.** Send all thirteen, as the C# record does.
 - **The least a site needs** (checked as the package user with `sudo -u`): passage only (`exe_file`, inherit
   this folder only — `---n` in `synoacltool`) on the shared folder and on each folder in between, and Read
