@@ -108,7 +108,8 @@ Measured on the Virtual DSM 7.2.2 on 2026-12-25, with an administrator's right p
 Measured on the Virtual DSM 7.2.2 on 2026-12-24 and 2026-12-25. Every value of `SYNO.Core.EventScheduler` is JSON,
 strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw, but for what begins as a number does:
 `SYNO.Core.User` answers `3103` to a password in `4E7…`, `7+…` or `12E…`, a description `1e5` and an account named
-`12345`, `4e7essai` or `7.5essai`, `get` included, and takes them all quoted. DSM's log says "is not match it's type".
+`12345`, `4e7essai` or `7.5essai`, `get` included, and takes them all quoted. DSM's log says "is not match it's type". On
+DSM 7.4 a sign-in goes through with the name quoted (the maintainer's NAS).
 `SYNO.API.Auth` takes the same names and passwords raw.
 
 - **Accounts.** `create` with `expired` `now` makes a disabled account and answers its `uid`; a name taken answers `3107`.
