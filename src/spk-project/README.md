@@ -28,11 +28,22 @@ spk-project/
 │   ├── preupgrade                  # Pre-upgrade script: stop, port check
 │   ├── postupgrade                 # Post-upgrade script: port registration refresh
 │   ├── start-stop-status           # Service control script
+│   ├── start-sites.sh              # What DSM's scheduled task runs as root: starts each site as its own account
+│   ├── adwh-site@.service          # The systemd unit it starts, one instance per site
 │   └── common-functions.sh         # Shared functions library
 ├── conf/                           # SPK configuration files
 │   ├── privilege                   # User privilege configuration
 │   └── resource                    # Resource allocation (ports, nginx)
+├── wizard/                         # The step added to Package Center's wizards (built into WIZARD_UIFILES)
+│   ├── task-check.js               # Installation, upgrade: passes by itself when DSM has the task already
+│   ├── task-save.js                # Installation, upgrade: creates the task with the administrator's password
+│   ├── task-delete.js              # Uninstall: deletes the task
+│   ├── steps.jq                    # Puts the step together
+│   └── texts.json                  # Its texts, in English and French
 ├── package/                        # Application content (packaged to package.tgz)
+│   ├── bin/                        # Run on the NAS by its path under target/bin
+│   │   ├── dotnet                  # Keeps `dotnet` on PATH over SSH, through /usr/local/bin
+│   │   └── site.sh                 # A site's keeper: runs it as its own account, on the interface's orders
 │   ├── etc/                        # Configuration files
 │   │   ├── adwh-alias.conf         # Nginx alias /adwh → 127.0.0.1:64000
 │   │   └── adwh.sc                 # Port configuration file
@@ -82,7 +93,9 @@ The generated `.spk` file will be available in the `dist/` directory.
 ## Installation
 
 1. Upload the generated `.spk` file to your Synology NAS via Package Center
-2. Install the package through DSM's Package Center
+2. Install the package through DSM's Package Center: its wizard asks for your DSM password, to create the scheduled task
+   that starts the sites. `synopkg install` shows no wizard, so no site starts until the package is installed over it from
+   Package Center
 3. Access the application via the DSM menu item "ASkyl Web Hosting"
 4. The application is available at `/adwh` on DSM's own address, such as `https://YOUR_NAS_IP:5001/adwh`
 

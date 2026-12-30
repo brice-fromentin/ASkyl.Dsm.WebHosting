@@ -21,7 +21,7 @@
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="@LayoutConstants.SectionGap">
                 @if (!IsEditMode)
                 {
-                    @* Said where the decision is made: a site runs as the package user, as this interface does *@
+                    @* Said where the folder is chosen: the site's account may write in it *@
                     <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
                         <FluentText>@localizer[LK.WebsiteConfig.HostedSiteRightsNotice]</FluentText>
                     </FluentMessageBar>

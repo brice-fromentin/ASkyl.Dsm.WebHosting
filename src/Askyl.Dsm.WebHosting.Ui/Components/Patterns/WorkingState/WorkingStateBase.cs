@@ -23,6 +23,15 @@ public abstract class WorkingStateBase : ComponentBase
         return new WorkScope(this);
     }
 
+    /// <summary>
+    /// Replaces the message of the work under way, whose counter goes on.
+    /// </summary>
+    protected void ShowStep(string message)
+    {
+        Message = message;
+        StateHasChanged();
+    }
+
     private void StopWorking()
     {
         IsWorking = false;

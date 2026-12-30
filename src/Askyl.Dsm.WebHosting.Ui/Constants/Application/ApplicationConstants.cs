@@ -5,6 +5,22 @@ namespace Askyl.Dsm.WebHosting.Ui.Constants.Application;
 /// </summary>
 public static class ApplicationConstants
 {
+    #region Package
+
+    /// <summary>
+    /// The package's folder as DSM links it, wherever its volume: its files are under <c>target</c>, its state under
+    /// <c>var</c>. Every account can pass through it.
+    /// </summary>
+    public const string PackageDirectory = "/var/packages/AskylWebHosting";
+
+    /// <summary>
+    /// The DSM task that starts every site's keeper, which Package Center's wizard has an administrator create:
+    /// build-spk.sh names it (SITES_TASK_NAME).
+    /// </summary>
+    public const string SitesTaskName = "ASkyl DSM Web Hosting";
+
+    #endregion
+
     #region Configuration Files
 
     public const string ChannelVersionKey = "Download:ChannelVersion";
@@ -21,9 +37,14 @@ public static class ApplicationConstants
     #region HTTP Client
 
     /// <summary>
-    /// The only HTTP client with the loopback certificate policy.
+    /// The HTTP client of DSM; it and <see cref="DsmFromNetworkHttpClientName"/> alone have the loopback certificate policy.
     /// </summary>
     public const string DsmHttpClientName = "Dsm";
+
+    /// <summary>
+    /// The same DSM on the same loopback address, called from the NAS's own network address: for a sign-in only.
+    /// </summary>
+    public const string DsmFromNetworkHttpClientName = "DsmFromNetwork";
 
     /// <summary>
     /// The budget of each DSM call a sign-in makes (handshake, login, administrator check, preferences) and of a session

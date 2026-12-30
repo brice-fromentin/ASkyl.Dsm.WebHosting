@@ -7,9 +7,9 @@ namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
 /// Keeps other processes of the same user out of this one's memory.
 /// </summary>
 /// <remarks>
-/// Hosted sites run as the package user, like the admin UI, and DSM's kernel has no Yama: measured on DSM 7.2.2, a
-/// process of that user reads the admin UI's /proc/&lt;pid&gt;/mem, administrators' DSM session ids included. Not
-/// dumpable, the process can be inspected by root only. Sites are unaffected: exec resets the flag in each child.
+/// DSM's kernel has no Yama: measured on DSM 7.2.2, a process of the same user reads the admin UI's
+/// /proc/&lt;pid&gt;/mem, administrators' DSM session ids included. Hosted sites run as accounts of their own, so this
+/// is a second barrier. Not dumpable, the process can be inspected by root only.
 /// </remarks>
 public static partial class ProcessHardening
 {

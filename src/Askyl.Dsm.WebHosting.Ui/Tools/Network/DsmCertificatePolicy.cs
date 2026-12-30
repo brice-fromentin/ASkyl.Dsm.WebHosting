@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -45,6 +47,51 @@ public sealed class DsmCertificatePolicy(IRootListenerProbe probe, IConfiguratio
         UseCookies = false,
         ServerCertificateCustomValidationCallback = (request, certificate, _, errors) => Accepts(request.RequestUri, certificate, errors)
     };
+
+    /// <summary>
+    /// As <see cref="CreateHandler"/>, but calling from the NAS's own network address. DSM tells its callers apart by that
+    /// address: a session opened from 127.0.0.1 may not create accounts (measured on DSM 7.2.2). The destination is the
+    /// same, and judged the same way.
+    /// </summary>
+    public SocketsHttpHandler CreateHandlerFromNetwork() => new()
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        // One sign-in, one connection: the NAS's address can change between two
+        PooledConnectionLifetime = TimeSpan.Zero,
+        ConnectCallback = async (context, cancellationToken) =>
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+            try
+            {
+                socket.Bind(new IPEndPoint(FindNetworkAddress(), 0));
+                await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
+
+                // Here rather than in SslOptions, whose callback is not told the port it reached
+                var (host, port) = (context.DnsEndPoint.Host, context.DnsEndPoint.Port);
+                var tls = new SslStream(new NetworkStream(socket, ownsSocket: true));
+                await tls.AuthenticateAsClientAsync(
+                    new SslClientAuthenticationOptions { TargetHost = host, RemoteCertificateValidationCallback = (_, certificate, _, errors) => Accepts(host, port, certificate, errors) },
+                    cancellationToken);
+
+                return tls;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+    };
+
+    /// <summary>
+    /// Any address of this machine but loopback will do, with a way out to the Internet or without.
+    /// </summary>
+    private static IPAddress FindNetworkAddress()
+        => IPGlobalProperties.GetIPGlobalProperties().GetUnicastAddresses().Select(unicast => unicast.Address).FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address))
+            ?? throw new InvalidOperationException("This machine has no network address");
 
     // The certificate itself is checked, so no name, issuer or date can stand in for it; no pin matches nothing
     bool IsPinned(X509Certificate? certificate)

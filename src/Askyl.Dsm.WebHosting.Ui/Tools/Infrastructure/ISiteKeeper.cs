@@ -1,0 +1,65 @@
+namespace Askyl.Dsm.WebHosting.Ui.Tools.Infrastructure;
+
+/// <summary>
+/// What a site runs: the program, the one argument it gets whatever that holds, its folder and its variables.
+/// </summary>
+public sealed record SiteCommand(string Program, string Application, string WorkingDirectory, IReadOnlyDictionary<string, string> Environment);
+
+/// <summary>
+/// One site's keeper, the script DSM's systemd runs as the site's own account: the package cannot start or signal a process of
+/// another account, so it asks the keeper.
+/// </summary>
+public interface ISiteKeeper : IDisposable
+{
+    /// <summary>
+    /// Whether the keeper is there, waiting for orders.
+    /// </summary>
+    bool IsReady { get; }
+
+    /// <summary>
+    /// Raised each time a keeper arrives: when DSM runs its task, and when it finds the package back.
+    /// </summary>
+    event EventHandler? Ready;
+
+    /// <summary>
+    /// Has the keeper start the site. One that cannot start exits at once.
+    /// </summary>
+    IProcessHandle Start(SiteCommand command);
+
+    /// <summary>
+    /// Ends the keeper, and the site with it, if it is still there: only DSM's task brings another.
+    /// </summary>
+    void Dismiss();
+}
+
+/// <summary>
+/// The folders the package shares with its sites' keepers, one per account.
+/// </summary>
+public interface ISiteKeepers
+{
+    /// <summary>
+    /// False outside DSM, where a site has no account to run under.
+    /// </summary>
+    bool IsAvailable { get; }
+
+    /// <summary>
+    /// Whether DSM has a local account of that name.
+    /// </summary>
+    bool HasAccount(string account);
+
+    /// <summary>
+    /// Creates the folder only this package and the account can enter; one already there is kept.
+    /// </summary>
+    Task CreateFolderAsync(string account, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes the site's own log files and the folder; once it fails on what the site closed in there, a new one can be
+    /// created all the same.
+    /// </summary>
+    Task DeleteFolderAsync(string account);
+
+    /// <summary>
+    /// Opens the way to an account's keeper; without an account or its folder, one that is never ready.
+    /// </summary>
+    ISiteKeeper Open(string account);
+}

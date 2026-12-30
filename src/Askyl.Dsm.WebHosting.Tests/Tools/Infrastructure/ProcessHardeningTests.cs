@@ -21,8 +21,8 @@ public class ProcessHardeningTests
     [SupportedOSPlatform("linux")]
     public void TryForbidSameUserInspection_LeavesTheProcessNotDumpable()
     {
-        // The one line that keeps hosted sites, which run as the same user, out of the interface's memory: on DSM 7.2.2,
-        // such a process read administrators' DSM session ids in /proc/<pid>/mem (measured)
+        // The one line that keeps a process of the same user out of the interface's memory: on DSM 7.2.2, such a process
+        // read administrators' DSM session ids in /proc/<pid>/mem (measured)
         try
         {
             Assert.True(ProcessHardening.TryForbidSameUserInspection(out var error), $"prctl refused, errno {error}");

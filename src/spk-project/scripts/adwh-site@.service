@@ -1,0 +1,13 @@
+# One site's keeper, %i being its DSM account: start-sites.sh hands it to systemd.
+[Unit]
+Description=ASkyl DSM Web Hosting, %i
+# systemd stops units in the reverse order: a NAS that shuts down stops the package first, which gives each site its time to
+# stop, where systemd would kill it at once
+Before=pkgctl-AskylWebHosting.service
+
+[Service]
+User=%i
+# Nothing of systemd's own environment, and the PATH DSM gives everywhere else
+ExecStart=/usr/bin/env -i PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/syno/sbin:/usr/syno/bin:/usr/local/sbin:/usr/local/bin /bin/bash /var/packages/AskylWebHosting/target/bin/site.sh /var/packages/AskylWebHosting/var/sites/%i
+StandardOutput=null
+Restart=on-failure

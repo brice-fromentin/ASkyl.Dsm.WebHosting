@@ -41,6 +41,11 @@ public partial class UiSourceAuditTests
 
     const string EndRegionDirective = "#endregion";
 
+    /// <summary>
+    /// The one file without a namespace: its class is the compiler's own.
+    /// </summary>
+    const string ProgramFile = "Program.cs";
+
     static readonly string[] AuditedProjects = ["Askyl.Dsm.WebHosting.Ui"];
 
     /// <summary>
@@ -227,6 +232,18 @@ public partial class UiSourceAuditTests
     /// </summary>
     [GeneratedRegex(@"(?<=\b(?:class|struct|interface|record|enum)\s+@?)[A-Za-z_]\w*")]
     private static partial Regex DeclaredTypeName();
+
+    /// <summary>
+    /// An interface, to the brace that closes it at the start of a line.
+    /// </summary>
+    [GeneratedRegex(@"^(?:public |internal )?(?:partial )?interface .*?^\}", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex InterfaceDeclaration();
+
+    /// <summary>
+    /// A member of a type, or its first attribute, with no documentation on the line above.
+    /// </summary>
+    [GeneratedRegex(@"(?<!^ {4}(?:///|\[)[^\n]*\n)^ {4}(?<member>[A-Za-z[][^\n]*)", RegexOptions.Multiline)]
+    private static partial Regex SilentMember();
 
     /// <summary>
     /// A C# source with its comments, strings and character literals blanked.
@@ -940,6 +957,18 @@ public partial class UiSourceAuditTests
     }
 
     [Fact]
+    public void EveryInterfaceMember_SaysWhatItDoes()
+    {
+        // Some members did and some did not, in the same interface
+        string[] silent = [.. from path in SourceFiles("*.cs")
+                              from declaration in InterfaceDeclaration().Matches(File.ReadAllText(path))
+                              from member in SilentMember().Matches(declaration.Value)
+                              select $"{Path.GetFileName(path)}: {member.Groups["member"].Value}"];
+
+        AssertNone(silent);
+    }
+
+    [Fact]
     public void EveryNamespace_IsItsFolders()
     {
         // The editor's own rule (IDE0130) says nothing of partial types, and stops no build
@@ -947,7 +976,7 @@ public partial class UiSourceAuditTests
         string[] astray = [.. from path in SourceFiles("*.cs", ConstantsAuditedProjects)
                               let declared = NamespaceDeclaration().Match(File.ReadAllText(path)).Groups["name"].Value
                               let folder = Path.GetRelativePath(root, Path.GetDirectoryName(path)!).Replace(Path.DirectorySeparatorChar, '.')
-                              where declared.Length != 0 && declared != folder
+                              where Path.GetFileName(path) != ProgramFile && declared != folder
                               select $"{Path.GetRelativePath(root, path)}: {declared}, not {folder}"];
 
         AssertNone(astray);

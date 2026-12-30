@@ -24,12 +24,9 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
 
     internal const string AclPermissionTypeAllow = "allow";
 
-    internal const string AclOwnerTypeGroup = "group";
+    internal const string AclPermissionTypeDeny = "deny";
 
-    /// <summary>
-    /// DSM's web services group, which the package's account belongs to.
-    /// </summary>
-    internal const string AclOwnerNameHttp = "http";
+    internal const string AclOwnerTypeUser = "user";
 
     /// <summary>
     /// The <c>type</c> of a <c>get</c> that returns explicit and inherited entries alike.
@@ -51,6 +48,11 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     /// </summary>
     private const int AclTaskTimeoutSeconds = 10;
 
+    /// <summary>
+    /// DSM's answer to <c>get</c> for a path that is not there.
+    /// </summary>
+    private const int AclPathMissing = 6200;
+
     private const string AdditionalPathSizeTimeFields = "[\"real_path\", \"size\", \"time\"]";
 
     private const string PatternAll = "*";
@@ -69,20 +71,38 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
 
     private const string PathTraversalLiteral = "..";
 
-    private static readonly CoreAclRule HttpTraverseRule = new()
+    private static readonly CoreAclInherit ThisFolderOnly = new() { ThisFolder = true };
+
+    private static readonly CoreAclInherit ThisFolderAndBelow = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true };
+
+    /// <summary>
+    /// Passing through a folder, without listing it.
+    /// </summary>
+    private static readonly CoreAclPermission Passage = new() { ExeFile = true };
+
+    private static readonly CoreAclPermission Read = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true };
+
+    /// <summary>
+    /// Everything but passage, which leads to the site's own folder, and changing permissions, which no one but an
+    /// administrator gets there.
+    /// </summary>
+    private static readonly CoreAclPermission ReadAndWrite = new()
     {
-        OwnerType = AclOwnerTypeGroup,
-        OwnerName = AclOwnerNameHttp,
-        PermissionType = AclPermissionTypeAllow,
-        Permission = new() { ExeFile = true },
-        Inherit = new() { ThisFolder = true }
+        ReadData = true,
+        WriteData = true,
+        AppendData = true,
+        Delete = true,
+        DeleteSub = true,
+        ReadAttr = true,
+        WriteAttr = true,
+        ReadExtAttr = true,
+        WriteExtAttr = true
     };
 
-    private static readonly CoreAclRule HttpReadRule = HttpTraverseRule with
-    {
-        Permission = new() { ReadData = true, ExeFile = true, ReadAttr = true, ReadExtAttr = true, ReadPerm = true },
-        Inherit = new() { ThisFolder = true, ChildFiles = true, ChildFolders = true, AllDescendants = true }
-    };
+    /// <summary>
+    /// The site's own folder: logs and data files go there as well as reads.
+    /// </summary>
+    private static readonly CoreAclPermission OwnFolder = ReadAndWrite with { ExeFile = true, ReadPerm = true };
 
     #endregion
 
@@ -162,7 +182,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
         if (paths is null)
         {
             LogPathValidationFailed(request.ApplicationPath);
-            return ApiResult.CreateFailure(localizer[LK.Validation.PathTraversalDetected]);
+            return ApiResult.CreateFailure(localizer[LK.Error.SiteFolderUnsuitable, request.ApplicationPath]);
         }
 
         try
@@ -175,9 +195,12 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
                 return ApiResult.CreateFailure(localizer[refusal, request.ApplicationPath]);
             }
 
-            if (!await GrantSiteFoldersAsync(folders, cancellationToken))
+            for (var depth = 0; depth < folders.Count; depth++)
             {
-                return ApiResult.CreateFailure(localizer[LK.Error.SiteAccessGrantFailed, request.ApplicationPath]);
+                if (!await WriteAclAsync(folders[depth], rules => [.. RulesFor(request.Account, depth, folders.Count), .. WithoutOwn(rules, request.Account, depth == folders.Count - 1)], cancellationToken))
+                {
+                    return ApiResult.CreateFailure(localizer[LK.Error.SiteAccessGrantFailed, request.ApplicationPath]);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -190,8 +213,60 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
             return ApiResult.CreateFailure(localizer[LK.Error.SiteAccessGrantFailed, request.ApplicationPath]);
         }
 
+        LogSiteAccessGranted(request.Account, request.ApplicationPath);
         return ApiResult.CreateSuccess();
     }
+
+    public async Task<bool> RevokeSiteAccessAsync(SiteAccessRequest request, CancellationToken cancellationToken = default)
+    {
+        var revoked = true;
+        var paths = GetSiteFolderPaths(request) ?? [];
+
+        for (var depth = 0; depth < paths.Count; depth++)
+        {
+            var (realPath, sharePath) = paths[depth];
+            var current = await dsmSession.ExecuteAsync<CoreAclGetResponse>(new CoreAclGetParameters(new() { FilePath = realPath, Type = AclGetTypeAll, IncludeNonameRules = true }), cancellationToken);
+
+            // A folder deleted since, or no longer under DSM's permissions, has nothing left to take back
+            if (current?.Data is not { IsAcl: true, IsInherited: not null } acl || acl.Acl.Any(rule => rule.Level is null))
+            {
+                LogSiteAccessNotRevoked(sharePath, current?.Error?.Code);
+                revoked &= current is { Data.IsAcl: false } or { Error.Code: AclPathMissing };
+                continue;
+            }
+
+            revoked &= await WriteAclAsync(new(realPath, sharePath, acl), rules => [.. WithoutOwn(rules, request.Account, depth == paths.Count - 1)], cancellationToken);
+        }
+
+        return revoked;
+    }
+
+    /// <summary>
+    /// The entries a site needs on one folder of its path. The refusal at the share's root is inherited by all it holds,
+    /// files added later included; the site's own folder wins over it, its entry being set there. A refusal goes first, as
+    /// DSM orders them.
+    /// </summary>
+    private static List<CoreAclRule> RulesFor(string account, int depth, int folderCount)
+    {
+        if (depth == folderCount - 1)
+        {
+            return [Rule(account, OwnFolder, ThisFolderAndBelow), Rule(Environment.UserName, Read, ThisFolderAndBelow)];
+        }
+
+        List<CoreAclRule> passages = [Rule(account, Passage, ThisFolderOnly), Rule(Environment.UserName, Passage, ThisFolderOnly)];
+
+        return depth == 0 ? [Rule(account, ReadAndWrite, ThisFolderAndBelow) with { PermissionType = AclPermissionTypeDeny }, .. passages] : passages;
+    }
+
+    private static CoreAclRule Rule(string account, CoreAclPermission permission, CoreAclInherit inherit)
+        => new() { OwnerType = AclOwnerTypeUser, OwnerName = account, PermissionType = AclPermissionTypeAllow, Permission = permission, Inherit = inherit };
+
+    /// <summary>
+    /// The entries that are neither the site's nor, on its own folder, this package's. The package's passage through the
+    /// folders above stays: other sites may need it.
+    /// </summary>
+    private static IEnumerable<CoreAclRule> WithoutOwn(IEnumerable<CoreAclRule> rules, string account, bool isSiteFolder)
+        => rules.Where(rule => rule.OwnerType != AclOwnerTypeUser || (rule.OwnerName != account && !(isSiteFolder && rule.OwnerName == Environment.UserName)));
 
     /// <summary>
     /// One folder of a site's path, with the ACL read from DSM before any folder is written.
@@ -217,7 +292,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
         var volume = realPath[..^applicationPath.Length];
         var folders = applicationPath.Split(FileStationDefaults.PathSeparator, StringSplitOptions.RemoveEmptyEntries)[..^1];
 
-        // A dll at the share's root would get Read on the share itself, opening every file in it
+        // A site at the share's root would get the share itself
         if (folders.Length < 2)
         {
             return null;
@@ -268,39 +343,20 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     }
 
     /// <summary>
-    /// Writes the grant folder by folder, the shared folder first: passage on each, Read on the site's own folder.
+    /// Changes a folder's own entries the way DSM's permission editor does: every one of them is sent back (<c>set</c>
+    /// replaces them all), then the task DSM answers with is waited for. Nothing is sent when nothing changes.
     /// </summary>
-    private async Task<bool> GrantSiteFoldersAsync(List<SiteFolder> folders, CancellationToken cancellationToken)
-    {
-        for (var i = 0; i < folders.Count; i++)
-        {
-            if (!await GrantHttpAccessAsync(folders[i], i == folders.Count - 1, cancellationToken))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Adds one http entry to a folder the way DSM's own permission editor does: send every explicit entry of the ACL
-    /// just read back with the new one (<c>set</c> replaces them all), then wait for the task DSM answers with.
-    /// </summary>
-    private async Task<bool> GrantHttpAccessAsync(SiteFolder folder, bool isSiteFolder, CancellationToken cancellationToken)
+    private async Task<bool> WriteAclAsync(SiteFolder folder, Func<List<CoreAclRule>, List<CoreAclRule>> change, CancellationToken cancellationToken)
     {
         var (realPath, sharePath, current) = folder;
-        List<CoreAclRule> explicitRules = [.. current.Acl.Where(r => r.Level == AclExplicitLevel).Select(r => r with { Level = null })];
-        var httpRule = explicitRules.FirstOrDefault(r => r.OwnerType == AclOwnerTypeGroup && r.OwnerName == AclOwnerNameHttp);
+        List<CoreAclRule> before = [.. current.Acl.Where(rule => rule.Level == AclExplicitLevel).Select(rule => rule with { Level = null })];
+        var after = change(before);
 
-        // An http entry someone set is theirs: replacing it could take away what they gave, or lift what they denied.
-        // The exception is this method's own passage-only entry, on a folder that now holds a site and needs Read
-        var ownPassage = httpRule is not null && httpRule.PermissionType == HttpTraverseRule.PermissionType
-            && httpRule.Permission == HttpTraverseRule.Permission && httpRule.Inherit == HttpTraverseRule.Inherit;
+        // The package's passage, once per folder: an earlier site brought it, or its Read, which includes it
+        after = [.. after.Where((rule, index) => rule.OwnerName != Environment.UserName || after.FindLastIndex(other => other.OwnerType == rule.OwnerType && other.OwnerName == rule.OwnerName) == index)];
 
-        if (httpRule is not null && !(isSiteFolder && ownPassage))
+        if (after.Select(rule => rule with { OwnerId = null }).ToHashSet().SetEquals(before.Select(rule => rule with { OwnerId = null })))
         {
-            LogSiteAccessLeftAlone(sharePath);
             return true;
         }
 
@@ -312,7 +368,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
             ChangeAcl = true,
             Inherited = current.IsInherited == true,
             AclRecur = false,
-            Rules = [.. explicitRules.Where(r => !ReferenceEquals(r, httpRule)), isSiteFolder ? HttpReadRule : HttpTraverseRule]
+            Rules = after
         };
 
         var response = await dsmSession.ExecuteAsync<CoreAclSetResponse>(new CoreAclSetParameters(aclSet), cancellationToken);
@@ -329,7 +385,6 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
             return false;
         }
 
-        LogSiteAccessGranted(sharePath, isSiteFolder);
         return true;
     }
 
@@ -497,16 +552,16 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     private partial void LogPathValidationFailed(string path);
 
     /// <summary>
-    /// Logs the http group given access to one folder of a site's path.
+    /// Logs a site's account given its application's folder.
     /// </summary>
-    [LoggerMessage(EventId = 1100013, Level = LogLevel.Information, Message = "http group given access to {SharePath} (Read: {Read}; passage only otherwise)")]
-    private partial void LogSiteAccessGranted(string sharePath, bool read);
+    [LoggerMessage(EventId = 1100013, Level = LogLevel.Information, Message = "{Account} given the folder of {ApplicationPath}, and refused the rest of its shared folder")]
+    private partial void LogSiteAccessGranted(string account, string applicationPath);
 
     /// <summary>
-    /// Logs a folder left as it is because it already holds an explicit http entry.
+    /// Logs a folder whose entries for a site could not be read, so not taken back: deleted, usually.
     /// </summary>
-    [LoggerMessage(EventId = 1100014, Level = LogLevel.Information, Message = "{SharePath} already holds an explicit http entry, left as it is")]
-    private partial void LogSiteAccessLeftAlone(string sharePath);
+    [LoggerMessage(EventId = 1100022, Level = LogLevel.Warning, Message = "A site's access to {SharePath} not taken back: DSM gave no permissions for it (error code {ErrorCode})")]
+    private partial void LogSiteAccessNotRevoked(string sharePath, int? errorCode);
 
     /// <summary>
     /// Logs DSM refusing one step of a grant.
@@ -529,7 +584,7 @@ public partial class FileSystemService(IDsmSession dsmSession, ILogger<FileSyste
     /// <summary>
     /// Logs a grant that failed on an exception.
     /// </summary>
-    [LoggerMessage(EventId = 1100018, Level = LogLevel.Error, Message = "Granting the http group access for {ApplicationPath} failed")]
+    [LoggerMessage(EventId = 1100018, Level = LogLevel.Error, Message = "Giving a site access to {ApplicationPath} failed")]
     private partial void LogSiteAccessGrantError(Exception ex, string applicationPath);
 
     /// <summary>

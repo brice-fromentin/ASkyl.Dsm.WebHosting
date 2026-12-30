@@ -12,9 +12,10 @@ public record CoreAclRule
 
     /// <summary>
     /// Sent back as DSM's <c>get</c> returned it: its own editor keeps it on the entries it rewrites.
+    /// Unsigned: 4294967295 for everyone.
     /// </summary>
     [JsonPropertyName("owner_id")]
-    public int? OwnerId { get; init; }
+    public long? OwnerId { get; init; }
 
     /// <summary>
     /// Only in a <c>get</c> answer: 0 for an entry set on the path, more for one inherited. Never sent to <c>set</c>.

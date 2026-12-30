@@ -67,13 +67,16 @@ start_app() {
         mv -f "$APP_LOG_FILE" "$APP_LOG_FILE.1"
     fi
 
-    # Taken while the package was stopped, the port would leave a process that dies at once, reported running. A
-    # hosted site's code is stopped; anything else keeps the start refused
+    # Taken while the package was stopped, the port would leave a process that dies at once, reported running
     if ! admin_port_free; then
         log_fatal_with_temp "Port $ADMIN_UI_PORT is already used by another service" \
                            "Port $ADMIN_UI_PORT, which this package reserves for its interface, is already used by another service. Free it, then start the package again."
         return 1
     fi
+
+    # What the deletion of a site could not finish: no account's name holds a dot. On its own, as a site can leave millions
+    # of files, and without a word, as it can have closed them to the package for good
+    rm -rf -- "$VAR_DIR"/sites/*.* < /dev/null > /dev/null 2>&1 &
 
     log_info "START: Starting .NET application"
     # Appended: an unhandled startup exception printed before Serilog is up must survive the next start, marked with it

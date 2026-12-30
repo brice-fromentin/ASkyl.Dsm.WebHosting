@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Serilog;
 using Serilog.Configuration;
 using Serilog.Events;
+using Serilog.Extensions.Logging;
 using SharedRateLimiter = System.Threading.RateLimiting.PartitionedRateLimiter<(Askyl.Dsm.WebHosting.Ui.Infrastructure.LoginRateLimitPolicy.Window Window, string ClientAddress)>;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,11 +46,18 @@ var logging = new LoggerConfiguration()
     .MinimumLevel.Override(MicrosoftLogCategory, isDevelopment ? LogEventLevel.Information : LogEventLevel.Warning)
     .MinimumLevel.Override(SystemLogCategory, LogEventLevel.Warning)
     .MinimumLevel.Override(ApplicationLogCategory, LogEventLevel.Debug)
-    .Enrich.FromLogContext()
-    // The hosted sites' output gets a file and a size cap of its own: in the interface's, a verbose site rotated the
-    // interface's own events away
-    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByExcluding(IsSiteOutput).WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount))
-    .WriteTo.Logger(sink => WriteToLogFile(sink.Filter.ByIncludingOnly(IsSiteOutput).WriteTo, SiteOutputLogFilePath, SiteOutputLogFileSizeLimitBytes, RetainedSiteOutputLogFileCount));
+    .Enrich.FromLogContext();
+
+WriteToLogFile(logging.WriteTo, logFileName, LogFileSizeLimitBytes, RetainedLogFileCount);
+
+// Each hosted site's output gets files and a size cap of its own: in the interface's, a verbose site rotated the
+// interface's own events away, and in a shared one the other sites'
+ILoggerFactory OpenSiteLog(string account)
+{
+    var site = new LoggerConfiguration().MinimumLevel.Debug();
+    WriteToLogFile(site.WriteTo, $"{SiteKeepers.LogsFolder}/{account}-.txt", SiteLogFileSizeLimitBytes, RetainedSiteLogFileCount);
+    return new SerilogLoggerFactory(site.CreateLogger(), dispose: true);
+}
 
 void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimitBytes, int retainedFileCount)
     => sink.File(
@@ -63,12 +71,6 @@ void WriteToLogFile(LoggerSinkConfiguration sink, string path, long fileSizeLimi
         // Test hosts share the day's file within one process, a class's host beside a test's own: there they write one
         // whole line at a time, or their lines interleave. On the NAS one host writes alone
         shared: builder.Environment.IsEnvironment(TestingEnvironmentName));
-
-// A line a hosted site wrote, as the process runner logs it: Microsoft's logging hands Serilog the event id as a structure
-static bool IsSiteOutput(LogEvent logEvent)
-    => logEvent.Properties.TryGetValue(EventIdPropertyName, out var eventId)
-        && eventId is StructureValue structure
-        && structure.Properties.Any(property => property.Name == EventIdIdPropertyName && property.Value is ScalarValue { Value: int id } && SystemProcessRunner.SiteOutputEventIds.Contains(id));
 
 if (isDevelopment)
 {
@@ -103,10 +105,11 @@ builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyLoginFail
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicyDiagnostic, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.DiagnosticRecheck));
 builder.Services.AddKeyedSingleton(ApplicationConstants.RateLimitPolicySessionRotate, (provider, _) => LoginRateLimitPolicy.For(provider.GetRequiredService<SharedRateLimiter>(), LoginRateLimitPolicy.Window.SessionRotate));
 
-// DSM gets its own client: only it may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
+// DSM gets its own two clients: only they may accept DSM's certificate, and only for a loopback IP literal whose port a root-owned listener holds
 builder.Services.AddSingleton<IRootListenerProbe, ProcNetTcpRootListenerProbe>();
 builder.Services.AddSingleton<DsmCertificatePolicy>();
 builder.Services.AddHttpClient(ApplicationConstants.DsmHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandler());
+builder.Services.AddHttpClient(ApplicationConstants.DsmFromNetworkHttpClientName).ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<DsmCertificatePolicy>().CreateHandlerFromNetwork());
 builder.Services.AddFluentUIComponentsWithDefaults();
 
 builder.Services.AddSingleton<ILocalizer, Localizer>();
@@ -148,13 +151,14 @@ builder.Services.AddSingleton<RuntimeService>();
 
 builder.Services.AddSingleton<IAssemblyRuntimeDetector, AssemblyRuntimeDetector>();
 
-builder.Services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+builder.Services.AddSingleton<ISiteKeepers>(provider => new SiteKeepers(provider.GetRequiredService<ILogger<SiteKeepers>>(), OpenSiteLog, varDirectory));
 
 builder.Services.AddScoped<IFileSystemService, FileSystemService>();
 
 builder.Services.AddScoped<LogDownloadService>();
 
 builder.Services.AddScoped<IReverseProxyManagerService, ReverseProxyManagerService>();
+builder.Services.AddScoped<ISiteAccountService, SiteAccountService>();
 builder.Services.AddSingleton(provider => new WebSitesConfigurationService(provider.GetRequiredService<ILogger<WebSitesConfigurationService>>(), varDirectory));
 builder.Services.AddSingleton<IWebSiteHostingService, WebSiteHostingService>();
 builder.Services.AddSingleton(sp => (IHostedService)sp.GetRequiredService<IWebSiteHostingService>());
@@ -176,8 +180,8 @@ var app = builder.Build();
 var applicationLogger = app.Services.GetRequiredService<ILogger<App>>();
 LogApplicationStarting(applicationLogger, ApplicationVersion.Current);
 
-// Hosted sites run as this same user. Production only: a debugger must still attach to a local run, and the tests'
-// host must stay inspectable
+// A second barrier, hosted sites running as accounts of their own. Production only: a debugger must still attach to a local
+// run, and the tests' host must stay inspectable
 if (OperatingSystem.IsLinux() && app.Environment.IsProduction())
 {
     if (ProcessHardening.TryForbidSameUserInspection(out var prctlError))
@@ -368,21 +372,12 @@ public partial class Program
     private const int RetainedLogFileCount = 7;
 
     /// <summary>
-    /// The hosted sites' output, beside the application's log, in both environments: rolled and capped on its own, so a
-    /// verbose site rotates only its own lines away.
+    /// A hosted site's output, rolled and capped on its own: a verbose site rotates only its own lines away. 99 sites that
+    /// fill theirs take 1 GB of the NAS's disk.
     /// </summary>
-    private const string SiteOutputLogFilePath = LogConstants.LogsDirectoryName + "/sites-.txt";
+    private const long SiteLogFileSizeLimitBytes = 2 * 1024 * 1024;
 
-    private const long SiteOutputLogFileSizeLimitBytes = 10 * 1024 * 1024;
-
-    private const int RetainedSiteOutputLogFileCount = 5;
-
-    /// <summary>
-    /// The property Serilog's Microsoft logging bridge stores the event id in, and the id's own field inside it.
-    /// </summary>
-    private const string EventIdPropertyName = "EventId";
-
-    private const string EventIdIdPropertyName = "Id";
+    private const int RetainedSiteLogFileCount = 5;
 
     private const int LogFlushIntervalSeconds = 1;
 
@@ -443,7 +438,7 @@ public partial class Program
     private static partial void LogApplicationStarting(Microsoft.Extensions.Logging.ILogger logger, string version);
 
     /// <summary>
-    /// Logs that other processes of the package user, hosted sites included, can no longer read this one's memory.
+    /// Logs that other processes of the package user can no longer read this one's memory.
     /// </summary>
     [LoggerMessage(EventId = 3000002, Level = LogLevel.Information, Message = "Process memory closed to other processes of the same user")]
     private static partial void LogProcessMemoryClosed(Microsoft.Extensions.Logging.ILogger logger);

@@ -29,12 +29,19 @@ the wrong one. Established by working code, per API below.
 | API | Version | Method | Body | Notes |
 |---|---|---|---|---|
 | `SYNO.API.Info` | 1 | `query` | Form | Handshake; always `query.cgi` |
-| `SYNO.API.Auth` | 6 | `login` | Form | |
+| `SYNO.API.Auth` | 7 | `login` | Form | Version 6 gives a lesser session; see below |
 | `SYNO.API.Auth` | 6 | `logout` | Form | Returns HTTP 200; see below |
-| `SYNO.Core.User` | 1 | `get` | Form | Administrator-only; see below |
+| `SYNO.Core.User` | 1 | `get` | Form, values JSON-quoted | Administrator-only; see below |
+| `SYNO.Core.User` | 1 | `create`, `delete` | Form, values JSON-quoted | A site's account; see below |
+| `SYNO.Core.Share.Permission` | 1 | `list_by_user`, `set_by_user_group` | Form | DSM's "No access"; see below |
+| `SYNO.Core.EventScheduler` | 1 | `get`, `run` | Form, values JSON-quoted | The task that starts the sites; see below |
+| `SYNO.Core.EventScheduler` | 1 | `get`, `delete` | Package Center's page | The same, from the package's wizard |
+| `SYNO.Core.EventScheduler.Root` | 1 | `create`, `set` | Package Center's page | A root task, with the password's token; see below |
+| `SYNO.Core.User.PasswordConfirm` | 2 | `auth` | Package Center's page | Answers that token; the password sent encrypted |
 | `SYNO.Core.UserSettings` | 1 | `get` | Form | Refuses an account that never opened DSM; see below |
 | `SYNO.Core.ACL` | 1 | `set` | Form | `dirPaths` is a share path; replaces explicit entries; see below |
-| `SYNO.Core.ACL` | 1 | `get`, `status`, `stop` | Form | Read before `set`; poll and release its task; see below |
+| `SYNO.Core.ACL` | 1 | `get` | Form | Read before `set`; see below |
+| `SYNO.Core.ACL` | 1 | `status`, `stop` | Form, values JSON-quoted | Poll and release the task of a `set`; see below |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `list` | Form | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `create` | **Json** | |
 | `SYNO.Core.AppPortal.ReverseProxy` | 1 | `update` | **Json** | |
@@ -73,11 +80,113 @@ therefore fails closed: any error, including a transport failure, is treated as 
 Consequence: do not relax that call, do not add a fallback path, and do not swap it for a cheaper API
 without replacing the privilege check first.
 
+## What a session may do depends on how it was opened
+
+Measured on the Virtual DSM 7.2.2 on 2026-12-25 and 2026-12-30, with an administrator's right password each time:
+
+- **By version.** A session opened by `login` version 6 is refused every change to accounts (`105`), not to shared folders'
+  permissions; one opened by version 7 is refused neither. Version 7 answers the device token as `device_id`, where version
+  6 answered `did`; it is the same token, presented back the same way.
+- **By address.** `SYNO.Core.User` `create` answers `105` to a session opened from `127.0.0.1` or `::1`, whatever the
+  version, token, or `X-Forwarded-For`; opened from the NAS's own network address, the same session creates the account.
+  Only the login's source counts: the destination may stay `127.0.0.1` with the socket bound to the network address, and
+  the calls that follow may come from loopback. Undocumented, so possibly deliberate: DSM may change it. DSM's check of a
+  session's address (`skip_ip_checking` of `SYNO.Core.Security.DSM`, error `150`) does not see it: with the check on and
+  off, sessions opened from another machine, from loopback and from the NAS's address were each accepted from loopback,
+  from that address and from `127.0.0.2`.
+- **What loopback keeps.** A session opened there still creates and deletes tasks (`SYNO.Core.EventScheduler`), sets
+  entries on folders (`SYNO.Core.ACL`) and lists an account's shared folders.
+- **Auto Block** exempts loopback, but not the NAS's own address: refused with `407` after about nine wrong passwords. The
+  password is therefore checked from loopback first.
+- **2-step verification.** A wrong password answers `400`, with a code or without; the right one without a code, `403`; a
+  code serves once, and again answers `404`. DSM's Account Protection never counts a missing code; it counts each wrong
+  one, and the fifth locks the account (`401` from then on, the right password and code included). An account
+  enrolled through `SYNO.Core.OTP` (`save_mail`, `get_qrcode`, `auth_tmp_code`) signed in so, and its session created an
+  account.
+
+## A site's account, its shared folders and its task
+
+Measured on the Virtual DSM 7.2.2 on 2026-12-24, 2026-12-25 and 2026-12-30. Every value of `SYNO.Core.EventScheduler` is JSON,
+strings quoted: raw, DSM refuses them (`117`). The other two take theirs raw, but for what begins as a number does:
+`SYNO.Core.User` answers `3103` to a password in `4E7…`, `7+…` or `12E…`, a description `1e5` and an account named
+`12345`, `4e7essai` or `7.5essai`, `get` included, and takes them all quoted. DSM's log says "is not match it's type". On
+DSM 7.4 a sign-in goes through with the name quoted (the maintainer's NAS).
+`SYNO.API.Auth` takes the same names and passwords raw.
+
+- **Accounts.** `create` with `expired` `now` makes a disabled account and answers its `uid`; a name taken answers `3107`.
+  `delete` takes a list of names. DSM's Task Scheduler runs a disabled account's tasks all the same. A description of 150
+  characters is kept; in `/etc/passwd`, whose fields a colon separates, DSM writes one as `;,`. It replaces that file in
+  one step: over 5 million reads during three creations and three deletions, none missed an account.
+- **"No access"** (`set_by_user_group` with `is_deny` `true`) puts a refusal at the share's root that wins over the groups'
+  rights, `users` included, and forbids passage too: never on the share holding the site. An account's permissions have
+  to go before it: afterwards they stay on the folders as entries naming nobody (`user::`). `list_by_user` of a missing
+  account answers `3300`. An encrypted shared folder that is locked cannot be set (`3302`), nor can one that does not
+  exist (`402`). DSM goes through the list in order and stops there: those before it are set, those after it keep what
+  they had, and `errors.fail_share` names it. The code tells the cause, not that name: for a missing account
+  `set_by_user_group` answers `3300` and names the first of the list. `list_by_user` still tells the `is_deny` of a
+  locked folder, and leaves out one whose directory is gone from the volume (`3302` too, if asked for).
+- **Tasks.** `create` refuses a name taken (`117`, `DUPLICATE_PRIMARY_KEY`), `set` replaces; `get`, `run` and `delete`
+  answer success for a task that is not there. `owner` maps the uid to the name. An event `bootup` runs at each start of
+  the NAS. DSM hands the script to a plain `sh -c`, never a login shell: nothing of the account's own (`.profile`,
+  `.bashrc`) is read before it.
+- **A root task.** An administrator's session cannot create one, or change one and leave it root's
+  (`SYNO.Core.EventScheduler`: `117`; `SYNO.Core.EventScheduler.Root`: `152`). `SYNO.Core.User.PasswordConfirm` `auth`,
+  version 2, answers a `SynoConfirmPWToken` for the password, which `.Root` `create` and `set` take; it serves more than
+  once. `get`, `run` and `delete` of a root task take the plain session.
+- **What a script may hold.** DSM refuses a `%` (`117`).
+- **Where the script and its output go.** DSM changes to the task's owner, then runs
+  `sh -c '<script file>' > '<output file>'`: a refusal of either ends the task with code 1 before its first line. By
+  default they are in `/run` and in a volume's `@tmp`, open to all. The Task Scheduler's option that saves the results
+  (`config_get` and `config_set`, type `esynoscheduler`, `output_path` as `share/folder`) moves both to
+  `<folder>/<task>/<time>/`, for every task of the NAS: an account refused that share runs nothing. Found on DSM 7.4.1,
+  reproduced on 7.2.2.
+- **How a run ended.** `last_exit_info` of `get`: `normal` for 0; `by_signal` with N for a script that exits with code N,
+  signal or not.
+- **systemd from a root task.** DSM 7.2.2 has systemd 219 and no `systemd-run`; a unit written in `/run/systemd/system`,
+  then `daemon-reload` and `start`, runs as a disabled account.
+- **systemd 219 stops a unit without waiting** for the processes its main one leaves: once that one has ended, the others
+  are killed at once, whatever `TimeoutStopSec`. DSM runs a package as `pkgctl-<package>.service`, whose stop calls the
+  package's own script and may take an hour.
+- **What a task inherits.** Run by an administrator (`run`, and presumably the button of DSM's Task Scheduler), the script
+  gets the environment of the web request: `HTTP_COOKIE` with the administrator's session, `USERNAME`, `LD_PRELOAD` and
+  the rest, and an open descriptor, readable and writable, on a memory file the web server's workers share
+  (`/tmp/synoscgi_*`, deleted, all zeros). Sending the session as `_sid` in the form changes nothing: DSM sets the cookie
+  itself. Any process of the task's account can read that environment while DSM's shell lives. At the NAS's start, none
+  of it.
+- **Where a task runs.** `run` starts it below the web server's worker: at priority -10, in the systemd group of
+  `synoscgi.service`, whose `KillMode` is `control-group`. Restarting that service ends every process a task left behind
+  (measured); reloading it, which DSM does by itself, a package installed for instance, ends none. At the NAS's start a task
+  runs at priority 0 in the group of `esynoscheduler-bootup.service`, which stays. The other scheduler,
+  `SYNO.Core.TaskScheduler`, runs a task the same way, and refuses to create one for a disabled account (`117`,
+  `Unsupported user` in DSM's log).
+- **ACL entries for one account.** `SYNO.Core.ACL` `set` accepts `owner_type` `user`, for a site's account and for the
+  package's own. A folder holds 200 entries at most (`synoacltool`: `ACL rule number exceed`), and each site adds two at
+  the root of its shared folder, a refusal and its passage: about 97 sites in one shared folder.
+- **What a refusal covers.** An account's refusal at a share's root reaches what inherits from it: a subfolder with an
+  entry of its own allowing `users` stays open to that account. DSM's "No access" closes the whole share. A folder
+  deleted and made again has only what it inherits: the refusal, for the site it belonged to.
+
+## A package's step in Package Center's wizards
+
+Synology's online guide says nothing of the functions a step can hold. Measured on the Virtual DSM 7.2.2 on 2026-12-25;
+[SynoCommunity](https://github.com/SynoCommunity/spksrc/pull/7899) reports the same keys working on DSM 6, 7.1 and 7.4.
+
+- **The functions.** `activate_v2` and `deactivate_v2` hold a function's text, braces included, which DSM calls with the step,
+  the wizard and, for the second, the button pressed (`next` for the last one too). A `deactivate_v2` that returns `false`
+  keeps the step; `goNext(step.nextId)` leaves it from a callback.
+- **What they reach.** The wizard's `sendWebAPI` calls DSM with the administrator's session; parameters named in
+  `encryption` are sent encrypted.
+- **The fields.** DSM hands what they hold to the package's scripts, as environment variables named after their keys: a
+  password has to be emptied before the step lets go.
+- **The uninstall** of a package with such a step is that one page, whose button is **Uninstall**: nothing can be cancelled
+  after it.
+- **The same version** installs over itself with **Manual Install**, and shows the upgrade's steps.
+
 ## `SYNO.API.Auth.logout` works at version 6
 
-Version 6 matches `login`, which is the version the application already negotiates successfully for this
-API. The call returns HTTP 200 and invalidates the SID on the NAS. Established on the deployed NAS
-during PR #38; the shape was previously unverified.
+The call returns HTTP 200 and invalidates the SID on the NAS. Established on the deployed NAS
+during PR #38; the shape was previously unverified. It ends a session opened at version 7 as well: measured on the
+Virtual DSM 7.2.2, the same SID passes `SYNO.Core.User.get` before it and gets `119` after it.
 
 ## `SYNO.Core.UserSettings.get` refuses an account that never opened DSM
 
@@ -120,8 +229,8 @@ Traced on 2026-11-04 in the browser while File Station's permission editor saved
 
 Measured details:
 
-- Strings may go unquoted, as the Form serializer sends them; the editor quotes them (`file_path="/volume1/x"`),
-  and both work for `get`, `set`, `status` and `stop`.
+- Strings may go unquoted, as `get` and `set` send them; the editor quotes them (`file_path="/volume1/x"`), and both
+  work for the four methods. `status` and `stop` quote the `task_id`, which can begin as a number.
 - **A permission object missing keys is refused with `403`.** Send all thirteen, as the C# record does.
 - **The least a site needs** (checked as the package user with `sudo -u`): passage only (`exe_file`, inherit
   this folder only — `---n` in `synoacltool`) on the shared folder and on each folder in between, and Read
@@ -130,10 +239,11 @@ Measured details:
   folder in between, nor read a file in another folder of the share.
 - **A folder under Linux permissions** (its ACL removed with `synoacltool -del`, as a copy over SSH leaves it):
   `get` answers `is_acl: false` and lists entries derived from the mode bits — a root-owned `750` folder came back
-  as `user:admin` rwx and `group:administrators` rx, `admin` being the real account of uid 1024. Writing that list
+  as `user:admin` rwx and `group:administrators` rx, `admin` being the real account of uid 1024. The others' bits come as
+  `Everyone`, whose `owner_id` is `4294967295`, past a signed 32-bit integer. Writing that list
   back with `set` converted the folder to an ACL that gave the `admin` account root's rights, and the files inside
   kept their Linux modes, so the dll stayed unreadable (measured 2026-11-05). The grant therefore reads every
-  folder first and changes none when one of them is not under ACL.
+  folder first and changes none when one of them is not under ACL. A path that is not there answers `6200`.
 
 ## `synowebapi` is root-only
 
@@ -167,9 +277,9 @@ tested.
 The same run showed that DSM keeps a package's user after its uninstall: the control's user (`AUTH_LOCAL`,
 `/sbin/nologin`) was still there, and was removed by hand with `synouser --del` and `synogroup --del`.
 
-## Nothing separates a hosted site from the admin UI
+## Nothing separates two processes of the package's account
 
-Measured on the Virtual DSM 7.2.2 (kernel 4.4.302+) on 2026-12-16, with the same throwaway package:
+Why hosted sites run as accounts of their own. Measured on the Virtual DSM 7.2.2 (kernel 4.4.302+) on 2026-12-16, with the same throwaway package:
 
 - **Every file is the package user's.** A payload whose folder and file were owned by `root:root` in `package.tgz`
   was installed owned by the package user, who could create, append to and rename them (control: the same payload
@@ -342,10 +452,12 @@ maintainer for the purpose, then removed:
 ## Unpublished APIs are a ground for rejection from Package Center
 
 Synology's Package Developer Guideline lists, among the reasons to reject or remove a package, the use of an API
-that is not included in the Synology Dev Center. Six of the APIs in use are unpublished:
-`SYNO.Core.AppPortal.ReverseProxy`, which publishes every site, `SYNO.Core.User`, the administrator check,
-`SYNO.Core.ACL`, `SYNO.Core.UserSettings`, and `SYNO.Core.Certificate.CRT` and `SYNO.Core.Certificate.Service`, a
-site's certificate; the others are in the File Station API Guide. Read on 2026-12-16.
+that is not included in the Synology Dev Center. Ten of the APIs in use are unpublished: `SYNO.Core.AppPortal.ReverseProxy`, which publishes every site,
+`SYNO.Core.User`, the administrator check and the sites' accounts, `SYNO.Core.Share.Permission`, what those accounts
+may reach, `SYNO.Core.EventScheduler`, `SYNO.Core.EventScheduler.Root` and `SYNO.Core.User.PasswordConfirm`, the task
+that starts them, `SYNO.Core.ACL`, `SYNO.Core.UserSettings`, and `SYNO.Core.Certificate.CRT` and
+`SYNO.Core.Certificate.Service`, a site's certificate; the others are in the File Station API Guide.
+Read on 2026-12-16.
 Asked through its developer application form whether published alternatives exist and whether such a package can be
 accepted, Synology answered on 2026-12-18 that it is not accepting new partnership applications and offers dedicated
 technical support to existing development partners only, pointing to its public developer documentation and keeping
@@ -366,8 +478,3 @@ Codes shared by several APIs:
 - Version ceilings per API. The handshake response carries `MinVersion`/`MaxVersion` for every API, but
   nothing reads them — each parameters class hardcodes its own `Version`, and the reported range has
   never been recorded from a real NAS.
-- Whether `SYNO.Core.ACL` `set` accepts the package's own user as `owner_name`, so that a site's folder could be
-  granted to that user instead of the `http` group. A replay on the Virtual DSM 7.2.2 on 2026-12-20 returned a
-  `task_id`, but `status` then answered `6206` and nothing was applied, for an `http` control as well, with raw and
-  JSON-quoted paths alike: the call's shape was wrong, so this is no answer yet. Replay it as DSM's own editor sends
-  it (above) before concluding.

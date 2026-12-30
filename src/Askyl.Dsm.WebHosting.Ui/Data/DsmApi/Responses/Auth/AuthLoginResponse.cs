@@ -14,6 +14,6 @@ public class AuthLogin
     /// <summary>
     /// The device token DSM gives the client at every login, present or not in the request.
     /// </summary>
-    [JsonPropertyName("did")]
+    [JsonPropertyName("device_id")]
     public string? Did { get; set; }
 }

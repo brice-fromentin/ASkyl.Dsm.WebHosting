@@ -34,7 +34,7 @@
 
         <div class="dialog-grid-container">
             @* Last column 150px: at 120px the French header "Publication" and its sort arrow were clipped *@
-            <AutoDataGrid TItem="AspNetRelease" Items="@Releases" GridTemplateColumns="1fr 120px 100px 150px" OnRowClick="@OnReleaseSelected" OnReload="@ReloadReleases">
+            <AutoDataGrid TItem="AspNetRelease" Items="@Releases" ItemKey="@(release => release.Version)" GridTemplateColumns="1fr 120px 100px 150px" SelectedItem="@SelectedItem" OnRowClick="@OnReleaseSelected" OnReload="@ReloadReleases">
                 <ChildContent>
                     <PropertyColumn TGridItem="AspNetRelease" TProp="string" ColumnId="@nameof(AspNetRelease.Version)" Title="@localizer[LK.AspNetReleases.GridColumnVersion]" Property="@(r => r.Version)" Sortable="true" />
                     <TemplateColumn TGridItem="AspNetRelease" ColumnId="@nameof(AspNetRelease.IsInstalled)" Title="@localizer[LK.AspNetReleases.GridColumnInstalled]" Align="DataGridCellAlignment.Center">

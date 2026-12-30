@@ -17,6 +17,7 @@ public partial class Home(
     IAuthenticationService authService,
     IWebSiteHostingService websiteHostingService,
     IReverseProxyManagerService reverseProxy,
+    ISiteAccountService accounts,
     NavigationManager navigation,
     INotificationService toastService,
     ILocalizer localizer,
@@ -127,19 +128,21 @@ public partial class Home(
             // Ends before the message box, which the overlay would cover once its counter shows
             using (this.CreateWorkingState(localizer[LK.Loading.DeletingWebsite, selectedName]))
             {
-                deleteResult = await websiteHostingService.RemoveWebsiteAsync(selectedId, reverseProxy);
+                deleteResult = await websiteHostingService.RemoveWebsiteAsync(selectedId, reverseProxy, accounts, new Progress<string>(ShowStep));
             }
 
             if (!deleteResult.Success)
             {
                 await ShowSafeErrorToast(deleteResult.Message ?? localizer[LK.Error.FailedToDeleteWebsite]);
+                // Kept, but stopped first
+                await LoadInstancesAsync();
                 return;
             }
 
             Instances.RemoveAll(i => i.Id == selectedId);
             SelectedInstance = null;
 
-            // A success says something only when DSM kept the site's rule: the administrator must delete it there
+            // A success says something only when DSM kept the site's rule or account: the administrator must delete it there
             if (deleteResult.Message is not null)
             {
                 await dialogService.ShowWarningTextAsync(deleteResult.Message);
@@ -184,7 +187,7 @@ public partial class Home(
 
         try
         {
-            var result = await websiteHostingService.StartWebsiteAsync(selectedId);
+            var result = await websiteHostingService.StartWebsiteAsync(selectedId, accounts);
 
             if (!result.Success)
             {

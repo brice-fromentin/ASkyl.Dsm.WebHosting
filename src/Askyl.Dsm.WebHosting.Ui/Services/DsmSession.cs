@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Askyl.Dsm.WebHosting.Ui.Constants.Application;
 using Askyl.Dsm.WebHosting.Ui.Data.Contracts;
 using Askyl.Dsm.WebHosting.Ui.Data.Domain.Authentication;
-using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Auth;
 using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Models.Core.User;
 using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters;
 using Askyl.Dsm.WebHosting.Ui.Data.DsmApi.Parameters.Auth;
@@ -48,6 +47,16 @@ public sealed partial class DsmSession(
     /// The session check's response was missing: a status other than 200, nginx's 502 while DSM restarts for one.
     /// </summary>
     private const string NoAnswerToTheSessionCheck = "DSM gave no response to the session check";
+
+    /// <summary>
+    /// The password is right, and the account's 2-step verification waits for its code.
+    /// </summary>
+    internal const int OtpCodeMissing = 403;
+
+    /// <summary>
+    /// The password is right, and the 2-step verification code wrong or already used.
+    /// </summary>
+    internal const int OtpCodeRefused = 404;
 
     /// <summary>
     /// Each DSM call of a sign-in gets a whole budget: one for all of them timed out a correct password on a busy NAS,
@@ -213,9 +222,7 @@ public sealed partial class DsmSession(
         // DSM's port may have changed hands since the cached handshake: whatever holds it must answer as DSM first
         await WithinBudgetAsync(_client.ConfirmDsmAsync, cancellationToken);
 
-        var login = new AuthenticateLogin(model.Login, model.Password, model.OtpCode);
-        var parameters = new AuthLoginParameters(login);
-        var response = await WithinBudgetAsync(token => _client.ExecuteAsync<AuthLoginResponse>(null, parameters, token, PresentedDeviceToken()), cancellationToken);
+        var response = _client.CallsDsmLocally ? await OpenFromNetworkAsync(model, cancellationToken) : await LoginAsync(model, model.OtpCode, cancellationToken);
 
         if (response?.Success != true || response.Data is null)
         {
@@ -230,6 +237,52 @@ public sealed partial class DsmSession(
         var deviceToken = response.Data.Did is { } did && DeviceTokenPattern().IsMatch(did) ? did : null;
 
         return (response.Data.Sid, deviceToken);
+    }
+
+    private Task<AuthLoginResponse?> LoginAsync(LoginCredentials model, string? otpCode, CancellationToken cancellationToken, bool fromNetwork = false)
+        => WithinBudgetAsync(token => _client.ExecuteAsync<AuthLoginResponse>(null, new AuthLoginParameters(new(model.Login, model.Password, otpCode)), token, PresentedDeviceToken(), fromNetwork), cancellationToken);
+
+    /// <summary>
+    /// Opens the session from the NAS's network address: DSM lets no session opened from 127.0.0.1 create an account,
+    /// which every site needs. DSM blocks that address after a few wrong passwords, though, and would shut everyone out,
+    /// so the password is first checked from 127.0.0.1, which it never blocks (all measured on DSM 7.2.2). Without the
+    /// code, which DSM takes only once: it says that the code is missing only when the password is right.
+    /// </summary>
+    private async Task<AuthLoginResponse?> OpenFromNetworkAsync(LoginCredentials model, CancellationToken cancellationToken)
+    {
+        var check = await LoginAsync(model, null, cancellationToken);
+
+        if (check?.Success != true && (check?.Error?.Code != OtpCodeMissing || String.IsNullOrEmpty(model.OtpCode)))
+        {
+            return check;
+        }
+
+        AuthLoginResponse? opened = null;
+
+        try
+        {
+            opened = await LoginAsync(model, model.OtpCode, cancellationToken, fromNetwork: true);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogNetworkSignInFailed(ex);
+        }
+
+        // A wrong code is the answer: sent again, it would count twice towards DSM's lock of the account, at 5 (measured)
+        if (opened is { Success: true } or { Error.Code: OtpCodeRefused })
+        {
+            if (check.Data?.Sid is { } spare)
+            {
+                await WithinBudgetAsync(token => store.RevokeAsync(spare, token), cancellationToken);
+            }
+
+            return opened;
+        }
+
+        // Signed in all the same: only adding a site needs the other session
+        LogNetworkSignInRefused(opened?.Error?.Code);
+
+        return check.Success ? check : await LoginAsync(model, model.OtpCode, cancellationToken);
     }
 
     /// <summary>
@@ -319,6 +372,18 @@ public sealed partial class DsmSession(
     /// </summary>
     [LoggerMessage(EventId = 2900008, Level = LogLevel.Debug, Message = "DSM session validated against SYNO.Core.User and cached for {TtlMinutes} minutes")]
     private partial void LogSessionValidatedAgainstDsm(int ttlMinutes);
+
+    /// <summary>
+    /// Logs that the sign-in from the NAS's network address did not get through.
+    /// </summary>
+    [LoggerMessage(EventId = 2900017, Level = LogLevel.Warning, Message = "DSM could not be reached from the NAS's network address")]
+    private partial void LogNetworkSignInFailed(Exception ex);
+
+    /// <summary>
+    /// Logs a session opened from 127.0.0.1 for want of better; 407 is DSM's Auto Block on the NAS's own address.
+    /// </summary>
+    [LoggerMessage(EventId = 2900018, Level = LogLevel.Warning, Message = "No session from the NAS's network address (DSM error code {ErrorCode}): this one cannot add a site")]
+    private partial void LogNetworkSignInRefused(int? errorCode);
 
     #endregion
 }

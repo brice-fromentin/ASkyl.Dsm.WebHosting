@@ -13,11 +13,14 @@ public sealed class LicenseFileServiceTests : IDisposable
     public void Dispose() => Directory.Delete(_webRoot, recursive: true);
 
     [Fact]
-    public async Task GetLicensesAsync_ReadsEveryFile_InNameOrder_WithoutTheExtension()
+    public async Task GetLicensesAsync_ReadsEveryText_InNameOrder_WithoutTheExtension()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_webRoot, LicenseFileService.LicensesFolder)).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "Serilog.txt"), "serilog terms");
         await File.WriteAllTextAsync(Path.Combine(folder, "Application.txt"), "application terms");
+        // What a publication adds beside each file, never there in a build: each license showed three times
+        await File.WriteAllTextAsync(Path.Combine(folder, "Application.txt.br"), "compressed");
+        await File.WriteAllTextAsync(Path.Combine(folder, "Application.txt.gz"), "compressed");
 
         var environment = Mock.Of<IWebHostEnvironment>(e => e.WebRootFileProvider == new PhysicalFileProvider(_webRoot));
         var service = new LicenseFileService(environment, NullLogger<LicenseFileService>.Instance);

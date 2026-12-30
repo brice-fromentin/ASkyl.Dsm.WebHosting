@@ -11,5 +11,5 @@ public class ReverseProxyCreateParameters(Models.ReverseProxy.ReverseProxy? entr
 
     public override int Version => 1;
 
-    public override string Method => "create";
+    public override string Method => ApiConstants.MethodCreate;
 }

@@ -285,7 +285,7 @@
     <value>All fields are required, except the environment variables.</value>
   </data>
   <data name="WebsiteConfig_HostedSiteRightsNotice" xml:space="preserve">
-    <value>A hosted site runs with this interface's rights: host only applications you would trust with a DSM administrator account.</value>
+    <value>The site gets a DSM account of its own, disabled for signing in. It reads and writes in the application's folder, and has no access to the other shared folders.</value>
   </data>
   <data name="WebsiteConfig_NameLabel" xml:space="preserve">
     <value>Name</value>
@@ -376,6 +376,9 @@
   </data>
   <data name="WebsiteConfig_FrameworkNotInstalled" xml:space="preserve">
     <value>The website requires .NET {0} which is not installed. Install now?</value>
+  </data>
+  <data name="WebsiteConfig_SavedNotStarted" xml:space="preserve">
+    <value>The site is saved, but it did not start. {0}</value>
   </data>
   <data name="WebsiteConfig_RuntimeUndetectable" xml:space="preserve">
     <value>The site is saved, but the .NET version its application needs could not be read from its runtimeconfig.json file, so nothing checks that this runtime is installed. Make sure the site starts.</value>
@@ -479,6 +482,18 @@
   <data name="Loading_CreatingWebsite" xml:space="preserve">
     <value>Creating '{0}'...</value>
   </data>
+  <data name="Loading_PreparingAccount" xml:space="preserve">
+    <value>Preparing the site's DSM account...</value>
+  </data>
+  <data name="Loading_SavingRule" xml:space="preserve">
+    <value>Saving the reverse proxy rule in DSM...</value>
+  </data>
+  <data name="Loading_DeletingRule" xml:space="preserve">
+    <value>Deleting the reverse proxy rule in DSM...</value>
+  </data>
+  <data name="Loading_DeletingAccount" xml:space="preserve">
+    <value>Deleting the site's DSM account...</value>
+  </data>
   <data name="Loading_LoggingOut" xml:space="preserve">
     <value>Signing out...</value>
   </data>
@@ -560,7 +575,7 @@
     <value>Application binary not found: {0}</value>
   </data>
   <data name="Error_ApplicationNotReadable" xml:space="preserve">
-    <value>The package cannot read {0}: DSM's http group has no access to it. In File Station, give the http group "Read" on the application's folder, and only "Traverse folders/Execute files" on each folder above it, up to its shared folder. An application at the root of a shared folder would need that whole folder readable: move it into a folder of its own first.</value>
+    <value>The package cannot read {0}, although DSM gave it access to the application's folder. Check that folder's permissions in File Station.</value>
   </data>
   <data name="Error_RuntimeNotInstalled" xml:space="preserve">
     <value>Requires .NET {0}, but this runtime is not installed</value>
@@ -750,13 +765,7 @@
   </data>
 
   <data name="Error_SiteAccessGrantFailed" xml:space="preserve">
-    <value>DSM did not grant the http group access to {0}. Grant it in File Station: "Read" on the application's folder, and only "Traverse folders/Execute files" on each folder above it, up to its shared folder.</value>
-  </data>
-  <data name="WebsiteConfig_GrantAccessQuestion" xml:space="preserve">
-    <value>The package cannot read {0}. Let DSM's http group read the folder {1}, and pass through the folders above it in the shared folder '{2}'? Nothing else in '{2}' becomes readable.</value>
-  </data>
-  <data name="Loading_GrantingAccess" xml:space="preserve">
-    <value>Granting access...</value>
+    <value>DSM did not give the site's account access to the folder of {0}. The logs say why.</value>
   </data>
   <data name="Loading_AssigningCertificate" xml:space="preserve">
     <value>Assigning the certificate...</value>
@@ -790,5 +799,23 @@
   </data>
   <data name="Reconnect_Resume" xml:space="preserve">
     <value>Resume</value>
+  </data>
+  <data name="WebsiteConfig_AccountDescription" xml:space="preserve">
+    <value>Runs the website '{0}' (ASkyl Web Hosting)</value>
+  </data>
+  <data name="Home_SiteAccountLeft" xml:space="preserve">
+    <value>The site has been deleted, but DSM kept part of its account {0}. Delete that account in Control Panel &gt; User &amp; Group, if it is still there.</value>
+  </data>
+  <data name="Error_SiteFolderUnsuitable" xml:space="preserve">
+    <value>{0} needs a folder of its own inside a shared folder, since the site gets that whole folder. The root of a shared folder, a home folder or a USB drive cannot be used.</value>
+  </data>
+  <data name="Error_SiteFolderShared" xml:space="preserve">
+    <value>The site '{0}' already uses this folder, one above it or one inside it: each site needs a folder of its own, where only it can write.</value>
+  </data>
+  <data name="Error_SiteAccountFailed" xml:space="preserve">
+    <value>DSM did not set up or start the site's account. The logs say why.</value>
+  </data>
+  <data name="Error_SitesTaskMissing" xml:space="preserve">
+    <value>DSM no longer has the scheduled task “{0}”, which starts the sites. To have it created, install this package again over this one from Package Center, without uninstalling it: uninstalling deletes your sites.</value>
   </data>
 </root>

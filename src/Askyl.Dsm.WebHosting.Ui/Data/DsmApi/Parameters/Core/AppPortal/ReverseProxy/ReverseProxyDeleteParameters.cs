@@ -12,5 +12,5 @@ public class ReverseProxyDeleteParameters()
 
     public override int Version => 1;
 
-    public override string Method => "delete";
+    public override string Method => ApiConstants.MethodDelete;
 }

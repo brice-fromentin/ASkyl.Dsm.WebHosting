@@ -22,14 +22,21 @@ internal static class FakeDsmSettings
     /// <summary>
     /// Creates a settings service returning fixed, synthetic DSM preferences.
     /// </summary>
-    internal static DsmSettingsService Create()
+    internal static DsmSettingsService Create() => Create($"https://{Server}:{Port}");
+
+    /// <summary>
+    /// As on a NAS: DSM on 127.0.0.1, on its default HTTPS port.
+    /// </summary>
+    internal static DsmSettingsService CreateOnNas() => Create(dsmUrl: null);
+
+    static DsmSettingsService Create(string? dsmUrl)
     {
         var fileReader = new Mock<IFileReader>();
         fileReader.Setup(f => f.FileExists(DsmSettingsService.SynoInfoConfPath)).Returns(true);
         fileReader.Setup(f => f.ReadAllLines(DsmSettingsService.SynoInfoConfPath)).Returns([$"{DsmSettingsService.KeyLanguage}=\"{Language}\""]);
 
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [DsmSettingsService.DsmUrlEnvironmentVariable] = $"https://{Server}:{Port}" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { [DsmSettingsService.DsmUrlEnvironmentVariable] = dsmUrl })
             .Build();
 
         return new DsmSettingsService(NullLogger<DsmSettingsService>.Instance, fileReader.Object, configuration);

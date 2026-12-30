@@ -2,6 +2,5 @@
   "defaults": {
     "run-as": "package"
   },
-  "username": "AskylWebHosting",
-  "join-groupname": "http"
+  "username": "AskylWebHosting"
 }

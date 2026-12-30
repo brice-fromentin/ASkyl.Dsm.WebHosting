@@ -11,4 +11,6 @@ public class CoreAclStatusParameters(CoreAclTask? entry = null)
     public override int Version => 1;
 
     public override string Method => "status";
+
+    protected override bool QuotesStrings => true;
 }

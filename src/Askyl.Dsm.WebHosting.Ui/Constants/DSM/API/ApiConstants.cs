@@ -20,6 +20,8 @@ public static class ApiConstants
     public const string CoreAcl = "SYNO.Core.ACL";
     public const string CoreUser = "SYNO.Core.User";
     public const string CoreUserSettings = "SYNO.Core.UserSettings";
+    public const string CoreEventScheduler = "SYNO.Core.EventScheduler";
+    public const string CoreSharePermission = "SYNO.Core.Share.Permission";
     public const string CoreCertificateCrt = "SYNO.Core.Certificate.CRT";
     public const string CoreCertificateService = "SYNO.Core.Certificate.Service";
 
@@ -36,6 +38,9 @@ public static class ApiConstants
     public const string MethodGet = "get";
     public const string MethodList = "list";
     public const string MethodSet = "set";
+    public const string MethodCreate = "create";
+    public const string MethodDelete = "delete";
+    public const string MethodRun = "run";
 
     #endregion
 }

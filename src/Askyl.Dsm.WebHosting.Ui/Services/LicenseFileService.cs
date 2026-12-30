@@ -15,6 +15,11 @@ public sealed partial class LicenseFileService(IWebHostEnvironment environment, 
     /// </summary>
     internal const string LicensesFolder = "licenses";
 
+    /// <summary>
+    /// A license's own file: a publication puts its compressed copies (.br, .gz) beside it.
+    /// </summary>
+    private const string LicenseExtension = ".txt";
+
     #endregion
 
     /// <inheritdoc/>
@@ -22,7 +27,11 @@ public sealed partial class LicenseFileService(IWebHostEnvironment environment, 
     {
         List<LicenseInfo> licenses = [];
 
-        foreach (var file in environment.WebRootFileProvider.GetDirectoryContents(LicensesFolder).Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
+        var files = environment.WebRootFileProvider.GetDirectoryContents(LicensesFolder)
+            .Where(f => !f.IsDirectory && f.Name.EndsWith(LicenseExtension, StringComparison.Ordinal))
+            .OrderBy(f => f.Name, StringComparer.Ordinal);
+
+        foreach (var file in files)
         {
             // One unreadable file must not hide the others, as before
             try
